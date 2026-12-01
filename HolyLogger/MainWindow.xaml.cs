@@ -12082,7 +12082,10 @@ namespace HolyLogger
             if (fe == L_SendLabel) return -2;               // "Exchange/send" 2-line label, centered in the band
             if (fe == ContestDividerLine) return 45;        // divider + DX Callsign row
 
-            if (fe == L_ExchangeLabel) return 38;           // "Exchange/received" 2-line label, centered in the frame
+            // "Exchange/received" 2-line label, centered in the frame. 46 = the old 38 + the 8px the
+            // label was raised in normal mode (130 -> 122) for its "(received)" second line, so the
+            // contest position (y168) did not move.
+            if (fe == L_ExchangeLabel) return 46;
 
             // The received exchange box gets a label above it, which lowers it. Drop the RST
             // labels+boxes and the Add(F1) button to that same line so the Exchange row aligns.

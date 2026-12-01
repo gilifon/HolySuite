@@ -533,8 +533,10 @@ namespace HolyLogger
             // so the box would sit under it.
             if (TB_QTH != null) TB_QTH.Visibility = orig;
             if (L_QTHLabel != null) L_QTHLabel.Visibility = orig;
-            // The received label is "Exchange" alone outside a contest, "Exchange / received" inside one.
-            SetExchangeLabel(L_ExchangeLabel, "Exchange", "received", inContest);
+            // The received label is two lines in both modes: "Exchange / (received)" outside a contest,
+            // so an operator who meets a contester knows the box is for what the DX station SENT, and
+            // "Exchange / received" inside one.
+            SetExchangeLabel(L_ExchangeLabel, "Exchange", inContest ? "received" : "(received)", true);
 
             if (!inContest)
             {
