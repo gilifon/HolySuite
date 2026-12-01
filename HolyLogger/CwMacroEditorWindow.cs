@@ -103,10 +103,18 @@ namespace HolyLogger
             SetResourceReference(BackgroundProperty, "WindowBg");
             CwKeyboardWindow.UseBigTooltips(this);
 
-            var stack = new StackPanel { Margin = new Thickness(16) };
+            // A FIXED WIDTH FOR THE TABLES, 1119 - what they had with the scroll bar showing. Once the
+            // window fitted without one, the panel grew by the bar's width, the right-aligned Contest frame
+            // moved with it and the answer frame below no longer ended on the same line (measured).
+            var stack = new StackPanel
+            {
+                Margin = new Thickness(16),
+                Width = 1119,
+                HorizontalAlignment = HorizontalAlignment.Left
+            };
             stack.Children.Add(BuildKeyerTable());
             stack.Children.Add(BuildMsgTable());
-            stack.Children.Add(BuildButtons());
+            // Save and Cancel are in the right column now, at its foot - see below.
 
             // THE SHORTCUTS, CLICKED IN (his request, 2026-11-27). The same list and the same click as the
             // one-message editor (MainWindow.BuildCwMacroLegend): a click puts the shortcut into the macro
@@ -134,14 +142,24 @@ namespace HolyLogger
             // under the two Macro sets and made the window a row taller while this room stood empty).
             var qrl = (FrameworkElement)BuildQrlSection();
             qrl.Margin = new Thickness(0, 24, 0, 0);
-            var rightColumn = new StackPanel
+            var rightTop = new StackPanel { VerticalAlignment = VerticalAlignment.Top };
+            rightTop.Children.Add(shortcutsFrame);
+            rightTop.Children.Add(qrl);
+
+            // SAVE AND CANCEL AT THE FOOT OF THE RIGHT COLUMN (his request, 2026-12-01): that corner was
+            // empty, and the row they had under the tables made the window taller than a 1080 screen.
+            // Their bottom on the bottom of the last Macro frame - the column ends 16 up, as the tables do.
+            var saveCancel = (FrameworkElement)BuildButtons();
+            saveCancel.Margin = new Thickness(0);
+            saveCancel.VerticalAlignment = VerticalAlignment.Bottom;
+
+            var rightColumn = new Grid
             {
                 Width = ShortcutsWidth - 16,
-                Margin = new Thickness(0, 0, 16, 0),
-                VerticalAlignment = VerticalAlignment.Top
+                Margin = new Thickness(0, 0, 16, 16)
             };
-            rightColumn.Children.Add(shortcutsFrame);
-            rightColumn.Children.Add(qrl);
+            rightColumn.Children.Add(rightTop);
+            rightColumn.Children.Add(saveCancel);
 
             // DOCKED, NOT A GRID. In a two-column Grid here the tables came out 2156 wide - the wrapping
             // heading over them stretched to its whole sentence and pushed the shortcuts off the window (his
@@ -1317,15 +1335,31 @@ namespace HolyLogger
         {
             // SAVE, not OK. Nothing in this window is written until it is pressed, and "Save" says that
             // where "OK" only agrees with something.
-            var ok = new Button { Content = "Save", FontSize = 16, Width = 90, Height = 32, IsDefault = true };
+            // EASY TO FIND (his request, 2026-12-01): bigger, and Save in the green of the standard-texts
+            // button - the one thing in this window that writes anything.
+            var ok = new Button
+            {
+                Content = "Save",
+                FontSize = 18,
+                FontWeight = FontWeights.Bold,
+                Foreground = Brushes.White,
+                Background = new SolidColorBrush(Color.FromRgb(0x2E, 0x7D, 0x32)),
+                BorderBrush = new SolidColorBrush(Color.FromRgb(0x1B, 0x5E, 0x20)),
+                BorderThickness = new Thickness(1),
+                Cursor = System.Windows.Input.Cursors.Hand,
+                Width = 130,
+                Height = 40,
+                IsDefault = true
+            };
             var cancel = new Button
             {
                 Content = "Cancel",
-                FontSize = 16,
-                Width = 90,
-                Height = 32,
+                FontSize = 18,
+                Width = 130,
+                Height = 40,
+                Cursor = System.Windows.Input.Cursors.Hand,
                 IsCancel = true,
-                Margin = new Thickness(10, 0, 0, 0)
+                Margin = new Thickness(14, 0, 0, 0)
             };
 
             ok.Click += (s, e) => { if (Save()) DialogResult = true; };
