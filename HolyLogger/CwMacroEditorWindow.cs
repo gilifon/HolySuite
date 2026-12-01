@@ -157,6 +157,29 @@ namespace HolyLogger
             {
                 var box = e.NewFocus as TextBox;
                 if (box != null && box.MaxLength == MacroLength) _lastMacroBox = box;
+                ShowSends(box != null && box.MaxLength == MacroLength ? box : null);
+            };
+            // ESC AND ENTER END THE EDITING OF A BOX, AND NEVER CLOSE THE WINDOW (his requests, 2026-12-01): the
+            // caret leaves the box, what he typed stays. Elsewhere Esc does nothing, and Enter on a focused
+            // button still presses it.
+            PreviewKeyDown += (s, e) =>
+            {
+                bool esc = e.Key == System.Windows.Input.Key.Escape;
+                bool enter = e.Key == System.Windows.Input.Key.Enter || e.Key == System.Windows.Input.Key.Return;
+                if (!esc && !enter) return;
+                bool inBox = System.Windows.Input.Keyboard.FocusedElement is TextBox;
+                if (!inBox && !esc) return;
+                e.Handled = true;
+                if (inBox)
+                {
+                    System.Windows.Input.Keyboard.ClearFocus();
+                    ShowSends(null);
+                }
+            };
+            PreviewLostKeyboardFocus += (s, e) =>
+            {
+                if (e.NewFocus == null || !(e.NewFocus is TextBox) || ((TextBox)e.NewFocus).MaxLength != MacroLength)
+                    ShowSends(null);
             };
             // The sets as they stand in this window - a set added a moment ago, not yet saved, is offered too.
             var shortcutsFrame = BuildShortcutsFrame(() => _lastMacroBox,
@@ -498,6 +521,98 @@ namespace HolyLogger
             nameBox.TextChanged += (s, e) => paint();
             _setKeyPainters.Add(paint);
             paint();
+        }
+
+        // -- WHAT THE BOX WILL SEND, WHILE HE WRITES IT (his request, 2026-12-01) -------------------------
+        //
+        // A thin "Sends:" strip under the macro box the caret is in - ABOVE it on the lowest row of its frame,
+        // where under would hang over the frame's edge (his idea). Worked out again on every keystroke, in the
+        // tooltips' colours: what goes on air bold blue, a shortcut with nothing behind it yet plain black
+        // (MainWindow.AddCwMacroSends). An adorner, so it covers the row it lies on instead of pushing the
+        // table about, and goes when the caret leaves the macro boxes.
+        private sealed class SendsAdorner : System.Windows.Documents.Adorner
+        {
+            internal readonly Border Strip;
+            internal readonly TextBlock Text;
+            private readonly bool _above;
+
+            internal SendsAdorner(UIElement box, bool above) : base(box)
+            {
+                _above = above;
+                IsHitTestVisible = false;
+                Text = new TextBlock { FontSize = 16, Foreground = Brushes.Black, TextWrapping = TextWrapping.NoWrap };
+                Strip = new Border
+                {
+                    Child = Text,
+                    Background = new SolidColorBrush(Color.FromRgb(0xFF, 0xFD, 0xE7)),
+                    BorderBrush = new SolidColorBrush(Color.FromRgb(0x9E, 0x9E, 0x9E)),
+                    BorderThickness = new Thickness(1),
+                    CornerRadius = new CornerRadius(3),
+                    Padding = new Thickness(4, 0, 4, 1)
+                };
+                AddVisualChild(Strip);
+            }
+
+            protected override int VisualChildrenCount { get { return 1; } }
+            protected override Visual GetVisualChild(int index) { return Strip; }
+
+            protected override Size MeasureOverride(Size constraint)
+            {
+                Strip.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+                return AdornedElement.RenderSize;
+            }
+
+            protected override Size ArrangeOverride(Size finalSize)
+            {
+                var box = (FrameworkElement)AdornedElement;
+                double w = Math.Max(Strip.DesiredSize.Width, box.ActualWidth);
+                double h = Strip.DesiredSize.Height;
+                Strip.Arrange(new Rect(0, _above ? -h - 1 : box.ActualHeight + 1, w, h));
+                return finalSize;
+            }
+        }
+
+        private SendsAdorner _sends;
+        private readonly HashSet<TextBox> _sendsHooked = new HashSet<TextBox>();
+
+        private void ShowSends(TextBox box)
+        {
+            if (_sends != null)
+            {
+                var layer = System.Windows.Documents.AdornerLayer.GetAdornerLayer(_sends.AdornedElement);
+                if (layer != null) layer.Remove(_sends);
+                _sends = null;
+            }
+            if (box == null) return;
+
+            var grid = box.Parent as Grid;
+            bool lowest = grid != null && Grid.GetRow(box) == grid.RowDefinitions.Count - 1;
+            var adornerLayer = System.Windows.Documents.AdornerLayer.GetAdornerLayer(box);
+            if (adornerLayer == null) return;
+
+            _sends = new SendsAdorner(box, lowest);
+            adornerLayer.Add(_sends);
+            FillSends(box);
+
+            if (_sendsHooked.Add(box))
+                box.TextChanged += (s, e) => { if (_sends != null && _sends.AdornedElement == box) FillSends(box); };
+        }
+
+        private void FillSends(TextBox box)
+        {
+            var text = _sends.Text;
+            text.Inlines.Clear();
+            string macro = (box.Text ?? string.Empty).Trim();
+            _sends.Visibility = macro.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+            if (macro.Length == 0) return;
+
+            MainWindow main = null;
+            foreach (Window w in Application.Current.Windows) { main = w as MainWindow; if (main != null) break; }
+
+            text.Inlines.Add(new System.Windows.Documents.Run("Sends: "));
+            MainWindow.AddCwMacroSends(text.Inlines, macro, main != null ? (Func<string, string>)main.ExpandCwMacros : null);
+            _sends.InvalidateMeasure();
+            _sends.InvalidateArrange();
         }
 
         // -- A ROW DRAGGED TO ANOTHER PLACE (his request, 2026-12-01) ------------------------------------
@@ -1681,8 +1796,9 @@ namespace HolyLogger
                 BorderThickness = new Thickness(1),
                 Cursor = System.Windows.Input.Cursors.Hand,
                 Width = 130,
-                Height = 40,
-                IsDefault = true
+                Height = 40
+                // NOT IsDefault (his request, 2026-12-01): Enter in a box saved and closed the window. Enter
+                // now ends the editing of the box, as Esc does - see the window's PreviewKeyDown.
             };
             var cancel = new Button
             {
@@ -1691,9 +1807,12 @@ namespace HolyLogger
                 Width = 130,
                 Height = 40,
                 Cursor = System.Windows.Input.Cursors.Hand,
-                IsCancel = true,
+                // NOT IsCancel (his request, 2026-12-01): Esc closed the whole window and threw away every
+                // change in it. Esc now only ends the editing of the box he is in - see the window's
+                // PreviewKeyDown. Cancel is a click (or the window's X).
                 Margin = new Thickness(14, 0, 0, 0)
             };
+            cancel.Click += (s, e) => DialogResult = false;
 
             ok.Click += (s, e) => { if (Save()) DialogResult = true; };
 
