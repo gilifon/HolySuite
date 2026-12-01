@@ -1996,6 +1996,7 @@ namespace HolyLogger
         // The name the first keycap is wearing at this moment, so PaintCqButton can tell whether the
         // face still says what it should. Empty means it is wearing its ordinary name.
         private string _qrlNameShown = string.Empty;
+        private bool? _qrlTipFor;   // the red state the CQ key's tip was last put on for - see PaintCqButton
         private DateTime _qrlCheckedUtc = DateTime.MinValue;
         private bool _qrlNext;
 
@@ -2042,19 +2043,27 @@ namespace HolyLogger
                 RefreshButtonFace(0);
             }
 
+            // THE TIP IS NEVER CLEARED (his screenshot, 2026-12-01: the CQ key alone had no tip). It is
+            // built again as it opens (ToolTipOpening, where the buttons are made), but WPF only raises that
+            // for a button that HAS a tip - cleared once the red state ended, it never opened again. The
+            // same builder says "Sends QRL? ..." first while the next press would ask.
+            // Only when it has none or the red state turned over - this runs once a second, and putting a
+            // new tip on a button whose tip is open would shut it under the mouse.
+            if (button.ToolTip == null || _qrlTipFor != _qrlNext)
+            {
+                _qrlTipFor = _qrlNext;
+                button.ToolTip = BuildButtonTooltip(0);
+            }
+
             if (_qrlNext)
             {
                 button.Background = QrlWarningBrush;
-                button.ToolTip = "This frequency has not been called on. Pressing this sends "
-                               + QrlText() + " instead, to ask whether it is free.";
                 return;
             }
 
             // Back to whatever it wore before - the ESM light if it is that button's turn, and the
-            // keycap's own colour otherwise. The tooltip is built as it opens, so it only has to be
-            // let go of here.
+            // keycap's own colour otherwise.
             button.ClearValue(BackgroundProperty);
-            button.ClearValue(ToolTipProperty);
         }
 
         private void RefreshTitle()
@@ -2786,53 +2795,25 @@ namespace HolyLogger
 
         // WHAT IT HOLDS, AND WHAT THAT WOULD SEND. The two are the same line for a plain message and
         // two different lines for one with a macro in it, which is the whole point of showing both.
-        private string BuildButtonTooltip(int index)
+        // WHAT THE KEY WILL SEND, NOT ITS RECIPE (his request, 2026-12-01): the text as it goes out if pressed
+        // now, in bold blue, with any shortcut that has no value yet left as the shortcut in plain black - see
+        // MainWindow.AddCwMacroSends. The QRL? warning on top while the CQ key is red, and why it cannot send
+        // when it cannot.
+        private object BuildButtonTooltip(int index)
         {
             string text = _buttonTexts[index] ?? string.Empty;
 
             if (text.Length == 0) return "Empty - right-click to give it some text";
 
-            var lines = new StringBuilder();
-
-            // WHAT THE NEXT PRESS WILL DO COMES FIRST, and while the CQ button is red that is not what
-            // it holds. This is rebuilt every time the tooltip opens, so it used to talk the operator
-            // through a CQ that the press was not going to send - the red says something is different
-            // and this is the place that says what. The text below it is still the one right-click
-            // edits: the question is the program's, the CQ is his.
+            var tip = new TextBlock { FontSize = 16, Foreground = Brushes.Black };
             if (index == 0 && _qrlNext)
-            {
-                lines.Append("Sends ").Append(QrlText())
-                     .Append(" - this frequency has not been called on yet.")
-                     .Append(Environment.NewLine)
-                     .Append("Press it again after that to call CQ with the text below.")
-                     .Append(Environment.NewLine).Append(Environment.NewLine);
-            }
-
-            lines.Append(text);
-
-            string problem = _macroProblem != null ? _macroProblem(text) : null;
-
-            if (problem != null)
-            {
-                lines.Append("\nCannot send: ").Append(problem);
-            }
-            else
-            {
-                string sends = _expandMacros != null ? _expandMacros(text) : text;
-                if (!string.Equals(sends, text, StringComparison.Ordinal))
-                {
-                    lines.Append("\nSends: ").Append(sends.Trim());
-                }
-
-                // {LOG} keys nothing, so the line above cannot show it. Said in words instead,
-                // or the tooltip would quietly drop the one part of the button that changes
-                // the log.
-                if (MainWindow.CwMacroLogsQso(text)) lines.Append("\nAnd logs the QSO");
-                else if (MainWindow.CwMacroWipesForm(text)) lines.Append("\nAnd clears the form");
-            }
-
-            lines.Append("\nRight-click to edit");
-            return lines.ToString();
+                tip.Inlines.Add(new System.Windows.Documents.Run("Sends " + QrlText()
+                    + " first - this frequency has not been called on yet." + Environment.NewLine));
+            MainWindow.AddCwMacroSends(tip.Inlines, text.Trim(), _expandMacros);
+            string cannot = _macroProblem != null ? _macroProblem(text) : null;
+            if (cannot != null)
+                tip.Inlines.Add(new System.Windows.Documents.Run(Environment.NewLine + "Cannot send: " + cannot));
+            return tip;
         }
 
         // A left-click puts the text in the typing row rather than firing it at the radio itself. One

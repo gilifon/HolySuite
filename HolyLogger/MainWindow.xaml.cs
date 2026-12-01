@@ -4609,6 +4609,48 @@ namespace HolyLogger
                 .Replace("{WIPE}", string.Empty);
         }
 
+        // -- WHAT A MACRO KEY WILL SEND, FOR ITS TOOLTIP (his request, 2026-12-01) -------------------------
+        //
+        // The text as it would go out if pressed now: everything that will be keyed in BOLD BLUE - the plain
+        // words and every shortcut that has a value at this moment (his callsign, the callsign typed in the
+        // form, the RST...). A shortcut with nothing behind it yet - no callsign typed, no exchange outside a
+        // contest - and the ones that key nothing ({LOG}, {WIPE}, {MACROSET:name}) stay as their shortcut,
+        // in plain black. `expand` is ExpandCwMacros (the keyer holds it as a delegate), asked one shortcut
+        // at a time, so this can never disagree with what is really sent.
+        private static readonly System.Text.RegularExpressions.Regex CwMacroToken =
+            new System.Text.RegularExpressions.Regex(@"\{[A-Za-z]+(?::[^}]*)?\}|[*!#$]");
+
+        private static readonly Brush SentTextBrush = MakeSentTextBrush();
+
+        private static Brush MakeSentTextBrush()
+        {
+            var b = new SolidColorBrush(Color.FromRgb(0x15, 0x65, 0xC0));
+            b.Freeze();
+            return b;
+        }
+
+        internal static void AddCwMacroSends(System.Windows.Documents.InlineCollection into, string text, Func<string, string> expand)
+        {
+            if (into == null || string.IsNullOrEmpty(text)) return;
+
+            Action<string> sent = s =>
+            {
+                if (s.Length > 0)
+                    into.Add(new System.Windows.Documents.Run(s) { FontWeight = FontWeights.Bold, Foreground = SentTextBrush });
+            };
+
+            int at = 0;
+            foreach (System.Text.RegularExpressions.Match m in CwMacroToken.Matches(text))
+            {
+                sent(text.Substring(at, m.Index - at));
+                string value = expand != null ? (expand(m.Value) ?? string.Empty) : string.Empty;
+                if (value.Trim().Length > 0) sent(value);
+                else into.Add(new System.Windows.Documents.Run(m.Value) { Foreground = Brushes.Black });
+                at = m.Index + m.Length;
+            }
+            sent(text.Substring(at));
+        }
+
         // Whether this text asks for the QSO to be logged. Read off the STORED text, before the
         // expansion above has taken the mark out of it.
         internal static bool CwMacroLogsQso(string text)
@@ -7506,6 +7548,7 @@ namespace HolyLogger
             Style rttyStyle = (Style)FindResource("MsgButtonRttyStyle");
             button.Style = isRtty ? rttyStyle : isCw ? cwStyle : ssbStyle;
             if (isCw && !isRtty) UpdateVoiceMessageButtonHighlight(button, messageNumber);
+            ApplyMsgButtonTip(button, messageNumber);
         }
 
         // -- THE CQ BUTTON AND ITS QUESTION ------------------------------------------------------
@@ -7620,14 +7663,56 @@ namespace HolyLogger
                 UpdateMessageButtonLabel(button, 1, IsCwModeActive());
             }
 
-            if (askQrl)
+            ApplyMsgButtonTip(button, 1);
+        }
+
+        // -- EACH MACRO BUTTON SHOWS ITS OWN MACRO (his request, 2026-12-01) ----------------------------
+        //
+        // In CW and RTTY the mouse over one of the four buttons shows what it sends - the CQ or ANS set in
+        // use, or the RTTY text - in place of the row's general "Send CW text (F5-F8)" tip. The CQ button
+        // says first when the press would ask QRL? instead. In SSB the button has no tip of its own, so the
+        // row's tip about the voice messages shows as before. Built again each time it opens, so a macro
+        // edited a moment ago is the one shown.
+        private bool _msgTipsHooked;
+
+        private void ApplyMsgButtonTip(Button button, int messageNumber)
+        {
+            if (button == null) return;
+
+            if (!_msgTipsHooked)
             {
-                button.ToolTip = "This frequency has not been called on. Pressing this sends "
-                               + CwKeyboardWindow.QrlText() + " instead, to ask whether it is free.";
-                return;
+                _msgTipsHooked = true;
+                var all = new[] { Btn_Msg1, Btn_Msg2, Btn_Msg3, Btn_Msg4 };
+                for (int i = 0; i < all.Length; i++)
+                {
+                    if (all[i] == null) continue;
+                    int n = i + 1;
+                    Button b = all[i];
+                    b.ToolTipOpening += (s, e) => { var tip = MsgButtonTip(n); if (tip != null) b.ToolTip = tip; };
+                }
             }
 
-            button.ClearValue(ToolTipProperty);
+            object content = MsgButtonTip(messageNumber);
+            if (content == null) button.ClearValue(ToolTipProperty);
+            else button.ToolTip = content;
+        }
+
+        private object MsgButtonTip(int messageNumber)
+        {
+            bool isCw = IsCwModeActive();
+            bool isRtty = !isCw && IsRttyModeActive();
+            if (!isCw && !isRtty) return null;
+
+            // What it will key: sent text in bold blue, shortcuts with no value yet in black (AddCwMacroSends).
+            // RTTY texts take the same shortcuts - its sending runs them through ExpandCwMacros too.
+            string text = (isRtty ? GetRttyMessageText(messageNumber) : GetCwMessageText(messageNumber)) ?? string.Empty;
+            var block = new TextBlock { FontSize = 16, Foreground = Brushes.Black };
+            if (!isRtty && messageNumber == 1 && ShouldAskQrlNow())
+                block.Inlines.Add(new Run("Sends " + CwKeyboardWindow.QrlText()
+                                          + " first - this frequency has not been called on yet." + Environment.NewLine));
+            if (text.Trim().Length == 0) block.Inlines.Add(new Run("Empty - right-click to write it."));
+            else AddCwMacroSends(block.Inlines, text.Trim(), ExpandCwMacros);
+            return block;
         }
 
         private bool IsCwModeActive()
