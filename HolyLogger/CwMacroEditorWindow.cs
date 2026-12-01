@@ -56,7 +56,6 @@ namespace HolyLogger
         // The shortcuts frame on the right, and the macro box a click on a shortcut goes into.
         private const double ShortcutsWidth = 470;
         private TextBox _lastMacroBox;
-        private FrameworkElement _generalFrame;
 
         private readonly Func<int, string> _getMsgText;
         private readonly Action<int, string> _setMsgText;
@@ -159,13 +158,16 @@ namespace HolyLogger
                                                      () => _book.Folders.ConvertAll(f => f.Name));
             shortcutsFrame.VerticalAlignment = VerticalAlignment.Top;
             shortcutsFrame.Margin = new Thickness(0, 16, 0, 0);
-            // ITS TOP ON THE GENERAL AND CONTEST FRAMES' TOP (his request, 2026-11-27), not on the heading
-            // above them. Taken from where the General frame really lands, so it stays right whatever the
-            // heading's wrapping makes its height.
+            // ITS BLUE LINE LEVEL WITH THE MACRO SET FRAME'S TOP LINE (his choice, 2026-12-01; until then its
+            // top was on the General and Contest frames' top, 2026-11-27). The "Shortcuts" caption then stands
+            // up beside the tabs. Taken from where both lines really land - the Shortcuts line sits under its
+            // caption, the set frame's under the tabs and the Name box.
+            var shortcutsLine = (FrameworkElement)((Grid)shortcutsFrame).Children[0];
             stack.LayoutUpdated += (s, e) =>
             {
-                if (_generalFrame == null || !_generalFrame.IsVisible) return;
-                double top = _generalFrame.TranslatePoint(new Point(0, 0), setPanel).Y + setPanel.Margin.Top;
+                if (_setFrame == null || !_setFrame.IsVisible || !shortcutsLine.IsVisible) return;
+                double lineInFrame = shortcutsLine.TranslatePoint(new Point(0, 0), shortcutsFrame).Y;
+                double top = _setFrame.TranslatePoint(new Point(0, 0), setPanel).Y + setPanel.Margin.Top - lineInFrame;
                 if (Math.Abs(shortcutsFrame.Margin.Top - top) > 0.5) shortcutsFrame.Margin = new Thickness(0, top, 0, 0);
             };
 
@@ -493,6 +495,194 @@ namespace HolyLogger
             paint();
         }
 
+        // -- A ROW DRAGGED TO ANOTHER PLACE (his request, 2026-12-01) ------------------------------------
+        //
+        // Drag a blue key up or down and drop it on another row of the same frame: the whole row goes there
+        // - its name and its macro (in Contest the one name with both Run and S&P) - and the rows between
+        // close up behind it. Dragged down, they move up one; dragged up, they move down one.
+        //
+        // FROM THE BLUE KEY, NOT THE MACRO BOX: dragging inside a box already means selecting its text. And
+        // only an UP-OR-DOWN drag of half a row starts it, so dragging sideways across a name still selects.
+        // The texts move, not the boxes, so everything else that follows a box (the set-switching colour,
+        // the length checks) follows by itself. Nothing is kept until Save, so Cancel undoes it.
+        private const string RowDragFormat = "HolyLogger.MacroRow";
+
+        private sealed class RowDrag
+        {
+            public Grid Grid;
+            public int From;
+        }
+
+        private static int RowAt(Grid grid, double y)
+        {
+            double top = 0;
+            for (int r = 0; r < grid.RowDefinitions.Count; r++)
+            {
+                top += grid.RowDefinitions[r].ActualHeight;
+                if (y < top) return r;
+            }
+            return -1;
+        }
+
+        private static int ColumnAt(Grid grid, double x)
+        {
+            double left = 0;
+            for (int c = 0; c < grid.ColumnDefinitions.Count; c++)
+            {
+                left += grid.ColumnDefinitions[c].ActualWidth;
+                if (x < left) return c;
+            }
+            return -1;
+        }
+
+        // `rows` data rows, starting at grid row 1 (row 0 is the headings). Each array in `columns` is one
+        // column's boxes, index 0 = the first data row.
+        private static void MakeRowsMovable(Grid grid, int rows, params TextBox[][] columns)
+        {
+            grid.Background = Brushes.Transparent;   // so the gaps between the boxes take the drop too
+            grid.AllowDrop = true;
+
+            // Where the row will land: a red frame round the whole target row.
+            var marker = new Border
+            {
+                BorderBrush = new SolidColorBrush(Color.FromRgb(0xC6, 0x28, 0x28)),
+                BorderThickness = new Thickness(2),
+                CornerRadius = new CornerRadius(4),
+                Margin = new Thickness(-3, -2, 6, 1),
+                IsHitTestVisible = false,
+                Visibility = Visibility.Collapsed
+            };
+            Grid.SetColumnSpan(marker, Math.Max(1, grid.ColumnDefinitions.Count));
+            Panel.SetZIndex(marker, 100);
+            grid.Children.Add(marker);
+
+            // THE MOUSE SAYS SO (his request, 2026-12-01: nothing told him the key could be dragged). Over a
+            // blue key the pointer is the up-and-down arrow - forced, or the name box inside would show its
+            // text-cursor - and the key's tip says what it does. Clicking into the name to type still works.
+            for (int k = 0; k < rows; k++)
+            {
+                FrameworkElement key = columns[0][k];
+                while (key != null && key.Parent != grid) key = key.Parent as FrameworkElement;
+                if (key == null) continue;
+                key.Cursor = System.Windows.Input.Cursors.SizeNS;
+                key.ForceCursor = true;
+                if (key.ToolTip == null) key.ToolTip = "Drag up or down to move this row.";
+            }
+
+            Point? start = null;
+            int from = -1;
+
+            // THE TEXTS MOVE WHILE HE DRAGS, not only the red frame (his request, 2026-12-01: a frame
+            // moving over texts that stay put "is not intuitive at all"). The texts as they were when the
+            // drag began are kept; at each row the mouse passes, the rows are shown as they would be if he
+            // let go there - the carried row in its red frame, the others already shifted. Let go outside
+            // the frame, or Esc, and they go back as they were.
+            string[][] before = null;
+            int shownAt = -1;
+            Action<int> arrange = to =>
+            {
+                if (before == null || to == shownAt) return;
+                shownAt = to;
+                var order = new List<int>();
+                for (int k = 0; k < rows; k++) order.Add(k);
+                order.RemoveAt(from);
+                order.Insert(to, from);
+                for (int c = 0; c < columns.Length; c++)
+                    for (int k = 0; k < rows; k++)
+                        if (columns[c][k].Text != before[c][order[k]]) columns[c][k].Text = before[c][order[k]];
+                Grid.SetRow(marker, to + 1);
+                marker.Visibility = Visibility.Visible;
+            };
+
+            grid.PreviewMouseLeftButtonDown += (s, e) =>
+            {
+                start = null;
+                var p = e.GetPosition(grid);
+                int r = RowAt(grid, p.Y);
+                if (ColumnAt(grid, p.X) == 0 && r >= 1 && r <= rows)
+                {
+                    start = p;
+                    from = r - 1;
+                    // THE FRAME AT ONCE, on the press (his request, 2026-12-01) - before any move, so he
+                    // sees the row is taken hold of. Gone again if he lets go without dragging.
+                    Grid.SetRow(marker, r);
+                    marker.Visibility = Visibility.Visible;
+                }
+            };
+
+            grid.PreviewMouseLeftButtonUp += (s, e) =>
+            {
+                if (start == null) return;
+                start = null;
+                marker.Visibility = Visibility.Collapsed;
+            };
+
+            grid.PreviewMouseMove += (s, e) =>
+            {
+                if (start == null) return;
+                if (e.LeftButton != System.Windows.Input.MouseButtonState.Pressed)
+                {
+                    start = null;
+                    marker.Visibility = Visibility.Collapsed;
+                    return;
+                }
+                if (Math.Abs(e.GetPosition(grid).Y - start.Value.Y) < RowHeight / 2.0) return;
+
+                start = null;
+                System.Windows.Input.Mouse.Capture(null);   // the name box took the mouse to select text
+                before = new string[columns.Length][];
+                for (int c = 0; c < columns.Length; c++)
+                {
+                    before[c] = new string[rows];
+                    for (int k = 0; k < rows; k++) before[c][k] = columns[c][k].Text;
+                }
+                shownAt = -1;
+                arrange(from);   // the frame round the row he picked up, at once
+                var done = DragDrop.DoDragDrop(grid, new DataObject(RowDragFormat, new RowDrag { Grid = grid, From = from }),
+                                               DragDropEffects.Move);
+                if (done == DragDropEffects.None) arrange(from);   // not dropped here: back as they were
+                before = null;
+                marker.Visibility = Visibility.Collapsed;
+            };
+
+            Func<DragEventArgs, int> target = e =>
+            {
+                var drag = e.Data.GetData(RowDragFormat) as RowDrag;
+                if (drag == null || drag.Grid != grid) return -1;
+                int r = RowAt(grid, e.GetPosition(grid).Y);
+                return r >= 1 && r <= rows ? r - 1 : -1;
+            };
+
+            DragEventHandler over = (s, e) =>
+            {
+                if (!e.Data.GetDataPresent(RowDragFormat)) return;
+                e.Handled = true;   // and the boxes underneath do not take it as text dropped into them
+                int to = target(e);
+                e.Effects = to >= 0 ? DragDropEffects.Move : DragDropEffects.None;
+                // Off the rows (the heading, the ; and ' rows): shown back where it came from.
+                arrange(to >= 0 ? to : from);
+            };
+            grid.PreviewDragEnter += over;
+            grid.PreviewDragOver += over;
+
+            grid.PreviewDragLeave += (s, e) =>
+            {
+                var p = e.GetPosition(grid);
+                if (p.X < 0 || p.Y < 0 || p.X >= grid.ActualWidth || p.Y >= grid.ActualHeight)
+                    arrange(from);
+            };
+
+            // The rows already stand as he sees them; dropping keeps them so.
+            grid.PreviewDrop += (s, e) =>
+            {
+                if (!e.Data.GetDataPresent(RowDragFormat)) return;
+                e.Handled = true;
+                int to = target(e);
+                arrange(to >= 0 ? to : from);
+                e.Effects = to >= 0 ? DragDropEffects.Move : DragDropEffects.None;
+            };
+        }
+
         private void RepaintSetKeys()
         {
             foreach (var paint in _setKeyPainters) paint();
@@ -721,6 +911,10 @@ namespace HolyLogger
                 }
             }
 
+            // F1 to F12 only: the ; and ' rows are keys of their own and stay where they are.
+            MakeRowsMovable(offGrid, KeyerButtons, _offLabels, _off);
+            MakeRowsMovable(runGrid, KeyerButtons, _labels, _run, _sp);
+
             var row3 = new Grid();
             row3.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });                    // key
             row3.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(6) });
@@ -751,7 +945,6 @@ namespace HolyLogger
             row3.Children.Add(keys);
 
             var offFrame = SetFrame("General", offGrid);
-            _generalFrame = offFrame;
             Grid.SetColumn(offFrame, 2);
             Grid.SetRow(offFrame, 0);
             row3.Children.Add(offFrame);
@@ -954,6 +1147,9 @@ namespace HolyLogger
                 LinkSetKey(ansCap, _ansLabels[i], _ansTexts[i]);
                 ansGrid.Children.Add(_ansTexts[i]);
             }
+
+            MakeRowsMovable(cqGrid, MsgButtons, _msgLabels, _msgTexts);
+            MakeRowsMovable(ansGrid, MsgButtons, _ansLabels, _ansTexts);
 
             var sets = new Grid();
             sets.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });   // key
