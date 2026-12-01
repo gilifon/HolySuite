@@ -447,16 +447,16 @@ namespace HolyLogger
             System.Windows.Shell.WindowChrome.SetIsHitTestVisibleInChrome(closeBtn, true);
             closeBtn.Click += (s, e) => Close();
 
+            // White on red (his wish, 2026-12-01): the same red keycap as the Undo buttons (Themes\Controls.xaml,
+            // DangerActionButtonStyle) - red at rest, blue under the mouse. 28 high fits the 32 bar.
             var clearBtn = new Button
             {
                 Content = "Clear",
+                Style = Application.Current.Resources["DangerActionButtonStyle"] as Style,
                 FontSize = 16,
-                FontWeight = FontWeights.Bold,
-                Foreground = Brushes.Black,
-                BorderThickness = new Thickness(0),
                 Padding = new Thickness(7, 0, 7, 0),
                 Margin = new Thickness(2, 0, 0, 0),
-                Height = 24,
+                Height = 28,
                 Cursor = System.Windows.Input.Cursors.Hand,
                 ToolTip = "Empty the text and start the speed and the note over"
             };
@@ -500,7 +500,7 @@ namespace HolyLogger
 
             // WHICH READER IS ON SHOW. Two keys in the keyer's own frame, so the pair reads as one
             // question with two answers rather than as two separate switches.
-            _plainBtn = BarButton("Plain", "The arithmetic decoder - no network, and the one that has been on the air longest.");
+            _plainBtn = BarButton("Plain", "The arithmetic decoder - no AI, and the one that has been on the air longest.");
             _networkBtn = RunNetwork ? BarButton("Net", "The neural network. Better on some signals, worse on others.") : null;
             // NEW IS NO LONGER OFFERED (2026-10-17, his decision): our network reads better, so the choice is
             // Plain, Net, or the two at once. CwElementDecoder stays in the source; it is just not run.
@@ -515,9 +515,9 @@ namespace HolyLogger
             // decoder always runs Hybrid, or Plain if the network file is missing or will not load. The
             // buttons are kept for DEVELOPER MODE: Ctrl+Shift+D in this window shows Plain, Net, Both and
             // Hybrid, for trying out an idea; pressed again they go. Not remembered - every start is Hybrid.
-            _mixBtn = CwDeepDecoder.Available ? BarButton("Hybrid", "Plain at once; a few seconds later each letter the network agrees with turns bold, and one it reads differently is corrected (also bold).") : null;
-            _deepBtn = CwDeepDecoder.Available ? BarButton("Net", "The network alone (developer mode).") : null;
-            _bothBtn = CwDeepDecoder.Available ? BarButton("Both", "Plain and the network one above the other (developer mode).") : null;
+            _mixBtn = CwDeepDecoder.Available ? BarButton("Hybrid", "Plain at once; a few seconds later each letter the AI decoder agrees with turns bold, and one it reads differently is corrected (also bold).") : null;
+            _deepBtn = CwDeepDecoder.Available ? BarButton("AI", "The AI decoder alone (developer mode).") : null;
+            _bothBtn = CwDeepDecoder.Available ? BarButton("Both", "Plain and the AI decoder one above the other (developer mode).") : null;
             _plainBtn.Click += (s, e) => ShowWhich(Reader.Plain);
             if (_networkBtn != null) _networkBtn.Click += (s, e) => ShowWhich(Reader.Network);
             if (_mixBtn != null) _mixBtn.Click += (s, e) => ShowWhich(Reader.Mix);
