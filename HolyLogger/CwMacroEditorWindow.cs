@@ -112,7 +112,12 @@ namespace HolyLogger
             };
             // The folders first - the tables below are read from the active one (see InitFolders).
             InitFolders();
-            stack.Children.Add(BuildKeyerTable());
+            // THE KEYER TABLE ON TOP: its green "standard contest texts" button hangs below it, and since the
+            // Macro buttons heading came up beside it (2026-12-01) that heading lay over the button and took
+            // its clicks (measured: the heading's TextBlock was hit at the button's centre).
+            var keyerTable = BuildKeyerTable();
+            Panel.SetZIndex(keyerTable, 1);
+            stack.Children.Add(keyerTable);
             stack.Children.Add(BuildMsgTable());
 
             // THE MACRO SET'S FRAME (his request, 2026-12-01): the tabs' line goes on down the left,
@@ -961,10 +966,13 @@ namespace HolyLogger
             // (his request, 2026-12-01) - the same as the Macro buttons heading below.
             var keyerTitle = SectionTitle("The CW keyer's twelve buttons",
                 // Two lines, not three (2026-12-01): the folder tabs above took the room.
-                "F1 to F12 and the ; and ' keys, while the keyer is open.\nGeneral: the bar on Gen. "
+                "F1 to F12 and the ; and ' keys, while the keyer is open.\nGeneral operation: the bar on Gen. "
                 + "Contest: Run and S&P, sharing one set of names. An empty name shows the macro.",
                 new Thickness(0, 0, 0, 10),
-                "Run", "S&P");
+                // ; and ', F1, F12 and Gen bold too (his requests, 2026-12-01) - each the only one in this note.
+                // F12 BEFORE F1: at the same place the first in the list wins, so "F12" is not cut to "F1".
+                // "Gen." with its dot, so the "Gen" at the start of "General operation" stays plain.
+                "Run", "S&P", ";", "'", "Gen.", "F12", "F1");
             keys.SizeChanged += (s, e) => keyerTitle.Margin = new Thickness(keys.ActualWidth + 6, 0, 0, 10);
             holder.Children.Add(keyerTitle);
             holder.Children.Add(row3);
@@ -1343,12 +1351,29 @@ namespace HolyLogger
             row.Children.Add(_qrlOn);
             row.Children.Add(asking);
             asking.Children.Add(note);
-            asking.Children.Add(_qrlText);
+
+            // DRESSED AS A KEY, like the Button text keys in this window (his request, 2026-12-01) - in the
+            // CQ key's red, the face it wears while it would send this. Paler when Ask is off.
+            var qrlKey = (Border)AsKeycap(_qrlText, _qrlText);
+            var qrlFace = (Border)qrlKey.Child;
+            qrlFace.Background = CwKeyboardWindow.QrlWarningBrush;
+            qrlFace.BorderBrush = FrozenBrush(Color.FromRgb(0xE0, 0x40, 0x40));
+            qrlKey.Background = FrozenBrush(Color.FromRgb(0xB7, 0x2B, 0x2B));
+            // The size of a Button text key: its column less the cells' 10 right margin, its row less 4 below.
+            _qrlText.ClearValue(FrameworkElement.WidthProperty);
+            _qrlText.HorizontalAlignment = HorizontalAlignment.Stretch;   // so the word sits in the middle
+            qrlKey.Width = NameBoxWidth - 10;
+            qrlKey.Height = RowHeight - 4;
+            qrlKey.VerticalAlignment = VerticalAlignment.Center;
+            qrlKey.HorizontalAlignment = HorizontalAlignment.Left;
+            asking.Children.Add(qrlKey);
+            asking.IsEnabledChanged += (s, e) => qrlKey.Opacity = asking.IsEnabled ? 1 : 0.5;
             block.Children.Add(row);
 
             // "ALSO ASK AFTER N MINUTES" IS GONE (his request, 2026-12-01): only a move of the dial asks.
 
             asking.IsEnabled = _qrlOn.IsChecked == true;
+            qrlKey.Opacity = asking.IsEnabled ? 1 : 0.5;
             _qrlOn.Checked += (s, e) => asking.IsEnabled = true;
             _qrlOn.Unchecked += (s, e) => asking.IsEnabled = false;
 

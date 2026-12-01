@@ -4353,9 +4353,10 @@ namespace HolyLogger
         {
             var pairs = new[]
             {
+                // # first (his request, 2026-12-01): the lone key on top, then the three "x or {Y}" rows together.
+                new[] { "#",               "the serial number  (contest mode)" },
                 new[] { "*  or  {MYCALL}", "your Station Callsign" },
                 new[] { "!  or  {CALL}",   "the DX Callsign" },
-                new[] { "#",               "the serial number  (contest mode)" },
                 new[] { "$  or  {EXCH}",   "the rest of your sent exchange  (contest mode)" },
                 new[] { "{ZONE}",          "your CQ zone" },
                 new[] { "{SENTRST}",       "the RST you are sending" },
