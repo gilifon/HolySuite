@@ -1803,6 +1803,38 @@ Environment.NewLine +
                 int code;
                 if (int.TryParse(Convert.ToString(rdr.GetValue(o)), out code)) q.DxccCode = code;
             }
+
+            // THE CONFIRMATION TICKS, for the same reason as qth above: whether a contact is confirmed
+            // belongs to the contact, not to the query that happened to fetch it.
+            //
+            // The reference rows the main window shows from another log (the blue "also worked here"
+            // rows) are read by GetQsosWithCallsignInLog, which fetched 25 fields and none of these -
+            // so a QSO confirmed at LoTW showed its tick in its own log and an empty cell as a blue
+            // row, for the very same contact. Read here, no query can lose them again.
+            //
+            // A reader that has already filled these from its own pre-computed ordinals simply writes
+            // the same values twice; the ordinals come from a cached map, so it costs a lookup.
+            ReadQslFlag(rdr, "lotw_qsl_rcvd",    v => q.LotwQslRcvd = v);
+            ReadQslFlag(rdr, "qrz_qsl_rcvd",     v => q.QrzQslRcvd = v);
+            ReadQslFlag(rdr, "eqsl_qsl_rcvd",    v => q.EqslQslRcvd = v);
+            ReadQslFlag(rdr, "clublog_qsl_rcvd", v => q.ClublogQslRcvd = v);
+            ReadQslFlag(rdr, "paper_qsl_rcvd",   v => q.PaperQslRcvd = v);
+
+            // The dates behind the ticks: the grid's tooltip shows "confirmed on ...", which was blank
+            // on those same rows.
+            if ((o = Ordinal(rdr, "lotw_qsl_rdate")) >= 0)    q.LotwQslRDate = TextAt(rdr, o);
+            if ((o = Ordinal(rdr, "qrz_qsl_rdate")) >= 0)     q.QrzQslRDate = TextAt(rdr, o);
+            if ((o = Ordinal(rdr, "eqsl_qsl_rdate")) >= 0)    q.EqslQslRDate = TextAt(rdr, o);
+            if ((o = Ordinal(rdr, "clublog_qsl_rdate")) >= 0) q.ClublogQslRDate = TextAt(rdr, o);
+        }
+
+        // One confirmation flag: absent column or NULL leaves the QSO as it was, so an old database
+        // that predates the column reads exactly as it did before.
+        private static void ReadQslFlag(SQLiteDataReader rdr, string column, Action<int> set)
+        {
+            int o = Ordinal(rdr, column);
+            if (o < 0 || rdr.IsDBNull(o)) return;
+            set(Convert.ToInt32(rdr.GetValue(o)));
         }
 
         // The write half of ReadActivityFields: binds the same six fields in the same fixed order.
