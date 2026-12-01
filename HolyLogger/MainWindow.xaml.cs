@@ -5452,8 +5452,9 @@ namespace HolyLogger
         // it is sent once and the trailing spaces cost nothing. Here a chunk follows another chunk,
         // and padding would put twenty spaces of silence in the middle of a word.
         //
-        // The Icom form is the one already proven in this program (command 17, sub-command 00, the
-        // text as ASCII bytes). The KY form is the same command the canned messages use, minus the
+        // The Icom form: command 17 and the text as ASCII bytes, NOTHING BETWEEN (Icom's CI-V references for
+        // the IC-7300MK2 and IC-7610: "Command: 17", then the characters). There was a 00 byte there until
+        // 2026-12-01, which is no CW character; a friend's IC-7300 lost the first letter. The KY form is the same command the canned messages use, minus the
         // padding; it has not been tried against a Yaesu, Kenwood or Elecraft here.
         private static string BuildCwChunkCommand(string rigType, string text)
         {
@@ -5466,7 +5467,7 @@ namespace HolyLogger
             if (icomAddress != null)
             {
                 string textHex = string.Join(" ", safe.Select(c => ((byte)c).ToString("X2")));
-                return "FE FE " + icomAddress + " E0 17 00 " + textHex + " FD";
+                return "FE FE " + icomAddress + " E0 17 " + textHex + " FD";
             }
 
             if (KeyedByKyCommand(rigType)) return "KY " + safe + ";";
@@ -7183,7 +7184,7 @@ namespace HolyLogger
                 return "KY " + safe + ";";
             }
 
-            // Icom CI-V: FE FE <addr> E0 17 00 <ASCII bytes as hex> FD
+            // Icom CI-V: FE FE <addr> E0 17 <ASCII bytes as hex> FD - no 00 before the text (see BuildCwChunkCommand).
             string icomAddress = IcomCwAddress(rigType);
             if (icomAddress != null)
             {
@@ -7196,7 +7197,7 @@ namespace HolyLogger
                 if (safe.Length > IcomCwTextLimit) safe = safe.Substring(0, IcomCwTextLimit);
 
                 string textHex = string.Join(" ", safe.Select(c => ((byte)c).ToString("X2")));
-                return "FE FE " + icomAddress + " E0 17 00 " + textHex + " FD";
+                return "FE FE " + icomAddress + " E0 17 " + textHex + " FD";
             }
 
             return null;
