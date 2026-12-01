@@ -213,6 +213,41 @@ namespace HolyLogger
             catch (Exception swallowed) { Log.Swallow(swallowed); }
         }
 
+        // RIGHT-CLICK ON A CALLSIGN TAKES IT OFF (user, 2026-12-01). The press makes the line under the
+        // pointer the current one - the menu then acts on the line being pointed at, not on whatever
+        // was last clicked - and the menu item says which callsign is going.
+        private AlertCall _rightClicked;
+
+        private void Calls_PreviewMouseRightButtonDown(object sender, MouseButtonEventArgs e)
+        {
+            var cell = FindParentCell(e.OriginalSource as DependencyObject);
+            _rightClicked = cell == null ? null : cell.DataContext as AlertCall;
+            if (_rightClicked == null || IsBlank(_rightClicked)) return;
+
+            try
+            {
+                // The line being typed into is closed first: its text would otherwise be written back
+                // after the row had gone.
+                GRD_Calls.CommitEdit(DataGridEditingUnit.Row, true);
+                GRD_Calls.SelectedItem = _rightClicked;
+                if (GRD_Calls.Columns.Count > 0)
+                    GRD_Calls.CurrentCell = new DataGridCellInfo(_rightClicked, GRD_Calls.Columns[0]);
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+        }
+
+        // No menu beside the lines, and none on the empty line at the bottom: there is nothing there
+        // to remove, and a menu that does nothing is worse than no menu.
+        private void Calls_ContextMenuOpening(object sender, ContextMenuEventArgs e)
+        {
+            if (_rightClicked == null || IsBlank(_rightClicked) || !_calls.Contains(_rightClicked))
+            {
+                e.Handled = true;
+                return;
+            }
+            MNU_Remove.Header = "Remove " + (_rightClicked.Call ?? string.Empty).Trim();
+        }
+
         private static DataGridCell FindParentCell(DependencyObject from)
         {
             while (from != null && !(from is DataGridCell))

@@ -30,7 +30,37 @@
                   Background="{DynamicResource GridRowBg}" Foreground="{DynamicResource TextBrush}"
                   BorderBrush="#1565C0" BorderThickness="2"
                   CellEditEnding="Calls_CellEditEnding"
-                  PreviewMouseLeftButtonDown="Calls_PreviewMouseLeftButtonDown">
+                  PreviewMouseLeftButtonDown="Calls_PreviewMouseLeftButtonDown"
+                  PreviewMouseRightButtonDown="Calls_PreviewMouseRightButtonDown"
+                  ContextMenuOpening="Calls_ContextMenuOpening">
+            <!-- RIGHT-CLICK TAKES A CALLSIGN OFF THE LIST (user, 2026-12-01). The Remove button below
+                 does the same thing, but a list is where a man expects to right-click the line itself.
+                 The press first makes the line under the pointer the current one, so the menu always
+                 acts on the line being pointed at. -->
+            <DataGrid.ContextMenu>
+                <ContextMenu x:Name="MNU_Row">
+                    <!-- IT TAKES A CALLSIGN AWAY, so it is red and says so (user, 2026-12-01): white
+                         letters on a red face, darker red under the pointer. Its own template, because
+                         a MenuItem's stock one paints its own highlight over any background set on it. -->
+                    <MenuItem x:Name="MNU_Remove" Header="Remove" FontSize="16" FontWeight="Bold"
+                              Click="BtnRemove_Click">
+                        <MenuItem.Template>
+                            <ControlTemplate TargetType="MenuItem">
+                                <Border x:Name="Face" Background="#C62828" Padding="14,7">
+                                    <ContentPresenter x:Name="Text" ContentSource="Header"
+                                                      TextElement.Foreground="White"
+                                                      VerticalAlignment="Center"/>
+                                </Border>
+                                <ControlTemplate.Triggers>
+                                    <Trigger Property="IsHighlighted" Value="True">
+                                        <Setter TargetName="Face" Property="Background" Value="#8E0000"/>
+                                    </Trigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate>
+                        </MenuItem.Template>
+                    </MenuItem>
+                </ContextMenu>
+            </DataGrid.ContextMenu>
             <!-- The header row wears LogHeaderBg, the same token the main log and the cluster table
                  use (and overridable in View > Color Scheme > Customize Colors), so this table's title
                  bar matches every other one in the program. -->
