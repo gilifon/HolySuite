@@ -167,7 +167,19 @@ namespace HolyLogger
             page.Children.Add(_radioNote);
 
             // ── MICROPHONE ──────────────────────────────────────────────────────────────────────────
-            page.Children.Add(Heading("Microphone", 14));
+            // The heading with a drawn microphone beside it (his request, 2026-12-01).
+            var micHeading = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 14, 0, 6) };
+            var micWord = Heading("Microphone", 0);
+            micWord.Margin = new Thickness(0);
+            micWord.VerticalAlignment = VerticalAlignment.Center;
+            // The same red microphone as on the Record buttons (his choice), a little larger for a heading.
+            var redMic = (FrameworkElement)MicIcon();
+            redMic.LayoutTransform = new ScaleTransform(1.3, 1.3);
+            redMic.VerticalAlignment = VerticalAlignment.Center;
+            redMic.Margin = new Thickness(0, 0, 8, 0);
+            micHeading.Children.Add(redMic);
+            micHeading.Children.Add(micWord);
+            page.Children.Add(micHeading);
             var mic = NewGrid(3);
             _cbMic = new ComboBox { Width = 300, Height = 30, VerticalContentAlignment = VerticalAlignment.Center };
             AddRow(mic, 0, Label("Device"), _cbMic, new TextBlock());
@@ -211,6 +223,10 @@ namespace HolyLogger
                 };
                 renameBtn.Height = 42;
                 renameBtn.Margin = new Thickness(0, 2, 0, 2);
+                // THE MAIN WINDOW'S OWN FORM COLOUR (his pick, 2026-12-01) - taken from the theme, so it
+                // follows his colour scheme exactly as the main window does; the theme's text colour on it.
+                renameBtn.Background = ThemeManager.Brush("FormBg");
+                renameBtn.Foreground = ThemeManager.Brush("TextBrush");
                 renameBtn.VerticalAlignment = VerticalAlignment.Center;
                 renameBtn.Click += (s, e) => { if (_rename != null) _rename(msg); ShowNames(); };
                 _record[n] = SmallButton("Record");
