@@ -3890,7 +3890,9 @@ namespace HolyLogger
             Closed += (s, e) => MacroFolders.Saved -= onSetsSaved;
             // A CLICK LISTS ALL THE SETS to pick the active one from (his request, 2026-12-01).
             folderTag.Cursor = System.Windows.Input.Cursors.Hand;
-            folderTag.ToolTip = "The macro set the keys send from. Click to pick another.";
+            folderTag.ToolTip = "The macro set the keys send from. Click to pick another, right-click to edit the macros.";
+            // Right-click opens CW Macros, as it does on the keys (his request, 2026-12-01).
+            folderTag.PreviewMouseRightButtonUp += (s, e) => { e.Handled = true; ShowMacroEditor(); };
             folderTag.MouseLeftButtonUp += (s, e) =>
             {
                 e.Handled = true;

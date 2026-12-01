@@ -125,9 +125,13 @@ namespace HolyLogger
             {
                 Child = stack,
                 BorderBrush = FolderLineBrush,
-                BorderThickness = new Thickness(2, 0, 2, 2),
-                CornerRadius = new CornerRadius(0, 0, 6, 6),
-                Padding = new Thickness(6, 8, 6, 6)
+                // ITS OWN TOP LINE NOW, so the top-right corner rounds like the other three (his screenshot,
+                // 2026-12-01 - the tabs' line met the side square). Pulled up 2 under the tabs: the tabs
+                // stand on it, and the shown one, drawn over it, hides it as before.
+                BorderThickness = new Thickness(2),
+                CornerRadius = new CornerRadius(0, 6, 6, 6),
+                Padding = new Thickness(6, 8, 6, 6),
+                Margin = new Thickness(0, -2, 0, 0)
             };
             var setPanel = new StackPanel
             {
@@ -135,7 +139,9 @@ namespace HolyLogger
                 Width = 1119 + 16,
                 HorizontalAlignment = HorizontalAlignment.Left
             };
-            setPanel.Children.Add(BuildFolderBar());
+            var folderBar = BuildFolderBar();
+            Panel.SetZIndex(folderBar, 1);
+            setPanel.Children.Add(folderBar);
             setPanel.Children.Add(setFrame);
             // Save and Cancel are in the right column now, at its foot - see below.
 
@@ -1869,16 +1875,9 @@ namespace HolyLogger
             controls.Children.Add(_activeBtn);
             controls.Children.Add(_deleteBtn);
 
-            // The line the tabs stand on; the shown tab hides it under itself, as in Statistics.
-            var line = new Border
-            {
-                BorderBrush = FolderLineBrush,
-                BorderThickness = new Thickness(0, 0, 0, 2),
-                VerticalAlignment = VerticalAlignment.Bottom
-            };
-
+            // The line the tabs stand on is the top of the set's frame below (see the constructor); the
+            // shown tab hides it under itself, as in Statistics.
             var bar = new Grid();
-            bar.Children.Add(line);
             bar.Children.Add(_folderTabs);
             bar.Children.Add(controls);
 

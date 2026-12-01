@@ -2961,6 +2961,13 @@ namespace HolyLogger
             MacroFolders.ShowPickList(TitleMacroSetTag, ActivateMacroFolder);
         }
 
+        // Right-click opens CW Macros, as it does on the Macro buttons (his request, 2026-12-01).
+        private void TitleMacroSetTag_RightClick(object sender, System.Windows.Input.MouseButtonEventArgs e)
+        {
+            e.Handled = true;
+            OpenCwMacroEditor();
+        }
+
         private string _titleMacroSetSeparator = string.Empty;
         public string TitleMacroSetSeparator { get => _titleMacroSetSeparator; private set { _titleMacroSetSeparator = value; OnPropertyChanged("TitleMacroSetSeparator"); } }
         private string _titleMacroSetLabel = string.Empty;
