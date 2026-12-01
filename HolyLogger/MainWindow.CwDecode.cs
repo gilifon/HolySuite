@@ -108,6 +108,7 @@ namespace HolyLogger
                 cwDecodeWindow.DialHz = CwDialHz;
                 cwDecodeWindow.CwSide = CwSideNow;
                 cwDecodeWindow.Show();
+                ApplyAlwaysOnTop();   // its Keep on top arrow, remembered (TopmostCwDecoder)
                 StartCwFilterAsk();
                 RememberCwDecodeOpen(true);
                 TurnOnSideToneToPc();

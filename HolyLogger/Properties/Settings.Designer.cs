@@ -3745,6 +3745,30 @@ namespace HolyLogger.Properties {
                 this["TopmostQrzPhoto"] = value;
             }
         }
+
+        [global::System.Configuration.UserScopedSettingAttribute()]
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
+        [global::System.Configuration.DefaultSettingValueAttribute("False")]
+        public bool TopmostCwDecoder {
+            get {
+                return ((bool)(this["TopmostCwDecoder"]));
+            }
+            set {
+                this["TopmostCwDecoder"] = value;
+            }
+        }
+
+        [global::System.Configuration.UserScopedSettingAttribute()]
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
+        [global::System.Configuration.DefaultSettingValueAttribute("False")]
+        public bool TopmostRttyDecoder {
+            get {
+                return ((bool)(this["TopmostRttyDecoder"]));
+            }
+            set {
+                this["TopmostRttyDecoder"] = value;
+            }
+        }
         
 
         [global::System.Configuration.UserScopedSettingAttribute()]

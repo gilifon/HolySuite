@@ -630,6 +630,60 @@
         </Setter>
     </Style>
 
+    <!-- KEEP ON TOP (KeepOnTopButton in WindowBounds.cs). Log4OM's look, so his friends who use Log4OM
+         know it: a thin up arrow in a small square, and under the mouse a light-blue square with a blue
+         edge and a black arrow - the very colours of Log4OM's (screenshot, 2026-12-01). ON is the same
+         square in solid blue with a white arrow, so it reads as lit in the light and the dark scheme
+         alike. Off and idle it is just the arrow, in the text colour of wherever it stands. -->
+    <Style x:Key="KeepOnTopButtonStyle" TargetType="ToggleButton">
+        <Setter Property="Width" Value="26"/>
+        <Setter Property="Height" Value="26"/>
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="BorderBrush" Value="Transparent"/>
+        <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+        <Setter Property="VerticalAlignment" Value="Center"/>
+        <Setter Property="Focusable" Value="False"/>
+        <Setter Property="Cursor" Value="Arrow"/>
+        <Setter Property="ToolTip" Value="Keep on top"/>
+        <Setter Property="SnapsToDevicePixels" Value="True"/>
+        <Setter Property="UseLayoutRounding" Value="True"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ToggleButton">
+                    <Border x:Name="bd" Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1">
+                        <Canvas Width="16" Height="16" HorizontalAlignment="Center" VerticalAlignment="Center">
+                            <Path x:Name="head" Data="M8,1 L4,6 L12,6 Z" Fill="{TemplateBinding Foreground}"/>
+                            <Rectangle x:Name="shaft" Canvas.Left="7" Canvas.Top="5" Width="2" Height="10"
+                                       Fill="{TemplateBinding Foreground}"/>
+                        </Canvas>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="bd" Property="Background" Value="#CCE8FF"/>
+                            <Setter TargetName="bd" Property="BorderBrush" Value="#0078D7"/>
+                            <Setter TargetName="head" Property="Fill" Value="Black"/>
+                            <Setter TargetName="shaft" Property="Fill" Value="Black"/>
+                        </Trigger>
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter TargetName="bd" Property="Background" Value="#0078D7"/>
+                            <Setter TargetName="bd" Property="BorderBrush" Value="#0078D7"/>
+                            <Setter TargetName="head" Property="Fill" Value="White"/>
+                            <Setter TargetName="shaft" Property="Fill" Value="White"/>
+                        </Trigger>
+                        <MultiTrigger>
+                            <MultiTrigger.Conditions>
+                                <Condition Property="IsChecked" Value="True"/>
+                                <Condition Property="IsMouseOver" Value="True"/>
+                            </MultiTrigger.Conditions>
+                            <Setter TargetName="bd" Property="Background" Value="#1A8CE6"/>
+                        </MultiTrigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
     <Style TargetType="Label">
         <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
     </Style>

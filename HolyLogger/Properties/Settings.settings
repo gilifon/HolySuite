@@ -938,6 +938,12 @@
     <Setting Name="TopmostQrzPhoto" Type="System.Boolean" Scope="User">
       <Value Profile="(Default)">False</Value>
     </Setting>
+    <Setting Name="TopmostCwDecoder" Type="System.Boolean" Scope="User">
+      <Value Profile="(Default)">False</Value>
+    </Setting>
+    <Setting Name="TopmostRttyDecoder" Type="System.Boolean" Scope="User">
+      <Value Profile="(Default)">False</Value>
+    </Setting>
     <Setting Name="RadioPanelBands" Type="System.String" Scope="User">
       <Value Profile="(Default)" />
     </Setting>

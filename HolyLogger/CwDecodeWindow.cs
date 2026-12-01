@@ -662,8 +662,19 @@ namespace HolyLogger
             DockPanel.SetDock(pitchBox, Dock.Left);
             ShowPitchOnBar();
 
+            // Keep on top: Log4OM's up arrow at the top-left (KeepOnTopButton, WindowBounds.cs), remembered
+            // in TopmostCwDecoder (his request, 2026-12-01). Black like everything else on this bar.
+            var keepOnTop = new KeepOnTopButton
+            {
+                SettingName = "TopmostCwDecoder",
+                Foreground = Brushes.Black,
+                Margin = new Thickness(4, 0, 2, 0)
+            };
+            DockPanel.SetDock(keepOnTop, Dock.Left);
+
             var bar = new DockPanel { LastChildFill = false };
             bar.Children.Add(right);
+            bar.Children.Add(keepOnTop);
             bar.Children.Add(icon);
             bar.Children.Add(titleText);
             bar.Children.Add(gearBtn);
@@ -800,7 +811,8 @@ namespace HolyLogger
         // buttons and 739 with the four developer ones; plus the 3 px blue edge each side and a little air.
         // Since the filter waterfall (2026-11-22): its panel plus room for about 25 letters of text beside it.
         // Auto (2026-11-22) took the bar to 566 px (harness): the developer buttons add 236 to that.
-        const double NormalMinWidth = 600, DevMinWidth = 820;
+        // Keep on top (2026-12-01) adds its 26 px arrow and 6 px of margin: 32 more on both.
+        const double NormalMinWidth = 632, DevMinWidth = 852;
         UIElement _whichFrame;
 
         void ToggleDeveloperMode()

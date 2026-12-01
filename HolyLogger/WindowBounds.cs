@@ -279,4 +279,80 @@ namespace HolyLogger
 
 
     }
+
+    // "KEEP ON TOP" - the small up-arrow button at a window's top-left.
+    //
+    // Drawn and named the way Log4OM draws and names its own (a thin black up arrow in a small square,
+    // tooltip "Keep on top"), so the operators who come from Log4OM know it on sight (his request,
+    // 2026-12-01, from a Log4OM screenshot).
+    //
+    // ONE SWITCH, TWO PLACES. It is the same setting as the window's tick in Options > User Interface >
+    // Always on top: a click writes that setting and asks the main window to apply it (ApplyAlwaysOnTop,
+    // which already knows every window and its tick), and the button follows the setting when the tick
+    // is changed in Options. The two can never disagree, and nothing here sets Topmost itself.
+    //
+    // Not focusable: a click must not pull the keyboard away from the callsign box or the CW keyer's
+    // text. Lives in this file, not its own, so the project file did not have to change while VS was open.
+    //
+    // Usage: <local:KeepOnTopButton SettingName="TopmostChannels"/>, or new KeepOnTopButton { SettingName = ... }.
+    // The look is KeepOnTopButtonStyle in Themes/Controls.xaml.
+    public sealed class KeepOnTopButton : System.Windows.Controls.Primitives.ToggleButton
+    {
+        // The name of a bool in Properties.Settings (TopmostMainWindow, TopmostCluster, ...).
+        public string SettingName { get; set; }
+
+        public KeepOnTopButton()
+        {
+            SetResourceReference(StyleProperty, "KeepOnTopButtonStyle");
+
+            // In a WindowChrome title bar Windows takes every press for the caption - the button must
+            // claim its own, as the minimise and close buttons do.
+            System.Windows.Shell.WindowChrome.SetIsHitTestVisibleInChrome(this, true);
+
+            Loaded += (s, e) =>
+            {
+                Properties.Settings.Default.PropertyChanged -= Settings_PropertyChanged;
+                Properties.Settings.Default.PropertyChanged += Settings_PropertyChanged;
+                Refresh();
+            };
+            Unloaded += (s, e) => Properties.Settings.Default.PropertyChanged -= Settings_PropertyChanged;
+        }
+
+        private bool ReadSetting()
+        {
+            if (string.IsNullOrEmpty(SettingName)) return false;
+            try { return (bool)Properties.Settings.Default[SettingName]; }
+            catch (Exception swallowed) { Log.Swallow(swallowed); return false; }
+        }
+
+        private void Refresh()
+        {
+            IsChecked = ReadSetting();
+        }
+
+        private void Settings_PropertyChanged(object sender, System.ComponentModel.PropertyChangedEventArgs e)
+        {
+            if (e == null || string.IsNullOrEmpty(e.PropertyName) || e.PropertyName == SettingName) Refresh();
+        }
+
+        // The setting decides, not the button: flip the setting, and Refresh shows what it now says.
+        protected override void OnToggle()
+        {
+            if (string.IsNullOrEmpty(SettingName)) return;
+            try
+            {
+                Properties.Settings.Default[SettingName] = !ReadSetting();
+                Properties.Settings.Default.Save();
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+            Refresh();
+
+            try
+            {
+                var main = Application.Current != null ? Application.Current.MainWindow as MainWindow : null;
+                if (main != null) main.ApplyAlwaysOnTop();
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+        }
+    }
 }

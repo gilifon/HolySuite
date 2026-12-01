@@ -116,7 +116,9 @@ namespace HolyLogger
             // Clear and the close cross. With the tones centred on the window, each side needs room for the
             // wider of the two outer groups: measured with the widest dial, 432,100.000 kHz, and the gear,
             // 2 x 291 + 141 = 723, plus 6 for the window's edge; a little over that so the groups never touch.
-            MinWidth = 740;
+            // Keep on top (2026-12-01) puts 26 px more on the left side (the arrow and its 4 px, less the 4
+            // it takes back from the name's margin): 2 x 317 + 141 + 6 = 781, so 792 keeps the same air.
+            MinWidth = 792;
             // The bar, the ruler and the lowest the waterfall goes, plus a framed paper with one line of text.
             MinHeight = 32 + RulerHeight + LowestWaterfall + 2 + SplitterHeight + LowestText + SendRowHeight;
             ResizeMode = ResizeMode.CanResize;
@@ -535,8 +537,20 @@ namespace HolyLogger
             System.Windows.Shell.WindowChrome.SetIsHitTestVisibleInChrome(_dial, true);
             DockPanel.SetDock(_dial, Dock.Left);
 
+            // Keep on top: Log4OM's up arrow at the top-left (KeepOnTopButton, WindowBounds.cs), remembered
+            // in TopmostRttyDecoder (his request, 2026-12-01). Black like everything else on this bar; the
+            // name's own 10px margin keeps the gap between them.
+            var keepOnTop = new KeepOnTopButton
+            {
+                SettingName = "TopmostRttyDecoder",
+                Foreground = Brushes.Black,
+                Margin = new Thickness(4, 0, -4, 0)
+            };
+            DockPanel.SetDock(keepOnTop, Dock.Left);
+
             var sides = new DockPanel { LastChildFill = false };
             sides.Children.Add(right);
+            sides.Children.Add(keepOnTop);
             sides.Children.Add(titleText);
             sides.Children.Add(gearBtn);
             sides.Children.Add(_dial);

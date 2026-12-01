@@ -3714,8 +3714,20 @@ namespace HolyLogger
             DockPanel.SetDock(_titleText, Dock.Left);
             RefreshTitle();
 
+            // Keep on top: Log4OM's up arrow at the top-left (KeepOnTopButton, WindowBounds.cs) - the same
+            // switch as Options > User Interface > Always on top. Black like everything else on this
+            // pale bar. LockMinimumWidth measures the bar, so the window's floor grows by it on its own.
+            var keepOnTop = new KeepOnTopButton
+            {
+                SettingName = "TopmostCwKeyer",
+                Foreground = Brushes.Black,
+                Margin = new Thickness(4, 0, 2, 0)
+            };
+            DockPanel.SetDock(keepOnTop, Dock.Left);
+
             var bar = new DockPanel { LastChildFill = false };
             bar.Children.Add(right);
+            bar.Children.Add(keepOnTop);
             bar.Children.Add(keyIcon);
             bar.Children.Add(_titleText);
 

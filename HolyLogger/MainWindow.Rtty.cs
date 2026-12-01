@@ -596,6 +596,7 @@ namespace HolyLogger
                 // A callsign double-clicked in the text goes in the DX Callsign box, as from the CW decoder.
                 rttyDecodeWindow.CallsignChosen += TakeCallsignFromDecode;
                 rttyDecodeWindow.Show();
+                ApplyAlwaysOnTop();   // its Keep on top arrow, remembered (TopmostRttyDecoder)
                 try { UpdateMessageButtonLabels(); } catch (Exception swallowed) { Log.Swallow(swallowed); }
                 try { QueueShowRigParams(); } catch (Exception swallowed) { Log.Swallow(swallowed); }   // the mode box says RTTY
                 // The dial at once, not at the radio's next report.

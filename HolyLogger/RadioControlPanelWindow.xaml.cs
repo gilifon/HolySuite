@@ -238,6 +238,18 @@ namespace HolyLogger
             SettingsFlush.RequestSave();
         }
 
+        // Our own title bar's two buttons (the Windows one was replaced so Keep on top could stand in
+        // it). They do what the Windows buttons did: minimise to the taskbar, and close.
+        private void TitleBar_Minimize_Click(object sender, RoutedEventArgs e)
+        {
+            SystemCommands.MinimizeWindow(this);
+        }
+
+        private void TitleBar_Close_Click(object sender, RoutedEventArgs e)
+        {
+            Close();
+        }
+
         /// <summary>Rebuild the buttons after the frequencies were edited in Options.</summary>
         public void ReloadPresets()
         {

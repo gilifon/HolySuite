@@ -835,7 +835,12 @@ namespace HolyLogger
             buttons.Children.Add(closeBtn);
             DockPanel.SetDock(buttons, Dock.Right);
 
-            var icon = new Image { Source = new BitmapImage(new Uri("Images/crown.png", UriKind.Relative)), Width = 16, Height = 16, Margin = new Thickness(10, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center };
+            // Keep on top: Log4OM's up arrow at the top-left (KeepOnTopButton, WindowBounds.cs) - the same
+            // switch as Options > User Interface > Always on top.
+            var keepOnTop = new KeepOnTopButton { SettingName = "TopmostCluster", Margin = new Thickness(4, 0, 0, 0) };
+            DockPanel.SetDock(keepOnTop, Dock.Left);
+
+            var icon = new Image { Source = new BitmapImage(new Uri("Images/crown.png", UriKind.Relative)), Width = 16, Height = 16, Margin = new Thickness(4, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center };
             // Resource references (not brush snapshots) so the title bar follows a live scheme
             // switch -- a snapshot froze whatever theme was active when the window opened, leaving
             // a dark bar on a light scheme after toggling.
@@ -844,6 +849,7 @@ namespace HolyLogger
 
             var dock = new DockPanel { LastChildFill = true };
             dock.Children.Add(buttons);
+            dock.Children.Add(keepOnTop);
             dock.Children.Add(icon);
             dock.Children.Add(titleText);
 

@@ -13337,6 +13337,10 @@ namespace HolyLogger
             SetTopmost(_channelsWindow, s.TopmostChannels);
             SetTopmost(cwKeyboard, s.TopmostCwKeyer);
             SetTopmost(qrzPhotoWindow, s.TopmostQrzPhoto);
+            // The two decoders have no tick in Options - only their Keep on top arrow (his request,
+            // 2026-12-01) - but they are remembered and applied the same way.
+            SetTopmost(cwDecodeWindow, s.TopmostCwDecoder);
+            SetTopmost(rttyDecodeWindow, s.TopmostRttyDecoder);
         }
 
         private static void SetTopmost(Window w, bool on)

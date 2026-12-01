@@ -1,6 +1,7 @@
 ﻿<Window x:Class="HolyLogger.QRZPhotoWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="clr-namespace:HolyLogger"
     Title="QRZ Photo" Width="420" Height="320" MinWidth="220" MinHeight="180" ResizeMode="CanResize" WindowStyle="SingleBorderWindow"
     WindowStartupLocation="Manual" ShowActivated="False" Background="White" KeyDown="Window_KeyDown" Loaded="Window_Loaded" Closing="Window_Closing" MouseLeftButtonDown="Window_MouseLeftButtonDown">
     <Border Margin="0" Padding="0" BorderBrush="#7A95A8" BorderThickness="1" CornerRadius="0" Background="White">
@@ -8,6 +9,12 @@
             <Image x:Name="PhotoImage" Stretch="Uniform" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Margin="2"/>
             <TextBlock x:Name="StatusText" Text="Loading QRZ photo..." Foreground="#567" FontSize="16" TextAlignment="Center" Visibility="Collapsed"
                        Background="#FFF" Opacity="0.9" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            <!-- Keep on top: Log4OM's up arrow at the top-left (KeepOnTopButton, WindowBounds.cs). This
+                 window has the plain Windows title bar, which takes no buttons, so it stands in the
+                 corner over the photo - black on a half-white square, so it shows on any picture.
+                 The same switch as Options > User Interface > Always on top. -->
+            <local:KeepOnTopButton SettingName="TopmostQrzPhoto" Foreground="Black" Background="#B0FFFFFF"
+                                   HorizontalAlignment="Left" VerticalAlignment="Top" Margin="3"/>
         </Grid>
     </Border>
 </Window>
