@@ -109,7 +109,6 @@ namespace HolyLogger
                 try
                 {
                     if (!AudioMessages.UsePc) StopPcMessage();
-                    _txAudioOkFor = null;   // switched: the next Msg press asks the radio again
                     UpdateMessageButtonLabels();
                     UpdateVoiceMessageAvailabilityState();
                 }
@@ -230,7 +229,7 @@ namespace HolyLogger
             }
 
             if (!RadioCardReady(n, "Voice Message")) return;
-            if (!await RadioTxAudioAllowsSend()) return;
+            if (!await SetRadioInputForPcSound()) return;
 
             short[] samples; int rate;
             if (!AudioMessages.Load(n, out samples, out rate))
@@ -451,24 +450,27 @@ namespace HolyLogger
             catch (Exception ex) { Log.Warn(VoiceMsgTag + "reading the radio's transmit state failed: " + ex.GetType().Name + ": " + ex.Message); }
         }
 
-        // ── WILL THE RADIO PUT THE COMPUTER'S SOUND ON THE AIR? (his request, 2026-11-27) ─────────────
+        // ── THE RADIO TAKES ONLY THE COMPUTER'S SOUND WHILE A MESSAGE PLAYS (his request, 2026-12-01) ──
         //
-        // A friend's IC-7300 went to transmit and sent nothing. In plain USB/LSB the radio takes its
+        // A friend's IC-7300 went to transmit and sent nothing: in plain USB/LSB the radio takes its
         // transmit sound from the input chosen in its own menu, and the IC-7300's factory setting is
-        // MIC,ACC - not USB. So while the Msg buttons play from this computer, the radio is ASKED which
-        // input it uses, and when the computer's sound is not among them he is told what to change and
-        // where. Only told: HolyLogger never changes it itself - it is the radio owner's setting, and on
-        // some radios it also decides whether his microphone works in SSB.
+        // MIC,ACC. Until 2026-11-30 HolyLogger only read that setting and told him what to change. And
+        // MIC,USB - the right setting for everyday use - puts the shack's noise from the microphone on top
+        // of the message.
         //
-        // WHEN (his rule, 2026-11-27, changed the same day): ONLY WHEN A Msg BUTTON IS PRESSED to send a
-        // recording from this computer - a user who never uses the buttons is never bothered. Wrong:
-        // the warning, and nothing is sent (it would go out silent). Read again on the next press, so
-        // once he fixes the radio the press just sends. Right (or not askable): not asked again while
-        // the radio stays connected, so later presses do not wait for it.
+        // SO NOW, FOR EACH MESSAGE (his rule, 2026-12-01): the radio's SSB input is read, set to USB ALONE
+        // just before the transmitter goes on, and put back to exactly what it was when the message ends -
+        // so the message goes out free of room noise, and his microphone works as before the moment it
+        // is over. Read back after every change, so a radio that did not take it is caught.
+        //
+        // PUT BACK WHATEVER HAPPENS. The old values are written to Audio Messages' settings BEFORE the
+        // radio is changed and cleared only once they are back. A lost CAT link puts them back when the
+        // radio answers again (the 5-second tick); a crash puts them back at the next start - but only if
+        // the item still reads USB alone, so a change he made by hand in between is left alone.
         //
         // ONLY WHEN THE SOUND GOES IN BY THE RADIO'S OWN USB - the card to the radio is the radio's
         // "USB Audio CODEC". Any other card means an interface box into MIC, ACC or the rear DATA jack,
-        // which is right for those radios, and HolyLogger cannot see which, so nothing is said.
+        // which is right for those radios, and HolyLogger cannot see which, so nothing is touched.
         //
         // EACH FROM THE MAKER'S OWN DOCUMENT (copies in his Downloads\Radio Manuals):
         //   IC-7300    Full Manual A7292-4EX-5: 1A 05 0066 "MOD input connector during DATA OFF"
@@ -492,6 +494,7 @@ namespace HolyLogger
             public string[] Values;   // what each value means, in the radio's words
             public int[] Good;        // the values that let the USB sound through
             public string SetTo;      // what to choose
+            public int UsbOnly;       // the value that takes the USB sound and nothing else - set for a message
         }
 
         sealed class TxAudioRadio
@@ -512,87 +515,120 @@ namespace HolyLogger
             new TxAudioRadio { Key = "IC7300MK2", Name = "IC-7300MK2", Icom = true, Items = new[] { new TxAudioItem {
                 Path = "MENU > SET > Connectors > MOD Input > DATA OFF MOD", Ask = "00 84",
                 Values = new[] { "MIC", "USB", "ACC", "MIC,USB", "MIC,ACC", "LAN" }, Good = new[] { 1, 3 },
-                SetTo = "MIC,USB (or USB)" } } },
+                SetTo = "MIC,USB (or USB)", UsbOnly = 1 } } },
             new TxAudioRadio { Key = "IC7300", Name = "IC-7300", Icom = true,
                 Note = "On the IC-7300 the microphone does not work in SSB while this is USB.",
                 Items = new[] { new TxAudioItem {
                 Path = "MENU > SET > Connectors > DATA OFF MOD", Ask = "00 66",
-                Values = new[] { "MIC", "ACC", "MIC,ACC", "USB" }, Good = new[] { 3 }, SetTo = "USB" } } },
+                Values = new[] { "MIC", "ACC", "MIC,ACC", "USB" }, Good = new[] { 3 }, SetTo = "USB", UsbOnly = 3 } } },
             new TxAudioRadio { Key = "IC7610", Name = "IC-7610", Icom = true, Tested = true /* his, 2026-11-27 */, Items = new[] { new TxAudioItem {
                 Path = "MENU > SET > Connectors > MOD Input > DATA OFF MOD", Ask = "00 91",
-                Values = IcomModInputs, Good = new[] { 3, 4 }, SetTo = "MIC,USB (or USB)" } } },
+                Values = IcomModInputs, Good = new[] { 3, 4 }, SetTo = "MIC,USB (or USB)", UsbOnly = 3 } } },
             new TxAudioRadio { Key = "IC9700", Name = "IC-9700", Icom = true, Items = new[] { new TxAudioItem {
                 Path = "MENU > SET > Connectors > MOD Input > DATA OFF MOD", Ask = "01 15",
-                Values = IcomModInputs, Good = new[] { 3, 4 }, SetTo = "MIC,USB (or USB)" } } },
+                Values = IcomModInputs, Good = new[] { 3, 4 }, SetTo = "MIC,USB (or USB)", UsbOnly = 3 } } },
             new TxAudioRadio { Key = "FTDX101", Name = "FTDX101", Icom = false,
                 Note = "While SSB MOD SOURCE is REAR, the microphone does not work in SSB.",
                 Items = new[] {
                 new TxAudioItem { Path = "MENU > RADIO SETTING > MODE SSB > SSB MOD SOURCE", Ask = "EX010111;",
-                                  Values = new[] { "MIC", "REAR" }, Good = new[] { 1 }, SetTo = "REAR" },
+                                  Values = new[] { "MIC", "REAR" }, Good = new[] { 1 }, SetTo = "REAR", UsbOnly = 1 },
                 new TxAudioItem { Path = "MENU > RADIO SETTING > MODE SSB > REAR SELECT", Ask = "EX010112;",
-                                  Values = new[] { "DATA", "USB" }, Good = new[] { 1 }, SetTo = "USB" } } },
+                                  Values = new[] { "DATA", "USB" }, Good = new[] { 1 }, SetTo = "USB", UsbOnly = 1 } } },
             new TxAudioRadio { Key = "FTDX10", Name = "FTDX10", Icom = false,
                 Note = "While SSB MOD SOURCE is REAR, the microphone does not work in SSB.",
                 Items = new[] {
                 new TxAudioItem { Path = "MENU > RADIO SETTING > MODE SSB > SSB MOD SOURCE", Ask = "EX010113;",
-                                  Values = new[] { "MIC", "REAR" }, Good = new[] { 1 }, SetTo = "REAR" },
+                                  Values = new[] { "MIC", "REAR" }, Good = new[] { 1 }, SetTo = "REAR", UsbOnly = 1 },
                 new TxAudioItem { Path = "MENU > RADIO SETTING > MODE SSB > REAR SELECT", Ask = "EX010114;",
-                                  Values = new[] { "DATA", "USB" }, Good = new[] { 1 }, SetTo = "USB" } } },
+                                  Values = new[] { "DATA", "USB" }, Good = new[] { 1 }, SetTo = "USB", UsbOnly = 1 } } },
             new TxAudioRadio { Key = "FT991A", Name = "FT-991A", Icom = false,
                 Note = "While SSB MIC SELECT is REAR, the microphone does not work in SSB.",
                 Items = new[] {
                 new TxAudioItem { Path = "MENU 106 SSB MIC SELECT", Ask = "EX106;",
-                                  Values = new[] { "MIC", "REAR" }, Good = new[] { 1 }, SetTo = "REAR" },
+                                  Values = new[] { "MIC", "REAR" }, Good = new[] { 1 }, SetTo = "REAR", UsbOnly = 1 },
                 new TxAudioItem { Path = "MENU 109 SSB PORT SELECT", Ask = "EX109;",
-                                  Values = new[] { "DATA", "USB" }, Good = new[] { 1 }, SetTo = "USB" } } },
+                                  Values = new[] { "DATA", "USB" }, Good = new[] { 1 }, SetTo = "USB", UsbOnly = 1 } } },
         };
 
-        string _txAudioOkFor;          // read as right (or not askable) on this connection; null = ask on the next press
         bool _txAudioChecking;
 
-        // From the 5-second timer: the radio went away, so the next press asks again.
+        // One at a time: setting the radio for a message and putting it back never run together, so a
+        // quick second press can never take the USB value HolyLogger set as "the old value".
+        readonly System.Threading.SemaphoreSlim _txAudioGate = new System.Threading.SemaphoreSlim(1, 1);
+
+        // From the 5-second timer: the radio went away, so the next press asks again; the radio is here,
+        // so anything left to put back from a lost link or a crash is put back now.
         void ForgetRadioTxAudioWhenOffline()
         {
-            try { if (!IsCatLive()) _txAudioOkFor = null; }
+            try
+            {
+                if (!IsCatLive()) return;
+                if (AudioMessages.Settings.PendingRadioRestore != null && _pcMsgNumber == 0 && !_txAudioChecking
+                    && _txAudioGate.CurrentCount > 0)
+                    PutBackLeftoverRadioInput();
+            }
             catch (Exception swallowed) { Log.Swallow(swallowed); }
         }
 
-        // Asked by a Msg press before it sends. False only when the radio ANSWERED with a setting that
-        // will not take the computer's sound - then he has been told what to change. Anything else
-        // (no CAT, a radio not in the list, another sound card, no answer) lets the press send.
-        async System.Threading.Tasks.Task<bool> RadioTxAudioAllowsSend()
+        TxAudioRadio TxAudioRadioFor(string rigType)
         {
+            string key = VoiceModelKey(rigType);
+            foreach (var r in TxAudioRadios)
+                if (key.StartsWith(r.Key, StringComparison.Ordinal)) return r;
+            return null;
+        }
+
+        async System.Threading.Tasks.Task<int> ReadTxAudioItem(TxAudioRadio radio, TxAudioItem item, string address, bool? echo)
+        {
+            return radio.Icom
+                ? await AskRig(Rig, "FE FE " + address + " E0 1A 05 " + item.Ask + " FD", (echo == false ? 0 : 9) + 10, string.Empty, IcomValueOf(item.Ask))
+                : await AskRig(Rig, item.Ask, 0, ";", AsciiNumberAfter(item.Ask.TrimEnd(';')));
+        }
+
+        // The set command is the read command with the value added - the makers' own documents:
+        // Icom 1A 05 <item> <value> (each radio's CI-V guide), Yaesu EX<item><value>; with one digit for
+        // these items (FTDX101 / FTDX10 CAT Reference "EX P1 P2 P3 P4;", FT-991A "EX P1 P2;").
+        // True only when the radio reads back the value that was sent.
+        async System.Threading.Tasks.Task<bool> WriteTxAudioItem(TxAudioRadio radio, TxAudioItem item, string address, bool? echo, int value)
+        {
+            string cmd = radio.Icom
+                ? "FE FE " + address + " E0 1A 05 " + item.Ask + " " + value.ToString("00") + " FD"
+                : item.Ask.TrimEnd(';') + value + ";";
+            if (!SendToRig(Rig, cmd, 0)) return false;
+            int now = await ReadTxAudioItem(radio, item, address, echo);
+            return now == value;
+        }
+
+        static string TxAudioValueName(TxAudioItem item, int v)
+        {
+            return v >= 0 && v < item.Values.Length ? item.Values[v] : "(" + v + ")";
+        }
+
+        // Asked by a Msg press (and Play) before the transmitter goes on. False only when the radio did
+        // not take the change - then he has been told, and nothing is sent. Anything else (no CAT, a radio
+        // not in the list, another sound card, no answer) lets the press send as before.
+        async System.Threading.Tasks.Task<bool> SetRadioInputForPcSound()
+        {
+            if (_txAudioChecking) return false;
+            _txAudioChecking = true;
+            bool gated = false;
             try
             {
                 if (!IsCatLive()) return true;
                 string rigType = NormalizeRigType(Rig.RigType);
-                if (string.Equals(_txAudioOkFor, rigType, StringComparison.OrdinalIgnoreCase)) return true;
-                bool ok = await CheckRadioTxAudio(rigType);
-                if (ok) _txAudioOkFor = rigType;
-                return ok;
-            }
-            catch (Exception swallowed) { Log.Swallow(swallowed); return true; }
-        }
+                // READ ON EVERY PRESS: the old value is always the radio's own for THIS message.
 
-        async System.Threading.Tasks.Task<bool> CheckRadioTxAudio(string rigType)
-        {
-            _txAudioChecking = true;
-            try
-            {
-                string key = VoiceModelKey(rigType);
-                TxAudioRadio radio = null;
-                foreach (var r in TxAudioRadios)
-                    if (key.StartsWith(r.Key, StringComparison.Ordinal)) { radio = r; break; }
+                var radio = TxAudioRadioFor(rigType);
                 if (radio == null)
                 {
-                    Log.Warn(VoiceMsgTag + "radio sound check: " + rigType + " is not in the list of radios HolyLogger knows how to ask");
+                    Log.Warn(VoiceMsgTag + "radio input: " + rigType + " is not in the list of radios HolyLogger knows how to set");
                     return true;
                 }
 
                 string card = AudioMessages.Settings.RadioDevice ?? string.Empty;
                 if (card.IndexOf("USB Audio CODEC", StringComparison.OrdinalIgnoreCase) < 0)
                 {
-                    Log.Warn(VoiceMsgTag + "radio sound check: not asked - the card to the radio (" + (card.Length == 0 ? "none" : card)
+                    Log.Warn(VoiceMsgTag + "radio input: not touched - the card to the radio (" + (card.Length == 0 ? "none" : card)
                              + ") is not the radio's own USB sound");
                     return true;
                 }
@@ -600,50 +636,157 @@ namespace HolyLogger
                 string address = radio.Icom ? GetIcomCivAddress(rigType) : null;
                 if (radio.Icom && address == null)
                 {
-                    Log.Warn(VoiceMsgTag + "radio sound check: no CI-V address for " + rigType);
+                    Log.Warn(VoiceMsgTag + "radio input: no CI-V address for " + rigType);
                     return true;
                 }
                 bool? echo = radio.Icom ? IcomEchoesCommands(rigType) : null;
 
-                var wrong = new System.Collections.Generic.List<string>();
+                await _txAudioGate.WaitAsync();
+                gated = true;
+
+                // A record still waiting to be put back (the last message ended a moment ago) holds the
+                // TRUE old values - the radio reads USB now only because HolyLogger set it.
+                var cfg = AudioMessages.Settings;
+                var record = cfg.PendingRadioRestore;
+                if (record != null && !string.Equals(record.Radio, rigType, StringComparison.OrdinalIgnoreCase)) record = null;
+                if (record == null) record = new AudioMessages.RadioInputRestore { Radio = rigType };
+
                 foreach (var item in radio.Items)
                 {
-                    int v = radio.Icom
-                        ? await AskRig(Rig, "FE FE " + address + " E0 1A 05 " + item.Ask + " FD", (echo == false ? 0 : 9) + 10, string.Empty, IcomValueOf(item.Ask))
-                        : await AskRig(Rig, item.Ask, 0, ";", AsciiNumberAfter(item.Ask.TrimEnd(';')));
-                    string now = v >= 0 && v < item.Values.Length ? item.Values[v] : v < 0 ? "(no answer)" : "(" + v + ")";
-                    bool good = v >= 0 && Array.IndexOf(item.Good, v) >= 0;
-                    Log.Warn(VoiceMsgTag + "radio sound check: " + radio.Name + " " + item.Path + " = " + now + (good ? " - right" : v < 0 ? "" : " - WRONG"));
-                    if (v < 0) return true;     // no answer: say nothing rather than something wrong
-                    if (!good) wrong.Add(item.Path + "\n    now: " + now + " - set it to: " + item.SetTo);
+                    int v = await ReadTxAudioItem(radio, item, address, echo);
+                    Log.Warn(VoiceMsgTag + "radio input: " + radio.Name + " " + item.Path + " = " + (v < 0 ? "(no answer)" : TxAudioValueName(item, v)));
+                    if (v < 0) return true;              // no answer: send as before, touch nothing more
+                    if (v == item.UsbOnly) continue;      // already USB alone
+
+                    // Written down BEFORE the radio is changed (see PendingRadioRestore).
+                    if (!record.Asks.Contains(item.Ask)) { record.Asks.Add(item.Ask); record.Values.Add(v); }
+                    cfg.PendingRadioRestore = record;
+                    AudioMessages.SaveSettings();
+
+                    bool ok = await WriteTxAudioItem(radio, item, address, echo, item.UsbOnly);
+                    Log.Warn(VoiceMsgTag + "radio input: " + item.Path + " set to " + TxAudioValueName(item, item.UsbOnly)
+                             + " for the message - " + (ok ? "the radio took it" : "THE RADIO DID NOT TAKE IT"));
+                    if (!ok)
+                    {
+                        _txAudioGate.Release();
+                        gated = false;
+                        await PutBackRadioInput(false);
+                        HolyMessageBox.ShowWarning("Your " + radio.Name + " did not take this change:\n" + item.Path
+                            + "\n    set it to: " + item.SetTo + "\n\nNothing was sent.", "Voice Message", this, fitLongestLine: true);
+                        return false;
+                    }
                 }
-                if (wrong.Count == 0) return true;
 
-                string said = "Your " + radio.Name + " will not transmit the sound from this computer in SSB.\n\n"
-                    + "Change this on the radio:\n" + string.Join("\n", wrong)
-                    + (radio.Note != null ? "\n\n" + radio.Note : string.Empty);
-
-                if (radio.Tested)
-                {
-                    Log.Warn(VoiceMsgTag + "NOT SENT: the radio will not take the sound from this computer - told him what to change");
-                    HolyMessageBox.ShowWarning(said + "\n\nNothing was sent.",
-                        "Voice Message", this, fitLongestLine: true);   // a menu path is read whole, not split
-                    return false;
-                }
-
-                // NOT YET TRIED ON THIS RADIO (his rule, 2026-11-27): read from the maker's document only, so
-                // a misread item could say "wrong" when it is right. Then he can send anyway - the cost of
-                // a mistake here is one click, not a button that never works. Enter does NOT send.
-                bool anyway = HolyMessageBox.ShowConfirm(
-                    said + "\n\nIf this setting is already right on your radio, press Send anyway.",
-                    "Voice Message", HolyMsgType.Warning, this,
-                    yesText: "Send anyway", noText: "Don't send", fitLongestLine: true, enterSaysNo: true);
-                Log.Warn(VoiceMsgTag + (anyway ? "the radio reads wrong, he chose Send anyway (" + radio.Name + " not yet tested)"
-                                               : "NOT SENT: the radio will not take the sound from this computer - told him what to change"));
-                return anyway;
+                if (record.Asks.Count == 0 && cfg.PendingRadioRestore != null) { cfg.PendingRadioRestore = null; AudioMessages.SaveSettings(); }
+                return true;
             }
             catch (Exception ex) { Log.Swallow(ex); return true; }
-            finally { _txAudioChecking = false; }
+            finally
+            {
+                if (gated) _txAudioGate.Release();
+                _txAudioChecking = false;
+            }
+        }
+
+        // When a message ends. A moment first, so the transmitter is back on receive before the menu
+        // is touched.
+        async void PutBackRadioInputAfterMessage()
+        {
+            try
+            {
+                await System.Threading.Tasks.Task.Delay(300);
+                await PutBackRadioInput(false);
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+        }
+
+        async void PutBackLeftoverRadioInput()
+        {
+            try { await PutBackRadioInput(true); }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+        }
+
+        // Puts back what SetRadioInputForPcSound changed. leftover: from a lost link or a crash - then
+        // only an item that still reads USB alone is put back (one he changed by hand in between is his).
+        async System.Threading.Tasks.Task PutBackRadioInput(bool leftover)
+        {
+            await _txAudioGate.WaitAsync();
+            try
+            {
+                if (_pcMsgNumber != 0) return;           // another message is going out: its end puts it back
+                var cfg = AudioMessages.Settings;
+                var record = cfg.PendingRadioRestore;
+                if (record == null) return;
+                if (!IsCatLive()) return;                // kept, and put back when the radio answers again
+                string rigType = NormalizeRigType(Rig.RigType);
+                if (!string.Equals(record.Radio, rigType, StringComparison.OrdinalIgnoreCase)) return;   // that radio's, for later
+
+                var radio = TxAudioRadioFor(rigType);
+                string address = radio != null && radio.Icom ? GetIcomCivAddress(rigType) : null;
+                if (radio == null || (radio.Icom && address == null)) { cfg.PendingRadioRestore = null; AudioMessages.SaveSettings(); return; }
+                bool? echo = radio.Icom ? IcomEchoesCommands(rigType) : null;
+
+                var failed = new System.Collections.Generic.List<string>();
+                for (int i = 0; i < record.Asks.Count && i < record.Values.Count; i++)
+                {
+                    TxAudioItem item = null;
+                    foreach (var it in radio.Items) if (it.Ask == record.Asks[i]) item = it;
+                    if (item == null) continue;
+                    int old = record.Values[i];
+
+                    if (leftover)
+                    {
+                        int now = await ReadTxAudioItem(radio, item, address, echo);
+                        if (now < 0) return;             // no answer: keep the record, try again later
+                        if (now != item.UsbOnly)
+                        {
+                            Log.Warn(VoiceMsgTag + "radio input: " + item.Path + " left as it is (" + TxAudioValueName(item, now) + ") - changed since");
+                            continue;
+                        }
+                    }
+
+                    bool ok = await WriteTxAudioItem(radio, item, address, echo, old)
+                           || await WriteTxAudioItem(radio, item, address, echo, old);    // once more
+                    Log.Warn(VoiceMsgTag + "radio input: " + item.Path + " put back to " + TxAudioValueName(item, old)
+                             + (ok ? "" : " - THE RADIO DID NOT TAKE IT"));
+                    if (!ok) failed.Add(item.Path + "\n    set it back to: " + TxAudioValueName(item, old));
+                }
+
+                cfg.PendingRadioRestore = null;
+                AudioMessages.SaveSettings();
+
+                if (failed.Count > 0)
+                    HolyMessageBox.ShowWarning("HolyLogger could not put this back on your " + radio.Name + " after the message:\n"
+                        + string.Join("\n", failed) + "\n\nUntil it is set back, your microphone may not work in SSB.",
+                        "Voice Message", this, fitLongestLine: true);
+            }
+            finally { _txAudioGate.Release(); }
+        }
+
+        // HolyLogger is closing: no time to wait for answers, so the old values are only sent. The record
+        // is kept - at the next start the leftover check reads each item and puts back any still on USB.
+        void PutBackRadioInputNow()
+        {
+            try
+            {
+                var record = AudioMessages.Settings.PendingRadioRestore;
+                if (record == null || !IsCatLive()) return;
+                string rigType = NormalizeRigType(Rig.RigType);
+                if (!string.Equals(record.Radio, rigType, StringComparison.OrdinalIgnoreCase)) return;
+                var radio = TxAudioRadioFor(rigType);
+                string address = radio != null && radio.Icom ? GetIcomCivAddress(rigType) : null;
+                if (radio == null || (radio.Icom && address == null)) return;
+                for (int i = 0; i < record.Asks.Count && i < record.Values.Count; i++)
+                {
+                    foreach (var item in radio.Items)
+                        if (item.Ask == record.Asks[i])
+                            SendToRig(Rig, radio.Icom
+                                ? "FE FE " + address + " E0 1A 05 " + item.Ask + " " + record.Values[i].ToString("00") + " FD"
+                                : item.Ask.TrimEnd(';') + record.Values[i] + ";", 0);
+                }
+                Log.Warn(VoiceMsgTag + "radio input: closing - the old values sent back to the radio");
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
         }
 
         /// <summary>
@@ -684,6 +827,8 @@ namespace HolyLogger
             // ALWAYS BACK TO RECEIVE, whatever happened: a transmitter left on is the one thing that
             // must never come out of this.
             if (_pcMsgKeyed || _pttPort != null) UnkeyRadio();
+            // And the radio's own SSB input back to what it was before the message.
+            if (!_isShutdownCleanupDone && AudioMessages.Settings.PendingRadioRestore != null) PutBackRadioInputAfterMessage();
             try { UpdateVoiceMessageButtonHighlight(); PaintQsoAudioBar(); }
             catch (Exception swallowed) { Log.Swallow(swallowed); }
         }
@@ -1029,7 +1174,7 @@ namespace HolyLogger
         // PLAY or Esc stops it. Starting one stops the other.
         AudioClipPlayer _qsoListenPlayer;
 
-        private void QsoPlay_Click(object sender, RoutedEventArgs e)
+        private async void QsoPlay_Click(object sender, RoutedEventArgs e)
         {
             // A second press while it plays stops it, like a Msg button.
             if (_pcMsgNumber == QsoPlayNumber) { StopPcMessage(); return; }
@@ -1083,6 +1228,9 @@ namespace HolyLogger
             // One at a time: a Msg going out, or a recording being listened to, stops first.
             if (_pcMsgNumber != 0) StopPcMessage();
             StopQsoListen();
+
+            // The radio's SSB input to USB alone for it, like a Msg key (put back when it ends).
+            if (transmit && !await SetRadioInputForPcSound()) return;
 
             if (transmit) SendClipOnAir(samples, rate, QsoPlayNumber, title);
             else ListenToClip(samples, rate);

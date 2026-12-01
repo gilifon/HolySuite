@@ -72,6 +72,19 @@ namespace HolyLogger
             // keeps its own names (VoiceMsgLabelsJson); these are a second set, so switching the source
             // switches the names. Null until first used, when they start as copies of the radio names.
             public List<string> PcButtonNames { get; set; }
+
+            // THE RADIO MENU ITEMS HOLYLOGGER SWITCHED TO "USB ALONE" FOR A MESSAGE, and what each was
+            // before (his request, 2026-12-01). Written BEFORE the radio is changed and cleared only once
+            // the old values are back, so a crash or a lost CAT link in the middle still gets them put back
+            // - see MainWindow.AudioMessages, PutBackRadioInput.
+            public RadioInputRestore PendingRadioRestore { get; set; }
+        }
+
+        public sealed class RadioInputRestore
+        {
+            public string Radio { get; set; }                         // the radio's name as OmniRig gives it
+            public List<string> Asks { get; set; } = new List<string>();   // TxAudioItem.Ask of each changed item
+            public List<int> Values { get; set; } = new List<int>();       // its value before HolyLogger changed it
         }
 
         public const string PttCat = "CAT", PttPort = "PORT", PttVox = "VOX";

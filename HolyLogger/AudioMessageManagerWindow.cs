@@ -287,7 +287,12 @@ namespace HolyLogger
             // NEW RADIOS AND OLD ONES (his request, 2026-11-25). A radio with no USB sound - an FT-897, say -
             // takes the PC's sound through an interface box into its microphone jack; its DATA jack input
             // is documented for DIG mode only, and these buttons play in SSB.
-            var radioHint = Muted("Radio with USB: set it to take its transmit sound from USB (a menu setting on the radio). "
+            // ICOM IC-7300/7300MK2/7610/9700, YAESU FTDX101/FTDX10/FT-991A: HolyLogger sets their SSB input to
+            // USB alone for each message and puts it back after (his request, 2026-12-01 - see
+            // MainWindow.AudioMessages, SetRadioInputForPcSound). Other USB radios still need it set by hand.
+            var radioHint = Muted("Radio with USB: for each message HolyLogger sets the radio's SSB input to USB alone and puts it back "
+                                + "afterwards (IC-7300, IC-7300MK2, IC-7610, IC-9700, FTDX101, FTDX10, FT-991A). "
+                                + "On other radios, set it to take its transmit sound from USB (a menu setting on the radio). "
                                 + "Older radio: connect this sound card to the radio's microphone jack through an interface box. "
                                 + "While a message plays, HolyLogger switches the radio to transmit as chosen in Transmit by.");
             radioHint.Margin = new Thickness(0, 6, 0, 0);

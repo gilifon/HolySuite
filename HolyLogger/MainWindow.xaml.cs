@@ -12237,6 +12237,8 @@ namespace HolyLogger
             try { ClosePortKeyer(); } catch (System.Exception swallowed) { Log.Swallow(swallowed); }
             // And a recording from this PC going out lets the transmitter go the same way.
             try { StopPcMessage(); } catch (System.Exception swallowed) { Log.Swallow(swallowed); }
+            // and the radio's SSB input goes back to what it was before the message.
+            try { PutBackRadioInputNow(); } catch (System.Exception swallowed) { Log.Swallow(swallowed); }
             try { CloseRttyKeyer(); } catch (System.Exception swallowed) { Log.Swallow(swallowed); }   // and the RTTY one, transmit off
 
             // The last changes into this computer's sync diary before the program goes.
