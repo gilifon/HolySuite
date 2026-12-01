@@ -3509,6 +3509,18 @@ namespace HolyLogger.Properties {
         [global::System.Configuration.UserScopedSettingAttribute()]
         [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
         [global::System.Configuration.DefaultSettingValueAttribute("")]
+        public string CwMacroFoldersJson {
+            get {
+                return ((string)(this["CwMacroFoldersJson"]));
+            }
+            set {
+                this["CwMacroFoldersJson"] = value;
+            }
+        }
+
+        [global::System.Configuration.UserScopedSettingAttribute()]
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
+        [global::System.Configuration.DefaultSettingValueAttribute("")]
         public string CwKeyerLabelsOffJson {
             get {
                 return ((string)(this["CwKeyerLabelsOffJson"]));

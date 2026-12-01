@@ -578,6 +578,9 @@ namespace HolyLogger
             this.Title = title;
             TitlePrefix = title;   // custom title bar shows this until UpdateActiveLogTitle runs
             UpdateTitleClock();
+            // The active CW macro set is on the title bar - redrawn whenever the sets are saved, from
+            // the CW Macros window, the keyer, or a {MACROSET:name} macro.
+            MacroFolders.Saved += () => Dispatcher.BeginInvoke(new Action(UpdateProfileTitle));
 
             NetworkFlagItem.Visibility = Properties.Settings.Default.ShowNetworkFlag ? Visibility.Visible : Visibility.Collapsed;
             UpdateShareIconVisibility();
@@ -2933,11 +2936,30 @@ namespace HolyLogger
             // wondering whether the title simply does not show it (his choice, 2026-11-16).
             string shown = profile ?? "----";
             // Only a gap before it, no dash: the dash stays between the program name and the log.
-            this.Title = plain + "     Profile: " + shown;
+            // AND THE ACTIVE CW MACRO SET after it (his request, 2026-12-01), the same way. In the same
+            // line of text, so a long profile name pushes it on rather than running over it.
+            string macroSet = string.Empty;
+            try { macroSet = MacroFolders.ActiveName; } catch (Exception swallowed) { Log.Swallow(swallowed); }
+            if (string.IsNullOrWhiteSpace(macroSet)) macroSet = MacroFolders.MainName;
+
+            this.Title = plain + "     Profile: " + shown + "     Macro Set: " + macroSet;
             TitleProfileSeparator = "     ";
             TitleProfileLabel = "Profile: ";
             TitleProfileName = shown;
+            TitleMacroSetSeparator = "     ";
+            TitleMacroSetLabel = "Macro Set: ";
+            TitleMacroSetName = macroSet;
+            // In the set's own colour, in the same small frame the keyer's bar shows it in (his request).
+            try { if (TitleMacroSetTag != null) TitleMacroSetTag.Background = MacroFolders.ActiveBrush; }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
         }
+
+        private string _titleMacroSetSeparator = string.Empty;
+        public string TitleMacroSetSeparator { get => _titleMacroSetSeparator; private set { _titleMacroSetSeparator = value; OnPropertyChanged("TitleMacroSetSeparator"); } }
+        private string _titleMacroSetLabel = string.Empty;
+        public string TitleMacroSetLabel { get => _titleMacroSetLabel; private set { _titleMacroSetLabel = value; OnPropertyChanged("TitleMacroSetLabel"); } }
+        private string _titleMacroSetName = string.Empty;
+        public string TitleMacroSetName { get => _titleMacroSetName; private set { _titleMacroSetName = value; OnPropertyChanged("TitleMacroSetName"); } }
 
         // Makes the given log the active one: reloads the log table, refreshes counts/title and sets
         // Contest Mode to match the log. Used by Create New Log, the contest flow and View Logs -> Open.
@@ -3577,7 +3599,8 @@ namespace HolyLogger
         {
             // The keyable characters, plus the macro marks. * and ! are never keyed - they are replaced
             // by a callsign before anything reaches the radio - but they have to be typeable.
-            internal const string Allowed = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 .,?/@=+-*!#${}";
+            // : since 2026-12-01, for {MACROSET:name}. It is never keyed - the mark is taken out before sending.
+            internal const string Allowed = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 .,?/@=+-*!#${}:";
 
             internal static bool Accepts(string text)
             {
@@ -4312,7 +4335,7 @@ namespace HolyLogger
         // WHAT MAY BE PUT IN A MESSAGE, listed where the message is written. Both spellings of each
         // are shown: the single character, and the long form for a man who writes his messages the
         // way N1MM writes them.
-        internal static UIElement BuildCwMacroLegend(Action<string> insert = null)
+        internal static UIElement BuildCwMacroLegend(Action<string> insert = null, Func<IEnumerable<string>> setNames = null)
         {
             var pairs = new[]
             {
@@ -4328,12 +4351,14 @@ namespace HolyLogger
                 new[] { "{NAME}",          "his Name" },
                 new[] { "{LASTCALL}",      "the last callsign logged" },
                 new[] { "{LOG}",           "logs the QSO, like pressing Add" },
-                new[] { "{WIPE}",          "clears the form, like pressing Clear" }
+                new[] { "{WIPE}",          "clears the form, like pressing Clear" },
+                // His request, 2026-12-01: the folder macro explained with the others.
+                new[] { "{MACROSET:name}",      "after sending, makes that macro set active" }
             };
 
             var grid = new Grid();
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(12) });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(insert != null ? 6 : 12) });
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
 
             for (int i = 0; i < pairs.Length; i++)
@@ -4348,20 +4373,81 @@ namespace HolyLogger
                     FontFamily = new System.Windows.Media.FontFamily("Consolas"),
                     Margin = new Thickness(0, 2, 0, 2)
                 };
-                Grid.SetRow(mark, i);
-                Grid.SetColumn(mark, 0);
-                grid.Children.Add(mark);
+                UIElement markCell = mark;
 
                 // The long form when there is one ("*  or  {MYCALL}" puts in {MYCALL}), else the mark.
+                // DRAWN AS A SMALL BUTTON (his request, 2026-12-01): as plain text nobody guessed it could be
+                // clicked. "*  or  " stays plain beside it. Same row height as before: the button's 1 margin +
+                // 1 rim equal the text's 2 margin, so no window had to grow.
+                // The short sign ("*", "!", "$", "#") is a button of its own too (his "???", 2026-12-01: a
+                // plain * beside a boxed {MYCALL} looked as if only one of them worked) - every box clicks.
                 if (insert != null)
                 {
                     string shown = pairs[i][0];
                     int brace = shown.IndexOf('{');
-                    string token = brace >= 0 ? shown.Substring(brace) : shown.Trim();
-                    mark.Cursor = System.Windows.Input.Cursors.Hand;
-                    mark.ToolTip = "Click to put " + token + " in the macro";
-                    mark.MouseLeftButtonUp += (s, e) => { insert(token); e.Handled = true; };
+                    var font = mark.FontFamily;
+                    Func<string, Border> makeKey = token =>
+                    {
+                        var key = new Border
+                        {
+                            Child = new TextBlock
+                            {
+                                Text = token,
+                                FontSize = 16,
+                                FontWeight = FontWeights.Bold,
+                                FontFamily = font,
+                                Foreground = Brushes.Black,
+                                HorizontalAlignment = HorizontalAlignment.Center
+                            },
+                            Background = Brushes.White,
+                            BorderBrush = new SolidColorBrush(Color.FromRgb(0x6F, 0x9F, 0xD8)),
+                            BorderThickness = new Thickness(1),
+                            CornerRadius = new CornerRadius(4),
+                            Padding = new Thickness(3, 0, 3, 0),
+                            Margin = new Thickness(0, 1, 0, 1),
+                            // A one-letter sign gets a square-ish key, not a sliver.
+                            MinWidth = 24,
+                            HorizontalAlignment = HorizontalAlignment.Left,
+                            VerticalAlignment = VerticalAlignment.Top,
+                            Cursor = System.Windows.Input.Cursors.Hand,
+                            ToolTip = token.StartsWith("{MACROSET:", StringComparison.OrdinalIgnoreCase)
+                                      ? "Click to pick a macro set from the list"
+                                      : "Click to put " + token + " in the macro"
+                        };
+                        var hover = new SolidColorBrush(Color.FromRgb(0xFF, 0xF3, 0x9E));
+                        key.MouseEnter += (s, e) => key.Background = hover;
+                        key.MouseLeave += (s, e) => key.Background = Brushes.White;
+                        key.MouseLeftButtonUp += (s, e) =>
+                        {
+                            e.Handled = true;
+                            if (token.StartsWith("{MACROSET:", StringComparison.OrdinalIgnoreCase))
+                                ShowMacroSetChoice(key, setNames, insert);
+                            else
+                                insert(token);
+                        };
+                        return key;
+                    };
+
+                    if (brace > 0)
+                    {
+                        var row = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Top };
+                        row.Children.Add(makeKey(shown.Substring(0, brace).Replace("or", "").Trim()));
+                        row.Children.Add(new TextBlock
+                        {
+                            Text = " or ",
+                            FontSize = 16,
+                            FontWeight = FontWeights.Bold,
+                            FontFamily = font,
+                            VerticalAlignment = VerticalAlignment.Center
+                        });
+                        row.Children.Add(makeKey(shown.Substring(brace)));
+                        markCell = row;
+                    }
+                    else markCell = makeKey(shown.Trim());
                 }
+                Grid.SetRow(markCell, i);
+                Grid.SetColumn(markCell, 0);
+                grid.Children.Add(markCell);
 
                 var meaning = new TextBlock
                 {
@@ -4376,6 +4462,36 @@ namespace HolyLogger
             }
 
             return grid;
+        }
+
+        // {MACROSET:name} CLICKED: a drop-down of the macro sets there are (his request, 2026-12-01), so
+        // the name is picked, never typed - a misspelt one would only be found when the key was pressed.
+        private static void ShowMacroSetChoice(FrameworkElement under, Func<IEnumerable<string>> setNames, Action<string> insert)
+        {
+            var names = new List<string>();
+            try
+            {
+                if (setNames != null) names.AddRange(setNames());
+                else foreach (var f in MacroFolders.Load().Folders) names.Add(f.Name);
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+
+            var menu = new ContextMenu
+            {
+                PlacementTarget = under,
+                Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom,
+                FontSize = 16
+            };
+            foreach (string n in names)
+            {
+                if (string.IsNullOrWhiteSpace(n)) continue;
+                string name = n.Trim();
+                var item = new MenuItem { Header = name, FontSize = 16 };
+                item.Click += (s, e) => insert("{MACROSET:" + name + "}");
+                menu.Items.Add(item);
+            }
+            if (menu.Items.Count == 0) { System.Media.SystemSounds.Beep.Play(); return; }
+            menu.IsOpen = true;
         }
 
         // Puts a macro mark into a macro box at its cursor (over any selection), with a space
@@ -4454,6 +4570,9 @@ namespace HolyLogger
         {
             if (string.IsNullOrEmpty(text)) return text;
 
+            // {MACROSET:name} first: never keyed, and its name must not be read as other macros.
+            text = MacroFolders.WithoutFolderMarks(text);
+
             return text
                 .Replace("{MYCALL}", MyCallForMacro())
                 .Replace("{CALL}", HisCallForMacro())
@@ -4510,10 +4629,26 @@ namespace HolyLogger
         // and when it FAILS it deliberately leaves the form exactly as it was typed, so the operator
         // can press Add again instead of retyping a callsign, a time, a band and a mode. A {WIPE}
         // running after a refused {LOG} would empty the very thing that was kept for him.
-        private void RunCwMacroActions(bool logsQso, bool wipesForm)
+        private void RunCwMacroActions(bool logsQso, bool wipesForm, string folder = null)
         {
             if (logsQso) LogQsoFromCwMacro();
             else if (wipesForm) WipeFormFromCwMacro();
+
+            // {MACROSET:name} last: the text has gone out from the folder it was written in.
+            if (!string.IsNullOrEmpty(folder)) ActivateMacroFolder(folder);
+        }
+
+        // THE {MACROSET:name} MACRO, and anything else that makes a folder active: the folder goes into
+        // the settings (MacroFolders.Activate), and everything showing macros is redrawn from them.
+        internal void ActivateMacroFolder(string name)
+        {
+            try
+            {
+                if (!MacroFolders.Activate(name)) return;
+                UpdateMessageButtonLabels();
+                if (cwKeyboard != null) { cwKeyboard.ReloadButtonTexts(); cwKeyboard.RefreshFolderName(); }
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
         }
 
         // The same expansion, but with a name in place of anything that has nothing behind it yet,
@@ -4521,6 +4656,10 @@ namespace HolyLogger
         internal string ExpandCwMacrosForPreview(string text)
         {
             if (string.IsNullOrEmpty(text)) return text;
+
+            string folder = MacroFolders.FolderIn(text);
+            text = MacroFolders.WithoutFolderMarks(text);
+            if (folder != null) text = text.TrimEnd() + " [makes macro set " + folder + " active]";
 
             string mine = MyCallForMacro();
             string his = HisCallForMacro();
@@ -4699,6 +4838,11 @@ namespace HolyLogger
 
             if (UsesCwMacro(text, "{LASTCALL}") && LastCallForMacro().Length == 0)
                 return "no QSO has been logged yet";
+
+            // {MACROSET:name} for a folder that is not there - said by name, before anything goes out.
+            string folder = MacroFolders.FolderIn(text);
+            if (folder != null && MacroFolders.Load().Find(folder) == null)
+                return "there is no macro set called \"" + folder + "\"";
 
             return null;
         }
@@ -5111,6 +5255,9 @@ namespace HolyLogger
             // The key icon in its title bar, pressed with the mouse - see HandKeyDown.
             cwKeyboard.HandKeyDown = HandKeyDown;
             cwKeyboard.HandKeyUp = HandKeyUp;
+
+            // {MACROSET:name} in a keyer button - see ActivateMacroFolder.
+            cwKeyboard.SwitchFolder = ActivateMacroFolder;
 
             // The BK-IN button beside its speed - see AskRadioBreakIn.
             cwKeyboard.BreakInPress = PressBreakIn;
@@ -6635,11 +6782,12 @@ namespace HolyLogger
             string cwText = ExpandCwMacros(storedText);
             bool logsQso = CwMacroLogsQso(storedText);
             bool wipesForm = CwMacroWipesForm(storedText);
+            string folder = MacroFolders.FolderIn(storedText);
 
             if (string.IsNullOrWhiteSpace(cwText))
             {
                 // A button that only logs is a button doing its job, not an empty one.
-                if (logsQso || wipesForm) { RunCwMacroActions(logsQso, wipesForm); return; }
+                if (logsQso || wipesForm || folder != null) { RunCwMacroActions(logsQso, wipesForm, folder); return; }
 
                 HolyMessageBox.ShowWarning(
                     "CW text " + messageNumber + " has nothing a keyer can send.\n\n"
@@ -6665,7 +6813,7 @@ namespace HolyLogger
                 WatchMessageEnd();
                 if (isCqButton) CwKeyboardWindow.RememberCq(RxFrequencyHz());
                 ShowCwSendMonitor(cwText);
-                RunCwMacroActions(logsQso, wipesForm);
+                RunCwMacroActions(logsQso, wipesForm, folder);
                 return;
             }
 
@@ -6701,7 +6849,7 @@ namespace HolyLogger
                 if (isCqButton) CwKeyboardWindow.RememberCq(RxFrequencyHz());
 
                 ShowCwSendMonitor(cwText);
-                RunCwMacroActions(logsQso, wipesForm);
+                RunCwMacroActions(logsQso, wipesForm, folder);
                 return;
             }
 
@@ -6744,7 +6892,7 @@ namespace HolyLogger
             if (isCqButton) CwKeyboardWindow.RememberCq(RxFrequencyHz());
 
             ShowCwSendMonitor(cwText);
-            RunCwMacroActions(logsQso, wipesForm);
+            RunCwMacroActions(logsQso, wipesForm, folder);
         }
 
         // ── A LONG MSG TEXT GOES IN PIECES (his bug, 2026-11-23) ─────────────────────────────

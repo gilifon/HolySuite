@@ -878,6 +878,9 @@
     <Setting Name="CwKeyerExtraKeysJson" Type="System.String" Scope="User">
       <Value Profile="(Default)" />
     </Setting>
+    <Setting Name="CwMacroFoldersJson" Type="System.String" Scope="User">
+      <Value Profile="(Default)" />
+    </Setting>
     <Setting Name="CwKeyerLabelsOffJson" Type="System.String" Scope="User">
       <Value Profile="(Default)" />
     </Setting>

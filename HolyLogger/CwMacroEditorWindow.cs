@@ -108,12 +108,35 @@ namespace HolyLogger
             // moved with it and the answer frame below no longer ended on the same line (measured).
             var stack = new StackPanel
             {
-                Margin = new Thickness(16),
                 Width = 1119,
                 HorizontalAlignment = HorizontalAlignment.Left
             };
+            // The folders first - the tables below are read from the active one (see InitFolders).
+            InitFolders();
             stack.Children.Add(BuildKeyerTable());
             stack.Children.Add(BuildMsgTable());
+
+            // THE MACRO SET'S FRAME (his request, 2026-12-01): the tabs' line goes on down the left,
+            // the bottom and the right, round all the tables, as a folder does. Built in the 16 margin
+            // the tables had, so they stay where they were and the window keeps its size:
+            // 8 outside + 2 line + 6 inside = 16.
+            // Filled with the shown set's colour, the same as its tab (his request, 2026-12-01) - see RefreshFolderBar.
+            var setFrame = _setFrame = new Border
+            {
+                Child = stack,
+                BorderBrush = FolderLineBrush,
+                BorderThickness = new Thickness(2, 0, 2, 2),
+                CornerRadius = new CornerRadius(0, 0, 6, 6),
+                Padding = new Thickness(6, 8, 6, 6)
+            };
+            var setPanel = new StackPanel
+            {
+                Margin = new Thickness(8, 16, 8, 8),
+                Width = 1119 + 16,
+                HorizontalAlignment = HorizontalAlignment.Left
+            };
+            setPanel.Children.Add(BuildFolderBar());
+            setPanel.Children.Add(setFrame);
             // Save and Cancel are in the right column now, at its foot - see below.
 
             // THE SHORTCUTS, CLICKED IN (his request, 2026-11-27). The same list and the same click as the
@@ -125,7 +148,9 @@ namespace HolyLogger
                 var box = e.NewFocus as TextBox;
                 if (box != null && box.MaxLength == MacroLength) _lastMacroBox = box;
             };
-            var shortcutsFrame = BuildShortcutsFrame(() => _lastMacroBox);
+            // The sets as they stand in this window - a set added a moment ago, not yet saved, is offered too.
+            var shortcutsFrame = BuildShortcutsFrame(() => _lastMacroBox,
+                                                     () => _book.Folders.ConvertAll(f => f.Name));
             shortcutsFrame.VerticalAlignment = VerticalAlignment.Top;
             shortcutsFrame.Margin = new Thickness(0, 16, 0, 0);
             // ITS TOP ON THE GENERAL AND CONTEST FRAMES' TOP (his request, 2026-11-27), not on the heading
@@ -134,7 +159,7 @@ namespace HolyLogger
             stack.LayoutUpdated += (s, e) =>
             {
                 if (_generalFrame == null || !_generalFrame.IsVisible) return;
-                double top = _generalFrame.TranslatePoint(new Point(0, 0), stack).Y + stack.Margin.Top;
+                double top = _generalFrame.TranslatePoint(new Point(0, 0), setPanel).Y + setPanel.Margin.Top;
                 if (Math.Abs(shortcutsFrame.Margin.Top - top) > 0.5) shortcutsFrame.Margin = new Thickness(0, top, 0, 0);
             };
 
@@ -168,7 +193,7 @@ namespace HolyLogger
             var both = new DockPanel { LastChildFill = true };
             DockPanel.SetDock(rightColumn, Dock.Right);
             both.Children.Add(rightColumn);
-            both.Children.Add(stack);
+            both.Children.Add(setPanel);
 
             // Grows to its content but never past the screen - the same rule the keyer's settings window
             // works by, and with twenty-eight rows in here it is not a theoretical one.
@@ -449,14 +474,14 @@ namespace HolyLogger
         // types in, this is a list he only clicks. The light blue of the A / K / SFI box on the cluster and of
         // the main entry form (FormBg, his choice the same night, first cyan), so it follows the colour scheme
         // and Customize Colors as they do - with the scheme's own writing colour on it.
-        private static FrameworkElement BuildShortcutsFrame(Func<TextBox> target)
+        private static FrameworkElement BuildShortcutsFrame(Func<TextBox> target, Func<IEnumerable<string>> setNames = null)
         {
             var legend = MainWindow.BuildCwMacroLegend(token =>
             {
                 TextBox box = target();
                 if (box == null) { System.Media.SystemSounds.Beep.Play(); return; }
                 MainWindow.InsertCwMacroToken(box, token);
-            });
+            }, setNames);
             var shortcuts = new StackPanel();
             var how = new TextBlock
             {
@@ -666,10 +691,9 @@ namespace HolyLogger
 
             var holder = new StackPanel();
             holder.Children.Add(SectionTitle("The CW keyer's twelve buttons",
-                "F1 to F12, and the ; and ' keys, while the keyer is open. The left pair is what they hold with the bar on Gen - "
-                + "everyday working, names and texts of its own. The framed three on the right are the "
-                + "contest pair, Run and S&P, which share one set of names. A name left empty shows the "
-                + "macro itself.",
+                // Two lines, not three (2026-12-01): the folder tabs above took the room.
+                "F1 to F12 and the ; and ' keys, while the keyer is open. General: the bar on Gen. "
+                + "Contest: Run and S&P, sharing one set of names. An empty name shows the macro.",
                 new Thickness(0, 0, 0, 10),
                 "Run", "S&P"));
             holder.Children.Add(row3);
@@ -870,7 +894,8 @@ namespace HolyLogger
             var holder = new StackPanel { Margin = new Thickness(0, 24, 0, 0) };
             holder.Children.Add(SectionTitle("The 4 Macro buttons on the main window",
                 // "Two sets" starts the second line (his request, 2026-11-19).
-                "F5 to F8 with the keyer closed.\nTwo sets: the CQ / ANS button on the top bar of the "
+                // "Two groups", not "two sets" (2026-12-01): "macro set" now names the tabs at the top.
+                "F5 to F8 with the keyer closed.\nTwo groups: the CQ / ANS button on the top bar of the "
                 + "main window picks which one they send.",
                 new Thickness(0, 0, 0, 10),
                 "CQ / ANS"));
@@ -1378,7 +1403,34 @@ namespace HolyLogger
             return panel;
         }
 
+        // SAVE: every folder kept, and the one marked Active put where the macros are read from.
         private bool Save()
+        {
+            if (!FolderNamesOk()) return false;
+
+            StashShown();
+            CarryRenamesIntoMacros();
+
+            var active = _book.Find(_pendingActive) ?? _book.Folders[0];
+            MacroFolders.Apply(active.Values);
+            _book.Active = active.Name;
+            MacroFolders.Save(_book);       // the folders, and the active one's macros, to disk
+
+            // The main window's four faces redrawn from the folder that is now active.
+            for (int i = 0; i < MsgButtons; i++)
+            {
+                try
+                {
+                    string text = (Properties.Settings.Default["CwMsgText" + (i + 1)] as string) ?? string.Empty;
+                    if (_setMsgText != null) _setMsgText(i + 1, text);
+                }
+                catch (Exception swallowed) { Log.Swallow(swallowed); }
+            }
+            return true;
+        }
+
+        // Every box into the settings - the folder that is showing, on its way into its snapshot.
+        private void WriteBoxesToSettings()
         {
             var labels = new string[KeyerButtons];
             var run = new string[KeyerButtons];
@@ -1435,9 +1487,11 @@ namespace HolyLogger
 
             CwKeyboardWindow.SaveLabels(CwKeyboardWindow.MsgLabelsSetting, msgLabels, MsgButtons);
 
+            // Straight into the settings rather than through the main window: this may be a folder
+            // that is not the active one, and the main window's faces must not show it.
             for (int i = 0; i < MsgButtons; i++)
             {
-                try { if (_setMsgText != null) _setMsgText(i + 1, (_msgTexts[i].Text ?? string.Empty).Trim()); }
+                try { Properties.Settings.Default["CwMsgText" + (i + 1)] = (_msgTexts[i].Text ?? string.Empty).Trim(); }
                 catch (Exception swallowed) { Log.Swallow(swallowed); }
             }
 
@@ -1445,11 +1499,642 @@ namespace HolyLogger
             {
                 Properties.Settings.Default.CwKeyerQrlText = (_qrlText.Text ?? string.Empty).Trim();
                 Properties.Settings.Default.CwKeyerQrlOn = _qrlOn.IsChecked == true;
-                Properties.Settings.Default.Save();
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+        }
+
+        // Every box from the settings - a folder put there a moment before (ShowFolder).
+        private void FillBoxesFromSettings()
+        {
+            string[] offLabels = CwKeyboardWindow.LoadBankLabels(CwKeyboardWindow.Bank.Off);
+            string[] off = CwKeyboardWindow.LoadBank(CwKeyboardWindow.Bank.Off);
+            string[] labels = CwKeyboardWindow.LoadBankLabels(CwKeyboardWindow.Bank.Run);
+            string[] run = CwKeyboardWindow.LoadBank(CwKeyboardWindow.Bank.Run);
+            string[] sp = CwKeyboardWindow.LoadBank(CwKeyboardWindow.Bank.Sp);
+            for (int i = 0; i < KeyerButtons; i++)
+            {
+                _offLabels[i].Text = offLabels[i];
+                _off[i].Text = off[i];
+                _labels[i].Text = labels[i];
+                _run[i].Text = run[i];
+                _sp[i].Text = sp[i];
+            }
+
+            for (int b = 0; b < ExtraBanks.Length; b++)
+            {
+                string[] texts = CwKeyboardWindow.LoadExtraKeys(ExtraBanks[b]);
+                for (int k = 0; k < ExtraKeys; k++) _extraBoxes[b, k].Text = texts[k];
+            }
+
+            string[] cqLabels = CwKeyboardWindow.ReadLabels(CwKeyboardWindow.MsgLabelsSetting, MsgButtons);
+            string[] ansLabels = CwKeyboardWindow.ReadLabels(CwKeyboardWindow.AnsMsgLabelsSetting, MsgButtons);
+            string[] ansTexts = CwKeyboardWindow.LoadAnsMsgTexts();
+            for (int i = 0; i < MsgButtons; i++)
+            {
+                _msgLabels[i].Text = cqLabels[i];
+                _ansLabels[i].Text = ansLabels[i];
+                _ansTexts[i].Text = ansTexts[i];
+                try { _msgTexts[i].Text = (Properties.Settings.Default["CwMsgText" + (i + 1)] as string) ?? string.Empty; }
+                catch (Exception swallowed) { Log.Swallow(swallowed); }
+            }
+
+            _qrlText.Text = CwKeyboardWindow.QrlText();
+            _qrlOn.IsChecked = CwKeyboardWindow.QrlOn;
+        }
+
+        // -- THE FOLDERS (his request, 2026-12-01) - see MacroFolders ------------------------------
+        //
+        // Tabs across the top like the Statistics window's folders: Main first, then his own, then +
+        // to add one (a copy of Main). Beside them the shown folder's name, Active and Delete.
+        //
+        // THE SETTINGS ALWAYS HOLD THE ACTIVE FOLDER while this window is open, as they did when it
+        // opened (_original): a folder is shown by putting it in the settings, reading the boxes from
+        // them and putting _original straight back, all in one go, so nothing else ever reads a folder
+        // that is not active. Nothing reaches the active macros until Save; Cancel leaves them as found.
+        private MacroFolders.Book _book;
+        private Dictionary<string, string> _original;
+        private int _shown;
+        private string _pendingActive;
+
+        private StackPanel _folderTabs;
+        private TextBox _folderName;
+        private Border _colorSwatch;
+
+        private void PickFolderColor()
+        {
+            var f = _book.Folders[_shown];
+            Color current;
+            try { current = (Color)ColorConverter.ConvertFromString(f.Color ?? MacroFolders.Palette[0]); }
+            catch { current = Colors.White; }
+
+            using (var dlg = new System.Windows.Forms.ColorDialog())
+            {
+                dlg.FullOpen = true;
+                dlg.Color = System.Drawing.Color.FromArgb(current.R, current.G, current.B);
+                if (dlg.ShowDialog() != System.Windows.Forms.DialogResult.OK) return;
+                f.Color = string.Format("#{0:X2}{1:X2}{2:X2}", dlg.Color.R, dlg.Color.G, dlg.Color.B);
+            }
+            RefreshFolderBar();
+        }
+        private Button _activeBtn;
+        private Button _deleteBtn;
+        private Border _setFrame;
+        private bool _fillingName;
+
+        private void InitFolders()
+        {
+            _book = MacroFolders.Load();
+            _original = MacroFolders.Snapshot();
+            var active = _book.Find(_book.Active);
+            active.Values = new Dictionary<string, string>(_original);
+            _shown = _book.Folders.IndexOf(active);
+            _pendingActive = active.Name;
+            // Each set's name as it was saved - Save compares, and carries a rename into the macros.
+            _savedNames = new Dictionary<MacroFolders.Folder, string>();
+            foreach (var f in _book.Folders) _savedNames[f] = f.Name;
+        }
+        private Dictionary<MacroFolders.Folder, string> _savedNames;
+
+        // Every {MACROSET:old} in every set made {MACROSET:new} for each set renamed in this window.
+        private void CarryRenamesIntoMacros()
+        {
+            var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var f in _book.Folders)
+            {
+                string old;
+                if (!_savedNames.TryGetValue(f, out old) || string.IsNullOrWhiteSpace(old)) continue;
+                string now = (f.Name ?? string.Empty).Trim();
+                if (now.Length > 0 && !string.Equals(old.Trim(), now, StringComparison.Ordinal)) map[old.Trim()] = now;
+            }
+            if (map.Count == 0) return;
+            foreach (var f in _book.Folders)
+                foreach (string key in new List<string>(f.Values.Keys))
+                    f.Values[key] = MacroFolders.RenameMarks(f.Values[key], map);
+            Log.Warn("CW macro sets renamed, their {MACROSET:} macros changed with them: " + string.Join(", ", map.Keys) + " -> " + string.Join(", ", map.Values));
+        }
+
+        // The boxes into the shown folder's snapshot; the settings back to the active folder.
+        private void StashShown()
+        {
+            WriteBoxesToSettings();
+            _book.Folders[_shown].Values = MacroFolders.Snapshot();
+            RestoreOriginal();
+        }
+
+        private void RestoreOriginal()
+        {
+            MacroFolders.Apply(_original);
+            try { Properties.Settings.Default.Save(); }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+        }
+
+        private void ShowFolder(int index)
+        {
+            _shown = Math.Max(0, Math.Min(index, _book.Folders.Count - 1));
+            MacroFolders.Apply(_book.Folders[_shown].Values);
+            FillBoxesFromSettings();
+            RestoreOriginal();
+            RefreshFolderBar();
+        }
+
+        private void SwitchFolder(int index)
+        {
+            if (index == _shown) return;
+            StashShown();
+            ShowFolder(index);
+        }
+
+        private void AddFolder()
+        {
+            StashShown();
+            int n = 2;
+            while (_book.Find("Set " + n) != null) n++;
+            var copy = new MacroFolders.Folder
+            {
+                Name = "Set " + n,
+                Color = MacroFolders.NextColor(_book),
+                Values = new Dictionary<string, string>(_book.Folders[0].Values)
+            };
+            _book.Folders.Add(copy);
+            ShowFolder(_book.Folders.Count - 1);
+            _folderName.Focus();
+            _folderName.SelectAll();
+        }
+
+        private void DeleteShownFolder()
+        {
+            if (_shown == 0) return;
+            string name = _book.Folders[_shown].Name;
+
+            // USED BY A MACRO? Said before it goes (his request, 2026-12-01). Its name now, and the name
+            // it was saved under if he renamed it here - the macros still say that one until Save.
+            StashShown();
+            var doomed = _book.Folders[_shown];
+            var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { (name ?? string.Empty).Trim() };
+            string saved;
+            if (_savedNames.TryGetValue(doomed, out saved) && !string.IsNullOrWhiteSpace(saved)) names.Add(saved.Trim());
+            int uses = 0;
+            var usedIn = new List<string>();
+            foreach (var f in _book.Folders)
+            {
+                if (f == doomed) continue;
+                int here = 0;
+                foreach (var v in f.Values.Values) here += MacroFolders.CountMarks(v, names);
+                if (here > 0) { uses += here; usedIn.Add(f.Name); }
+            }
+            if (uses > 0)
+            {
+                string message = (uses == 1 ? "1 macro" : uses + " macros") + " in " + string.Join(", ", usedIn)
+                               + " switch to \"" + name + "\".\nThey will not send until you change them.\n\nDelete \"" + name + "\" anyway?";
+                if (!HolyMessageBox.ShowConfirm(message, "CW Macros", HolyMsgType.Warning, this,
+                                                yesText: "Delete", noText: "Keep", enterSaysNo: true))
+                    return;
+            }
+
+            _book.Folders.RemoveAt(_shown);
+            if (string.Equals(_pendingActive, name, StringComparison.OrdinalIgnoreCase)) _pendingActive = MacroFolders.MainName;
+            ShowFolder(0);
+        }
+
+        private bool FolderNamesOk()
+        {
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var f in _book.Folders)
+            {
+                string name = (f.Name ?? string.Empty).Trim();
+                if (name.Length == 0)
+                {
+                    HolyMessageBox.ShowWarning("Every macro set needs a name.", "CW Macros", this);
+                    return false;
+                }
+                if (!seen.Add(name))
+                {
+                    HolyMessageBox.ShowWarning("Two macro sets are called \"" + name + "\". Give one of them another name.", "CW Macros", this);
+                    return false;
+                }
+                f.Name = name;
+            }
+            return true;
+        }
+
+        private UIElement BuildFolderBar()
+        {
+            _folderTabs = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Bottom };
+
+            _folderName = new TextBox
+            {
+                FontSize = 16,
+                Width = 170,
+                Padding = new Thickness(4, 2, 4, 2),
+                VerticalContentAlignment = VerticalAlignment.Center,
+                ToolTip = "The macro set's name - the one {MACROSET:name} uses. Main cannot be renamed."
+            };
+            _folderName.PreviewTextInput += (s, e) =>
+            {
+                foreach (char c in e.Text)
+                    if (!MacroFolders.NameCharOk(c)) { e.Handled = true; MainWindow.BeepRefusedKey(); return; }
+            };
+            _folderName.TextChanged += (s, e) =>
+            {
+                if (_fillingName || _shown == 0) return;
+                string old = _book.Folders[_shown].Name;
+                _book.Folders[_shown].Name = _folderName.Text;
+                if (string.Equals(_pendingActive, old, StringComparison.OrdinalIgnoreCase)) _pendingActive = _folderName.Text;
+                RefreshTabs();
+            };
+
+            _activeBtn = new Button
+            {
+                FontSize = 16,
+                FontWeight = FontWeights.Bold,
+                Height = 32,
+                Padding = new Thickness(14, 0, 14, 0),
+                Margin = new Thickness(10, 0, 0, 0),
+                Cursor = System.Windows.Input.Cursors.Hand,
+                ToolTip = "Makes this macro set the one the keys send from, when you press Save."
+            };
+            _activeBtn.Click += (s, e) => { _pendingActive = _book.Folders[_shown].Name; RefreshFolderBar(); };
+
+            _deleteBtn = new Button
+            {
+                Content = "Delete",
+                FontSize = 16,
+                Height = 32,
+                Padding = new Thickness(14, 0, 14, 0),
+                Margin = new Thickness(10, 0, 0, 0),
+                Cursor = System.Windows.Input.Cursors.Hand,
+                ToolTip = "Removes this macro set when you press Save. Main cannot be removed."
+            };
+            _deleteBtn.Click += (s, e) => DeleteShownFolder();
+
+            var nameLabel = new TextBlock { Text = "Name:", FontSize = 16, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) };
+            nameLabel.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
+
+            // THE FOLDER'S COLOUR, a square to click - the same Windows colour picker as Customize Colors.
+            _colorSwatch = new Border
+            {
+                Width = 32,
+                Height = 32,
+                CornerRadius = new CornerRadius(4),
+                BorderBrush = Brushes.Black,
+                BorderThickness = new Thickness(1),
+                Margin = new Thickness(10, 0, 0, 0),
+                Cursor = System.Windows.Input.Cursors.Hand,
+                ToolTip = "This macro set's colour - click to change it."
+            };
+            _colorSwatch.MouseLeftButtonUp += (s, e) => PickFolderColor();
+
+            var controls = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                HorizontalAlignment = HorizontalAlignment.Right,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(0, 0, 0, 6)
+            };
+            controls.Children.Add(nameLabel);
+            controls.Children.Add(_folderName);
+            controls.Children.Add(_colorSwatch);
+            controls.Children.Add(_activeBtn);
+            controls.Children.Add(_deleteBtn);
+
+            // The line the tabs stand on; the shown tab hides it under itself, as in Statistics.
+            var line = new Border
+            {
+                BorderBrush = FolderLineBrush,
+                BorderThickness = new Thickness(0, 0, 0, 2),
+                VerticalAlignment = VerticalAlignment.Bottom
+            };
+
+            var bar = new Grid();
+            bar.Children.Add(line);
+            bar.Children.Add(_folderTabs);
+            bar.Children.Add(controls);
+
+            RefreshFolderBar();
+            return bar;
+        }
+
+        private static readonly Brush FolderLineBrush = FrozenColor(0x15, 0x65, 0xC0);
+        private static readonly Brush FolderTabBrush = FrozenColor(0xE3, 0xEC, 0xF7);
+        private static readonly Brush ActiveGreen = FrozenColor(0x2E, 0x7D, 0x32);
+
+        private void RefreshFolderBar()
+        {
+            if (_folderTabs == null) return;
+            RefreshTabs();
+
+            var shown = _book.Folders[_shown];
+            _fillingName = true;
+            _folderName.Text = shown.Name;
+            _fillingName = false;
+            _folderName.IsReadOnly = _shown == 0;
+            _folderName.Opacity = _shown == 0 ? 0.6 : 1.0;
+            _colorSwatch.Background = MacroFolders.BrushOf(shown);
+            if (_setFrame != null) _setFrame.Background = MacroFolders.BrushOf(shown);
+
+            bool isActive = string.Equals(_pendingActive, shown.Name, StringComparison.OrdinalIgnoreCase);
+            _activeBtn.Content = isActive ? "✓ Active" : "Active";
+            _activeBtn.Background = isActive ? ActiveGreen : null;
+            _activeBtn.Foreground = isActive ? Brushes.White : Brushes.Black;
+            if (!isActive) _activeBtn.ClearValue(Control.BackgroundProperty);
+            _activeBtn.IsHitTestVisible = !isActive;
+
+            _deleteBtn.IsEnabled = _shown != 0;
+        }
+
+        // ONE TAB PER FOLDER, drawn like the Statistics window's: rounded top, the shown one bold and
+        // standing on the line; the active one green so it is found at a glance. "+" adds a folder.
+        private void RefreshTabs()
+        {
+            _folderTabs.Children.Clear();
+            for (int i = 0; i < _book.Folders.Count; i++)
+            {
+                int index = i;
+                var f = _book.Folders[i];
+                bool shown = i == _shown;
+                bool active = string.Equals(_pendingActive, f.Name, StringComparison.OrdinalIgnoreCase);
+                // Each tab in its folder's own colour; the active one carries a tick.
+                string name = string.IsNullOrWhiteSpace(f.Name) ? "(no name)" : f.Name;
+                _folderTabs.Children.Add(FolderTab(active ? "✓ " + name : name, shown, MacroFolders.BrushOf(f),
+                                                   () => { if (!_closedByTab) SwitchFolder(index); },
+                                                   (active ? "The active macro set - the keys send from it." : "Click to show this macro set.")
+                                                   + "\nDouble-click: make it active, save and close.",
+                                                   () => UseFolderNow(index)));
+            }
+            _folderTabs.Children.Add(FolderTab("+", false, FolderTabBrush, AddFolder, "Adds a macro set - a copy of Main."));
+        }
+
+        // DOUBLE-CLICK ON A TAB (his request, 2026-12-01): that set made active, everything saved and the
+        // window closed - Active and Save in one go. The first click of the two has already shown it.
+        private void UseFolderNow(int index)
+        {
+            if (index != _shown) SwitchFolder(index);
+            _pendingActive = _book.Folders[index].Name;
+            RefreshFolderBar();
+            if (!Save()) return;
+            // The second click's button-up still comes after this; showing a set then would put the
+            // macros as they were when the window opened back over the ones just saved.
+            _closedByTab = true;
+            DialogResult = true;
+        }
+        private bool _closedByTab;
+
+        private static Border FolderTab(string text, bool shown, Brush color, Action click, string tip, Action doubleClick = null)
+        {
+            var label = new TextBlock
+            {
+                Text = text,
+                FontSize = 16,
+                FontWeight = shown ? FontWeights.Bold : FontWeights.Normal,
+                Foreground = Brushes.Black
+            };
+            var tab = new Border
+            {
+                Child = label,
+                Background = color,
+                BorderBrush = shown ? FolderLineBrush : FrozenColor(0x9E, 0xB4, 0xCC),
+                BorderThickness = shown ? new Thickness(2, 2, 2, 0) : new Thickness(1, 1, 1, 0),
+                CornerRadius = new CornerRadius(7, 7, 0, 0),
+                // The shown tab reaches down over the line and hides it; the others stand on it.
+                Padding = new Thickness(18, 5, 18, shown ? 7 : 5),
+                Margin = new Thickness(0, 0, 3, shown ? 0 : 2),
+                VerticalAlignment = VerticalAlignment.Bottom,
+                Cursor = System.Windows.Input.Cursors.Hand,
+                ToolTip = tip
+            };
+            tab.MouseLeftButtonUp += (s, e) => click();
+            // The tabs are rebuilt by the first click, so the second lands on a new tab - WPF counts the
+            // clicks by time and place, not by element, so ClickCount is still 2 here.
+            if (doubleClick != null)
+                tab.MouseLeftButtonDown += (s, e) => { if (e.ClickCount == 2) { e.Handled = true; doubleClick(); } };
+            return tab;
+        }
+    }
+
+    /// <summary>
+    /// MACRO FOLDERS (his request, 2026-12-01). Every CW macro this program has - the keyer's twelve
+    /// in Gen, Run and S&amp;P with their names, the ; and ' keys, the four Macro buttons in both sets
+    /// with their names, and the QRL question - is one FOLDER. "Main" is the one there always was (its
+    /// name cannot be changed); more can be added, each starting as a copy of Main, named, edited and
+    /// made active. A macro carrying {MACROSET:name} makes that folder active after it has gone out.
+    ///
+    /// THE ACTIVE FOLDER LIVES WHERE THE MACROS ALWAYS LIVED - the ordinary settings below - so nothing
+    /// that sends or shows a macro had to change. The others are kept as snapshots of those same
+    /// settings in CwMacroFoldersJson, and making one active swaps the snapshots over.
+    /// </summary>
+    internal static class MacroFolders
+    {
+        internal const string MainName = "Main";
+
+        // Every setting a folder holds.
+        private static readonly string[] Keys =
+        {
+            "CwKeyerButtonsJson", "CwKeyerButtonsSpJson", "CwKeyerButtonsOffJson",
+            "CwKeyerLabelsJson", "CwKeyerLabelsOffJson", "CwKeyerExtraKeysJson",
+            "CwMsgText1", "CwMsgText2", "CwMsgText3", "CwMsgText4", "CwMsgLabelsJson",
+            "CwMsgAnsTextsJson", "CwMsgAnsLabelsJson",
+            "CwKeyerQrlText", "CwKeyerQrlLabel", "CwKeyerQrlOn"
+        };
+
+        internal sealed class Folder
+        {
+            public string Name;
+            // ITS OWN COLOUR (his request, 2026-12-01), "#RRGGBB", chosen with the same Windows colour
+            // picker Customize Colors uses. On its tab here and behind its name on the keyer's bar.
+            public string Color;
+            public Dictionary<string, string> Values = new Dictionary<string, string>();
+        }
+
+        // Light colours, so black writing reads on every one. Main takes the first; a new folder the
+        // first that no other folder has yet.
+        internal static readonly string[] Palette =
+            { "#DCE8F5", "#FFE0B2", "#E1BEE7", "#C8E6C9", "#FFF9C4", "#F8BBD0", "#B2EBF2", "#D7CCC8" };
+
+        internal static string NextColor(Book book)
+        {
+            foreach (string c in Palette)
+            {
+                bool used = false;
+                foreach (var f in book.Folders) if (string.Equals(f.Color, c, StringComparison.OrdinalIgnoreCase)) used = true;
+                if (!used) return c;
+            }
+            return Palette[book.Folders.Count % Palette.Length];
+        }
+
+        internal static Brush BrushOf(Folder f)
+        {
+            try
+            {
+                var b = new SolidColorBrush((Color)ColorConverter.ConvertFromString(
+                            string.IsNullOrWhiteSpace(f == null ? null : f.Color) ? Palette[0] : f.Color));
+                b.Freeze();
+                return b;
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); return Brushes.White; }
+        }
+
+        internal static Brush ActiveBrush
+        {
+            get { try { var b = Load(); return BrushOf(b.Find(b.Active)); } catch (Exception swallowed) { Log.Swallow(swallowed); return Brushes.White; } }
+        }
+
+        internal sealed class Book
+        {
+            public string Active = MainName;
+            public List<Folder> Folders = new List<Folder>();
+
+            internal Folder Find(string name)
+            {
+                foreach (var f in Folders)
+                    if (string.Equals(f.Name, (name ?? string.Empty).Trim(), StringComparison.OrdinalIgnoreCase)) return f;
+                return null;
+            }
+        }
+
+        // Main always there and always first; the active name always one that exists.
+        internal static Book Load()
+        {
+            Book book = null;
+            try
+            {
+                string json = Properties.Settings.Default.CwMacroFoldersJson;
+                if (!string.IsNullOrWhiteSpace(json)) book = Newtonsoft.Json.JsonConvert.DeserializeObject<Book>(json);
             }
             catch (Exception swallowed) { Log.Swallow(swallowed); }
 
+            if (book == null) book = new Book();
+            if (book.Folders == null) book.Folders = new List<Folder>();
+            book.Folders.RemoveAll(f => f == null || string.IsNullOrWhiteSpace(f.Name));
+
+            var main = book.Find(MainName);
+            if (main == null) { main = new Folder { Name = MainName }; book.Folders.Insert(0, main); }
+            else if (book.Folders.IndexOf(main) != 0) { book.Folders.Remove(main); book.Folders.Insert(0, main); }
+            main.Name = MainName;
+            foreach (var f in book.Folders) if (f.Values == null) f.Values = new Dictionary<string, string>();
+            if (string.IsNullOrWhiteSpace(main.Color)) main.Color = Palette[0];
+            foreach (var f in book.Folders) if (string.IsNullOrWhiteSpace(f.Color)) f.Color = NextColor(book);
+
+            if (book.Find(book.Active) == null) book.Active = MainName;
+            book.Active = book.Find(book.Active).Name;
+            return book;
+        }
+
+        internal static void Save(Book book)
+        {
+            try
+            {
+                Properties.Settings.Default.CwMacroFoldersJson = Newtonsoft.Json.JsonConvert.SerializeObject(book);
+                Properties.Settings.Default.Save();
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+            // The main window's title bar shows the active set - told here, whoever saved.
+            try { Saved?.Invoke(); } catch (Exception swallowed) { Log.Swallow(swallowed); }
+        }
+
+        internal static event Action Saved;
+
+        internal static string ActiveName
+        {
+            get { try { return Load().Active; } catch (Exception swallowed) { Log.Swallow(swallowed); return MainName; } }
+        }
+
+        // What the settings hold now - the active folder.
+        internal static Dictionary<string, string> Snapshot()
+        {
+            var values = new Dictionary<string, string>();
+            foreach (string key in Keys)
+            {
+                try
+                {
+                    object v = Properties.Settings.Default[key];
+                    values[key] = v == null ? string.Empty : Convert.ToString(v, CultureInfo.InvariantCulture);
+                }
+                catch (Exception swallowed) { Log.Swallow(swallowed); }
+            }
+            return values;
+        }
+
+        // Puts a folder into the settings. Not saved to disk here - the caller decides when.
+        internal static void Apply(Dictionary<string, string> values)
+        {
+            if (values == null) return;
+            foreach (string key in Keys)
+            {
+                string v;
+                if (!values.TryGetValue(key, out v)) continue;
+                try
+                {
+                    var type = Properties.Settings.Default.Properties[key].PropertyType;
+                    if (type == typeof(bool)) Properties.Settings.Default[key] = string.Equals(v, "True", StringComparison.OrdinalIgnoreCase);
+                    else Properties.Settings.Default[key] = v ?? string.Empty;
+                }
+                catch (Exception swallowed) { Log.Swallow(swallowed); }
+            }
+        }
+
+        // MAKES A FOLDER ACTIVE - from the {MACROSET:name} macro. The folder that was active is kept as it
+        // is now, the new one goes into the settings. False when there is no folder of that name.
+        internal static bool Activate(string name)
+        {
+            var book = Load();
+            var target = book.Find(name);
+            if (target == null) return false;
+            if (string.Equals(target.Name, book.Active, StringComparison.OrdinalIgnoreCase)) return true;
+
+            var current = book.Find(book.Active);
+            if (current != null) current.Values = Snapshot();
+            Apply(target.Values);
+            book.Active = target.Name;
+            Save(book);
+            Log.Warn("CW macro set now active: " + target.Name);
             return true;
+        }
+
+        // {MACROSET:name} in a stored macro: the name, or null. The first one counts. Spelled {SET:name}
+        // for a few hours on 2026-12-01 until he chose MACROSET; the short form still works, so a macro
+        // written then is not sent out as text.
+        private static readonly System.Text.RegularExpressions.Regex FolderMark =
+            new System.Text.RegularExpressions.Regex(@"\{(?:MACRO)?SET:([^}]*)\}",System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+        internal static string FolderIn(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return null;
+            var m = FolderMark.Match(text);
+            return m.Success ? m.Groups[1].Value.Trim() : null;
+        }
+
+        internal static string WithoutFolderMarks(string text)
+        {
+            return string.IsNullOrEmpty(text) ? text : FolderMark.Replace(text, string.Empty);
+        }
+
+        // A RENAMED SET TAKES ITS MACROS WITH IT (his request, 2026-12-01): every {MACROSET:old} in the
+        // text becomes {MACROSET:new}. One pass over a whole old->new map, so two sets that swapped names
+        // are not turned into each other twice.
+        internal static string RenameMarks(string text, IDictionary<string, string> oldToNew)
+        {
+            if (string.IsNullOrEmpty(text) || oldToNew == null || oldToNew.Count == 0) return text;
+            return FolderMark.Replace(text, m =>
+            {
+                string now;
+                return oldToNew.TryGetValue(m.Groups[1].Value.Trim(), out now) ? "{MACROSET:" + now + "}" : m.Value;
+            });
+        }
+
+        // How many {MACROSET:...} marks in the text name one of these sets.
+        internal static int CountMarks(string text, ICollection<string> names)
+        {
+            if (string.IsNullOrEmpty(text) || names == null || names.Count == 0) return 0;
+            int count = 0;
+            foreach (System.Text.RegularExpressions.Match m in FolderMark.Matches(text))
+                if (names.Contains(m.Groups[1].Value.Trim())) count++;
+            return count;
+        }
+
+        // What a folder name may hold: what a macro box lets him type, less the macro marks.
+        internal static bool NameCharOk(char c)
+        {
+            return char.IsLetterOrDigit(c) || c == ' ' || c == '-' || c == '.' || c == '/';
         }
     }
 }

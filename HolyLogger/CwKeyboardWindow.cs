@@ -148,6 +148,24 @@ namespace HolyLogger
         private BreakInButton _breakIn;
         internal void ShowBreakIn(int state) { if (_breakIn != null) _breakIn.Show(state); }
 
+        // {MACROSET:name} in a button's text - the main window makes that macro folder active.
+        internal Action<string> SwitchFolder { set { _switchFolder = value; } }
+        private Action<string> _switchFolder;
+
+        // THE ACTIVE MACRO FOLDER'S NAME ON THE BAR (his request, 2026-12-01), so it is always plain
+        // which set of macros the keys are sending.
+        private TextBlock _folderText;
+
+        internal void RefreshFolderName()
+        {
+            if (_folderText == null) return;
+            _folderText.Text = MacroFolders.ActiveName;
+
+            // In the folder's own colour (his request, 2026-12-01), as its tab in CW Macros.
+            var tag = _folderText.Parent as Border;
+            if (tag != null) tag.Background = MacroFolders.ActiveBrush;
+        }
+
         // Puts a speed ON the radio - the wheel over the readout, and nothing else. Set after the
         // window is built, like AskSpeed above.
         internal Action<int> SetSpeed { set { _setSpeed = value; } }
@@ -2854,6 +2872,15 @@ namespace HolyLogger
             bool logsQso = _logQso != null && MainWindow.CwMacroLogsQso(stored);
             bool wipesForm = _wipeForm != null && MainWindow.CwMacroWipesForm(stored);
 
+            // {MACROSET:name}: made active AFTER this text is on its way - queued behind this press, so the
+            // buttons are redrawn from the new folder once this one has finished with them.
+            string folder = MacroFolders.FolderIn(stored);
+            if (folder != null && _switchFolder != null)
+            {
+                var switchTo = _switchFolder;
+                Dispatcher.BeginInvoke(new Action(() => switchTo(folder)), DispatcherPriority.Background);
+            }
+
             string text = _expandMacros != null ? _expandMacros(stored) : stored;
             text = (text ?? string.Empty).ToUpperInvariant();
 
@@ -2867,6 +2894,7 @@ namespace HolyLogger
                 // working, not a button empty.
                 if (logsQso) { _logQso(); return; }
                 if (wipesForm) { _wipeForm(); return; }
+                if (folder != null) return;     // only a folder change: switched above, nothing to key
 
                 // NOT ABOUT A CALLSIGN. It used to say the callsign was empty, and by this point
                 // that has already been ruled out - a missing callsign, serial or exchange is
@@ -3816,6 +3844,30 @@ namespace HolyLogger
             bar.Children.Add(keyIcon);
             bar.Children.Add(_titleText);
 
+            // The active macro folder, in a small frame after the title - see RefreshFolderName.
+            _folderText = new TextBlock { FontSize = 16, FontWeight = FontWeights.Bold, Foreground = Brushes.Black };
+            var folderTag = new Border
+            {
+                Child = _folderText,
+                BorderBrush = GroupEdgeBrush,
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(5),
+                Padding = new Thickness(6, 0, 6, 1),
+                Margin = new Thickness(10, 0, 0, 0),
+                VerticalAlignment = VerticalAlignment.Center,
+                ToolTip = "The macro set the keys send from. Change it in the Macros Editor, or with {MACROSET:name} in a macro."
+            };
+            System.Windows.Shell.WindowChrome.SetIsHitTestVisibleInChrome(folderTag, true);
+            DockPanel.SetDock(folderTag, Dock.Left);
+            RefreshFolderName();
+            // FOLLOWS EVERY SAVE (his screen, 2026-12-01): it said Holyland while the title bar - and the
+            // settings - said Main, because Save in CW Macros opened from the main window never told this
+            // bar. Now any save of the sets redraws the name and the keys, as it does the title bar.
+            Action onSetsSaved = () => Dispatcher.BeginInvoke(new Action(() => { ReloadButtonTexts(); RefreshFolderName(); }));
+            MacroFolders.Saved += onSetsSaved;
+            Closed += (s, e) => MacroFolders.Saved -= onSetsSaved;
+            bar.Children.Add(folderTag);
+
             // The pale cyan of the CW keycaps, so the window is plainly part of the same set.
             // 40 high (was 32), so the 29-high key has the same room above it as below (his request,
             // 2026-11-26). CaptionHeight in the constructor matches it, so the whole bar still drags.
@@ -4444,7 +4496,8 @@ namespace HolyLogger
                 new[] { "{NAME}",          "His Name." },
                 new[] { "{LASTCALL}",      "The callsign of the last QSO logged." },
                 new[] { "{LOG}",           "Logs the QSO, the same as pressing Add. It keys nothing itself, so TU {LOG} sends TU and logs. A text that is only {LOG} logs without transmitting." },
-                new[] { "{WIPE}",          "Clears the entry form, the same as pressing Clear. It keys nothing either." }
+                new[] { "{WIPE}",          "Clears the entry form, the same as pressing Clear. It keys nothing either." },
+                new[] { "{MACROSET:name}",      "After the text has gone out, makes that macro set active - e.g. {MACROSET:CONTEST}. Keys nothing." }
             };
 
             // ONE RUN OF ROWS, NOT TWO LISTS SIDE BY SIDE. Keys left and macros right left the left
