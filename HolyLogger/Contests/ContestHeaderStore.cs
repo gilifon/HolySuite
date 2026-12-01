@@ -122,6 +122,14 @@ namespace HolyLogger.Contests
             if (!string.IsNullOrEmpty(contestId) && model.ByContest.TryGetValue(contestId, out var cvals))
                 foreach (var kv in cvals) result[kv.Key] = kv.Value;
 
+            // A mode saved earlier that this contest does not allow (SSB for CQ WW CW) never reaches
+            // the windows, the export or the upload.
+            if (!string.IsNullOrEmpty(contestId))
+            {
+                try { CabrilloHeader.FixMode(ContestService.FindById(contestId), result); }
+                catch (System.Exception swallowed) { Log.Swallow(swallowed); }
+            }
+
             return result;
         }
 

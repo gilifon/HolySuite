@@ -228,6 +228,8 @@
     <Compile Include="CountDownTimer.cs" />
     <Compile Include="Contests\CabrilloHeader.cs" />
     <Compile Include="Contests\ContestHeaderStore.cs" />
+    <Compile Include="Contests\ContestSettings.cs" />
+    <Compile Include="ContestSettingsWindow.cs" />
     <Compile Include="Contests\ContestModels.cs" />
     <Compile Include="Contests\ContestRadioCommands.cs" />
     <Compile Include="Contests\ContestService.cs" />

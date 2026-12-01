@@ -459,7 +459,34 @@ namespace HolyLogger
             }
             catch (Exception ex) { Log.Swallow(ex); }
 
+            // Then the contest's own settings, filled from the last log made for this same contest.
+            ShowContestSettings(c, this);
+
             return true;
+        }
+
+        /// <summary>
+        /// The per-contest settings window (ContestSettingsCatalog), saved under the contest's id so
+        /// the next log for the same contest starts from them. Not shown when the contest has none.
+        /// Returns true when the operator pressed Save.
+        /// </summary>
+        internal bool ShowContestSettings(Contests.Contest c, Window owner)
+        {
+            try
+            {
+                if (c == null || string.IsNullOrWhiteSpace(c.Id)) return false;
+                var fields = Contests.ContestSettingsCatalog.For(c);
+                if (fields.Count == 0) return false;
+
+                var win = new ContestSettingsWindow(c, fields,
+                    Contests.ContestSettingsStore.Load(c.Id),
+                    Contests.ContestSettingsStore.HasSaved(c.Id)) { Owner = owner ?? this };
+                win.ShowDialog();
+                if (win.Values == null) return false;   // Skip: nothing changes
+                Contests.ContestSettingsStore.Save(c.Id, win.Values);
+                return true;
+            }
+            catch (Exception ex) { Log.Swallow(ex); return false; }
         }
 
         private void ExitContest()

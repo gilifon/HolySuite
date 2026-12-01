@@ -20,6 +20,7 @@ namespace HolyLogger
         private readonly bool _exportMode;
         private readonly HashSet<string> _required;
         private readonly Dictionary<string, List<string>> _extraChoices;   // the contest's own additions
+        private readonly List<string> _allowedModes;                       // null = any mode
         private readonly Dictionary<string, FrameworkElement> _inputs = new Dictionary<string, FrameworkElement>();
 
         // Collected values (tag -> value); set on Save and Skip so partial input is never lost.
@@ -42,7 +43,11 @@ namespace HolyLogger
                 : "These lines go into the Cabrillo log header. Fill them now or later — fields marked * are required before you can export. You may Skip for now.";
 
             _extraChoices = contest?.ExtraChoices;
-            BuildFields(current ?? new Dictionary<string, string>());
+            _allowedModes = CabrilloHeader.AllowedModes(contest);
+            // A mode saved earlier that this contest does not allow (SSB for CQ WW CW) is not shown.
+            var start = new Dictionary<string, string>(current ?? new Dictionary<string, string>());
+            CabrilloHeader.FixMode(contest, start);
+            BuildFields(start);
 
             Btn_Primary.Content   = exportMode ? "Save & Export" : "Save";
             Btn_Secondary.Content = exportMode ? "Cancel" : "Skip";
@@ -180,7 +185,14 @@ namespace HolyLogger
                 // Each item SHOWS a label and HOLDS the Cabrillo value (Tag), so "LOW (Not more than
                 // 100W)" can be read while "LOW" is what goes into the header.
                 var values = new List<string> { string.Empty };   // blank = not specified
-                values.AddRange(field.Choices);
+                if (field.Tag == CabrilloHeader.ModeTag && _allowedModes != null)
+                {
+                    // Only the contest's own modes. A one-mode contest has no blank: its mode is the answer.
+                    if (_allowedModes.Count == 1) values.Clear();
+                    values.AddRange(_allowedModes);
+                }
+                else
+                    values.AddRange(field.Choices);
                 if (_extraChoices != null && _extraChoices.TryGetValue(field.Tag, out var extra) && extra != null)
                     foreach (var c in extra)
                         if (!string.IsNullOrWhiteSpace(c) && !values.Contains(c)) values.Add(c);

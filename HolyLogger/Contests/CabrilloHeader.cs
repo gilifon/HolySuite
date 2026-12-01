@@ -114,6 +114,49 @@ namespace HolyLogger.Contests
             return value ?? string.Empty;
         }
 
+        // THE MODE CATEGORY A CONTEST ALLOWS, from its "modes" in contests.json: a CW contest offers
+        // CW only, so SSB can't be picked for CQ WW CW. Several modes -> those plus MIXED. Returns null
+        // (no limit) when the contest is unknown, says "All", or names a mode not understood here -
+        // never limit on data we can't read.
+        public const string ModeTag = "CATEGORY-MODE";
+
+        public static List<string> AllowedModes(Contest contest)
+        {
+            if (contest?.Modes == null || contest.Modes.Count == 0) return null;
+            var found = new HashSet<string>();
+            foreach (var raw in contest.Modes)
+            {
+                string m = (raw ?? string.Empty).Trim().ToUpperInvariant();
+                switch (m)
+                {
+                    case "CW":      found.Add("CW"); break;
+                    case "SSB":
+                    case "PHONE":   found.Add("SSB"); break;
+                    case "RTTY":    found.Add("RTTY"); break;
+                    case "DIGI":
+                    case "DIGITAL": found.Add("DIGI"); break;
+                    case "FM":      found.Add("FM"); break;
+                    case "MIXED":   found.Add("MIXED"); break;
+                    default:        return null;   // "All", or something unknown
+                }
+            }
+            if (found.Count > 1) found.Add("MIXED");
+            // In the catalog's own order (CW, SSB, RTTY, DIGI, FM, MIXED).
+            return Find(ModeTag).Choices.Where(found.Contains).ToList();
+        }
+
+        // A saved mode the contest does not allow is dropped; a one-mode contest gets its mode.
+        public static void FixMode(Contest contest, IDictionary<string, string> values)
+        {
+            if (values == null) return;
+            var allowed = AllowedModes(contest);
+            if (allowed == null) return;
+            values.TryGetValue(ModeTag, out string v);
+            v = (v ?? string.Empty).Trim();
+            if (allowed.Contains(v)) return;
+            values[ModeTag] = allowed.Count == 1 ? allowed[0] : string.Empty;
+        }
+
         // The required tags for a contest: the default set, plus the contest's own additions
         // (cabrillo_required in contests.json), minus any it explicitly drops (cabrillo_optional).
         public static HashSet<string> RequiredFor(Contest contest)
