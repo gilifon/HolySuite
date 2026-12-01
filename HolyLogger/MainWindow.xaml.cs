@@ -3472,6 +3472,11 @@ namespace HolyLogger
         // keyer's twelve it reads and writes itself). An open keyer redraws its own faces after.
         private void OpenCwMacroEditor()
         {
+            OpenCwMacroEditor(null, -1);
+        }
+
+        private void OpenCwMacroEditor(CwMacroEditorWindow.Spot? spot, int index)
+        {
             var editor = new CwMacroEditorWindow(this,
                 n => GetCwMessageTextIn(false, n),
                 (n, text) =>
@@ -3479,6 +3484,7 @@ namespace HolyLogger
                     SetCwMessageTextIn(false, n, text);
                     UpdateMessageButtonLabels();
                 });
+            if (spot.HasValue) editor.ShowSpot(spot.Value, index);
             if (editor.ShowDialog() != true) return;
 
             UpdateMessageButtonLabels();
@@ -20669,8 +20675,12 @@ namespace HolyLogger
                 // Right-click opens the full editor - text and name together - only while the buttons
                 // are in their CW ("Txt") look. In voice ("Msg") mode the buttons play the radio's own
                 // memory, so there's no text to edit here, but the name is still his to give.
+                // CW: THE MACROS EDITOR, with this key's macro in the set CQ / ANS is on framed in red
+                // (his request, 2026-12-01) - not the one-text editor any more.
                 if (IsCwModeActive())
-                    ShowCwMessageEditDialog(messageNumber);
+                    OpenCwMacroEditor(CwKeyboardWindow.MsgAnswerSetOn ? CwMacroEditorWindow.Spot.MsgAns
+                                                                      : CwMacroEditorWindow.Spot.MsgCq,
+                                      messageNumber - 1);
                 else if (IsRttyModeActive())
                     ShowRttyMessageEditDialog(messageNumber);
                 else

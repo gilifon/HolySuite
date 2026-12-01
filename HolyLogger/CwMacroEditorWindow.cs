@@ -159,7 +159,10 @@ namespace HolyLogger
                 Content = both,
                 VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
                 HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
-                MaxHeight = Math.Max(400, SystemParameters.WorkArea.Height - 120)
+                MaxHeight = Math.Max(400, SystemParameters.WorkArea.Height - 120),
+                // AT THE TOP, not centred (his screenshot, 2026-12-01): a remembered window height taller
+                // than this cap left an empty band above the first line.
+                VerticalAlignment = VerticalAlignment.Top
             };
 
             WindowBounds.Attach(this, "CwMacroEditor");
@@ -871,6 +874,66 @@ namespace HolyLogger
         private static readonly CwKeyboardWindow.Bank[] ExtraBanks =
             { CwKeyboardWindow.Bank.Off, CwKeyboardWindow.Bank.Run, CwKeyboardWindow.Bank.Sp };
         private const int ExtraKeys = 2;
+
+        // -- OPENED FROM A RIGHT-CLICK, ON THAT MACRO (his request, 2026-12-01) ------------------
+        //
+        // A right-click on a keyer button or on one of the four Macro buttons opens this window
+        // straight away, with a red frame round the macro box of the key that was clicked, the caret
+        // in it and the window scrolled to it.
+        internal enum Spot { KeyerGen, KeyerRun, KeyerSp, MsgCq, MsgAns }
+
+        private static readonly Brush SpotFrameBrush = FrozenColor(0xD3, 0x2F, 0x2F);
+
+        internal void ShowSpot(Spot spot, int index)
+        {
+            TextBox box = null;
+            try
+            {
+                switch (spot)
+                {
+                    case Spot.KeyerGen: if (index >= 0 && index < KeyerButtons) box = _off[index]; break;
+                    case Spot.KeyerRun: if (index >= 0 && index < KeyerButtons) box = _run[index]; break;
+                    case Spot.KeyerSp:  if (index >= 0 && index < KeyerButtons) box = _sp[index]; break;
+                    case Spot.MsgCq:    if (index >= 0 && index < MsgButtons) box = _msgTexts[index]; break;
+                    case Spot.MsgAns:   if (index >= 0 && index < MsgButtons) box = _ansTexts[index]; break;
+                }
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+            if (box == null) return;
+
+            // A FRAME OF ITS OWN laid over the box, in the box's own grid cell - not the box's border:
+            // the theme repaints a focused box's border, and the red was gone the moment it took the caret.
+            var grid = box.Parent as Grid;
+            if (grid != null)
+            {
+                // A BROKEN LINE, A LITTLE OUTSIDE THE BOX (his request, 2026-12-01).
+                var frame = new System.Windows.Shapes.Rectangle
+                {
+                    Stroke = SpotFrameBrush,
+                    StrokeThickness = 2,
+                    StrokeDashArray = new DoubleCollection { 3, 2 },
+                    RadiusX = 3,
+                    RadiusY = 3,
+                    Margin = new Thickness(box.Margin.Left - 4, box.Margin.Top - 4, box.Margin.Right - 4, box.Margin.Bottom - 4),
+                    IsHitTestVisible = false
+                };
+                Grid.SetRow(frame, Grid.GetRow(box));
+                Grid.SetColumn(frame, Grid.GetColumn(box));
+                grid.Children.Add(frame);
+            }
+
+            // Once the window is laid out: then the box can be scrolled to and take the caret.
+            Loaded += (s, e) => Dispatcher.BeginInvoke(new Action(() =>
+            {
+                try
+                {
+                    box.BringIntoView();
+                    box.Focus();
+                    box.CaretIndex = (box.Text ?? string.Empty).Length;
+                }
+                catch (Exception swallowed) { Log.Swallow(swallowed); }
+            }), System.Windows.Threading.DispatcherPriority.Loaded);
+        }
 
         private static Grid NewMsgSetGrid()
         {

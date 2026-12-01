@@ -2278,7 +2278,16 @@ namespace HolyLogger
 
                 // Right-click edits, exactly as it does on the four Msg buttons. Handled here so the
                 // click does not also go looking for a context menu that does not exist.
-                button.PreviewMouseRightButtonUp += (s, e) => { EditButton(number); e.Handled = true; };
+                // SINCE 2026-12-01 IT OPENS THE MACROS EDITOR (his request), with this key's macro in the
+                // set the bar is on framed in red.
+                button.PreviewMouseRightButtonUp += (s, e) =>
+                {
+                    e.Handled = true;
+                    var bank = ShowingBank;
+                    ShowMacroEditor(bank == Bank.Run ? CwMacroEditorWindow.Spot.KeyerRun
+                                    : bank == Bank.Sp ? CwMacroEditorWindow.Spot.KeyerSp
+                                    : CwMacroEditorWindow.Spot.KeyerGen, number);
+                };
 
                 // Built as the tooltip opens, not when the face was drawn: what a macro comes out as
                 // changes with every callsign typed into the entry form, and a tooltip written half
@@ -4091,9 +4100,16 @@ namespace HolyLogger
 
         private void ShowMacroEditor()
         {
+            ShowMacroEditor(null, -1);
+        }
+
+        // With a key to frame in red - see CwMacroEditorWindow.ShowSpot.
+        private void ShowMacroEditor(CwMacroEditorWindow.Spot? spot, int index)
+        {
             if (_getSharedText == null || _setSharedText == null) return;
 
             var editor = new CwMacroEditorWindow(this, _getSharedText, _setSharedText);
+            if (spot.HasValue) editor.ShowSpot(spot.Value, index);
             if (editor.ShowDialog() != true) return;
 
             // The faces follow what he wrote, whichever bank is showing.
@@ -4397,6 +4413,7 @@ namespace HolyLogger
             var keys = new[]
             {
                 new[] { "F1 to F12",    "Press the twelve buttons, 1 to 12, while this window is open - even when you are typing in the main window." },
+                new[] { ";  and  '",    "Each sends its own macro, from Gen, Run or S&P as the bar shows. Write them in the Macros Editor, under F12." },
                 new[] { "Ctrl+K",       "Closes this window. On the main window it opens it." },
                 new[] { "Ctrl+M",       "Turns Enter Sends Message off and on - the Gen / Run / S&P choice on this window's bar. It comes back on the side it was last used on." },
                 new[] { "Escape",       "Stops the radio now and drops whatever has not gone out. What has already gone stays in the record." },
