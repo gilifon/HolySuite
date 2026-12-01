@@ -2954,6 +2954,13 @@ namespace HolyLogger
             catch (Exception swallowed) { Log.Swallow(swallowed); }
         }
 
+        // A click on the set's name lists them all to pick the active one (his request, 2026-12-01).
+        private void TitleMacroSetTag_Click(object sender, System.Windows.Input.MouseButtonEventArgs e)
+        {
+            e.Handled = true;
+            MacroFolders.ShowPickList(TitleMacroSetTag, ActivateMacroFolder);
+        }
+
         private string _titleMacroSetSeparator = string.Empty;
         public string TitleMacroSetSeparator { get => _titleMacroSetSeparator; private set { _titleMacroSetSeparator = value; OnPropertyChanged("TitleMacroSetSeparator"); } }
         private string _titleMacroSetLabel = string.Empty;
@@ -7468,6 +7475,14 @@ namespace HolyLogger
                 labelBlock.Text = own.Length > 0 ? own : (keysAreOurs ? key : string.Empty);
                 labelBlock.Foreground = System.Windows.Media.Brushes.Black;
 
+                // A KEY THAT SWITCHES MACRO SET gets an arrow before its name (his request, 2026-12-01);
+                // its colour is put on in UpdateVoiceMessageButtonHighlight, which owns the background.
+                // With no name of its own it shows the set's name, not the key.
+                bool askingQrl = messageNumber == 1 && ShouldAskQrlNow();
+                string switchesTo = isCw && !isRtty && !askingQrl ? MacroFolders.FolderIn(GetCwMessageText(messageNumber)) : null;
+                if (switchesTo != null)
+                    labelBlock.Text = MacroFolders.SwitchArrow + (own.Length > 0 ? own : switchesTo);
+
                 // The key line under it carries the key only when the name above is the operator's
                 // own; otherwise the name IS the key and printing it twice helps nobody.
                 ShowMessageKeyName(button, own.Length > 0 && keysAreOurs ? key : string.Empty);
@@ -7481,6 +7496,7 @@ namespace HolyLogger
             Style ssbStyle = (Style)FindResource("MsgButtonStyle");
             Style rttyStyle = (Style)FindResource("MsgButtonRttyStyle");
             button.Style = isRtty ? rttyStyle : isCw ? cwStyle : ssbStyle;
+            if (isCw && !isRtty) UpdateVoiceMessageButtonHighlight(button, messageNumber);
         }
 
         // -- THE CQ BUTTON AND ITS QUESTION ------------------------------------------------------
@@ -10379,7 +10395,10 @@ namespace HolyLogger
                 }
                 else
                 {
-                    button.ClearValue(Control.BackgroundProperty);
+                    // In the colour of the macro set it switches to, if it does (his request, 2026-12-01).
+                    var setBrush = MacroFolders.TargetBrush(GetCwMessageText(messageNumber));
+                    if (setBrush != null) button.Background = setBrush;
+                    else button.ClearValue(Control.BackgroundProperty);
                 }
                 return;
             }

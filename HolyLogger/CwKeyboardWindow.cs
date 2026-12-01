@@ -2345,8 +2345,22 @@ namespace HolyLogger
                 if (i == 0 && _qrlNext) continue;
 
                 if (i + 1 == messageNumber) button.Background = EsmNextBrush;
-                else button.ClearValue(BackgroundProperty);
+                else { button.ClearValue(BackgroundProperty); PaintSetKey(i); }
             }
+        }
+
+        // The colour of the set a key switches to, or the keycap's own when it switches nothing. Leaves
+        // the CQ key alone while it is red for QRL?, and a key ESM has marked green - those say more.
+        private void PaintSetKey(int index)
+        {
+            var button = _buttons[index];
+            if (button == null) return;
+            if (index == 0 && _qrlNext) return;
+            if (ReferenceEquals(button.Background, EsmNextBrush)) return;
+
+            Brush set = MacroFolders.TargetBrush(_buttonTexts[index]);
+            if (set != null) { button.Background = set; button.Tag = "set"; }
+            else if ("set".Equals(button.Tag)) { button.ClearValue(BackgroundProperty); button.Tag = null; }
         }
 
         private static readonly Brush EsmNextBrush = MakeEsmNextBrush();
@@ -2708,6 +2722,14 @@ namespace HolyLogger
             // button can hold, with an ellipsis where it runs out. Nothing at all when the key is empty:
             // the F-key underneath already says which one it is, so a number here would be it twice.
             string top = label.Length > 0 ? label : text;
+
+            // A KEY THAT SWITCHES MACRO SET: an arrow before its name, and the colour of the set it goes
+            // to (his request, 2026-12-01). The ellipsis below still trims a name the arrow pushes over.
+            // No name of its own: the SET's name, not the macro code (his "????", 2026-12-01).
+            string switchesTo = MacroFolders.FolderIn(text);
+            if (switchesTo != null && !(index == 0 && _qrlNext))
+                top = MacroFolders.SwitchArrow + (label.Length > 0 ? label : switchesTo);
+            PaintSetKey(index);
 
             var face = new StackPanel
             {
@@ -3866,6 +3888,14 @@ namespace HolyLogger
             Action onSetsSaved = () => Dispatcher.BeginInvoke(new Action(() => { ReloadButtonTexts(); RefreshFolderName(); }));
             MacroFolders.Saved += onSetsSaved;
             Closed += (s, e) => MacroFolders.Saved -= onSetsSaved;
+            // A CLICK LISTS ALL THE SETS to pick the active one from (his request, 2026-12-01).
+            folderTag.Cursor = System.Windows.Input.Cursors.Hand;
+            folderTag.ToolTip = "The macro set the keys send from. Click to pick another.";
+            folderTag.MouseLeftButtonUp += (s, e) =>
+            {
+                e.Handled = true;
+                if (_switchFolder != null) MacroFolders.ShowPickList(folderTag, _switchFolder);
+            };
             bar.Children.Add(folderTag);
 
             // The pale cyan of the CW keycaps, so the window is plainly part of the same set.

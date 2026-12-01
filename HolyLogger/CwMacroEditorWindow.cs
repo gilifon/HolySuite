@@ -428,6 +428,70 @@ namespace HolyLogger
             return brush;
         }
 
+        // A NAME KEYCAP WHOSE MACRO SWITCHES MACRO SET (his request, 2026-12-01): the face in the colour of
+        // the set it goes to and an arrow at its left, as the key itself will show - followed live while
+        // the macro is typed. The sets are read from this window, so a set added here and not yet saved
+        // counts. Several macro boxes: the Contest name serves Run and S&P, the first that switches wins.
+        private readonly List<Action> _setKeyPainters = new List<Action>();
+
+        private void LinkSetKey(UIElement keycap, TextBox nameBox, params TextBox[] macros)
+        {
+            var key = keycap as Border;
+            var face = key == null ? null : key.Child as Border;
+            if (face == null) return;
+            var content = face.Child;
+            // The grey "Txt 1" hint behind an empty Macro-button name, if this keycap has one.
+            var grid = content as Grid;
+            var hint = grid != null && grid.Children.Count > 1 ? grid.Children[1] as TextBlock : null;
+            var arrow = new TextBlock
+            {
+                Text = MacroFolders.SwitchArrow.Trim(),
+                FontSize = 16,
+                FontWeight = FontWeights.Bold,
+                Foreground = Brushes.Black,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(4, 0, 0, 0),
+                IsHitTestVisible = false,
+                Visibility = Visibility.Collapsed
+            };
+            var holder = new DockPanel();
+            DockPanel.SetDock(arrow, Dock.Left);
+            face.Child = null;
+            holder.Children.Add(arrow);
+            holder.Children.Add(content);
+            face.Child = holder;
+
+            Action paint = () =>
+            {
+                Brush colour = null;
+                string goesTo = null;
+                foreach (var box in macros)
+                {
+                    string name = MacroFolders.FolderIn(box.Text);
+                    if (name == null) continue;
+                    goesTo = name;
+                    var f = _book == null ? null : _book.Find(name);
+                    colour = f != null ? MacroFolders.BrushOf(f) : KeyFaceBrush;
+                    break;
+                }
+                face.Background = colour ?? KeyFaceBrush;
+                arrow.Visibility = colour != null ? Visibility.Visible : Visibility.Collapsed;
+                // An empty name shows the set's name, as the key will (and the "Txt 1" hint steps aside).
+                bool unnamed = string.IsNullOrEmpty(nameBox.Text);
+                arrow.Text = MacroFolders.SwitchArrow.Trim() + (goesTo != null && unnamed ? " " + goesTo : string.Empty);
+                if (hint != null) hint.Opacity = goesTo != null ? 0 : 1;
+            };
+            foreach (var box in macros) box.TextChanged += (s, e) => paint();
+            nameBox.TextChanged += (s, e) => paint();
+            _setKeyPainters.Add(paint);
+            paint();
+        }
+
+        private void RepaintSetKeys()
+        {
+            foreach (var paint in _setKeyPainters) paint();
+        }
+
         private static UIElement AsKeycap(UIElement content, TextBox box)
         {
             box.Background = Brushes.Transparent;
@@ -607,13 +671,17 @@ namespace HolyLogger
 
                 _offLabels[i] = Cell(offLabels[i], 0, row);
                 _off[i] = Cell(off[i], 1, row, MacroLength);
-                offGrid.Children.Add(AsKeycap(_offLabels[i], _offLabels[i]));
+                var offCap = AsKeycap(_offLabels[i], _offLabels[i]);
+                offGrid.Children.Add(offCap);
+                LinkSetKey(offCap, _offLabels[i], _off[i]);
                 offGrid.Children.Add(_off[i]);
 
                 _labels[i] = Cell(labels[i], 0, row);
                 _run[i] = Cell(run[i], 1, row, MacroLength);
                 _sp[i] = Cell(sp[i], 2, row, MacroLength);
-                runGrid.Children.Add(AsKeycap(_labels[i], _labels[i]));
+                var runCap = AsKeycap(_labels[i], _labels[i]);
+                runGrid.Children.Add(runCap);
+                LinkSetKey(runCap, _labels[i], _run[i], _sp[i]);
                 runGrid.Children.Add(_run[i]);
                 runGrid.Children.Add(_sp[i]);
 
@@ -867,9 +935,13 @@ namespace HolyLogger
                 CwKeyboardWindow.HoldToKeycap(_ansLabels[i], MsgKeycapRoom, null, 11, this, bold: true);
 
                 // WHAT THE KEY SAYS TODAY, greyed out behind an empty name box.
-                cqGrid.Children.Add(AsKeycap(WithPlaceholder(_msgLabels[i], "Txt " + (i + 1)), _msgLabels[i]));
+                var cqCap = AsKeycap(WithPlaceholder(_msgLabels[i], "Txt " + (i + 1)), _msgLabels[i]);
+                cqGrid.Children.Add(cqCap);
+                LinkSetKey(cqCap, _msgLabels[i], _msgTexts[i]);
                 cqGrid.Children.Add(_msgTexts[i]);
-                ansGrid.Children.Add(AsKeycap(WithPlaceholder(_ansLabels[i], "Txt " + (i + 1)), _ansLabels[i]));
+                var ansCap = AsKeycap(WithPlaceholder(_ansLabels[i], "Txt " + (i + 1)), _ansLabels[i]);
+                ansGrid.Children.Add(ansCap);
+                LinkSetKey(ansCap, _ansLabels[i], _ansTexts[i]);
                 ansGrid.Children.Add(_ansTexts[i]);
             }
 
@@ -1831,6 +1903,7 @@ namespace HolyLogger
             _folderName.Opacity = _shown == 0 ? 0.6 : 1.0;
             _colorSwatch.Background = MacroFolders.BrushOf(shown);
             if (_setFrame != null) _setFrame.Background = MacroFolders.BrushOf(shown);
+            RepaintSetKeys();   // a set's colour or name may have changed under a key that goes to it
 
             bool isActive = string.Equals(_pendingActive, shown.Name, StringComparison.OrdinalIgnoreCase);
             _activeBtn.Content = isActive ? "✓ Active" : "Active";
@@ -2106,6 +2179,57 @@ namespace HolyLogger
         internal static string WithoutFolderMarks(string text)
         {
             return string.IsNullOrEmpty(text) ? text : FolderMark.Replace(text, string.Empty);
+        }
+
+        // CLICK THE ACTIVE SET'S NAME - on the main title bar or the keyer's bar - FOR A LIST OF THEM ALL
+        // (his request, 2026-12-01): each with its colour, the active one ticked; picking one makes it active.
+        internal static void ShowPickList(FrameworkElement under, Action<string> activate)
+        {
+            Book book;
+            try { book = Load(); }
+            catch (Exception swallowed) { Log.Swallow(swallowed); return; }
+
+            var menu = new ContextMenu
+            {
+                PlacementTarget = under,
+                Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom,
+                FontSize = 16
+            };
+            foreach (var f in book.Folders)
+            {
+                string name = f.Name;
+                bool active = string.Equals(name, book.Active, StringComparison.OrdinalIgnoreCase);
+                var item = new MenuItem
+                {
+                    // The tick in the name, as on the tabs in CW Macros (a checked MenuItem hides its icon).
+                    Header = active ? "✓ " + name : name,
+                    FontSize = 16,
+                    FontWeight = active ? FontWeights.Bold : FontWeights.Normal,
+                    Icon = new Border
+                    {
+                        Width = 16,
+                        Height = 16,
+                        CornerRadius = new CornerRadius(3),
+                        BorderBrush = Brushes.Black,
+                        BorderThickness = new Thickness(1),
+                        Background = BrushOf(f)
+                    }
+                };
+                item.Click += (s, e) => { if (!active) activate(name); };
+                menu.Items.Add(item);
+            }
+            menu.IsOpen = true;
+        }
+
+        // A KEY THAT SWITCHES SETS IS PAINTED IN THE COLOUR OF THE SET IT GOES TO, with an arrow before its
+        // name (his request, 2026-12-01). The brush, or null when the macro switches nothing.
+        internal const string SwitchArrow = "→ ";
+        internal static Brush TargetBrush(string macroText)
+        {
+            string name = FolderIn(macroText);
+            if (name == null) return null;
+            try { var f = Load().Find(name); return f == null ? null : BrushOf(f); }
+            catch (Exception swallowed) { Log.Swallow(swallowed); return null; }
         }
 
         // A RENAMED SET TAKES ITS MACROS WITH IT (his request, 2026-12-01): every {MACROSET:old} in the
