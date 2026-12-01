@@ -764,12 +764,16 @@ namespace HolyLogger
             row3.Children.Add(standardBtn);
 
             var holder = new StackPanel();
-            holder.Children.Add(SectionTitle("The CW keyer's twelve buttons",
+            // IN LINE WITH THE GENERAL FRAME, past the Key column, and the second line starts at "General"
+            // (his request, 2026-12-01) - the same as the Macro buttons heading below.
+            var keyerTitle = SectionTitle("The CW keyer's twelve buttons",
                 // Two lines, not three (2026-12-01): the folder tabs above took the room.
-                "F1 to F12 and the ; and ' keys, while the keyer is open. General: the bar on Gen. "
+                "F1 to F12 and the ; and ' keys, while the keyer is open.\nGeneral: the bar on Gen. "
                 + "Contest: Run and S&P, sharing one set of names. An empty name shows the macro.",
                 new Thickness(0, 0, 0, 10),
-                "Run", "S&P"));
+                "Run", "S&P");
+            keys.SizeChanged += (s, e) => keyerTitle.Margin = new Thickness(keys.ActualWidth + 6, 0, 0, 10);
+            holder.Children.Add(keyerTitle);
             holder.Children.Add(row3);
 
             return holder;
@@ -969,14 +973,19 @@ namespace HolyLogger
             Grid.SetColumn(ansFrame, 4);
             sets.Children.Add(ansFrame);
 
-            var holder = new StackPanel { Margin = new Thickness(0, 24, 0, 0) };
-            holder.Children.Add(SectionTitle("The 4 Macro buttons on the main window",
+            // UP INTO THE EMPTY ROW AND IN LINE WITH THE FRAMES (his request, 2026-12-01): the heading starts
+            // where the "When you call CQ" frame starts, past the Key column, and comes up beside the green
+            // button that hangs under the Contest frame (it was 24 below, under an empty row).
+            var holder = new StackPanel { Margin = new Thickness(0, 4, 0, 0) };
+            var msgTitle = SectionTitle("The 4 Macro buttons on the main window",
                 // "Two sets" starts the second line (his request, 2026-11-19).
                 // "Two groups", not "two sets" (2026-12-01): "macro set" now names the tabs at the top.
                 "F5 to F8 with the keyer closed.\nTwo groups: the CQ / ANS button on the top bar of the "
                 + "main window picks which one they send.",
                 new Thickness(0, 0, 0, 10),
-                "CQ / ANS"));
+                "CQ / ANS");
+            keys.SizeChanged += (s, e) => msgTitle.Margin = new Thickness(keys.ActualWidth + 6, 0, 0, 10);
+            holder.Children.Add(msgTitle);
             holder.Children.Add(sets);
 
             // THE QRL QUESTION MOVED to the right column, under the Shortcuts (his hint, 2026-12-01): the
@@ -1944,6 +1953,9 @@ namespace HolyLogger
             _activeBtn.IsHitTestVisible = !isActive;
 
             _deleteBtn.IsEnabled = _shown != 0;
+            // NOT THERE AT ALL ON MAIN (his request, 2026-12-01) - a grey Delete looked like the red one
+            // had gone. Hidden, not collapsed, so Name and Active do not jump when the tab changes.
+            _deleteBtn.Visibility = _shown != 0 ? Visibility.Visible : Visibility.Hidden;
         }
 
         // ONE TAB PER FOLDER, drawn like the Statistics window's: rounded top, the shown one bold and
