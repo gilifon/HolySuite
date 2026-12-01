@@ -78,9 +78,20 @@ namespace HolyLogger
                 long keep = _written - _ring.Length;
                 int drop = 0;
                 while (drop < _notes.Count - 1 && _notes[drop + 1].Key < keep) drop++;
-                if (drop > 0) _notes.RemoveRange(0, drop);
+                if (drop > 0)
+                {
+                    for (int i = 0; i < drop; i++) if (_notes[i].Value > 0) _heardBefore = _notes[i].Value;
+                    _notes.RemoveRange(0, drop);
+                }
             }
         }
+
+        // THE LAST NOTE PLAIN HEARD BEFORE THE KEPT 20 SECONDS (2026-12-01, 0 = none). _notes only reaches back as
+        // far as the ring, so after 20 s in which Plain heard nothing the note used to be forgotten and the
+        // network was centred on PitchHz (700) - on a fist Plain seldom catches at 500 Hz it read almost nothing.
+        // Python's plain_track holds the last note for good, and so does this now. Bad fist 91 -> 207 words,
+        // sessions 1144 -> 1150, W1AW 1086 unchanged.
+        double _heardBefore;
 
         // EVERY LETTER WITH ITS TIME, in seconds from the first sound given - for the time-lined view in
         // Both, and for Mix. A word gap comes as " ", timed at the middle of the gap. The time is where the network said it: 0.8 dit after the letter's last mark ended
@@ -152,7 +163,7 @@ namespace HolyLogger
             {
                 _wake.WaitOne(1000);
                 if (_stopping) break;
-                if (_resetAsked) { _resetAsked = false; lock (_gate) { _printedTo = -1; _lastLetterAt = -1; _nextRun = _written + (long)(WindowSeconds * Rate); _notes.Clear(); } }
+                if (_resetAsked) { _resetAsked = false; lock (_gate) { _printedTo = -1; _lastLetterAt = -1; _nextRun = _written + (long)(WindowSeconds * Rate); _notes.Clear(); _heardBefore = 0; } }
                 if (_holdForKeying) continue;
                 try { RunDue(); }
                 catch (Exception swallowed) { Log.Swallow(swallowed); }
@@ -295,9 +306,13 @@ namespace HolyLogger
             }
 
             KeyValuePair<long, double>[] notes;
-            lock (_gate) notes = _notes.ToArray();
-            double first = PitchHz;
-            foreach (var e in notes) if (e.Value > 0) { first = e.Value; break; }
+            double first;
+            lock (_gate) { notes = _notes.ToArray(); first = _heardBefore; }
+            if (first <= 0)
+            {
+                first = PitchHz;
+                foreach (var e in notes) if (e.Value > 0) { first = e.Value; break; }
+            }
 
             var spec = Kept(ref _spec, frames * bins);
             int ni = 0;
