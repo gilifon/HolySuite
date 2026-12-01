@@ -291,7 +291,9 @@ namespace HolyLogger
             // USB alone for each message and puts it back after (his request, 2026-12-01 - see
             // MainWindow.AudioMessages, SetRadioInputForPcSound). Other USB radios still need it set by hand.
             var radioHint = Muted("Radio with USB: for each message HolyLogger sets the radio's SSB input to USB alone and puts it back "
-                                + "afterwards (IC-7300, IC-7300MK2, IC-7610, IC-9700, FTDX101, FTDX10, FT-991A). "
+                                + "afterwards (IC-705, IC-905, IC-7100, IC-7200, IC-7300, IC-7300MK2, IC-7410, IC-7600, IC-7610, IC-7760, "
+                                + "IC-7850, IC-7851, IC-9100, IC-9700, "
+                                + "FTDX101, FTDX10, FT-710, FT-991A, TS-590S, TS-590SG, TS-890S, TS-990S). "
                                 + "On other radios, set it to take its transmit sound from USB (a menu setting on the radio). "
                                 + "Older radio: connect this sound card to the radio's microphone jack through an interface box. "
                                 + "While a message plays, HolyLogger switches the radio to transmit as chosen in Transmit by.");
