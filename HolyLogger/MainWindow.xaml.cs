@@ -18004,21 +18004,12 @@ namespace HolyLogger
                 int legalCount = qsosSnapshot.Count(qso =>
                     qso.MyCall == capturedMyCall && qso.DXCall == capturedDxCall);
 
-                // QSO list filter
-                List<QSO> matchingQsos = null;
-                if (isFilterQSOs)
-                {
-                    matchingQsos = qsosSnapshot
-                        .Where(p => p.DXCall != null && p.DXCall.Contains(capturedDxCall))
-                        .Take(1000)
-                        .ToList();
-                    if (showLastQso)
-                        matchingQsos.Insert(0, capturedLastQSO);
-                }
-
-                // Also gather same-callsign QSOs from the ACTIVE log's copy-target log — shown in the
-                // grid for reference (painted blue), never counted or treated as a duplicate. Only when
-                // filtering and there is a callsign to match (an empty fragment would match everything).
+                // Same-callsign QSOs from the ACTIVE log's copy-target log — shown in the grid for
+                // reference (painted blue), never counted or treated as a duplicate. Only when
+                // filtering and there is a callsign to match (an empty box would match everything).
+                //
+                // Asked BEFORE the decision below, because a station worked only in the copy-target
+                // log is still a full match and must not be treated as "nothing found".
                 List<QSO> foreignMatches = null;
                 if (isFilterQSOs && !string.IsNullOrWhiteSpace(capturedDxCall))
                 {
@@ -18029,6 +18020,36 @@ namespace HolyLogger
                             foreignMatches = dal.GetQsosWithCallsignInLog(tgt.Value, capturedDxCall);
                     }
                     catch (Exception swallowed) { Log.Swallow(swallowed); }
+                }
+
+                // QSO list filter.
+                //
+                // THE WHOLE callsign, not a part of it: 9A9RR and 9A9K are not 9A9, and listing them
+                // while 9A9 is being typed reads as "worked before" for a station never worked.
+                //
+                // And half a callsign is not a station either, so until the typed text IS one that
+                // was worked the table is left showing the log instead of being emptied - the log
+                // only narrows at the moment there is something real to narrow it to.
+                List<QSO> matchingQsos = null;
+                bool keepWholeLog = false;
+                if (isFilterQSOs)
+                {
+                    if (string.IsNullOrEmpty(capturedDxCall))
+                    {
+                        matchingQsos = qsosSnapshot.Take(1000).ToList();
+                    }
+                    else
+                    {
+                        matchingQsos = qsosSnapshot
+                            .Where(p => string.Equals(p.DXCall, capturedDxCall, StringComparison.OrdinalIgnoreCase))
+                            .Take(1000)
+                            .ToList();
+                        keepWholeLog = matchingQsos.Count == 0
+                                       && (foreignMatches == null || foreignMatches.Count == 0);
+                    }
+
+                    if (showLastQso && !keepWholeLog)
+                        matchingQsos.Insert(0, capturedLastQSO);
                 }
 
                 // Return to UI thread for the actual UI updates (fast — no more LINQ here).
@@ -18054,7 +18075,16 @@ namespace HolyLogger
                         matrix?.ClearDup();
                     }
 
-                    if (matchingQsos != null)
+                    if (keepWholeLog)
+                    {
+                        // Half a callsign: leave the log as it is. Put the unfiltered log back rather
+                        // than a filtered copy of it, so the table is exactly what it is with no
+                        // callsign typed - every row, and no green or blue tinting.
+                        _foreignFilterRows = null;
+                        FilteredQsos = null;
+                        if (!ReferenceEquals(DataContext, Qsos)) DataContext = Qsos;
+                    }
+                    else if (matchingQsos != null)
                     {
                         var combined = new ObservableCollection<QSO>(matchingQsos);
                         var foreignSet = new HashSet<QSO>(RefEq.Instance);

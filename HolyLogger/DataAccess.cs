@@ -2395,21 +2395,24 @@ Environment.NewLine +
                 return qso_list;
             }
         }
-        // Returns QSOs in a specific log whose worked-callsign CONTAINS the given fragment (case-
-        // insensitive), newest first, capped. Used to show "also worked in the copy-target log" rows in
-        // the live callsign filter — reference only, so a light cap keeps it snappy.
-        public List<QSO> GetQsosWithCallsignInLog(long logId, string dxCallsignFragment)
+        // Returns QSOs in a specific log worked with EXACTLY this callsign (case-insensitive), newest
+        // first, capped. Used to show "also worked in the copy-target log" rows in the live callsign
+        // filter — reference only, so a light cap keeps it snappy.
+        //
+        // Exact, like the filter it feeds: a part-callsign match listed stations that were never
+        // worked, which is worse than listing nothing.
+        public List<QSO> GetQsosWithCallsignInLog(long logId, string dxCallsign)
         {
             var list = new List<QSO>();
-            if (string.IsNullOrWhiteSpace(dxCallsignFragment)) return list;
+            if (string.IsNullOrWhiteSpace(dxCallsign)) return list;
             lock (_dbLock)
             {
                 if (con == null || con.State != ConnectionState.Open) return list;
                 using (var cmd = new SQLiteCommand(
-                    "SELECT * FROM qso WHERE log_id = @lid AND dx_callsign LIKE @c COLLATE NOCASE ORDER BY date DESC, time DESC LIMIT 1000", con))
+                    "SELECT * FROM qso WHERE log_id = @lid AND dx_callsign = @c COLLATE NOCASE ORDER BY date DESC, time DESC LIMIT 1000", con))
                 {
                     cmd.Parameters.Add(new SQLiteParameter("@lid", logId));
-                    cmd.Parameters.Add(new SQLiteParameter("@c", "%" + dxCallsignFragment.Trim() + "%"));
+                    cmd.Parameters.Add(new SQLiteParameter("@c", dxCallsign.Trim()));
                     using (var rdr = cmd.ExecuteReader())
                         while (rdr.Read())
                         {
