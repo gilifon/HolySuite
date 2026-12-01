@@ -16078,6 +16078,13 @@ namespace HolyLogger
         // Shared by the main window preview and the cluster window so the keys keep responding even
         // when a secondary window (e.g. the Cluster window) has keyboard focus.
         // Ignores auto-repeat for the F5-F8 message keys so a held key doesn't toggle CW on and off.
+        private bool FreeTextHasFocus()
+        {
+            var focused = Keyboard.FocusedElement;
+            return focused != null
+                   && (focused == TB_DX_Name || focused == TB_QTH || focused == TB_Comment || focused == TB_ActivitySigInfo);
+        }
+
         private bool HandleGlobalFunctionKey(Key key, bool isRepeat, string fromWindow = "the main window")
         {
             // THE KEYER TAKES ALL TWELVE WHILE IT IS OPEN. That is the set a contester's hands already
@@ -16090,6 +16097,18 @@ namespace HolyLogger
             if (cwKeyboard != null && key >= Key.F1 && key <= Key.F12)
             {
                 if (!isRepeat) cwKeyboard.PressButton(key - Key.F1);
+                return true;
+            }
+
+            // AND ; AND ' (his request, 2026-12-01, after N1MM) - each sends its own macro, written in
+            // CW Macros under Keyboard keys. Not with Shift (: and "), and not while he is typing into a
+            // box where those marks are ordinary text: the name, the QTH, the comment, the activity info.
+            // From the main window only: the Cluster window's boxes are not the QSO form.
+            if (cwKeyboard != null && (key == Key.OemSemicolon || key == Key.OemQuotes)
+                && fromWindow == "the main window"
+                && Keyboard.Modifiers == ModifierKeys.None && !FreeTextHasFocus())
+            {
+                if (!isRepeat) cwKeyboard.PressExtraKey(key == Key.OemSemicolon ? 0 : 1);
                 return true;
             }
 

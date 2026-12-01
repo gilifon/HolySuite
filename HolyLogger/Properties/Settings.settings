@@ -875,6 +875,9 @@
     <Setting Name="CwKeyerButtonsOffJson" Type="System.String" Scope="User">
       <Value Profile="(Default)" />
     </Setting>
+    <Setting Name="CwKeyerExtraKeysJson" Type="System.String" Scope="User">
+      <Value Profile="(Default)" />
+    </Setting>
     <Setting Name="CwKeyerLabelsOffJson" Type="System.String" Scope="User">
       <Value Profile="(Default)" />
     </Setting>
@@ -889,9 +892,6 @@
     </Setting>
     <Setting Name="CwKeyerQrlLabel" Type="System.String" Scope="User">
       <Value Profile="(Default)" />
-    </Setting>
-    <Setting Name="CwKeyerQrlMinutes" Type="System.Int32" Scope="User">
-      <Value Profile="(Default)">5</Value>
     </Setting>
     <Setting Name="CwKeyerQrlOn" Type="System.Boolean" Scope="User">
       <Value Profile="(Default)">True</Value>

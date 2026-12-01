@@ -3497,6 +3497,18 @@ namespace HolyLogger.Properties {
         [global::System.Configuration.UserScopedSettingAttribute()]
         [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
         [global::System.Configuration.DefaultSettingValueAttribute("")]
+        public string CwKeyerExtraKeysJson {
+            get {
+                return ((string)(this["CwKeyerExtraKeysJson"]));
+            }
+            set {
+                this["CwKeyerExtraKeysJson"] = value;
+            }
+        }
+
+        [global::System.Configuration.UserScopedSettingAttribute()]
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
+        [global::System.Configuration.DefaultSettingValueAttribute("")]
         public string CwKeyerLabelsOffJson {
             get {
                 return ((string)(this["CwKeyerLabelsOffJson"]));
@@ -3554,18 +3566,6 @@ namespace HolyLogger.Properties {
             }
         }
 
-        [global::System.Configuration.UserScopedSettingAttribute()]
-        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
-        [global::System.Configuration.DefaultSettingValueAttribute("5")]
-        public int CwKeyerQrlMinutes {
-            get {
-                return ((int)(this["CwKeyerQrlMinutes"]));
-            }
-            set {
-                this["CwKeyerQrlMinutes"] = value;
-            }
-        }
-        
         [global::System.Configuration.UserScopedSettingAttribute()]
         [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
         [global::System.Configuration.DefaultSettingValueAttribute("True")]

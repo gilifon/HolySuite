@@ -52,7 +52,6 @@ namespace HolyLogger
 
         private TextBox _qrlText;
         private CheckBox _qrlOn;
-        private TextBox _qrlMinutes;
 
         // The shortcuts frame on the right, and the macro box a click on a shortcut goes into.
         private const double ShortcutsWidth = 470;
@@ -119,9 +118,8 @@ namespace HolyLogger
                 if (box != null && box.MaxLength == MacroLength) _lastMacroBox = box;
             };
             var shortcutsFrame = BuildShortcutsFrame(() => _lastMacroBox);
-            shortcutsFrame.Width = ShortcutsWidth - 16;
             shortcutsFrame.VerticalAlignment = VerticalAlignment.Top;
-            shortcutsFrame.Margin = new Thickness(0, 16, 16, 0);
+            shortcutsFrame.Margin = new Thickness(0, 16, 0, 0);
             // ITS TOP ON THE GENERAL AND CONTEST FRAMES' TOP (his request, 2026-11-27), not on the heading
             // above them. Taken from where the General frame really lands, so it stays right whatever the
             // heading's wrapping makes its height.
@@ -129,16 +127,29 @@ namespace HolyLogger
             {
                 if (_generalFrame == null || !_generalFrame.IsVisible) return;
                 double top = _generalFrame.TranslatePoint(new Point(0, 0), stack).Y + stack.Margin.Top;
-                if (Math.Abs(shortcutsFrame.Margin.Top - top) > 0.5) shortcutsFrame.Margin = new Thickness(0, top, 16, 0);
+                if (Math.Abs(shortcutsFrame.Margin.Top - top) > 0.5) shortcutsFrame.Margin = new Thickness(0, top, 0, 0);
             };
+
+            // THE RIGHT COLUMN: the Shortcuts, and under them the QRL question (his hint, 2026-12-01 - it sat
+            // under the two Macro sets and made the window a row taller while this room stood empty).
+            var qrl = (FrameworkElement)BuildQrlSection();
+            qrl.Margin = new Thickness(0, 24, 0, 0);
+            var rightColumn = new StackPanel
+            {
+                Width = ShortcutsWidth - 16,
+                Margin = new Thickness(0, 0, 16, 0),
+                VerticalAlignment = VerticalAlignment.Top
+            };
+            rightColumn.Children.Add(shortcutsFrame);
+            rightColumn.Children.Add(qrl);
 
             // DOCKED, NOT A GRID. In a two-column Grid here the tables came out 2156 wide - the wrapping
             // heading over them stretched to its whole sentence and pushed the shortcuts off the window (his
             // screen, 2026-11-27). Docked on the right, the tables keep the 1136 they always had: measured on
             // the real window in a test program (build/uiharness/MacroWin.cs).
             var both = new DockPanel { LastChildFill = true };
-            DockPanel.SetDock(shortcutsFrame, Dock.Right);
-            both.Children.Add(shortcutsFrame);
+            DockPanel.SetDock(rightColumn, Dock.Right);
+            both.Children.Add(rightColumn);
             both.Children.Add(stack);
 
             // Grows to its content but never past the screen - the same rule the keyer's settings window
@@ -176,6 +187,31 @@ namespace HolyLogger
             return block;
         }
 
+        // THE KEY DRAWN AS A KEY (his request, 2026-12-01): a small keycap - light grey top, darker edge,
+        // a thicker lip at the bottom - with the key's name on it. Fixed colours: it is a picture of a
+        // keyboard key and looks the same in every scheme. 30 + 4 is narrower than the "Key" heading, so the
+        // Key column keeps its width and nothing to its right moves (measured in a test program).
+        // THE KEY HE SHOWED (2026-12-01): flat, like a keyboard icon - a white top, light grey sides
+        // that show more on the right and at the bottom, a thin dark outline. No gradients, no shadow.
+        private static readonly Brush KeycapTop = FrozenColor(0xF8, 0xF8, 0xF8);
+        private static readonly Brush KeycapSkirt = FrozenColor(0xD2, 0xD2, 0xD2);
+        private static readonly Brush KeycapRim = FrozenColor(0xA6, 0xA6, 0xA6);
+        private static readonly Brush KeycapEdge = FrozenColor(0x5C, 0x5C, 0x5C);
+
+        private static Brush KeycapBrush(byte r1, byte g1, byte b1, byte r2, byte g2, byte b2)
+        {
+            var brush = new LinearGradientBrush(Color.FromRgb(r1, g1, b1), Color.FromRgb(r2, g2, b2), 90);
+            brush.Freeze();
+            return brush;
+        }
+
+        private static Brush FrozenColor(byte r, byte g, byte b)
+        {
+            var brush = new SolidColorBrush(Color.FromRgb(r, g, b));
+            brush.Freeze();
+            return brush;
+        }
+
         private static TextBlock KeyName(string text, int row)
         {
             var block = new TextBlock
@@ -191,6 +227,67 @@ namespace HolyLogger
             Grid.SetRow(block, row);
 
             return block;
+        }
+
+        // Only the ; and ' rows wear it (his request, 2026-12-01) - the F-keys keep their plain names.
+        private static Border KeyCapName(string text, int row)
+        {
+            var block = new TextBlock
+            {
+                Text = text,
+                FontSize = 18,
+                FontWeight = FontWeights.Bold,
+                Foreground = Brushes.Black,
+                // The ; sits low in its own line, so it goes up a few more (his request, 2026-12-01).
+                Margin = new Thickness(0, text == ";" ? -6 : -2, 0, 0),
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+
+            // MORE LIKE A REAL KEY (his request, 2026-12-01): a dark skirt round a lighter dished top. The
+            // skirt shows thin at the top and sides and thick at the bottom - the key's front face - and
+            // the top is lit from above, white fading to grey, with a faint shadow under the whole key.
+            var face = new Border
+            {
+                Background = KeycapTop,
+                BorderBrush = KeycapRim,
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(2),
+                SnapsToDevicePixels = true,
+                Child = block
+            };
+
+            var cap = new Border
+            {
+                Width = 30,
+                Height = RowHeight - 4,     // 26 cut the tail off the ; and showed it as :
+                Background = KeycapSkirt,
+                BorderBrush = KeycapEdge,
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(3),
+                Padding = new Thickness(2, 2, 4, 4),
+                Margin = new Thickness(0, 0, 4, 4),
+                HorizontalAlignment = HorizontalAlignment.Left,
+                VerticalAlignment = VerticalAlignment.Center,
+                SnapsToDevicePixels = true,
+                Child = face
+            };
+            Grid.SetColumn(cap, 0);
+            Grid.SetRow(cap, row);
+
+            return cap;
+        }
+
+        // THE SAME SQUARE KEY in the Button text column of the ; and ' rows (his request, 2026-12-01) -
+        // where the F-keys show their blue keys - centred where a blue key stands (the column less the
+        // cells' right margin of 10). It was as wide as a blue key; he wants it exactly like the square one.
+        private static Border WideKeyCap(string text, int row)
+        {
+            var cap = KeyCapName(text, row);
+            cap.HorizontalAlignment = HorizontalAlignment.Center;
+            cap.Margin = new Thickness(0, 0, 10, 4);
+            cap.IsHitTestVisible = false;
+            return cap;
         }
 
         // AS LONG AS THE KEYCAP, AND NO LONGER, for the name columns. A macro is as long as it needs
@@ -432,7 +529,7 @@ namespace HolyLogger
             // nothing standing in that space to match it. Nothing else here moves; only this column
             // does.
             keys.Margin = new Thickness(0, FrameContentTop, 0, 0);
-            for (int r = 0; r <= KeyerButtons; r++) keys.RowDefinitions.Add(new RowDefinition { Height = new GridLength(RowHeight) });
+            for (int r = 0; r <= KeyerButtons + ExtraKeys; r++) keys.RowDefinitions.Add(new RowDefinition { Height = new GridLength(RowHeight) });
             keys.RowDefinitions[0].Height = GridLength.Auto;
             keys.Children.Add(Heading("Key", 0, 0));
 
@@ -440,7 +537,7 @@ namespace HolyLogger
             var offGrid = new Grid();
             offGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(NameBoxWidth) });
             offGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(MacroBoxWidth) });
-            for (int r = 0; r <= KeyerButtons; r++) offGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(RowHeight) });
+            for (int r = 0; r <= KeyerButtons + ExtraKeys; r++) offGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(RowHeight) });
             offGrid.RowDefinitions[0].Height = GridLength.Auto;
             offGrid.Children.Add(Heading("Button text", 0, 0));
             offGrid.Children.Add(Heading("Macro", 1, 0));
@@ -451,7 +548,7 @@ namespace HolyLogger
             runGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(NameBoxWidth) });
             runGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(MacroBoxWidth) });
             runGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(MacroBoxWidth) });
-            for (int r = 0; r <= KeyerButtons; r++) runGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(RowHeight) });
+            for (int r = 0; r <= KeyerButtons + ExtraKeys; r++) runGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(RowHeight) });
             runGrid.RowDefinitions[0].Height = GridLength.Auto;
             runGrid.Children.Add(Heading("Button text", 0, 0));
             runGrid.Children.Add(Heading("Run macro", 1, 0));
@@ -479,6 +576,29 @@ namespace HolyLogger
                 // which holds its one name box the same way.
                 HoldNameToTheKeycap(_offLabels[i]);
                 HoldNameToTheKeycap(_labels[i]);
+            }
+
+            // THE ; AND ' KEYS, UNDER F12: a macro in each set and no name box - nothing to name.
+            for (int k = 0; k < ExtraKeys; k++)
+            {
+                int row = KeyerButtons + 1 + k;
+                // The mark alone, larger - a word beside it would widen the key column and push the
+                // frames to its right.
+                var name = KeyCapName(CwKeyboardWindow.ExtraKeyNames[k], row);
+                name.ToolTip = "While the keyer is open, this key sends its macro from the set the keyer's bar is on.";
+                keys.Children.Add(name);
+
+                // And in the Button text column of both frames, where the F-keys have their blue keys.
+                offGrid.Children.Add(WideKeyCap(CwKeyboardWindow.ExtraKeyNames[k], row));
+                runGrid.Children.Add(WideKeyCap(CwKeyboardWindow.ExtraKeyNames[k], row));
+
+                for (int b = 0; b < ExtraBanks.Length; b++)
+                {
+                    string text = CwKeyboardWindow.LoadExtraKeys(ExtraBanks[b])[k];
+                    var box = b == 0 ? Cell(text, 1, row, MacroLength) : Cell(text, b, row, MacroLength);
+                    _extraBoxes[b, k] = box;
+                    if (b == 0) offGrid.Children.Add(box); else runGrid.Children.Add(box);
+                }
             }
 
             var row3 = new Grid();
@@ -525,7 +645,7 @@ namespace HolyLogger
 
             var holder = new StackPanel();
             holder.Children.Add(SectionTitle("The CW keyer's twelve buttons",
-                "F1 to F12 while the keyer is open. The left pair is what they hold with the bar on Gen - "
+                "F1 to F12, and the ; and ' keys, while the keyer is open. The left pair is what they hold with the bar on Gen - "
                 + "everyday working, names and texts of its own. The framed three on the right are the "
                 + "contest pair, Run and S&P, which share one set of names. A name left empty shows the "
                 + "macro itself.",
@@ -551,7 +671,10 @@ namespace HolyLogger
         // longest standard one, "{CALL} DE {MYCALL} R TNX UR {SENTRST} {SENTRST} BK", is 391 wide at
         // 16 and was cut off in a 280 box (his screenshot, 2026-11-19). Two of these sets side by side
         // still fit inside the width the keyer table fixes for the window.
-        private const double MsgMacroBoxWidth = 420;
+        // 416, not 420 (2026-12-01): at 420 the second frame ended 8 past the panel and its right side was
+        // cut off (his screenshot). Measured in a test program: the panel is 1119 wide, and at 416 the
+        // answer frame ends at 1119, on the same line as the Contest frame above it.
+        private const double MsgMacroBoxWidth = 416;
 
         // THE BLUE FRAME ROUND A SET, WITH ITS NAME CUT INTO THE TOP LINE - General and Contest -
         // the way a frame has named what it holds since forms were printed on paper. The name sat
@@ -566,14 +689,17 @@ namespace HolyLogger
         // Named rather than left as three numbers inside SetFrame, because the Key column outside the
         // frames has to drop by exactly this much to have its own "Key" and "F1" line up with
         // "Button text" and the row under it - see BuildKeyerTable.
-        private const double FrameMarginTop = 10;
+        // 17, not 10 (2026-12-01): the name's box is about 31 high and centred on the frame's top line, so
+        // half of it - 16 - stands above the frame. With only 10 there, its top edge was cut off (his
+        // screenshots: "upper rim is cut").
+        private const double FrameMarginTop = 17;
         private const double FrameBorderTop = 2;
-        // 13, not 10, since the name sits in its own box across the line (2026-11-27): the box reaches about
-        // 13 below the line, and at 10 it touched the "Button text" heading under it.
-        private const double FramePaddingTop = 13;
+        // 16 below the line for the same reason: the box reaches about 16 below it, and must not touch
+        // the "Button text" heading under it.
+        private const double FramePaddingTop = 18;
         private const double FrameContentTop = FrameMarginTop + FrameBorderTop + FramePaddingTop;
 
-        private static FrameworkElement SetFrame(string caption, UIElement inside)
+        private static FrameworkElement SetFrame(string caption, UIElement inside, string highlight = null)
         {
             var blue = new SolidColorBrush(Color.FromRgb(0x15, 0x65, 0xC0));
 
@@ -590,11 +716,29 @@ namespace HolyLogger
 
             var name = new TextBlock
             {
-                Text = caption ?? string.Empty,
                 FontSize = 16,
                 FontWeight = FontWeights.Bold,
                 Foreground = blue
             };
+
+            // ONE WORD WHITE ON BLUE (his request, 2026-12-01): "call" and "answer" in the two Macro-button
+            // frames, so the word that tells the two sets apart is the one the eye lands on.
+            caption = caption ?? string.Empty;
+            int at = string.IsNullOrEmpty(highlight) ? -1 : caption.IndexOf(highlight, StringComparison.Ordinal);
+            if (at < 0) name.Text = caption;
+            else
+            {
+                // A Run with a background, not a box inside the line: the box was taller than the line
+                // and cut through the caption frame's top edge (his screenshot). A Run is the line's
+                // own height.
+                name.Inlines.Add(new System.Windows.Documents.Run(caption.Substring(0, at)));
+                name.Inlines.Add(new System.Windows.Documents.Run(" " + highlight + " ")
+                {
+                    Background = blue,
+                    Foreground = Brushes.White
+                });
+                name.Inlines.Add(new System.Windows.Documents.Run(caption.Substring(at + highlight.Length)));
+            }
 
             // THE NAME IN A SMALL FRAME OF ITS OWN, WHITE INSIDE (his request, 2026-11-27 - first for Shortcuts,
             // then "the same for all the other frames"). It used to break the line with a patch of window colour,
@@ -607,7 +751,9 @@ namespace HolyLogger
                 BorderThickness = new Thickness(FrameBorderTop),
                 CornerRadius = new CornerRadius(4),
                 Background = Brushes.White,
-                Padding = new Thickness(6, 0, 6, 1),
+                // 3 above and below, so a white-on-blue word (SetFrame's highlight) stands clear of the
+                // box's edge rather than touching it (his screenshot, 2026-12-01).
+                Padding = new Thickness(6, 3, 6, 3),
                 HorizontalAlignment = HorizontalAlignment.Left,
                 VerticalAlignment = VerticalAlignment.Top,
                 IsHitTestVisible = false,
@@ -692,11 +838,11 @@ namespace HolyLogger
             Grid.SetColumn(keys, 0);
             sets.Children.Add(keys);
 
-            var cqFrame = SetFrame("When you call CQ", cqGrid);
+            var cqFrame = SetFrame("When you call CQ", cqGrid, "call");
             Grid.SetColumn(cqFrame, 2);
             sets.Children.Add(cqFrame);
 
-            var ansFrame = SetFrame("When you answer a CQ", ansGrid);
+            var ansFrame = SetFrame("When you answer a CQ", ansGrid, "answer");
             Grid.SetColumn(ansFrame, 4);
             sets.Children.Add(ansFrame);
 
@@ -709,15 +855,22 @@ namespace HolyLogger
                 "CQ / ANS"));
             holder.Children.Add(sets);
 
-            // THE QRL QUESTION, UNDER THE TWO SETS. It sat beside the one set before; the second set
-            // took that room. It is the CQ set's question, so it follows that frame.
-            var qrl = (FrameworkElement)BuildQrlSection();
-            qrl.HorizontalAlignment = HorizontalAlignment.Left;
-            qrl.Margin = new Thickness(0, 20, 0, 0);
-            holder.Children.Add(qrl);
+            // THE QRL QUESTION MOVED to the right column, under the Shortcuts (his hint, 2026-12-01): the
+            // room there was empty and the window was a row taller than it needed to be. See the constructor.
 
             return holder;
         }
+
+        // -- THE ; AND ' KEYS (his request, 2026-12-01, after N1MM) --------------------------------
+        //
+        // Two more macros for each of the keyer's three sets, sent by the ; and ' keys while the keyer
+        // is open - see CwKeyboardWindow.PressExtraKey. Two more rows of the keyer's own table, under F12
+        // (his request, same day: "actually in the main frame below the F12 row"), with no name box -
+        // they have no keycap. [set, key]: set 0 General, 1 Run, 2 S&P.
+        private readonly TextBox[,] _extraBoxes = new TextBox[3, 2];
+        private static readonly CwKeyboardWindow.Bank[] ExtraBanks =
+            { CwKeyboardWindow.Bank.Off, CwKeyboardWindow.Bank.Run, CwKeyboardWindow.Bank.Sp };
+        private const int ExtraKeys = 2;
 
         private static Grid NewMsgSetGrid()
         {
@@ -802,27 +955,9 @@ namespace HolyLogger
             row.Children.Add(asking);
             asking.Children.Add(note);
             asking.Children.Add(_qrlText);
-            block.Children.Add(row);   // the minutes join this same row below
+            block.Children.Add(row);
 
-            _qrlMinutes = new TextBox
-            {
-                Text = CwKeyboardWindow.QrlMinutes().ToString(CultureInfo.InvariantCulture),
-                FontSize = 16,
-                Width = 44,     // three digits; was 60
-                Padding = new Thickness(4, 2, 4, 2),
-                VerticalContentAlignment = VerticalAlignment.Center,
-                Margin = new Thickness(10, 0, 10, 0)
-            };
-
-            var minutesRow = new StackPanel
-            {
-                Orientation = Orientation.Horizontal,
-                Margin = new Thickness(24, 0, 0, 0)
-            };
-            minutesRow.Children.Add(Words("Also ask after"));
-            minutesRow.Children.Add(_qrlMinutes);
-            minutesRow.Children.Add(Words("minutes on the same frequency. 0 never asks on time."));
-            asking.Children.Add(minutesRow);
+            // "ALSO ASK AFTER N MINUTES" IS GONE (his request, 2026-12-01): only a move of the dial asks.
 
             asking.IsEnabled = _qrlOn.IsChecked == true;
             _qrlOn.Checked += (s, e) => asking.IsEnabled = true;
@@ -1148,15 +1283,6 @@ namespace HolyLogger
 
         private bool Save()
         {
-            if (!int.TryParse((_qrlMinutes.Text ?? string.Empty).Trim(), out int minutes) || minutes < 0)
-            {
-                HolyMessageBox.ShowWarning("Type a whole number of minutes, or 0 to never ask on time.",
-                                           "CW Macros", this);
-                _qrlMinutes.Focus();
-                _qrlMinutes.SelectAll();
-                return false;
-            }
-
             var labels = new string[KeyerButtons];
             var run = new string[KeyerButtons];
             var sp = new string[KeyerButtons];
@@ -1179,6 +1305,16 @@ namespace HolyLogger
             CwKeyboardWindow.SaveLabels(CwKeyboardWindow.LabelsSettingName(CwKeyboardWindow.Bank.Off),
                                         offLabels, KeyerButtons);
             CwKeyboardWindow.SaveBank(off, CwKeyboardWindow.Bank.Off);
+
+            // The ; and ' keys, all three sets.
+            var extra = new Dictionary<CwKeyboardWindow.Bank, string[]>();
+            for (int b = 0; b < ExtraBanks.Length; b++)
+                extra[ExtraBanks[b]] = new[]
+                {
+                    (_extraBoxes[b, 0].Text ?? string.Empty).Trim(),
+                    (_extraBoxes[b, 1].Text ?? string.Empty).Trim()
+                };
+            CwKeyboardWindow.SaveExtraKeys(extra);
 
             // THE NAMES ARE WRITTEN FIRST, and this is not tidiness. Handing a text to the main window
             // makes it redraw that button's face, and the face reads the name out of the setting - so
@@ -1212,7 +1348,6 @@ namespace HolyLogger
             {
                 Properties.Settings.Default.CwKeyerQrlText = (_qrlText.Text ?? string.Empty).Trim();
                 Properties.Settings.Default.CwKeyerQrlOn = _qrlOn.IsChecked == true;
-                Properties.Settings.Default.CwKeyerQrlMinutes = minutes;
                 Properties.Settings.Default.Save();
             }
             catch (Exception swallowed) { Log.Swallow(swallowed); }

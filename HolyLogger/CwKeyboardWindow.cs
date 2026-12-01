@@ -257,16 +257,6 @@ namespace HolyLogger
         private static double _cqFreqHz;
         private static DateTime _cqSentUtc = DateTime.MinValue;
 
-        internal static int QrlMinutes()
-        {
-            try
-            {
-                int minutes = Properties.Settings.Default.CwKeyerQrlMinutes;
-                return minutes < 0 ? 0 : minutes;
-            }
-            catch (Exception swallowed) { Log.Swallow(swallowed); return 0; }
-        }
-
         private bool ShouldAskQrl()
         {
             if (_rxFrequencyHz == null) return false;
@@ -288,13 +278,9 @@ namespace HolyLogger
             // Never called from here at all.
             if (_cqFreqHz <= 0 || _cqSentUtc == DateTime.MinValue) return true;
 
-            // The dial has moved off it.
-            if (Math.Abs(now - _cqFreqHz) > QsyGuardHz) return true;
-
-            // Or it has been quiet on it for longer than he allows.
-            int minutes = QrlMinutes();
-
-            return minutes > 0 && DateTime.UtcNow - _cqSentUtc > TimeSpan.FromMinutes(minutes);
+            // The dial has moved off it. (Asking again after some minutes on the same frequency was
+            // removed at his request, 2026-12-01 - only a move of the dial asks now.)
+            return Math.Abs(now - _cqFreqHz) > QsyGuardHz;
         }
 
         private void RememberCqFrequency()
@@ -609,6 +595,16 @@ namespace HolyLogger
                 }
 
                 if (e2.IsRepeat) return;
+
+                // ; AND ' SEND THEIR OWN MACROS - see PressExtraKey. Neither is a mark a keyer can send,
+                // so nothing typed into the row is lost to them.
+                if ((e2.Key == Key.OemSemicolon || e2.Key == Key.OemQuotes) && Keyboard.Modifiers == ModifierKeys.None)
+                {
+                    PressExtraKey(e2.Key == Key.OemSemicolon ? 0 : 1);
+                    e2.Handled = true;
+                    return;
+                }
+
                 if (e2.Key < Key.F1 || e2.Key > Key.F12) return;
 
                 PressButton(e2.Key - Key.F1);
@@ -2792,7 +2788,17 @@ namespace HolyLogger
 
         // A left-click puts the text in the typing row rather than firing it at the radio itself. One
         // sending path, one record, and Escape still stops it half way like anything else typed.
-        private void SendButton(int index)
+        // THE ; AND ' KEYS (his request, 2026-12-01, after N1MM): each sends a macro of its own, from the
+        // set the bar is on - written in the CW Macros window, "Keyboard keys". Sent exactly as a button
+        // is, macros, {LOG} and all; index -1 tells SendButton it is not one of the twelve.
+        internal void PressExtraKey(int which)
+        {
+            string[] texts = LoadExtraKeys(ShowingBank);
+            if (which < 0 || which >= texts.Length) return;
+            SendButton(-1, texts[which], ExtraKeyNames[which] + " key");
+        }
+
+        private void SendButton(int index, string extraText = null, string extraName = null)
         {
             // NOT A SILENT REFUSAL. The line across the top already says the radio cannot be keyed,
             // but a button that is still there to be right-clicked will be left-clicked sooner or
@@ -2804,7 +2810,9 @@ namespace HolyLogger
                 return;
             }
 
-            string stored = _buttonTexts[index] ?? string.Empty;
+            bool extra = index < 0;
+            string what = extra ? "The " + extraName : "Button " + (index + 1);
+            string stored = extra ? (extraText ?? string.Empty) : (_buttonTexts[index] ?? string.Empty);
 
             // BUTTON 1 IS THE CQ, and on a frequency it has not called on yet it asks first. Everything
             // below - the macros, the sending, the record - treats QRL? as any other text.
@@ -2814,7 +2822,9 @@ namespace HolyLogger
 
             if (stored.Trim().Length == 0)
             {
-                HolyMessageBox.ShowWarning("Button " + (index + 1) + " is empty. Right-click it to give it some text.",
+                HolyMessageBox.ShowWarning(extra
+                                               ? what + " is empty. Write its macro in CW Macros, under Keyboard keys."
+                                               : what + " is empty. Right-click it to give it some text.",
                                            "CW Keyer", this);
                 return;
             }
@@ -2826,7 +2836,7 @@ namespace HolyLogger
                 string problem = _macroProblem(stored);
                 if (problem != null)
                 {
-                    HolyMessageBox.ShowWarning("Button " + (index + 1) + " cannot be sent: " + problem + ".",
+                    HolyMessageBox.ShowWarning(what + " cannot be sent: " + problem + ".",
                                                "CW Keyer", this);
                     return;
                 }
@@ -2856,9 +2866,9 @@ namespace HolyLogger
                 // a text saved by an older build.
                 HolyMessageBox.ShowWarning(
                     "Nothing to send.\n\n"
-                    + "Button " + (index + 1) + " holds nothing a CW keyer can send. Only letters, "
+                    + what + " holds nothing a CW keyer can send. Only letters, "
                     + "digits and  . , ? / @ = + -  go out over the air.\n\n"
-                    + "Right-click the button to change its text.",
+                    + (extra ? "Change its macro in CW Macros, under Keyboard keys." : "Right-click the button to change its text."),
                     "CW Keyer", this);
                 return;
             }
@@ -3356,6 +3366,72 @@ namespace HolyLogger
             SaveBank(texts, ShowingBank);
         }
 
+        // -- THE ; AND ' KEYS ------------------------------------------------------------------------
+        //
+        // Two more macros per set, sent by the ; and ' keys while the keyer is open (N1MM's keys, his
+        // request 2026-12-01; ; because many keyboards have no Insert). One setting holds all three
+        // sets: { "Off": [";", "'"], "Run": [...], "Sp": [...] }.
+        //
+        // NOTHING SAVED YET: ; starts as that set's F5 then F2 (his call and the exchange) and ' as its
+        // F3 with {LOG} (TU and log) - what N1MM's two keys do. From the first save they are his own.
+        internal static readonly string[] ExtraKeyNames = { ";", "'" };
+
+        internal static string[] LoadExtraKeys(Bank bank)
+        {
+            try
+            {
+                string json = Properties.Settings.Default.CwKeyerExtraKeysJson;
+                if (!string.IsNullOrWhiteSpace(json))
+                {
+                    var all = JsonConvert.DeserializeObject<Dictionary<string, string[]>>(json);
+                    string[] saved;
+                    if (all != null && all.TryGetValue(bank.ToString(), out saved) && saved != null)
+                    {
+                        var texts = new string[ExtraKeyNames.Length];
+                        for (int i = 0; i < texts.Length; i++) texts[i] = i < saved.Length ? (saved[i] ?? string.Empty) : string.Empty;
+                        return texts;
+                    }
+                }
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+
+            string[] keys = LoadBank(bank);
+            string f2 = (keys[1] ?? string.Empty).Trim();
+            string f3 = (keys[2] ?? string.Empty).Trim();
+            string f5 = (keys[4] ?? string.Empty).Trim();
+
+            string semicolon = (f5 + " " + f2).Trim();
+            string apostrophe = f3;
+            if (!MainWindow.CwMacroLogsQso(apostrophe)) apostrophe = (apostrophe + " {LOG}").Trim();
+            return new[] { semicolon, apostrophe };
+        }
+
+        internal static void SaveExtraKeys(Dictionary<Bank, string[]> sets)
+        {
+            try
+            {
+                var all = new Dictionary<string, string[]>();
+                string json = Properties.Settings.Default.CwKeyerExtraKeysJson;
+                if (!string.IsNullOrWhiteSpace(json))
+                {
+                    var old = JsonConvert.DeserializeObject<Dictionary<string, string[]>>(json);
+                    if (old != null) all = old;
+                }
+
+                foreach (var pair in sets)
+                {
+                    var texts = new string[ExtraKeyNames.Length];
+                    for (int i = 0; i < texts.Length; i++)
+                        texts[i] = pair.Value != null && i < pair.Value.Length ? (pair.Value[i] ?? string.Empty) : string.Empty;
+                    all[pair.Key.ToString()] = texts;
+                }
+
+                Properties.Settings.Default.CwKeyerExtraKeysJson = JsonConvert.SerializeObject(all);
+                Properties.Settings.Default.Save();
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+        }
+
         internal static void SaveBank(string[] texts, Bank bank)
         {
             var own = new string[ButtonCount];
@@ -3825,11 +3901,9 @@ namespace HolyLogger
                 HorizontalAlignment = HorizontalAlignment.Right,
                 Margin = new Thickness(20, 0, 24, 0)
             };
-            // The Macros Editor button moved to the bottom-left corner, beside OK and Cancel, as in
-            // the Msg buttons' right-click editor (his request, 2026-11-19). The link stays here.
+            // The link, and under it the Macros Editor button (added below).
             topRight.Children.Add(BuildRadioLink());
-            DockPanel.SetDock(topRight, Dock.Right);
-            secondsRow.Children.Add(topRight);
+            topRight.VerticalAlignment = VerticalAlignment.Top;
 
             var okBtn = new Button { Content = "OK", FontSize = 16, Width = 90, Height = 32, IsDefault = true };
             var cancelBtn = new Button { Content = "Cancel", FontSize = 16, Width = 90, Height = 32, IsCancel = true, Margin = new Thickness(10, 0, 0, 0) };
@@ -3843,19 +3917,29 @@ namespace HolyLogger
             pair.Children.Add(okBtn);
             pair.Children.Add(cancelBtn);
 
-            // AND THE MACROS EDITOR IN THE BOTTOM-LEFT CORNER, on the same line - where the Msg
-            // buttons' right-click editor has it.
+            // AND THE MACROS EDITOR BACK UP TOP, under the link (his hint, 2026-12-01): that corner stood
+            // empty while the button sat alone at the bottom-left.
             var macrosBtn = (FrameworkElement)BuildMacroEditorButton();
+            // Its left edge under the link's left edge (his arrow, 2026-12-01), not right-aligned.
             macrosBtn.HorizontalAlignment = HorizontalAlignment.Left;
+            macrosBtn.Margin = new Thickness(0, 12, 0, 0);
+            topRight.Children.Add(macrosBtn);
 
             var buttons = new Grid { Margin = new Thickness(0, 18, 0, 0) };
             buttons.Children.Add(pair);
-            buttons.Children.Add(macrosBtn);
+
+            // THE LINK AND THE BUTTON STAND BESIDE THE THREE SETTINGS ROWS, not inside the first one:
+            // in it, the two of them would make that row as tall as both and push the rest down.
+            var settingsRows = new StackPanel();
+            settingsRows.Children.Add(secondsRow);
+            settingsRows.Children.Add(secondsHint);
+            settingsRows.Children.Add(row);
+            var top = new Grid();
+            top.Children.Add(settingsRows);
+            top.Children.Add(topRight);
 
             var stack = new StackPanel { Margin = new Thickness(16) };
-            stack.Children.Add(secondsRow);
-            stack.Children.Add(secondsHint);
-            stack.Children.Add(row);
+            stack.Children.Add(top);
             stack.Children.Add(BuildHelp());
             stack.Children.Add(buttons);
 
