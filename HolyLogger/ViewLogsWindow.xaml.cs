@@ -466,6 +466,8 @@ namespace HolyLogger
             _main.SwitchActiveLog(Selected.Id);
             Close();
             try { _main.Activate(); _main.Focus(); } catch { }
+            // A contest log: the windows its contest's settings ask for open, the others close.
+            _main.ApplyContestWindows(Contests.ContestService.Active);   // nothing for a regular log
         }
 
         private void Btn_Open_Click(object sender, RoutedEventArgs e) => OpenSelected();

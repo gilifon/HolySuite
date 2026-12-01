@@ -57,7 +57,21 @@ namespace HolyLogger
 
             var list = new StackPanel { Margin = new Thickness(12, 4, 12, 8) };
             Grid.SetIsSharedSizeScope(list, true);
-            foreach (var f in _fields) list.Children.Add(BuildRow(f, current));
+            string lastGroup = null;
+            foreach (var f in _fields)
+            {
+                if (!string.IsNullOrEmpty(f.Group) && f.Group != lastGroup)
+                    list.Children.Add(new TextBlock
+                    {
+                        Text = f.Group,
+                        FontSize = 16,
+                        FontWeight = FontWeights.Bold,
+                        Foreground = ThemeManager.Brush("AccentBrush"),
+                        Margin = new Thickness(0, 8, 0, 4)
+                    });
+                lastGroup = f.Group;
+                list.Children.Add(BuildRow(f, current));
+            }
             root.Children.Add(new Border
             {
                 BorderBrush = ThemeManager.Brush("ThemeBorderBrush"),

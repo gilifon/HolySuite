@@ -26,11 +26,13 @@ namespace HolyLogger.Contests
         public string Default { get; }                    // used until the operator saves a value
         public string Hint { get; }                       // optional short line under the box
         public Func<Contest, bool> AppliesTo { get; }     // null = every contest
+        public string Group { get; }                      // heading shown above the first field of a group
 
         public ContestSettingField(string key, string label, ContestSettingInput input,
             string defaultValue = "", IEnumerable<string> choices = null, string hint = null,
-            Func<Contest, bool> appliesTo = null)
+            Func<Contest, bool> appliesTo = null, string group = null)
         {
+            Group = group;
             Key = key;
             Label = label;
             Input = input;
@@ -43,12 +45,33 @@ namespace HolyLogger.Contests
 
     public static class ContestSettingsCatalog
     {
-        // EMPTY ON PURPOSE: the infrastructure is ready, the settings are added one by one. Examples:
+        // Settings are added one by one, each a line in Fields below. Examples of other kinds:
         //   new ContestSettingField("SERIAL-START", "First serial number", ContestSettingInput.Number, "1"),
         //   new ContestSettingField("DUP-ACROSS-BANDS", "Same call on another band is a dupe", ContestSettingInput.CheckBox, "false"),
         //   new ContestSettingField("MY-ZONE", "My zone", ContestSettingInput.Text, appliesTo: c => c.Id == "CQWW"),
+        // WHICH WINDOWS ARE OPEN WHEN A LOG FOR THIS CONTEST IS OPENED (his request, 2026-12-01): the
+        // ticked ones open, the others close (MainWindow.ApplyContestWindows). The first time, the boxes
+        // start as the windows are open right now.
+        public const string WindowsGroup = "Windows to open";
+        public const string WinCluster = "WINDOW-CLUSTER";
+        public const string WinRadioPanel = "WINDOW-RADIO-PANEL";
+        public const string WinCwKeyer = "WINDOW-CW-KEYER";
+        public const string WinCwDecoder = "WINDOW-CW-DECODER";
+        public const string WinRttyDecoder = "WINDOW-RTTY-DECODER";
+        public const string WinMap = "WINDOW-MAP";
+        public const string WinMatrix = "WINDOW-MATRIX";
+        public static readonly string[] WindowKeys =
+            { WinCluster, WinRadioPanel, WinCwKeyer, WinCwDecoder, WinRttyDecoder, WinMap, WinMatrix };
+
         public static readonly IReadOnlyList<ContestSettingField> Fields = new List<ContestSettingField>
         {
+            new ContestSettingField(WinCluster,     "Cluster",             ContestSettingInput.CheckBox, "false", group: WindowsGroup),
+            new ContestSettingField(WinRadioPanel,  "Radio Control Panel", ContestSettingInput.CheckBox, "false", group: WindowsGroup),
+            new ContestSettingField(WinCwKeyer,     "CW Keyer",            ContestSettingInput.CheckBox, "false", group: WindowsGroup),
+            new ContestSettingField(WinCwDecoder,   "CW Decoder",          ContestSettingInput.CheckBox, "false", group: WindowsGroup),
+            new ContestSettingField(WinRttyDecoder, "RTTY Decoder",        ContestSettingInput.CheckBox, "false", group: WindowsGroup),
+            new ContestSettingField(WinMap,         "Map",                 ContestSettingInput.CheckBox, "false", group: WindowsGroup),
+            new ContestSettingField(WinMatrix,      "Matrix",              ContestSettingInput.CheckBox, "false", group: WindowsGroup),
         };
 
         // The settings this contest uses (an empty list means the window is not shown at all).

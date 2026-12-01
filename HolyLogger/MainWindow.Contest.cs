@@ -461,8 +461,89 @@ namespace HolyLogger
 
             // Then the contest's own settings, filled from the last log made for this same contest.
             ShowContestSettings(c, this);
+            ApplyContestWindows(c);
 
             return true;
+        }
+
+        // -- WINDOWS PER CONTEST (his request, 2026-12-01) ----------------------------------------------------
+        // A contest's settings say which windows are open while its log is: the ticked ones open, the
+        // others close. Applied when a contest log is made or opened from the Log Manager - not at start-up,
+        // where the windows come back as he left them. Opening is what the View menu does; closing is what
+        // the window's own X does (the RTTY decoder excepted: closed by the program, so the radio's mode is
+        // not changed).
+
+        bool IsContestWindowOpen(string key)
+        {
+            try
+            {
+                var open = Application.Current.Windows.Cast<Window>().ToList();
+                switch (key)
+                {
+                    case Contests.ContestSettingsCatalog.WinCluster:     return clusterWindow != null && open.Contains(clusterWindow);
+                    case Contests.ContestSettingsCatalog.WinRadioPanel:  return radioPanel != null;
+                    case Contests.ContestSettingsCatalog.WinCwKeyer:     return cwKeyboard != null;
+                    case Contests.ContestSettingsCatalog.WinCwDecoder:   return cwDecodeWindow != null;
+                    case Contests.ContestSettingsCatalog.WinRttyDecoder: return rttyDecodeWindow != null;
+                    case Contests.ContestSettingsCatalog.WinMap:         return _mapWindow != null && _mapWindow.IsVisible;
+                    case Contests.ContestSettingsCatalog.WinMatrix:      return matrix != null && open.Contains(matrix);
+                }
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+            return false;
+        }
+
+        void SetContestWindowOpen(string key, bool wanted)
+        {
+            if (IsContestWindowOpen(key) == wanted) return;
+            try
+            {
+                switch (key)
+                {
+                    case Contests.ContestSettingsCatalog.WinCluster:
+                        if (wanted) ClusterMenuItem_Click(null, null); else clusterWindow?.Close();
+                        break;
+                    case Contests.ContestSettingsCatalog.WinRadioPanel:
+                        if (wanted) RadioControlPanelMenuItem_Click(null, null); else radioPanel?.Close();
+                        break;
+                    case Contests.ContestSettingsCatalog.WinCwKeyer:
+                        if (wanted) OpenCwKeyboard(); else CloseCwKeyboard();
+                        break;
+                    case Contests.ContestSettingsCatalog.WinCwDecoder:
+                        if (wanted) OpenCwDecodeWindow(); else cwDecodeWindow?.Close();
+                        break;
+                    case Contests.ContestSettingsCatalog.WinRttyDecoder:
+                        if (wanted) OpenRttyDecodeWindow(); else CloseRttyByProgram();
+                        break;
+                    case Contests.ContestSettingsCatalog.WinMap:
+                        if (wanted) ShowMapWindow();
+                        else { _mapWindow?.HideMap(); MapMenuItem.IsChecked = false; }
+                        break;
+                    case Contests.ContestSettingsCatalog.WinMatrix:
+                        if (wanted) MatrixMenuItem_Click(null, null); else matrix?.Close();
+                        break;
+                }
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+        }
+
+        /// <summary>
+        /// Opens and closes the windows as this contest's settings say. Nothing happens for a contest
+        /// whose settings were never saved - there is no answer yet to follow.
+        /// </summary>
+        internal void ApplyContestWindows(Contests.Contest c)
+        {
+            try
+            {
+                if (c == null || string.IsNullOrWhiteSpace(c.Id) || !Contests.ContestSettingsStore.HasSaved(c.Id)) return;
+                var values = Contests.ContestSettingsStore.Load(c.Id);
+                foreach (var key in Contests.ContestSettingsCatalog.WindowKeys)
+                {
+                    if (!values.TryGetValue(key, out string v)) continue;
+                    SetContestWindowOpen(key, string.Equals(v, "true", StringComparison.OrdinalIgnoreCase));
+                }
+            }
+            catch (Exception ex) { Log.Swallow(ex); }
         }
 
         /// <summary>
@@ -478,9 +559,14 @@ namespace HolyLogger
                 var fields = Contests.ContestSettingsCatalog.For(c);
                 if (fields.Count == 0) return false;
 
-                var win = new ContestSettingsWindow(c, fields,
-                    Contests.ContestSettingsStore.Load(c.Id),
-                    Contests.ContestSettingsStore.HasSaved(c.Id)) { Owner = owner ?? this };
+                bool savedBefore = Contests.ContestSettingsStore.HasSaved(c.Id);
+                var current = Contests.ContestSettingsStore.Load(c.Id);
+                // The first time, the window boxes start as the windows are open right now.
+                if (!savedBefore)
+                    foreach (var key in Contests.ContestSettingsCatalog.WindowKeys)
+                        current[key] = IsContestWindowOpen(key) ? "true" : "false";
+
+                var win = new ContestSettingsWindow(c, fields, current, savedBefore) { Owner = owner ?? this };
                 win.ShowDialog();
                 if (win.Values == null) return false;   // Skip: nothing changes
                 Contests.ContestSettingsStore.Save(c.Id, win.Values);
