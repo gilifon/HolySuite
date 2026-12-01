@@ -1656,6 +1656,37 @@ namespace HolyLogger
         }
         private Button _activeBtn;
         private Button _deleteBtn;
+
+        // Red Delete button. Its own template, because the standard one turns a coloured
+        // button light blue under the mouse (white text on light blue cannot be read).
+        // Greyed out when disabled (Main is shown).
+        private static ControlTemplate RedButtonTemplate()
+        {
+            var border = new FrameworkElementFactory(typeof(Border), "bd");
+            border.SetValue(Border.BackgroundProperty, new SolidColorBrush(Color.FromRgb(0xC6, 0x28, 0x28)));
+            border.SetValue(Border.BorderBrushProperty, new SolidColorBrush(Color.FromRgb(0x8E, 0x1B, 0x1B)));
+            border.SetValue(Border.BorderThicknessProperty, new Thickness(1));
+            border.SetValue(Border.CornerRadiusProperty, new CornerRadius(3));
+            border.SetValue(Border.PaddingProperty, new TemplateBindingExtension(Control.PaddingProperty));
+            var text = new FrameworkElementFactory(typeof(ContentPresenter), "cp");
+            text.SetValue(ContentPresenter.HorizontalAlignmentProperty, HorizontalAlignment.Center);
+            text.SetValue(ContentPresenter.VerticalAlignmentProperty, VerticalAlignment.Center);
+            text.SetValue(System.Windows.Documents.TextElement.ForegroundProperty, Brushes.White);
+            text.SetValue(System.Windows.Documents.TextElement.FontWeightProperty, FontWeights.Bold);
+            border.AppendChild(text);
+
+            var t = new ControlTemplate(typeof(Button)) { VisualTree = border };
+            var hover = new Trigger { Property = UIElement.IsMouseOverProperty, Value = true };
+            hover.Setters.Add(new Setter(Border.BackgroundProperty, new SolidColorBrush(Color.FromRgb(0xA3, 0x1A, 0x1A)), "bd"));
+            t.Triggers.Add(hover);
+            var off = new Trigger { Property = UIElement.IsEnabledProperty, Value = false };
+            off.Setters.Add(new Setter(Border.BackgroundProperty, new SolidColorBrush(Color.FromRgb(0xF4, 0xF4, 0xF4)), "bd"));
+            off.Setters.Add(new Setter(Border.BorderBrushProperty, new SolidColorBrush(Color.FromRgb(0xAD, 0xB2, 0xB5)), "bd"));
+            off.Setters.Add(new Setter(System.Windows.Documents.TextElement.ForegroundProperty, new SolidColorBrush(Color.FromRgb(0x83, 0x83, 0x83)), "cp"));
+            off.Setters.Add(new Setter(System.Windows.Documents.TextElement.FontWeightProperty, FontWeights.Normal, "cp"));
+            t.Triggers.Add(off);
+            return t;
+        }
         private Border _setFrame;
         private bool _fillingName;
 
@@ -1841,7 +1872,8 @@ namespace HolyLogger
                 Padding = new Thickness(14, 0, 14, 0),
                 Margin = new Thickness(10, 0, 0, 0),
                 Cursor = System.Windows.Input.Cursors.Hand,
-                ToolTip = "Removes this macro set when you press Save. Main cannot be removed."
+                ToolTip = "Removes this macro set when you press Save. Main cannot be removed.",
+                Template = RedButtonTemplate()
             };
             _deleteBtn.Click += (s, e) => DeleteShownFolder();
 
