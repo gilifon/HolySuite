@@ -577,6 +577,12 @@ namespace HolyLogger
 
             this.Title = title;
             TitlePrefix = title;   // custom title bar shows this until UpdateActiveLogTitle runs
+            // Macro Set's fixed place before the UTC clock follows the window's width and the names before it.
+            TitleGrid.SizeChanged += (s2, e2) => PlaceTitleMacroSet();
+            TitleLeftPanel.SizeChanged += (s2, e2) => PlaceTitleMacroSet();
+            TitleMacroSetPanel.SizeChanged += (s2, e2) => PlaceTitleMacroSet();
+            CopyLivePanel.SizeChanged += (s2, e2) => PlaceTitleMacroSet();
+            CopyLivePanel.IsVisibleChanged += (s2, e2) => PlaceTitleMacroSet();
             UpdateTitleClock();
             // The active CW macro set is on the title bar - redrawn whenever the sets are saved, from
             // the CW Macros window, the keyer, or a {MACROSET:name} macro.
@@ -2893,13 +2899,13 @@ namespace HolyLogger
                 bool noLog = dal != null && !dal.HasActiveLog;
                 this.Title = noLog ? title + "  —  no log open" : title;
                 TitlePrefix = title;
-                TitleLogLabel = noLog ? "  —  " : string.Empty;
+                TitleLogLabel = string.Empty;   // no dash in the title bar (his request, 2026-12-02)
                 TitleLogName = noLog ? "no log open" : string.Empty;
             }
             else
             {
                 this.Title = title + "  —  Log: " + name;
-                TitlePrefix = title + "  —  ";
+                TitlePrefix = title;            // no dash in the title bar (his request, 2026-12-02); the gap is a margin
                 TitleLogLabel = "Log: ";
                 TitleLogName = name;
             }
@@ -2952,8 +2958,57 @@ namespace HolyLogger
             TitleMacroSetSeparator = "     ";
             TitleMacroSetLabel = "Macro Set: ";
             TitleMacroSetName = macroSet;
+            TitleMacroSetTip = macroSet;   // just the name (his request, 2026-12-02)
             // In the set's own colour, in the same small frame the keyer's bar shows it in (his request).
             try { if (TitleMacroSetTag != null) TitleMacroSetTag.Background = MacroFolders.ActiveBrush; }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+        }
+
+        // MACRO SET JUST BEFORE THE UTC CLOCK (his request, 2026-12-02). The clock is centred over the map
+        // (L_TitleClock's margin: 677 from the left, 6 from the right), so its left edge is worked out from the
+        // title bar's width and the width of "00:00:00 UTC". Room is kept for a 10-letter name - the width of
+        // "ABCDEFGHIJ" in the box's bold, so wide letters (WWW...) may still end in "..." - and the label is put
+        // where that room ends 16 px before the clock. The log name gives way when the title before it would
+        // reach the label: it trims sooner (never under 40 px), its whole name still in its tooltip.
+        private double _titleMacroNameRoom = -1;
+
+        private void PlaceTitleMacroSet()
+        {
+            try
+            {
+                if (TitleGrid == null || TitleMacroSetPanel == null || L_TitleClock == null) return;
+                double gridW = TitleGrid.ActualWidth;
+                if (gridW <= 0) return;
+                double dip = VisualTreeHelper.GetDpi(this).PixelsPerDip;
+                Func<string, TextBlock, double, FontWeight, double> width = (text, like, size, weight) =>
+                    new FormattedText(text, System.Globalization.CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
+                        new Typeface(like.FontFamily, like.FontStyle, weight, like.FontStretch), size, Brushes.Black, dip)
+                        .WidthIncludingTrailingWhitespace;
+
+                if (_titleMacroNameRoom < 0)
+                {
+                    _titleMacroNameRoom = Math.Ceiling(width("ABCDEFGHIJ", TitleMacroSetText, TitleMacroSetText.FontSize, FontWeights.Bold));
+                    TitleMacroSetText.MaxWidth = _titleMacroNameRoom;
+                }
+
+                Thickness cm = L_TitleClock.Margin;
+                double clockW = width("00:00:00 UTC", L_TitleClock, L_TitleClock.FontSize, L_TitleClock.FontWeight);
+                double clockLeft = cm.Left + (gridW - cm.Left - cm.Right - clockW) / 2;
+
+                Thickness bt = TitleMacroSetTag.BorderThickness, pd = TitleMacroSetTag.Padding;
+                double room = TitleMacroSetLabelText.ActualWidth + bt.Left + bt.Right + pd.Left + pd.Right + _titleMacroNameRoom;
+                double left = Math.Max(0, Math.Floor(clockLeft - 16 - room));
+                if (Math.Abs(TitleMacroSetPanel.Margin.Left - left) > 0.5)
+                    TitleMacroSetPanel.Margin = new Thickness(left, 0, 0, 0);
+
+                // The log name gives way so the title before it stops 12 px short of the label.
+                double leftX = TitleLeftPanel.TranslatePoint(new Point(0, 0), TitleGrid).X;
+                double other = TitleLeftPanel.ActualWidth - TitleLogNameText.ActualWidth;
+                if (CopyLivePanel.IsVisible) other += CopyLivePanel.ActualWidth + CopyLivePanel.Margin.Left;
+                double allowed = Math.Floor(left - 12 - leftX - other);
+                double max = Math.Max(40, Math.Min(180, allowed));
+                if (Math.Abs(TitleLogNameText.MaxWidth - max) > 0.5) TitleLogNameText.MaxWidth = max;
+            }
             catch (Exception swallowed) { Log.Swallow(swallowed); }
         }
 
@@ -2977,6 +3032,9 @@ namespace HolyLogger
         public string TitleMacroSetLabel { get => _titleMacroSetLabel; private set { _titleMacroSetLabel = value; OnPropertyChanged("TitleMacroSetLabel"); } }
         private string _titleMacroSetName = string.Empty;
         public string TitleMacroSetName { get => _titleMacroSetName; private set { _titleMacroSetName = value; OnPropertyChanged("TitleMacroSetName"); } }
+        // Its tooltip: just the whole name - the box may end it in "...".
+        private string _titleMacroSetTip = string.Empty;
+        public string TitleMacroSetTip { get => _titleMacroSetTip; private set { _titleMacroSetTip = value; OnPropertyChanged("TitleMacroSetTip"); } }
 
         // Makes the given log the active one: reloads the log table, refreshes counts/title and sets
         // Contest Mode to match the log. Used by Create New Log, the contest flow and View Logs -> Open.

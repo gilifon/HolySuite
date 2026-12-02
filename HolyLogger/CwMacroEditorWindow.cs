@@ -2166,6 +2166,12 @@ namespace HolyLogger
                     HolyMessageBox.ShowWarning("Every macro set needs a name.", "CW Macros", this);
                     return false;
                 }
+                if (name.Length > MacroFolders.NameMaxLength)
+                {
+                    HolyMessageBox.ShowWarning("The macro set \"" + name + "\" has a name longer than "
+                        + MacroFolders.NameMaxLength + " letters. Make it shorter.", "CW Macros", this);
+                    return false;
+                }
                 if (!seen.Add(name))
                 {
                     HolyMessageBox.ShowWarning("Two macro sets are called \"" + name + "\". Give one of them another name.", "CW Macros", this);
@@ -2184,6 +2190,7 @@ namespace HolyLogger
             {
                 FontSize = 16,
                 Width = 170,
+                MaxLength = MacroFolders.NameMaxLength,   // 10 letters: typing and pasting stop there
                 Padding = new Thickness(4, 2, 4, 2),
                 VerticalContentAlignment = VerticalAlignment.Center,
                 ToolTip = "The macro set's name - the one {MACROSET:name} uses. Main cannot be renamed."
@@ -2506,6 +2513,9 @@ namespace HolyLogger
     internal static class MacroFolders
     {
         internal const string MainName = "Main";
+        // AT MOST 10 LETTERS (his decision, 2026-12-02): the set's name stands in the title bar just before
+        // the UTC clock, in a place worked out for 10 letters (MainWindow.PlaceTitleMacroSet).
+        internal const int NameMaxLength = 10;
 
         // Every setting a folder holds. (MacroStore below keeps the same ones in its shared file.)
         internal static readonly string[] Keys =

@@ -504,7 +504,7 @@
                  Height must match shell:WindowChrome.CaptionHeight for drag/snap/double-click-maximize
                  to line up. Only the 3 buttons opt out of the draggable "caption" area. -->
             <Border x:Name="CustomTitleBar" DockPanel.Dock="Top" Height="32" Background="{DynamicResource TitleBarBg}">
-                <Grid>
+                <Grid x:Name="TitleGrid">
                 <!-- THE UTC CLOCK, IN THE TITLE BAR (his request, 2026-11-28). It was in the menu row below,
                      centred over the map, and the CW typing row ran under it once BK-IN joined it. Same size
                      and the same place across - centred over the map, which spans x=677..right-6 - one row
@@ -525,10 +525,23 @@
                          The same switch as Options > User Interface > Always on top. -->
                     <local:KeepOnTopButton SettingName="TopmostMainWindow" Margin="4,0,0,0" DockPanel.Dock="Left"/>
                     <Image Source="Images/crown.png" Width="16" Height="16" Margin="4,0,6,0" VerticalAlignment="Center" DockPanel.Dock="Left"/>
-                    <TextBlock DockPanel.Dock="Left" VerticalAlignment="Center" FontSize="16" Foreground="{DynamicResource TextBrush}"
-                               DataContext="{Binding RelativeSource={RelativeSource AncestorType=Window}}">
-                        <Run Text="{Binding TitlePrefix, Mode=OneWay}"/><Run Text="{Binding TitleLogLabel, Mode=OneWay}" FontWeight="Bold"/><Run Text="{Binding TitleLogName, Mode=OneWay}"/><Run Text="{Binding TitleProfileSeparator, Mode=OneWay}"/><Run Text="{Binding TitleProfileLabel, Mode=OneWay}" FontWeight="Bold"/><Run Text="{Binding TitleProfileName, Mode=OneWay}"/><Run Text="{Binding TitleMacroSetSeparator, Mode=OneWay}"/><Run Text="{Binding TitleMacroSetLabel, Mode=OneWay}" FontWeight="Bold"/><InlineUIContainer BaselineAlignment="Center"><Border x:Name="TitleMacroSetTag" BorderBrush="#062A2C" BorderThickness="1" CornerRadius="5" Padding="6,0,6,1" Background="White" Cursor="Hand" local:RightClickHint.Marked="True" ToolTip="The active CW macro set. Click to pick another, right-click to edit the macros." shell:WindowChrome.IsHitTestVisibleInChrome="True" MouseLeftButtonUp="TitleMacroSetTag_Click" PreviewMouseRightButtonUp="TitleMacroSetTag_RightClick"><TextBlock Text="{Binding TitleMacroSetName, Mode=OneWay}" FontWeight="Bold" Foreground="Black"/></Border></InlineUIContainer>
-                    </TextBlock>
+                    <!-- EACH NAME IN A FIELD OF ITS OWN WIDTH (his request, 2026-12-02): a long log name ran the
+                         title into the UTC clock, and the macro set box covered its first digit. Log name 180,
+                         profile 80 - longer ones end in "..." and the mouse over them shows the whole name. The log
+                         name gives way further when the Macro Set box below needs the room (PlaceTitleMacroSet). The names take the mouse (IsHitTestVisibleInChrome) so their tooltip can show;
+                         the rest of the title still drags the window. -->
+                    <StackPanel x:Name="TitleLeftPanel" DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center"
+                                TextElement.FontSize="16" TextElement.Foreground="{DynamicResource TextBrush}"
+                                DataContext="{Binding RelativeSource={RelativeSource AncestorType=Window}}">
+                        <TextBlock Text="{Binding TitlePrefix, Mode=OneWay}" VerticalAlignment="Center"/>
+                        <TextBlock Text="{Binding TitleLogLabel, Mode=OneWay}" FontWeight="Bold" VerticalAlignment="Center" Margin="12,0,0,0"/>
+                        <TextBlock x:Name="TitleLogNameText" Text="{Binding TitleLogName, Mode=OneWay}" VerticalAlignment="Center" MaxWidth="180" TextTrimming="CharacterEllipsis"
+                                   ToolTip="{Binding TitleLogName, Mode=OneWay}" shell:WindowChrome.IsHitTestVisibleInChrome="True"/>
+                        <TextBlock Text="{Binding TitleProfileSeparator, Mode=OneWay}" xml:space="preserve" VerticalAlignment="Center"/>
+                        <TextBlock Text="{Binding TitleProfileLabel, Mode=OneWay}" FontWeight="Bold" VerticalAlignment="Center"/>
+                        <TextBlock Text="{Binding TitleProfileName, Mode=OneWay}" VerticalAlignment="Center" MaxWidth="80" TextTrimming="CharacterEllipsis"
+                                   ToolTip="{Binding TitleProfileName, Mode=OneWay}" shell:WindowChrome.IsHitTestVisibleInChrome="True"/>
+                    </StackPanel>
                     <!-- "Copying is live" indicator: shown right after the log name when the active log copies
                          its new QSOs into another log. Click to stop. -->
                     <StackPanel x:Name="CopyLivePanel" DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center"
@@ -541,6 +554,16 @@
                                    Margin="7,0,0,0" VerticalAlignment="Center" FontSize="16" FontWeight="Bold" Foreground="#E00000"/>
                     </StackPanel>
                 </DockPanel>
+                <!-- MACRO SET, AT A FIXED PLACE JUST BEFORE THE UTC CLOCK (his request, 2026-12-02): room for a
+                     10-letter name (MacroFolders.NameMaxLength), the label placed so that box ends 16 px before
+                     the clock. The clock is centred over the map, so it moves when the window is resized, and
+                     this moves with it - MainWindow.PlaceTitleMacroSet sets the left margin. -->
+                <StackPanel x:Name="TitleMacroSetPanel" Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Center"
+                            TextElement.FontSize="16" TextElement.Foreground="{DynamicResource TextBrush}"
+                            DataContext="{Binding RelativeSource={RelativeSource AncestorType=Window}}">
+                    <TextBlock x:Name="TitleMacroSetLabelText" Text="{Binding TitleMacroSetLabel, Mode=OneWay}" FontWeight="Bold" VerticalAlignment="Center"/>
+                    <Border x:Name="TitleMacroSetTag" BorderBrush="#062A2C" BorderThickness="1" CornerRadius="5" Padding="6,0,6,1" Background="White" Cursor="Hand" local:RightClickHint.Marked="True" ToolTip="{Binding TitleMacroSetTip, Mode=OneWay}" shell:WindowChrome.IsHitTestVisibleInChrome="True" MouseLeftButtonUp="TitleMacroSetTag_Click" PreviewMouseRightButtonUp="TitleMacroSetTag_RightClick"><TextBlock x:Name="TitleMacroSetText" Text="{Binding TitleMacroSetName, Mode=OneWay}" FontWeight="Bold" Foreground="Black" TextTrimming="CharacterEllipsis"/></Border>
+                </StackPanel>
                 </Grid>
             </Border>
             <Grid DockPanel.Dock="Top">
