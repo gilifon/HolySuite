@@ -123,11 +123,12 @@ namespace HolyLogger
                 _message.Foreground = ThemeManager.Brush("Danger");
                 _message.Text = "Could not get the rules: " + r.Reason;
                 _again.Visibility = Visibility.Visible;
+                _open.Visibility = Visibility.Visible;   // a browser may still get it (USKA needs TLS 1.3)
                 Log.Warn("Rules check " + _contest.Id + ": failed, " + r.Status + " " + r.HttpCode);
             }
             else if (string.IsNullOrEmpty(_contest.RulesFingerprint))
             {
-                _message.Text = "The rules page was downloaded. This page cannot be compared with the contest list, so read it yourself.";
+                _message.Text = "The rules page can be reached, but HolyLogger cannot read it by itself. Open it and read the rules.";
                 _open.Visibility = Visibility.Visible;
             }
             else if (string.Equals(r.Fingerprint, _contest.RulesFingerprint, StringComparison.OrdinalIgnoreCase))

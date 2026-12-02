@@ -315,8 +315,8 @@
       "qso_points": "W/VE: 1pt; DX: 3pt",
       "dupe_rule": "Once per band",
       "cabrillo_name": "ARRL-DX-SSB",
-      "rules_url": "https://www.arrl.org/arrl-dx",
-      "rules_fingerprint": "0ee5e01dedd42155"
+      "rules_url": "https://contests.arrl.org/ContestRules/DX-Rules.pdf",
+      "rules_fingerprint": "bd87f1b3f635c4cd"
     },
     {
       "id": "ARRL_DX_CW",
@@ -359,8 +359,8 @@
       "qso_points": "W/VE: 1pt; DX: 3pt",
       "dupe_rule": "Once per band",
       "cabrillo_name": "ARRL-DX-CW",
-      "rules_url": "https://www.arrl.org/arrl-dx",
-      "rules_fingerprint": "0ee5e01dedd42155"
+      "rules_url": "https://contests.arrl.org/ContestRules/DX-Rules.pdf",
+      "rules_fingerprint": "bd87f1b3f635c4cd"
     },
     {
       "id": "ARRL_SWEEPSTAKES_SSB",
@@ -403,8 +403,8 @@
       "qso_points": "2 points per QSO",
       "dupe_rule": "Once per contest",
       "cabrillo_name": "ARRL-SS-SSB",
-      "rules_url": "https://www.arrl.org/sweepstakes",
-      "rules_fingerprint": "a2b1f3c66f11836b"
+      "rules_url": "https://contests.arrl.org/ContestRules/SS-Rules.pdf",
+      "rules_fingerprint": "6f11602387ae3d59"
     },
     {
       "id": "ARRL_SWEEPSTAKES_CW",
@@ -447,8 +447,8 @@
       "qso_points": "2 points per QSO",
       "dupe_rule": "Once per contest",
       "cabrillo_name": "ARRL-SS-CW",
-      "rules_url": "https://www.arrl.org/sweepstakes",
-      "rules_fingerprint": "a2b1f3c66f11836b"
+      "rules_url": "https://contests.arrl.org/ContestRules/SS-Rules.pdf",
+      "rules_fingerprint": "6f11602387ae3d59"
     },
     {
       "id": "ARRL_FIELD_DAY",
@@ -489,8 +489,8 @@
       "qso_points": "1pt phone, 2pt CW/digital",
       "dupe_rule": "Once per band per mode",
       "cabrillo_name": "ARRL-FD",
-      "rules_url": "https://www.arrl.org/field-day",
-      "rules_fingerprint": "e08dfa0523a3a740"
+      "rules_url": "https://www.arrl.org/files/file/Field-Day/2026/2026-Field-Day-Rules.pdf",
+      "rules_fingerprint": "9d89311f7911fd65"
     },
     {
       "id": "ARRL_RTTY_ROUNDUP",
@@ -535,8 +535,8 @@
       "qso_points": "1 point per QSO",
       "dupe_rule": "Once per band",
       "cabrillo_name": "ARRL-RTTY",
-      "rules_url": "https://www.arrl.org/rtty-roundup",
-      "rules_fingerprint": "c4afabd17522183f"
+      "rules_url": "https://contests.arrl.org/ContestRules/RTTY-RU-Rules.pdf",
+      "rules_fingerprint": "87c9f0032e6ce502"
     },
     {
       "id": "ARRL_160M",
@@ -574,8 +574,8 @@
       "qso_points": "2pt W/VE QSO, 5pt DX QSO",
       "dupe_rule": "Once per contest",
       "cabrillo_name": "ARRL-160",
-      "rules_url": "https://www.arrl.org/160-meter",
-      "rules_fingerprint": "efba3f167f99fb38"
+      "rules_url": "https://contests.arrl.org/ContestRules/160M-Rules.pdf",
+      "rules_fingerprint": "d8b489caa5a9893d"
     },
     {
       "id": "ARRL_10M",
@@ -617,8 +617,8 @@
       "qso_points": "SSB: 2pt, CW: 4pt",
       "dupe_rule": "Once per band per mode",
       "cabrillo_name": "ARRL-10",
-      "rules_url": "https://www.arrl.org/10-meter",
-      "rules_fingerprint": "a94f6ca38f2c5057"
+      "rules_url": "https://www.arrl.org/files/file/Contest%20Rules%20PDFs/2026/10%20Meter%20Rules%20v%202_0%20-%202026.pdf",
+      "rules_fingerprint": "1cd42f4c7c3d4170"
     },
     {
       "id": "ARRL_VHF_JUNE",
@@ -655,8 +655,8 @@
       "qso_points": "1pt per QSO per band",
       "dupe_rule": "Once per band",
       "cabrillo_name": "ARRL-VHF-JUN",
-      "rules_url": "https://www.arrl.org/june-vhf",
-      "rules_fingerprint": "6c52f6166378db15"
+      "rules_url": "https://contests.arrl.org/ContestRules/JanJunSep-VHF-Rules.pdf",
+      "rules_fingerprint": "d921b4ea8f60a406"
     },
     {
       "id": "IARU_HF",
@@ -703,8 +703,8 @@
       "qso_points": "1pt same zone, 3pt diff zone same continent, 5pt diff continent",
       "dupe_rule": "Once per band per mode",
       "cabrillo_name": "IARU-HF",
-      "rules_url": "https://www.iaru.org/on-the-air/iaru-contests/rules/",
-      "rules_fingerprint": "44fe67c46d60450e"
+      "rules_url": "https://contests.arrl.org/ContestRules/IARU-HF-Rules.pdf",
+      "rules_fingerprint": "a54a0b13a8efda91"
     },
     {
       "id": "WAE_SSB",
@@ -861,8 +861,8 @@
       "qso_points": "3pt QSO with island, 1pt QSO non-island",
       "dupe_rule": "Once per band per mode",
       "cabrillo_name": "RSGB-IOTA",
-      "rules_url": "https://www.iota-world.org/iotacontest/",
-      "rules_fingerprint": ""
+      "rules_url": "https://www.rsgbcc.org/hf/rules/2026/riota.shtml",
+      "rules_fingerprint": "1c5f35ee8d877324"
     },
     {
       "id": "HOLYLAND",
@@ -908,7 +908,7 @@
       "qso_points": "2pt on 160/80/40m, 1pt on 20/15/10m",
       "dupe_rule": "Once per band per mode",
       "cabrillo_name": "HOLYLAND",
-      "rules_url": "https://www.iarc.org/holyland-dx-contest/",
+      "rules_url": "https://tools.iarc.org/wwhc/#/rules",
       "rules_fingerprint": ""
     },
     {
@@ -1108,8 +1108,8 @@
       "qso_points": "1pt same continent, 3pt different continent",
       "dupe_rule": "Once per band",
       "cabrillo_name": "OCEANIA-DX-SSB",
-      "rules_url": "https://ocdxc.com/rules/",
-      "rules_fingerprint": ""
+      "rules_url": "https://www.oceaniadxcontest.com/rules",
+      "rules_fingerprint": "865e44349b9f9961"
     },
     {
       "id": "OCEANIA_CW",
@@ -1144,8 +1144,8 @@
       "qso_points": "1pt same continent, 3pt different continent",
       "dupe_rule": "Once per band",
       "cabrillo_name": "OCEANIA-DX-CW",
-      "rules_url": "https://ocdxc.com/rules/",
-      "rules_fingerprint": ""
+      "rules_url": "https://www.oceaniadxcontest.com/rules",
+      "rules_fingerprint": "865e44349b9f9961"
     },
     {
       "id": "JIDX_CW",
@@ -1326,8 +1326,8 @@
       "qso_points": "1pt same continent, 3pt different continent",
       "dupe_rule": "Once per band",
       "cabrillo_name": "UKRAINIAN-DX",
-      "rules_url": "https://www.ucc.zp.ua/en/",
-      "rules_fingerprint": ""
+      "rules_url": "https://urdxc.org/rules.php?english=",
+      "rules_fingerprint": "84e8bc94daac9109"
     },
     {
       "id": "HUNGARIAN_DX",
@@ -1373,8 +1373,8 @@
       "qso_points": "1pt HA-HA, 3pt DX-HA",
       "dupe_rule": "Once per band",
       "cabrillo_name": "HA-DX",
-      "rules_url": "https://www.ha-dx.org/rules.html",
-      "rules_fingerprint": ""
+      "rules_url": "https://ha-dx.com/en/contest-rules",
+      "rules_fingerprint": "203bdd254cf19626"
     },
     {
       "id": "HELVETIA",
@@ -1422,7 +1422,7 @@
       "qso_points": "1pt same country, 2pt same continent, 3pt different continent",
       "dupe_rule": "Once per band",
       "cabrillo_name": "HELVETIA",
-      "rules_url": "https://www.uska.ch/aktivitaeten/contests/helvetia-contest/",
+      "rules_url": "https://uska.ch/en/radio-amateurs/radio-sport/contests/helvetia-contest/",
       "rules_fingerprint": ""
     },
     {
@@ -1561,7 +1561,7 @@
       "qso_points": "1pt I-I, 3pt I-DX or DX-I",
       "dupe_rule": "Once per band per mode",
       "cabrillo_name": "ARI-DX",
-      "rules_url": "https://www.ari.it/index.php/hf-contest-ari-dx/",
+      "rules_url": "https://www.ari.it/contest-hf/ari-international.html",
       "rules_fingerprint": ""
     },
     {
@@ -1607,8 +1607,8 @@
       ],
       "dupe_rule": "Once per band",
       "cabrillo_name": "SPDX",
-      "rules_url": "https://www.pzk.org.pl/en/sp-dx-contest",
-      "rules_fingerprint": ""
+      "rules_url": "https://spdxcontest.pzk.org.pl/2026/rules.php",
+      "rules_fingerprint": "ac3d8d2d1aa44e92"
     },
     {
       "id": "NORTH_AMERICAN_QSO_SSB",
@@ -1651,8 +1651,8 @@
       "qso_points": "1pt per QSO",
       "dupe_rule": "Once per band",
       "cabrillo_name": "NAQP-SSB",
-      "rules_url": "https://ncjweb.com/naqp/",
-      "rules_fingerprint": "f49ef364d3069773"
+      "rules_url": "https://ncjweb.com/NAQP-Rules.pdf",
+      "rules_fingerprint": "0c98451d9dc4111d"
     },
     {
       "id": "NORTH_AMERICAN_QSO_CW",
@@ -1695,8 +1695,8 @@
       "qso_points": "1pt per QSO",
       "dupe_rule": "Once per band",
       "cabrillo_name": "NAQP-CW",
-      "rules_url": "https://ncjweb.com/naqp/",
-      "rules_fingerprint": "f49ef364d3069773"
+      "rules_url": "https://ncjweb.com/NAQP-Rules.pdf",
+      "rules_fingerprint": "0c98451d9dc4111d"
     },
     {
       "id": "NORTH_AMERICAN_SPRINT_CW",
@@ -1730,8 +1730,8 @@
       "qso_points": "1pt per QSO",
       "dupe_rule": "Once per band",
       "cabrillo_name": "NA-SPRINT-CW",
-      "rules_url": "https://ncjweb.com/north-american-sprint/",
-      "rules_fingerprint": "10a279cc6a5b3a67"
+      "rules_url": "https://ncjweb.com/Sprint-Rules.pdf",
+      "rules_fingerprint": "d40febe34bb6ec25"
     },
     {
       "id": "NORTH_AMERICAN_SPRINT_SSB",
@@ -1764,8 +1764,8 @@
       "qso_points": "1pt per QSO",
       "dupe_rule": "Once per band",
       "cabrillo_name": "NA-SPRINT-SSB",
-      "rules_url": "https://ncjweb.com/na-sprint/",
-      "rules_fingerprint": ""
+      "rules_url": "https://ssbsprint.com/rules/",
+      "rules_fingerprint": "c9dedefe1d4ac432"
     },
     {
       "id": "BARTG_RTTY",
@@ -1803,8 +1803,8 @@
       "qso_points": "1pt per QSO",
       "dupe_rule": "Once per band",
       "cabrillo_name": "BARTG-RTTY",
-      "rules_url": "https://www.bartg.org.uk/contests/",
-      "rules_fingerprint": "6ed1b1b58b0bd027"
+      "rules_url": "https://bartg.org.uk/wp-content/uploads/2025/05/bartg-hf-rtty-rules-2025-v3.pdf",
+      "rules_fingerprint": "771b89eaf562d40f"
     },
     {
       "id": "WWSAC",
@@ -1967,8 +1967,8 @@
       "multipliers": "Park references",
       "dupe_rule": "Once per band per mode per park",
       "cabrillo_name": "N/A",
-      "rules_url": "https://parksontheair.com",
-      "rules_fingerprint": "878e9295e150bf1e"
+      "rules_url": "https://docs.pota.app/docs/rules.html",
+      "rules_fingerprint": "777f62b1b19e3846"
     },
     {
       "id": "SOTA",
@@ -2003,8 +2003,8 @@
       "multipliers": "Summit references",
       "dupe_rule": "Once per band per mode per summit",
       "cabrillo_name": "N/A",
-      "rules_url": "https://sota.org.uk",
-      "rules_fingerprint": "b4f834a5052610c9"
+      "rules_url": "https://www.sota.org.uk/Joining-In/General-Rules",
+      "rules_fingerprint": ""
     },
     {
       "id": "RAC_CANADA_DAY",
@@ -2053,8 +2053,8 @@
       "qso_points": "1pt per QSO",
       "dupe_rule": "Once per band",
       "cabrillo_name": "CANADA-DAY",
-      "rules_url": "https://www.rac.ca/rac-canada-day-contest-rules-2026/",
-      "rules_fingerprint": "1a00e505ace6db12"
+      "rules_url": "https://www.rac.ca/mivahih/2026/06/RAC_CanadaDayContestRules_2026.pdf",
+      "rules_fingerprint": "3ff17f30bedf1b28"
     },
     {
       "id": "LZ_DX",
@@ -2143,8 +2143,8 @@
       ],
       "dupe_rule": "Once per band",
       "cabrillo_name": "OK-OM-DX",
-      "rules_url": "https://www.okomdx.radioamater.cz/",
-      "rules_fingerprint": ""
+      "rules_url": "http://okomdx.crk.cz/index.php?page=CW-rules-english",
+      "rules_fingerprint": "454237e71c90c3f5"
     },
     {
       "id": "YO_DX_HF",
@@ -2236,8 +2236,8 @@
       "qso_points": "15pt island-island, 15pt island-non-island, 2pt non-island contacts",
       "dupe_rule": "Once per band per mode",
       "cabrillo_name": "RSGB-IOTA",
-      "rules_url": "https://www.iota-world.org/iotacontest/",
-      "rules_fingerprint": ""
+      "rules_url": "https://www.rsgbcc.org/hf/rules/2026/riota.shtml",
+      "rules_fingerprint": "1c5f35ee8d877324"
     },
     {
       "id": "COMMONWEALTH_BERU",
@@ -2310,7 +2310,7 @@
       "qso_points": "RST + continent (e.g. 599 SA). CWJF members append C.",
       "dupe_rule": "Once per band per mode",
       "cabrillo_name": "CQMMDX",
-      "rules_url": "https://www.cqmm.org/",
+      "rules_url": "https://cqmmdx.com/rules",
       "rules_fingerprint": ""
     },
     {
@@ -2343,8 +2343,8 @@
       "qso_points": "1pt phone, 2pt CW/digital",
       "dupe_rule": "Once per band per mode",
       "cabrillo_name": "WFD",
-      "rules_url": "https://www.winterfieldday.com/",
-      "rules_fingerprint": "3b3e74b6130f7448"
+      "rules_url": "https://winterfieldday.org/downloads/2026-rules-v3.pdf",
+      "rules_fingerprint": "9738a3c145375ad9"
     },
     {
       "id": "SUKKOT",

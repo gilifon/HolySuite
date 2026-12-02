@@ -22,6 +22,8 @@ static class Program
             if (!RulesCheck.HasRulesPage(url)) { Console.WriteLine(id + "\t\tno rules page"); continue; }
             var a = RulesCheck.FetchAsync(url).GetAwaiter().GetResult();
             if (!a.Ok) { Console.WriteLine(id + "\t\tFAILED: " + a.Reason); continue; }
+            if (a.TextChars >= 0 && a.TextChars < RulesCheck.MinTextChars)
+            { Console.WriteLine(id + "\t\tneeds a browser (" + a.TextChars + " characters of text)"); continue; }
             System.Threading.Thread.Sleep(1500);
             var b = RulesCheck.FetchAsync(url).GetAwaiter().GetResult();
             if (!b.Ok || b.Fingerprint != a.Fingerprint) { Console.WriteLine(id + "\t\tchanges on every visit"); continue; }

@@ -20,13 +20,17 @@ namespace HolyLogger.Contests
     // a visitor counter) gets no fingerprint there, and then no warning is given for it.
     //
     // No WPF and no other HolyLogger class in here: the tool compiles this one file on its own.
-    public enum RulesFetchStatus { Ok, NotFound, NoInternet, SiteNotFound, NoAnswer, BadCertificate, SiteError }
+    public enum RulesFetchStatus { Ok, NotFound, NoInternet, SiteNotFound, NoAnswer, BadCertificate, NoSafeLink, SiteError }
 
     public class RulesFetchResult
     {
         public RulesFetchStatus Status { get; set; }
         public string Fingerprint { get; set; }
         public int HttpCode { get; set; }
+
+        // Characters of readable text on a web page; -1 for a PDF or other file. A page with only a
+        // few hundred is a shell that builds itself in a browser - its rules cannot be read here.
+        public int TextChars { get; set; } = -1;
 
         public bool Ok => Status == RulesFetchStatus.Ok;
 
@@ -42,6 +46,7 @@ namespace HolyLogger.Contests
                     case RulesFetchStatus.SiteNotFound:   return "the site could not be found.";
                     case RulesFetchStatus.NoAnswer:       return "the site did not answer in time.";
                     case RulesFetchStatus.BadCertificate: return "the site's security certificate is not valid.";
+                    case RulesFetchStatus.NoSafeLink:     return "a safe connection to the site could not be made.";
                     case RulesFetchStatus.SiteError:      return HttpCode > 0
                                                               ? "the site answered with an error (" + HttpCode + ")."
                                                               : "the site could not be reached.";
@@ -99,7 +104,9 @@ namespace HolyLogger.Contests
                     }
                     byte[] body = await resp.Content.ReadAsByteArrayAsync().ConfigureAwait(false);
                     string media = resp.Content.Headers.ContentType?.MediaType;
-                    result.Fingerprint = Fingerprint(body, media);
+                    int chars;
+                    result.Fingerprint = Fingerprint(body, media, out chars);
+                    result.TextChars = chars;
                     result.Status = RulesFetchStatus.Ok;
                     return result;
                 }
@@ -116,8 +123,10 @@ namespace HolyLogger.Contests
                     result.Status = RulesFetchStatus.NoInternet;
                 else if (ws == WebExceptionStatus.NameResolutionFailure)
                     result.Status = RulesFetchStatus.SiteNotFound;
-                else if (ws == WebExceptionStatus.TrustFailure || ws == WebExceptionStatus.SecureChannelFailure)
+                else if (ws == WebExceptionStatus.TrustFailure)
                     result.Status = RulesFetchStatus.BadCertificate;
+                else if (ws == WebExceptionStatus.SecureChannelFailure)
+                    result.Status = RulesFetchStatus.NoSafeLink;   // e.g. a site that speaks only TLS 1.3
                 else if (ws == WebExceptionStatus.Timeout)
                     result.Status = RulesFetchStatus.NoAnswer;
                 else
@@ -144,8 +153,15 @@ namespace HolyLogger.Contests
 
         // The page's fingerprint: 16 hex digits. HTML/text pages by their visible text; anything else
         // (PDF) by its bytes.
-        public static string Fingerprint(byte[] body, string mediaType)
+        // Below this much readable text a web page is taken to be a shell that needs a browser
+        // (SOTA, the IARC Holyland site...): the tool gives it no fingerprint, so no false "not changed".
+        public const int MinTextChars = 2000;
+
+        public static string Fingerprint(byte[] body, string mediaType) => Fingerprint(body, mediaType, out _);
+
+        public static string Fingerprint(byte[] body, string mediaType, out int textChars)
         {
+            textChars = -1;
             if (body == null) body = new byte[0];
             bool text = mediaType == null
                 || mediaType.IndexOf("html", StringComparison.OrdinalIgnoreCase) >= 0
@@ -159,6 +175,7 @@ namespace HolyLogger.Contests
                 s = Tags.Replace(s, " ");
                 s = WebUtility.HtmlDecode(s);
                 s = Spaces.Replace(s, " ").Trim();
+                textChars = s.Length;
                 data = Encoding.UTF8.GetBytes(s);
             }
             using (var sha = SHA256.Create())
