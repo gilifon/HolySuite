@@ -16,8 +16,8 @@ namespace HolyLogger
     /// and mode), so leaving a band saves where it was, and tuning inside a band overwrites the memory
     /// in use, as on the radio.
     ///
-    /// A band with no memory yet starts from the Options page frequencies: the SSB, CW and RTTY
-    /// frequencies of the band become its first memories. Kept in the user settings (BandStacks).
+    /// A band with no memory yet gets three equal memories: the band's SSB frequency from the Options
+    /// page, in SSB (30m: its CW frequency, in CW). Kept in the user settings (BandStacks).
     /// </summary>
     internal static class BandStackMemory
     {
@@ -104,10 +104,15 @@ namespace HolyLogger
             List<Slot> list;
             if (_stacks.TryGetValue(band.Name, out list) && list.Count > 0) return list;
 
+            // A new band starts with all three memories the same: the band's SSB frequency from the
+            // Options table, in SSB - the most used mode (his rule). 30m has no phone, so there all
+            // three are its CW frequency, in CW. A band with no SSB frequency in the table uses CW too.
             list = new List<Slot>();
-            if (band.SsbKhz > 0) list.Add(new Slot { Khz = band.SsbKhz, Mode = "SSB" });
-            if (band.CwKhz > 0) list.Add(new Slot { Khz = band.CwKhz, Mode = "CW" });
-            if (band.RttyKhz > 0) list.Add(new Slot { Khz = band.RttyKhz, Mode = "RTTY", FromRttyPreset = true });
+            bool cw = string.Equals(band.Name, "30m", StringComparison.OrdinalIgnoreCase) || band.SsbKhz <= 0;
+            double khz = cw ? band.CwKhz : band.SsbKhz;
+            if (khz > 0)
+                for (int i = 0; i < 3; i++)
+                    list.Add(new Slot { Khz = khz, Mode = cw ? "CW" : "SSB" });
             _stacks[band.Name] = list;
             _current[band.Name] = 0;
             return list;
