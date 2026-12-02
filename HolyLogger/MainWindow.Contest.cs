@@ -478,6 +478,13 @@ namespace HolyLogger
         {
             var picker = new ContestPickerWindow(Contests.ContestService.Active) { Owner = owner };
             if (picker.ShowDialog() != true || picker.SelectedContest == null) return false;
+
+            // Offer to check the contest's rules page first (Skip goes straight on). Never blocks.
+            if (Contests.RulesCheck.HasRulesPage(picker.SelectedContest.RulesUrl))
+            {
+                try { new ContestRulesCheckWindow(picker.SelectedContest) { Owner = owner }.ShowDialog(); }
+                catch (Exception ex) { Log.Swallow(ex); }
+            }
             return EnterContest(picker.SelectedContest);
         }
 

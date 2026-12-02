@@ -50,6 +50,8 @@
         </Border>
 
         <DockPanel Grid.Row="2" Margin="0,12,0,0">
+            <TextBlock x:Name="TB_LastUpdate" DockPanel.Dock="Left" FontSize="16" VerticalAlignment="Center"
+                       Foreground="{DynamicResource MutedTextBrush}"/>
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                 <Button x:Name="Btn_Cancel" Content="Cancel" Padding="14,6" Margin="0,0,8,0" Click="Btn_Cancel_Click"
                         FontSize="16"/>

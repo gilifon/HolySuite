@@ -28,6 +28,9 @@ namespace HolyLogger
         {
             InitializeComponent();
 
+            string updated = ContestService.LastUpdated;
+            TB_LastUpdate.Text = string.IsNullOrWhiteSpace(updated) ? "" : "Last Update: " + updated;
+
             var rows = ContestService.All
                 .OrderByDescending(c => ContestService.IsSupported(c))
                 .ThenBy(c => c.Name)

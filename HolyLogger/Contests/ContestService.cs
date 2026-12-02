@@ -19,6 +19,9 @@ namespace HolyLogger.Contests
 
         public static IReadOnlyList<Contest> All => Db.Contests;
 
+        // When the contest list was last checked (yyyy-MM-dd), or null if the file does not say.
+        public static string LastUpdated => Db.Metadata?.LastUpdated;
+
         // The contest currently being logged, or null when not in a contest.
         public static Contest Active { get; private set; }
 

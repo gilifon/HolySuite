@@ -3,7 +3,8 @@
     "version": "1.0",
     "description": "Ham Radio Contest Exchange Database",
     "author": "Generated for C# logging program",
-    "notes": "Each contest lists its exchange fields split into individual components. 'sent' = what YOU transmit, 'received' = what you LOG from the other station. asymmetric=true means sent and received differ."
+    "notes": "Each contest lists its exchange fields split into individual components. 'sent' = what YOU transmit, 'received' = what you LOG from the other station. asymmetric=true means sent and received differ.",
+    "last_updated": "2026-12-02"
   },
   "field_definitions": {
     "RST": "Signal report: 59 (SSB/FM), 599 (CW), 59 (digital) — usually fixed",
@@ -73,7 +74,8 @@
       "qso_points": "1pt same country, 2pt same continent, 3pt diff continent",
       "dupe_rule": "Once per band",
       "cabrillo_name": "CQ-WW-SSB",
-      "rules_url": "https://www.cqww.com/rules.htm"
+      "rules_url": "https://www.cqww.com/rules.htm",
+      "rules_fingerprint": "e59e882e262374a2"
     },
     {
       "id": "CQWW_CW",
@@ -110,7 +112,8 @@
       "qso_points": "1pt same country, 2pt same continent, 3pt diff continent",
       "dupe_rule": "Once per band",
       "cabrillo_name": "CQ-WW-CW",
-      "rules_url": "https://www.cqww.com/rules.htm"
+      "rules_url": "https://www.cqww.com/rules.htm",
+      "rules_fingerprint": "e59e882e262374a2"
     },
     {
       "id": "CQWW_RTTY",
@@ -158,7 +161,8 @@
       "qso_points": "1pt same country, 2pt same continent, 3pt diff continent",
       "dupe_rule": "Once per band",
       "cabrillo_name": "CQ-WW-RTTY",
-      "rules_url": "https://www.cqwwrtty.com/rules.htm"
+      "rules_url": "https://www.cqwwrtty.com/rules.htm",
+      "rules_fingerprint": "7adcae71ce7bad03"
     },
     {
       "id": "CQWPX_SSB",
@@ -194,7 +198,8 @@
       "qso_points": "1-6 pts depending on continent and band",
       "dupe_rule": "Once per band",
       "cabrillo_name": "CQ-WPX-SSB",
-      "rules_url": "https://www.cqwpx.com/rules.htm"
+      "rules_url": "https://www.cqwpx.com/rules.htm",
+      "rules_fingerprint": "607e651c468888f7"
     },
     {
       "id": "CQWPX_CW",
@@ -230,7 +235,8 @@
       "qso_points": "1-6 pts depending on continent and band",
       "dupe_rule": "Once per band",
       "cabrillo_name": "CQ-WPX-CW",
-      "rules_url": "https://www.cqwpx.com/rules.htm"
+      "rules_url": "https://www.cqwpx.com/rules.htm",
+      "rules_fingerprint": "607e651c468888f7"
     },
     {
       "id": "CQWPX_RTTY",
@@ -265,7 +271,8 @@
       "qso_points": "1-6 pts depending on continent and band",
       "dupe_rule": "Once per band",
       "cabrillo_name": "CQ-WPX-RTTY",
-      "rules_url": "https://www.cqwpx.com/rules.htm"
+      "rules_url": "https://cqwpxrtty.com/rules.htm",
+      "rules_fingerprint": "075b0b078d0483ef"
     },
     {
       "id": "ARRL_DX_SSB",
@@ -308,7 +315,8 @@
       "qso_points": "W/VE: 1pt; DX: 3pt",
       "dupe_rule": "Once per band",
       "cabrillo_name": "ARRL-DX-SSB",
-      "rules_url": "https://www.arrl.org/arrl-dx"
+      "rules_url": "https://www.arrl.org/arrl-dx",
+      "rules_fingerprint": "0ee5e01dedd42155"
     },
     {
       "id": "ARRL_DX_CW",
@@ -351,7 +359,8 @@
       "qso_points": "W/VE: 1pt; DX: 3pt",
       "dupe_rule": "Once per band",
       "cabrillo_name": "ARRL-DX-CW",
-      "rules_url": "https://www.arrl.org/arrl-dx"
+      "rules_url": "https://www.arrl.org/arrl-dx",
+      "rules_fingerprint": "0ee5e01dedd42155"
     },
     {
       "id": "ARRL_SWEEPSTAKES_SSB",
@@ -394,7 +403,8 @@
       "qso_points": "2 points per QSO",
       "dupe_rule": "Once per contest",
       "cabrillo_name": "ARRL-SS-SSB",
-      "rules_url": "https://www.arrl.org/sweepstakes"
+      "rules_url": "https://www.arrl.org/sweepstakes",
+      "rules_fingerprint": "a2b1f3c66f11836b"
     },
     {
       "id": "ARRL_SWEEPSTAKES_CW",
@@ -437,7 +447,8 @@
       "qso_points": "2 points per QSO",
       "dupe_rule": "Once per contest",
       "cabrillo_name": "ARRL-SS-CW",
-      "rules_url": "https://www.arrl.org/sweepstakes"
+      "rules_url": "https://www.arrl.org/sweepstakes",
+      "rules_fingerprint": "a2b1f3c66f11836b"
     },
     {
       "id": "ARRL_FIELD_DAY",
@@ -478,7 +489,8 @@
       "qso_points": "1pt phone, 2pt CW/digital",
       "dupe_rule": "Once per band per mode",
       "cabrillo_name": "ARRL-FD",
-      "rules_url": "https://www.arrl.org/field-day"
+      "rules_url": "https://www.arrl.org/field-day",
+      "rules_fingerprint": "e08dfa0523a3a740"
     },
     {
       "id": "ARRL_RTTY_ROUNDUP",
@@ -523,7 +535,8 @@
       "qso_points": "1 point per QSO",
       "dupe_rule": "Once per band",
       "cabrillo_name": "ARRL-RTTY",
-      "rules_url": "https://www.arrl.org/rtty-roundup"
+      "rules_url": "https://www.arrl.org/rtty-roundup",
+      "rules_fingerprint": "c4afabd17522183f"
     },
     {
       "id": "ARRL_160M",
@@ -561,7 +574,8 @@
       "qso_points": "2pt W/VE QSO, 5pt DX QSO",
       "dupe_rule": "Once per contest",
       "cabrillo_name": "ARRL-160",
-      "rules_url": "https://www.arrl.org/160-meter"
+      "rules_url": "https://www.arrl.org/160-meter",
+      "rules_fingerprint": "efba3f167f99fb38"
     },
     {
       "id": "ARRL_10M",
@@ -603,7 +617,8 @@
       "qso_points": "SSB: 2pt, CW: 4pt",
       "dupe_rule": "Once per band per mode",
       "cabrillo_name": "ARRL-10",
-      "rules_url": "https://www.arrl.org/10-meter"
+      "rules_url": "https://www.arrl.org/10-meter",
+      "rules_fingerprint": "a94f6ca38f2c5057"
     },
     {
       "id": "ARRL_VHF_JUNE",
@@ -640,7 +655,8 @@
       "qso_points": "1pt per QSO per band",
       "dupe_rule": "Once per band",
       "cabrillo_name": "ARRL-VHF-JUN",
-      "rules_url": "https://www.arrl.org/june-vhf"
+      "rules_url": "https://www.arrl.org/june-vhf",
+      "rules_fingerprint": "6c52f6166378db15"
     },
     {
       "id": "IARU_HF",
@@ -687,7 +703,8 @@
       "qso_points": "1pt same zone, 3pt diff zone same continent, 5pt diff continent",
       "dupe_rule": "Once per band per mode",
       "cabrillo_name": "IARU-HF",
-      "rules_url": "https://www.iaru.org/on-the-air/contests/hf-contest/"
+      "rules_url": "https://www.iaru.org/on-the-air/iaru-contests/rules/",
+      "rules_fingerprint": "44fe67c46d60450e"
     },
     {
       "id": "WAE_SSB",
@@ -723,7 +740,8 @@
       "qso_points": "1 point per QSO",
       "dupe_rule": "Once per band",
       "cabrillo_name": "DARC-WAEDC-SSB",
-      "rules_url": "https://www.darc.de/der-club/referate/dx/wae-dx-contest/en/"
+      "rules_url": "https://www.darc.de/der-club/referate/conteste/wae-dx-contest/regeln/",
+      "rules_fingerprint": "b01555c620139748"
     },
     {
       "id": "WAE_CW",
@@ -759,14 +777,15 @@
       "qso_points": "1 point per QSO",
       "dupe_rule": "Once per band",
       "cabrillo_name": "DARC-WAEDC-CW",
-      "rules_url": "https://www.darc.de/der-club/referate/dx/wae-dx-contest/en/"
+      "rules_url": "https://www.darc.de/der-club/referate/conteste/wae-dx-contest/regeln/",
+      "rules_fingerprint": "b01555c620139748"
     },
     {
       "id": "WAE_RTTY",
       "name": "WAE DX Contest, RTTY",
       "sponsor": "DARC",
-      "period": "Last full weekend of November (Sat only)",
-      "duration_hours": 24,
+      "period": "Second full weekend of November",
+      "duration_hours": 48,
       "bands": [
         "80m",
         "40m",
@@ -794,7 +813,8 @@
       "qso_points": "1 point per QSO",
       "dupe_rule": "Once per band",
       "cabrillo_name": "DARC-WAEDC-RTTY",
-      "rules_url": "https://www.darc.de/der-club/referate/dx/wae-dx-contest/en/"
+      "rules_url": "https://www.darc.de/der-club/referate/conteste/wae-dx-contest/regeln/",
+      "rules_fingerprint": "b01555c620139748"
     },
     {
       "id": "RSGB_IOTA",
@@ -841,7 +861,8 @@
       "qso_points": "3pt QSO with island, 1pt QSO non-island",
       "dupe_rule": "Once per band per mode",
       "cabrillo_name": "RSGB-IOTA",
-      "rules_url": "https://www.iota-world.org/iotacontest/"
+      "rules_url": "https://www.iota-world.org/iotacontest/",
+      "rules_fingerprint": ""
     },
     {
       "id": "HOLYLAND",
@@ -887,13 +908,14 @@
       "qso_points": "2pt on 160/80/40m, 1pt on 20/15/10m",
       "dupe_rule": "Once per band per mode",
       "cabrillo_name": "HOLYLAND",
-      "rules_url": "https://www.iarc.org/holyland-dx-contest/"
+      "rules_url": "https://www.iarc.org/holyland-dx-contest/",
+      "rules_fingerprint": ""
     },
     {
       "id": "CQ_160M_CW",
       "name": "CQ 160-Meter Contest, CW",
       "sponsor": "CQ Magazine",
-      "period": "Last full weekend of January",
+      "period": "Last full weekend of January, Friday 2200Z to Sunday 2200Z",
       "duration_hours": 48,
       "bands": [
         "160m"
@@ -928,13 +950,14 @@
       "qso_points": "2pt W/VE, 5pt DX",
       "dupe_rule": "Once per contest",
       "cabrillo_name": "CQ-160-CW",
-      "rules_url": "https://cq160.com/rules.htm"
+      "rules_url": "https://cq160.com/rules.htm",
+      "rules_fingerprint": "3bb2dd710518dd6b"
     },
     {
       "id": "CQ_160M_SSB",
       "name": "CQ 160-Meter Contest, SSB",
       "sponsor": "CQ Magazine",
-      "period": "Third full weekend of February",
+      "period": "Late February, Friday 2200Z to Sunday 2200Z",
       "duration_hours": 48,
       "bands": [
         "160m"
@@ -969,7 +992,8 @@
       "qso_points": "2pt W/VE, 5pt DX",
       "dupe_rule": "Once per contest",
       "cabrillo_name": "CQ-160-SSB",
-      "rules_url": "https://cq160.com/rules.htm"
+      "rules_url": "https://cq160.com/rules.htm",
+      "rules_fingerprint": "3bb2dd710518dd6b"
     },
     {
       "id": "ALL_ASIAN_CW",
@@ -978,6 +1002,7 @@
       "period": "Third full weekend of June",
       "duration_hours": 48,
       "bands": [
+        "160m",
         "80m",
         "40m",
         "20m",
@@ -1009,15 +1034,17 @@
       "qso_points": "1pt same continent, 3pt different continent",
       "dupe_rule": "Once per band",
       "cabrillo_name": "AADX-CW",
-      "rules_url": "https://www.jarl.org/English/4_Library/A-4-3_Contests/allasian-e.htm"
+      "rules_url": "https://www.jarl.org/English/4_Library/A-4-3_Contests/aadx_eng.html",
+      "rules_fingerprint": "43fa92ced7fdb753"
     },
     {
       "id": "ALL_ASIAN_SSB",
       "name": "All Asian DX Contest, Phone",
       "sponsor": "JARL",
-      "period": "Third full weekend of September",
+      "period": "First Saturday of September, 48 hours",
       "duration_hours": 48,
       "bands": [
+        "160m",
         "80m",
         "40m",
         "20m",
@@ -1045,7 +1072,8 @@
       "qso_points": "1pt same continent, 3pt different continent",
       "dupe_rule": "Once per band",
       "cabrillo_name": "AADX-SSB",
-      "rules_url": "https://www.jarl.org/English/4_Library/A-4-3_Contests/allasian-e.htm"
+      "rules_url": "https://www.jarl.org/English/4_Library/A-4-3_Contests/aadx_eng.html",
+      "rules_fingerprint": "43fa92ced7fdb753"
     },
     {
       "id": "OCEANIA_SSB",
@@ -1080,7 +1108,8 @@
       "qso_points": "1pt same continent, 3pt different continent",
       "dupe_rule": "Once per band",
       "cabrillo_name": "OCEANIA-DX-SSB",
-      "rules_url": "https://ocdxc.com/rules/"
+      "rules_url": "https://ocdxc.com/rules/",
+      "rules_fingerprint": ""
     },
     {
       "id": "OCEANIA_CW",
@@ -1115,15 +1144,17 @@
       "qso_points": "1pt same continent, 3pt different continent",
       "dupe_rule": "Once per band",
       "cabrillo_name": "OCEANIA-DX-CW",
-      "rules_url": "https://ocdxc.com/rules/"
+      "rules_url": "https://ocdxc.com/rules/",
+      "rules_fingerprint": ""
     },
     {
       "id": "JIDX_CW",
       "name": "JIDX CW Contest",
       "sponsor": "JA DX Contest Committee",
       "period": "Second full weekend of April",
-      "duration_hours": 24,
+      "duration_hours": 30,
       "bands": [
+        "160m",
         "80m",
         "40m",
         "20m",
@@ -1157,15 +1188,17 @@
       "qso_points": "1pt same continent, 3pt different continent",
       "dupe_rule": "Once per band",
       "cabrillo_name": "JIDX-CW",
-      "rules_url": "https://jidx.org/index-e.html"
+      "rules_url": "https://jidx.org/jidxrule-e.html",
+      "rules_fingerprint": "db40f0e15baf20b1"
     },
     {
       "id": "JIDX_SSB",
       "name": "JIDX Phone Contest",
       "sponsor": "JA DX Contest Committee",
-      "period": "Third full weekend of October",
-      "duration_hours": 24,
+      "period": "Second full weekend of November",
+      "duration_hours": 30,
       "bands": [
+        "160m",
         "80m",
         "40m",
         "20m",
@@ -1199,7 +1232,8 @@
       "qso_points": "1pt same continent, 3pt different continent",
       "dupe_rule": "Once per band",
       "cabrillo_name": "JIDX-SSB",
-      "rules_url": "https://jidx.org/index-e.html"
+      "rules_url": "https://jidx.org/jidxrule-e.html",
+      "rules_fingerprint": "db40f0e15baf20b1"
     },
     {
       "id": "RUSSIAN_DX",
@@ -1245,7 +1279,8 @@
       "qso_points": "2pt UA QSO, 3pt DX QSO",
       "dupe_rule": "Once per band per mode",
       "cabrillo_name": "RDXC",
-      "rules_url": "https://www.rdxc.org/asp/pages/ruleE.asp"
+      "rules_url": "https://www.rdxc.org/rules_eng",
+      "rules_fingerprint": "4f644465ca35e91f"
     },
     {
       "id": "UKRAINIAN_DX",
@@ -1291,7 +1326,8 @@
       "qso_points": "1pt same continent, 3pt different continent",
       "dupe_rule": "Once per band",
       "cabrillo_name": "UKRAINIAN-DX",
-      "rules_url": "https://www.ucc.zp.ua/en/"
+      "rules_url": "https://www.ucc.zp.ua/en/",
+      "rules_fingerprint": ""
     },
     {
       "id": "HUNGARIAN_DX",
@@ -1337,7 +1373,8 @@
       "qso_points": "1pt HA-HA, 3pt DX-HA",
       "dupe_rule": "Once per band",
       "cabrillo_name": "HA-DX",
-      "rules_url": "https://www.ha-dx.org/rules.html"
+      "rules_url": "https://www.ha-dx.org/rules.html",
+      "rules_fingerprint": ""
     },
     {
       "id": "HELVETIA",
@@ -1385,13 +1422,14 @@
       "qso_points": "1pt same country, 2pt same continent, 3pt different continent",
       "dupe_rule": "Once per band",
       "cabrillo_name": "HELVETIA",
-      "rules_url": "https://www.uska.ch/aktivitaeten/contests/helvetia-contest/"
+      "rules_url": "https://www.uska.ch/aktivitaeten/contests/helvetia-contest/",
+      "rules_fingerprint": ""
     },
     {
       "id": "KING_OF_SPAIN_SSB",
       "name": "His Maj. King of Spain Contest, SSB",
       "sponsor": "URE",
-      "period": "Last full weekend of June",
+      "period": "Fourth weekend of June",
       "duration_hours": 24,
       "bands": [
         "160m",
@@ -1431,13 +1469,14 @@
       "qso_points": "See rules",
       "dupe_rule": "Once per band",
       "cabrillo_name": "EA-MAJESTAD-SSB",
-      "rules_url": "https://concursos.ure.es"
+      "rules_url": "https://concursos.ure.es/s-m-el-rey-de-espana-ssb/bases/",
+      "rules_fingerprint": "e6fb69023464475a"
     },
     {
       "id": "KING_OF_SPAIN_CW",
       "name": "His Maj. King of Spain Contest, CW",
       "sponsor": "URE",
-      "period": "Third full weekend of April",
+      "period": "Third weekend of May",
       "duration_hours": 24,
       "bands": [
         "160m",
@@ -1475,7 +1514,8 @@
       ],
       "dupe_rule": "Once per band",
       "cabrillo_name": "EA-MAJESTAD-CW",
-      "rules_url": "https://concursos.ure.es"
+      "rules_url": "https://concursos.ure.es/s-m-el-rey-de-espana-cw/bases/",
+      "rules_fingerprint": "a155e43fe9530087"
     },
     {
       "id": "ARI_DX",
@@ -1521,7 +1561,8 @@
       "qso_points": "1pt I-I, 3pt I-DX or DX-I",
       "dupe_rule": "Once per band per mode",
       "cabrillo_name": "ARI-DX",
-      "rules_url": "https://www.ari.it/index.php/hf-contest-ari-dx/"
+      "rules_url": "https://www.ari.it/index.php/hf-contest-ari-dx/",
+      "rules_fingerprint": ""
     },
     {
       "id": "SP_DX",
@@ -1566,7 +1607,8 @@
       ],
       "dupe_rule": "Once per band",
       "cabrillo_name": "SPDX",
-      "rules_url": "https://www.pzk.org.pl/en/sp-dx-contest"
+      "rules_url": "https://www.pzk.org.pl/en/sp-dx-contest",
+      "rules_fingerprint": ""
     },
     {
       "id": "NORTH_AMERICAN_QSO_SSB",
@@ -1609,7 +1651,8 @@
       "qso_points": "1pt per QSO",
       "dupe_rule": "Once per band",
       "cabrillo_name": "NAQP-SSB",
-      "rules_url": "https://ncjweb.com/naqp/"
+      "rules_url": "https://ncjweb.com/naqp/",
+      "rules_fingerprint": "f49ef364d3069773"
     },
     {
       "id": "NORTH_AMERICAN_QSO_CW",
@@ -1652,7 +1695,8 @@
       "qso_points": "1pt per QSO",
       "dupe_rule": "Once per band",
       "cabrillo_name": "NAQP-CW",
-      "rules_url": "https://ncjweb.com/naqp/"
+      "rules_url": "https://ncjweb.com/naqp/",
+      "rules_fingerprint": "f49ef364d3069773"
     },
     {
       "id": "NORTH_AMERICAN_SPRINT_CW",
@@ -1661,6 +1705,7 @@
       "period": "September (Saturday night)",
       "duration_hours": 4,
       "bands": [
+        "80m",
         "40m",
         "20m"
       ],
@@ -1685,7 +1730,8 @@
       "qso_points": "1pt per QSO",
       "dupe_rule": "Once per band",
       "cabrillo_name": "NA-SPRINT-CW",
-      "rules_url": "https://ncjweb.com/na-sprint/"
+      "rules_url": "https://ncjweb.com/north-american-sprint/",
+      "rules_fingerprint": "10a279cc6a5b3a67"
     },
     {
       "id": "NORTH_AMERICAN_SPRINT_SSB",
@@ -1718,7 +1764,8 @@
       "qso_points": "1pt per QSO",
       "dupe_rule": "Once per band",
       "cabrillo_name": "NA-SPRINT-SSB",
-      "rules_url": "https://ncjweb.com/na-sprint/"
+      "rules_url": "https://ncjweb.com/na-sprint/",
+      "rules_fingerprint": ""
     },
     {
       "id": "BARTG_RTTY",
@@ -1756,7 +1803,8 @@
       "qso_points": "1pt per QSO",
       "dupe_rule": "Once per band",
       "cabrillo_name": "BARTG-RTTY",
-      "rules_url": "https://www.bartg.org.uk/contests/"
+      "rules_url": "https://www.bartg.org.uk/contests/",
+      "rules_fingerprint": "6ed1b1b58b0bd027"
     },
     {
       "id": "WWSAC",
@@ -1794,13 +1842,14 @@
       "qso_points": "1pt OM, 5pt YL, 10pt Youth, 15pt Youth YL",
       "dupe_rule": "Once per band",
       "cabrillo_name": "WWSAC",
-      "rules_url": "https://wwsac.com/rules.html"
+      "rules_url": "https://wwsac.com/rules.html",
+      "rules_fingerprint": "6741a0ee16ab1b7b"
     },
     {
       "id": "SKCC_SPRINT",
       "name": "SKCC Sprint",
       "sponsor": "SKCC",
-      "period": "Monthly (Wednesday evening)",
+      "period": "Fourth Wednesday of each month, 0000-0200 UTC",
       "duration_hours": 2,
       "bands": [
         "160m",
@@ -1836,13 +1885,14 @@
       "qso_points": "See rules",
       "dupe_rule": "Once per band",
       "cabrillo_name": "SKCC-SPRINT",
-      "rules_url": "https://www.skccgroup.com"
+      "rules_url": "https://www.skccgroup.com/operating_activities/weekday_sprint/",
+      "rules_fingerprint": "26f5eba760c24f18"
     },
     {
       "id": "CWOPS_CWT",
       "name": "CWops Test (CWT)",
       "sponsor": "CWops",
-      "period": "Weekly Wednesday (3 sessions)",
+      "period": "Weekly: Wednesday 1300 and 1900 UTC, Thursday 0300 and 0700 UTC",
       "duration_hours": 1,
       "bands": [
         "160m",
@@ -1881,7 +1931,8 @@
       "qso_points": "1pt per QSO",
       "dupe_rule": "Once per band",
       "cabrillo_name": "CW-OPS",
-      "rules_url": "https://cwops.org/cwops-tests/"
+      "rules_url": "https://cwops.org/cwops-tests/",
+      "rules_fingerprint": "358904f7ab281c55"
     },
     {
       "id": "POTA",
@@ -1916,7 +1967,8 @@
       "multipliers": "Park references",
       "dupe_rule": "Once per band per mode per park",
       "cabrillo_name": "N/A",
-      "rules_url": "https://parksontheair.com"
+      "rules_url": "https://parksontheair.com",
+      "rules_fingerprint": "878e9295e150bf1e"
     },
     {
       "id": "SOTA",
@@ -1951,7 +2003,8 @@
       "multipliers": "Summit references",
       "dupe_rule": "Once per band per mode per summit",
       "cabrillo_name": "N/A",
-      "rules_url": "https://sota.org.uk"
+      "rules_url": "https://sota.org.uk",
+      "rules_fingerprint": "b4f834a5052610c9"
     },
     {
       "id": "RAC_CANADA_DAY",
@@ -2000,7 +2053,8 @@
       "qso_points": "1pt per QSO",
       "dupe_rule": "Once per band",
       "cabrillo_name": "CANADA-DAY",
-      "rules_url": "https://www.rac.ca/canada-day-and-winter-contests/"
+      "rules_url": "https://www.rac.ca/rac-canada-day-contest-rules-2026/",
+      "rules_fingerprint": "1a00e505ace6db12"
     },
     {
       "id": "LZ_DX",
@@ -2044,7 +2098,8 @@
       ],
       "dupe_rule": "Once per band per mode",
       "cabrillo_name": "LZ-DX",
-      "rules_url": "https://www.lzdx.bfra.bg/"
+      "rules_url": "https://bfra.bg/event/573",
+      "rules_fingerprint": "9f4c95201b7b5b14"
     },
     {
       "id": "OK_OM_DX_CW",
@@ -2088,13 +2143,14 @@
       ],
       "dupe_rule": "Once per band",
       "cabrillo_name": "OK-OM-DX",
-      "rules_url": "https://www.okomdx.radioamater.cz/"
+      "rules_url": "https://www.okomdx.radioamater.cz/",
+      "rules_fingerprint": ""
     },
     {
       "id": "YO_DX_HF",
       "name": "YO DX HF Contest",
       "sponsor": "FRR",
-      "period": "Third full weekend of October",
+      "period": "Fourth full weekend of August",
       "duration_hours": 24,
       "bands": [
         "80m",
@@ -2132,7 +2188,8 @@
       ],
       "dupe_rule": "Once per band per mode",
       "cabrillo_name": "YO-DX-HF",
-      "rules_url": "https://yodx.ro/"
+      "rules_url": "https://yodx.ro/rules.php",
+      "rules_fingerprint": "b8d90709954c53b9"
     },
     {
       "id": "IOTA",
@@ -2179,7 +2236,8 @@
       "qso_points": "15pt island-island, 15pt island-non-island, 2pt non-island contacts",
       "dupe_rule": "Once per band per mode",
       "cabrillo_name": "RSGB-IOTA",
-      "rules_url": "https://www.iota-world.org/iotacontest/"
+      "rules_url": "https://www.iota-world.org/iotacontest/",
+      "rules_fingerprint": ""
     },
     {
       "id": "COMMONWEALTH_BERU",
@@ -2215,7 +2273,8 @@
       "qso_points": "1pt per QSO",
       "dupe_rule": "Once per band",
       "cabrillo_name": "RSGB-COMMONWEALTH",
-      "rules_url": "https://www.rsgbcc.org/hf/rules/"
+      "rules_url": "https://www.rsgbcc.org/commonwealth.lnk",
+      "rules_fingerprint": "6d62aa9a2dab9563"
     },
     {
       "id": "CQMM_DX",
@@ -2251,13 +2310,14 @@
       "qso_points": "RST + continent (e.g. 599 SA). CWJF members append C.",
       "dupe_rule": "Once per band per mode",
       "cabrillo_name": "CQMMDX",
-      "rules_url": "https://www.cqmm.org/"
+      "rules_url": "https://www.cqmm.org/",
+      "rules_fingerprint": ""
     },
     {
       "id": "WINTER_FIELD_DAY",
       "name": "Winter Field Day",
       "sponsor": "WFD Association",
-      "period": "Last full weekend of January",
+      "period": "Fourth full weekend of January",
       "duration_hours": 24,
       "bands": [
         "All"
@@ -2283,7 +2343,8 @@
       "qso_points": "1pt phone, 2pt CW/digital",
       "dupe_rule": "Once per band per mode",
       "cabrillo_name": "WFD",
-      "rules_url": "https://www.winterfieldday.com/"
+      "rules_url": "https://www.winterfieldday.com/",
+      "rules_fingerprint": "3b3e74b6130f7448"
     },
     {
       "id": "SUKKOT",
