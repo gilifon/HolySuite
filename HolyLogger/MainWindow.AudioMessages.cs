@@ -1121,13 +1121,13 @@ namespace HolyLogger
 
                 if (recording)
                 {
-                    // "REC" stays; "QSO" gives way to the black square - the stop sign (his design).
-                    Btn_QsoRecord.Content = WordAndSquare("REC");
+                    // "Record" stays; "QSO" gives way to the black square - the stop sign (his design).
+                    Btn_QsoRecord.Content = WordAndSquare("Record");
                     Btn_QsoRecord.ToolTip = "Recording. Press to stop.";
                 }
                 else
                 {
-                    Btn_QsoRecord.Content = "REC QSO";
+                    Btn_QsoRecord.Content = "Record QSO";
                     Btn_QsoRecord.ToolTip = "Record the radio's sound. Press again to stop.";
                 }
 
@@ -1176,7 +1176,10 @@ namespace HolyLogger
                 if (parent == null) return;
 
                 double frameLeft = PlayCommandsBorder.TranslatePoint(new Point(0, 0), parent).X;
-                double left = frameLeft + (PlayCommandsBorder.ActualWidth - QsoAudioBar.ActualWidth) / 2;
+                // Record QSO is 22 px wider than it was (122, not 100: "Record" for "REC"); he wanted it
+                // to grow to the left only, so centre as if it were still 100 and let the 22 stick out left.
+                double grewLeft = Btn_QsoRecord.Visibility == Visibility.Visible ? Btn_QsoRecord.Width - 100 : 0;
+                double left = frameLeft + (PlayCommandsBorder.ActualWidth - (QsoAudioBar.ActualWidth - grewLeft)) / 2 - grewLeft;
                 if (left < 0) left = 0;
                 if (Math.Abs(left - QsoAudioBar.Margin.Left) < 0.5) return;
                 var m = QsoAudioBar.Margin;   // top and bottom stay as the XAML set them (the -1s)

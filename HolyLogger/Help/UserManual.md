@@ -213,14 +213,14 @@ Select the profile and click **Delete**. Only the profile file is deleted.
 
 Everything the profile brought stays as it is: all the settings, the eQSL accounts, Contest Radio Setup and the rest. From then on HolyLogger simply remembers your changes as you make them, with no profile to save them into and no question when you close.
 
-# REC QSO and PLAY
+# Record QSO and PLAY
 
-In SSB, two buttons sit in one frame above the four Msg buttons. **REC QSO** records what you hear from the radio. **PLAY** sends a recording on the air, or plays it to you on the computer's speakers.
+In SSB, two buttons sit in one frame above the four Msg buttons. **Record QSO** records what you hear from the radio. **PLAY** sends a recording on the air, or plays it to you on the computer's speakers.
 
 ## When the buttons show
 
 - Both buttons show only in SSB.
-- **REC QSO** shows only when HolyLogger knows where the radio's sound comes in. Open **Options > General**, and in the **Input Device** box choose the radio's device under **Listen to:**. The device must also be plugged in. With **System default** the button stays hidden, because that is usually the computer's own microphone.
+- **Record QSO** shows only when HolyLogger knows where the radio's sound comes in. Open **Options > General**, and in the **Input Device** box choose the radio's device under **Listen to:**. The device must also be plugged in. With **System default** the button stays hidden, because that is usually the computer's own microphone.
 - **PLAY** shows only when the sound card that goes to the radio is chosen in **Tools > Audio Messages** and is plugged in.
 - The buttons come and go by themselves when you plug the cable in or pull it out.
 
@@ -228,8 +228,8 @@ An older radio with no USB works too. Bring its sound to the computer through an
 
 ## Recording a QSO
 
-1. Press **REC QSO**. While it records, the button shows **REC ■**.
-2. Press **REC ■** to stop. A small window opens with three choices.
+1. Press **Record QSO**. While it records, the button shows **Record ■**.
+2. Press **Record ■** to stop. A small window opens with three choices.
 
 - **Save As: LAST** keeps it as LAST. The next LAST replaces it.
 - **Save As...** lets you choose a name and a folder. The name starts as the callsign and the UTC date and time.

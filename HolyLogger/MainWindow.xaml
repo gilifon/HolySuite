@@ -1229,7 +1229,11 @@
                             </Setter>
                         </Style>
                     </StackPanel.Resources>
-                    <Button x:Name="Btn_QsoRecord" Content="REC QSO" Style="{StaticResource QsoBarButtonStyle}"
+                    <!-- "Record QSO", not "REC QSO" (his request 2026-12-02), and the button grows to the
+                         LEFT only: "QSO" stays where it was. "Record" is 22 px wider than "REC" (Segoe UI 16
+                         SemiBold, measured), so 100 + 22 = 122, and AlignQsoAudioBar centres the frame as if
+                         this button were still 100 - the extra 22 sticks out on the left. -->
+                    <Button x:Name="Btn_QsoRecord" Content="Record QSO" Style="{StaticResource QsoBarButtonStyle}" Width="122"
                             Background="#E6CCFF" BorderBrush="#9966CC" Foreground="Black" Click="QsoRecord_Click"
                             ToolTip="Record the radio's sound. Press again to stop."/>
                     <Button x:Name="Btn_QsoPlay" Content="PLAY" Style="{StaticResource QsoBarButtonStyle}" Margin="8,0,0,0"
