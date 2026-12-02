@@ -164,6 +164,8 @@
   <ItemGroup>
     <Resource Include="Images\splash.png" />
     <Resource Include="Images\menu-pointer.cur" />
+    <Resource Include="Images\menu-pointer-hand.cur" />
+    <Resource Include="Images\menu-pointer-scroll.cur" />
     <Resource Include="Images\icons8-undo-40.png" />
     <Resource Include="Images\UNDO_Icon.png" />
   </ItemGroup>
@@ -323,6 +325,7 @@
     </Compile>
     <Compile Include="SplitSettingsWindow.cs" />
     <Compile Include="BandStackMemory.cs" />
+    <Compile Include="RightClickHint.cs" />
     <Compile Include="OptionsUserControls\RadioControlPanelControl.xaml.cs">
       <DependentUpon>RadioControlPanelControl.xaml</DependentUpon>
       <SubType>Code</SubType>

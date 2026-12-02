@@ -41,6 +41,7 @@ namespace HolyLogger
         public TryAgainWindow(DataAccess dataAccess)
         {
             InitializeComponent();
+            RightClickHint.MarkRows(Grid_TryAgain);   // the menu pointer on the rows: they have a right-click menu
             dal = dataAccess;
 
             // Remembers where the operator put it and how big he made it, on whichever screen.

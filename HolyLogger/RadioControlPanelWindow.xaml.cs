@@ -186,25 +186,7 @@ namespace HolyLogger
 
             // The pointer with a small menu sign over everything that answers a right-click (his
             // request, a trial on this panel first): the band buttons and SPLIT.
-            ButtonGrid.Cursor = MenuPointer;
-            SplitButton.Cursor = MenuPointer;
-        }
-
-        private static Cursor _menuPointer;
-        /// <summary>An arrow with a small menu beside it: "this has a right-click menu".</summary>
-        internal static Cursor MenuPointer
-        {
-            get
-            {
-                if (_menuPointer != null) return _menuPointer;
-                try
-                {
-                    var info = Application.GetResourceStream(new Uri("pack://application:,,,/Images/menu-pointer.cur"));
-                    _menuPointer = info != null ? new Cursor(info.Stream) : Cursors.Arrow;
-                }
-                catch (Exception swallowed) { Log.Swallow(swallowed); _menuPointer = Cursors.Arrow; }
-                return _menuPointer;
-            }
+            RightClickHint.Mark(ButtonGrid, SplitButton);
         }
 
         private void ResetBandMemories_Click(object sender, RoutedEventArgs e)

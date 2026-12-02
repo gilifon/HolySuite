@@ -28,6 +28,7 @@ namespace HolyLogger
         public ClusterAlertsWindow(MainWindow main)
         {
             InitializeComponent();
+            RightClickHint.MarkRows(GRD_Calls);   // the menu pointer on the rows: they have a right-click menu
             _main = main;
             Owner = main;
 

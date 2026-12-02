@@ -527,7 +527,7 @@
                     <Image Source="Images/crown.png" Width="16" Height="16" Margin="4,0,6,0" VerticalAlignment="Center" DockPanel.Dock="Left"/>
                     <TextBlock DockPanel.Dock="Left" VerticalAlignment="Center" FontSize="16" Foreground="{DynamicResource TextBrush}"
                                DataContext="{Binding RelativeSource={RelativeSource AncestorType=Window}}">
-                        <Run Text="{Binding TitlePrefix, Mode=OneWay}"/><Run Text="{Binding TitleLogLabel, Mode=OneWay}" FontWeight="Bold"/><Run Text="{Binding TitleLogName, Mode=OneWay}"/><Run Text="{Binding TitleProfileSeparator, Mode=OneWay}"/><Run Text="{Binding TitleProfileLabel, Mode=OneWay}" FontWeight="Bold"/><Run Text="{Binding TitleProfileName, Mode=OneWay}"/><Run Text="{Binding TitleMacroSetSeparator, Mode=OneWay}"/><Run Text="{Binding TitleMacroSetLabel, Mode=OneWay}" FontWeight="Bold"/><InlineUIContainer BaselineAlignment="Center"><Border x:Name="TitleMacroSetTag" BorderBrush="#062A2C" BorderThickness="1" CornerRadius="5" Padding="6,0,6,1" Background="White" Cursor="Hand" ToolTip="The active CW macro set. Click to pick another, right-click to edit the macros." shell:WindowChrome.IsHitTestVisibleInChrome="True" MouseLeftButtonUp="TitleMacroSetTag_Click" PreviewMouseRightButtonUp="TitleMacroSetTag_RightClick"><TextBlock Text="{Binding TitleMacroSetName, Mode=OneWay}" FontWeight="Bold" Foreground="Black"/></Border></InlineUIContainer>
+                        <Run Text="{Binding TitlePrefix, Mode=OneWay}"/><Run Text="{Binding TitleLogLabel, Mode=OneWay}" FontWeight="Bold"/><Run Text="{Binding TitleLogName, Mode=OneWay}"/><Run Text="{Binding TitleProfileSeparator, Mode=OneWay}"/><Run Text="{Binding TitleProfileLabel, Mode=OneWay}" FontWeight="Bold"/><Run Text="{Binding TitleProfileName, Mode=OneWay}"/><Run Text="{Binding TitleMacroSetSeparator, Mode=OneWay}"/><Run Text="{Binding TitleMacroSetLabel, Mode=OneWay}" FontWeight="Bold"/><InlineUIContainer BaselineAlignment="Center"><Border x:Name="TitleMacroSetTag" BorderBrush="#062A2C" BorderThickness="1" CornerRadius="5" Padding="6,0,6,1" Background="White" Cursor="Hand" local:RightClickHint.Marked="True" ToolTip="The active CW macro set. Click to pick another, right-click to edit the macros." shell:WindowChrome.IsHitTestVisibleInChrome="True" MouseLeftButtonUp="TitleMacroSetTag_Click" PreviewMouseRightButtonUp="TitleMacroSetTag_RightClick"><TextBlock Text="{Binding TitleMacroSetName, Mode=OneWay}" FontWeight="Bold" Foreground="Black"/></Border></InlineUIContainer>
                     </TextBlock>
                     <!-- "Copying is live" indicator: shown right after the log name when the active log copies
                          its new QSOs into another log. Click to stop. -->
@@ -832,7 +832,7 @@
                         </MenuItem.Icon>
                     </MenuItem>
                     <Separator />
-                    <MenuItem x:Name="SendQueueToEqslMenuItem" Header="Upload Queue to eQSL" ToolTip="Upload the QSOs that are still waiting to be sent to eQSL.cc" Click="SendQueueToEqslMenuItem_Click">
+                    <MenuItem x:Name="SendQueueToEqslMenuItem" local:RightClickHint.Marked="True" Header="Upload Queue to eQSL" ToolTip="Upload the QSOs that are still waiting to be sent to eQSL.cc" Click="SendQueueToEqslMenuItem_Click">
                         <MenuItem.ContextMenu>
                             <ContextMenu>
                                 <MenuItem Header="View Queue" Click="ViewEqslQueueContextMenuItem_Click"/>
@@ -846,7 +846,7 @@
                             </Viewbox>
                         </MenuItem.Icon>
                     </MenuItem>
-                    <MenuItem x:Name="SendQueueToLotwMenuItem" Header="Upload Queue to LoTW" ToolTip="Sign and upload pending QSOs to ARRL Logbook of the World via TQSL." Click="SendQueueToLotwMenuItem_Click">
+                    <MenuItem x:Name="SendQueueToLotwMenuItem" local:RightClickHint.Marked="True" Header="Upload Queue to LoTW" ToolTip="Sign and upload pending QSOs to ARRL Logbook of the World via TQSL." Click="SendQueueToLotwMenuItem_Click">
                         <MenuItem.ContextMenu>
                             <ContextMenu>
                                 <MenuItem Header="View Queue" Click="ViewLotwQueueContextMenuItem_Click"/>
@@ -860,7 +860,7 @@
                             </Viewbox>
                         </MenuItem.Icon>
                     </MenuItem>
-                    <MenuItem x:Name="UploadQueueToQrzMenuItem" Header="Upload Queue to QRZ Logbook  (0)" ToolTip="Upload pending QSOs to your QRZ.com online logbook." Click="UploadQueueToQrzMenuItem_Click">
+                    <MenuItem x:Name="UploadQueueToQrzMenuItem" local:RightClickHint.Marked="True" Header="Upload Queue to QRZ Logbook  (0)" ToolTip="Upload pending QSOs to your QRZ.com online logbook." Click="UploadQueueToQrzMenuItem_Click">
                         <MenuItem.ContextMenu>
                             <ContextMenu>
                                 <MenuItem Header="View Queue" Click="ViewQrzQueueContextMenuItem_Click"/>
@@ -874,7 +874,7 @@
                             </Viewbox>
                         </MenuItem.Icon>
                     </MenuItem>
-                    <MenuItem x:Name="UploadQueueToClublogMenuItem" Header="Upload Queue to Club Log  (0)" ToolTip="Upload pending QSOs to Club Log." Click="UploadQueueToClublogMenuItem_Click">
+                    <MenuItem x:Name="UploadQueueToClublogMenuItem" local:RightClickHint.Marked="True" Header="Upload Queue to Club Log  (0)" ToolTip="Upload pending QSOs to Club Log." Click="UploadQueueToClublogMenuItem_Click">
                         <MenuItem.ContextMenu>
                             <ContextMenu>
                                 <MenuItem Header="View Queue" Click="ViewClublogQueueContextMenuItem_Click"/>
@@ -1353,7 +1353,7 @@
                 <StatusBarItem>
                     <TextBlock x:Name="L_numOfDXCC" Text="{Binding NumOfDXCCs, RelativeSource={RelativeSource AncestorType={x:Type Window}, Mode=FindAncestor}}"  Margin="4,0,0,0" FontSize="16" VerticalAlignment="Center"/>
                 </StatusBarItem>
-                <StatusBarItem>
+                <StatusBarItem local:RightClickHint.Marked="True">
                     <StatusBarItem.ContextMenu>
                         <ContextMenu>
                             <MenuItem Header="Reset" Click="ResetRecentQSOCounterMenuItem_Click">
@@ -1365,7 +1365,7 @@
                     </StatusBarItem.ContextMenu>
                     <TextBlock Margin="10,0,2,0" FontSize="14" LineHeight="15" LineStackingStrategy="BlockLineHeight" VerticalAlignment="Center" TextAlignment="Left"><Run Text="Recent"/><LineBreak/><Run Text="QSOs:"/></TextBlock>
                 </StatusBarItem>
-                <StatusBarItem>
+                <StatusBarItem local:RightClickHint.Marked="True">
                     <StatusBarItem.ContextMenu>
                         <ContextMenu>
                             <MenuItem Header="Reset" Click="ResetRecentQSOCounterMenuItem_Click">
@@ -1397,7 +1397,7 @@
 
                      This toggle governs the FREQUENCY AND MODE only. It used to freeze the date and time
                      as well; holding those still is getting a switch of its own. -->
-                <StatusBarItem>
+                <StatusBarItem local:RightClickHint.Marked="True">
                     <StatusBarItem.ContextMenu>
                         <ContextMenu>
                             <MenuItem Header="Change mode" Click="ManualModeMenuItem_Click">
@@ -1571,7 +1571,7 @@
                      as the same thing. A click does nothing: with CAT on, the frequency is the radio's. -->
                 <Border x:Name="FreqLedBezel" Margin="0,1,2,1"
                         Background="#080808" CornerRadius="4" BorderBrush="#3A3A3A" BorderThickness="1"
-                        Cursor="ScrollNS"
+                        Cursor="ScrollNS" local:RightClickHint.Marked="True"
                         PreviewMouseWheel="FreqLed_PreviewMouseWheel"
                         MouseMove="FreqLed_MouseMove" MouseLeave="FreqLed_MouseLeave"
                         PreviewMouseRightButtonUp="FreqBox_PreviewMouseRightButtonUp"
@@ -1593,7 +1593,7 @@
                                    FontSize="21" VerticalAlignment="Center" TextAlignment="Right"/>
                     </Grid>
                 </Border>
-                <Border x:Name="FreqNoCatBezel" Margin="0,1,2,1"
+                <Border x:Name="FreqNoCatBezel" local:RightClickHint.Marked="True" Margin="0,1,2,1"
                         Background="White" CornerRadius="4" BorderBrush="#D32F2F" BorderThickness="2"
                         Visibility="Hidden" HorizontalAlignment="Stretch"
                         PreviewMouseRightButtonUp="FreqBox_PreviewMouseRightButtonUp">
@@ -1660,7 +1660,7 @@
                      them grew 4 px with them and moved up 2, so it still clears Spot and Mode below) and carry two lines each, the name and the function key; at 16
                      the words are cut off, which is what happened when the no-font-below-16 rule was
                      applied everywhere and is why it was undone here. Same for Spot (F3) at 15. -->
-                <Button x:Name="Btn_Msg1" Grid.Column="1" Style="{StaticResource MsgButtonStyle}" Width="48" Height="36" HorizontalAlignment="Center" VerticalAlignment="Center" Padding="0" Tag="1" Click="MessageButton_Click" MouseRightButtonUp="MessageButton_RightClick" PreviewMouseLeftButtonDown="MessageButton_PreviewLeftDown">
+                <Button x:Name="Btn_Msg1" local:RightClickHint.Marked="True" Grid.Column="1" Style="{StaticResource MsgButtonStyle}" Width="48" Height="36" HorizontalAlignment="Center" VerticalAlignment="Center" Padding="0" Tag="1" Click="MessageButton_Click" MouseRightButtonUp="MessageButton_RightClick" PreviewMouseLeftButtonDown="MessageButton_PreviewLeftDown">
                     <StackPanel Orientation="Vertical" HorizontalAlignment="Center" VerticalAlignment="Center">
                         <TextBlock Text="Msg1" FontSize="11" HorizontalAlignment="Center" />
                         <Grid Width="36">
@@ -1669,7 +1669,7 @@
                         </Grid>
                     </StackPanel>
                 </Button>
-                <Button x:Name="Btn_Msg2" Grid.Column="3" Style="{StaticResource MsgButtonStyle}" Width="48" Height="36" HorizontalAlignment="Center" VerticalAlignment="Center" Padding="0" Tag="2" Click="MessageButton_Click" MouseRightButtonUp="MessageButton_RightClick" PreviewMouseLeftButtonDown="MessageButton_PreviewLeftDown">
+                <Button x:Name="Btn_Msg2" local:RightClickHint.Marked="True" Grid.Column="3" Style="{StaticResource MsgButtonStyle}" Width="48" Height="36" HorizontalAlignment="Center" VerticalAlignment="Center" Padding="0" Tag="2" Click="MessageButton_Click" MouseRightButtonUp="MessageButton_RightClick" PreviewMouseLeftButtonDown="MessageButton_PreviewLeftDown">
                     <StackPanel Orientation="Vertical" HorizontalAlignment="Center" VerticalAlignment="Center">
                         <TextBlock Text="Msg2" FontSize="11" HorizontalAlignment="Center" />
                         <Grid Width="36">
@@ -1678,7 +1678,7 @@
                         </Grid>
                     </StackPanel>
                 </Button>
-                <Button x:Name="Btn_Msg3" Grid.Column="5" Style="{StaticResource MsgButtonStyle}" Width="48" Height="36" HorizontalAlignment="Center" VerticalAlignment="Center" Padding="0" Tag="3" Click="MessageButton_Click" MouseRightButtonUp="MessageButton_RightClick" PreviewMouseLeftButtonDown="MessageButton_PreviewLeftDown">
+                <Button x:Name="Btn_Msg3" local:RightClickHint.Marked="True" Grid.Column="5" Style="{StaticResource MsgButtonStyle}" Width="48" Height="36" HorizontalAlignment="Center" VerticalAlignment="Center" Padding="0" Tag="3" Click="MessageButton_Click" MouseRightButtonUp="MessageButton_RightClick" PreviewMouseLeftButtonDown="MessageButton_PreviewLeftDown">
                     <StackPanel Orientation="Vertical" HorizontalAlignment="Center" VerticalAlignment="Center">
                         <TextBlock Text="Msg3" FontSize="11" HorizontalAlignment="Center" />
                         <Grid Width="36">
@@ -1687,7 +1687,7 @@
                         </Grid>
                     </StackPanel>
                 </Button>
-                <Button x:Name="Btn_Msg4" Grid.Column="7" Style="{StaticResource MsgButtonStyle}" Width="48" Height="36" HorizontalAlignment="Center" VerticalAlignment="Center" Padding="0" Tag="4" Click="MessageButton_Click" MouseRightButtonUp="MessageButton_RightClick" PreviewMouseLeftButtonDown="MessageButton_PreviewLeftDown">
+                <Button x:Name="Btn_Msg4" local:RightClickHint.Marked="True" Grid.Column="7" Style="{StaticResource MsgButtonStyle}" Width="48" Height="36" HorizontalAlignment="Center" VerticalAlignment="Center" Padding="0" Tag="4" Click="MessageButton_Click" MouseRightButtonUp="MessageButton_RightClick" PreviewMouseLeftButtonDown="MessageButton_PreviewLeftDown">
                     <StackPanel Orientation="Vertical" HorizontalAlignment="Center" VerticalAlignment="Center">
                         <TextBlock Text="Msg4" FontSize="11" HorizontalAlignment="Center" />
                         <Grid Width="36">
@@ -2007,7 +2007,7 @@
 
         <!-- Contest exchange highlight frame: a soft rounded panel behind the exchange row, shown only
              in contest mode. Background colour is user-editable in Options and remembered. -->
-        <Border x:Name="ContestExchangeFrame" Grid.Row="1" HorizontalAlignment="Left" VerticalAlignment="Top"
+        <Border x:Name="ContestExchangeFrame" local:RightClickHint.Marked="True" Grid.Row="1" HorizontalAlignment="Left" VerticalAlignment="Top"
                 Margin="4,161,0,0" Width="556" Height="48" CornerRadius="8" Background="{DynamicResource ContestRxBg}"
                 BorderBrush="#D9B441" BorderThickness="1" Visibility="Collapsed" Panel.ZIndex="0"
                 MouseRightButtonUp="ContestExchangeFrame_MouseRightButtonUp"
@@ -2084,7 +2084,7 @@
              mirrors the received frame — a coloured background panel (ContestSendBand) with a label
              (L_SendLabel) and the send cells (ContestTxPanel) laid on top. Background colour is
              user-editable (right-click) and remembered, like the received frame. -->
-        <Border x:Name="ContestSendBand" Grid.Row="1" Margin="4,82,0,0" HorizontalAlignment="Left" VerticalAlignment="Top"
+        <Border x:Name="ContestSendBand" local:RightClickHint.Marked="True" Grid.Row="1" Margin="4,82,0,0" HorizontalAlignment="Left" VerticalAlignment="Top"
                 Width="556" Height="48" Background="{DynamicResource ContestTxBg}" BorderBrush="#5DCAA5" BorderThickness="1" CornerRadius="8"
                 Visibility="Collapsed" Panel.ZIndex="5"
                 MouseRightButtonUp="ContestSendBand_MouseRightButtonUp"
@@ -2124,7 +2124,7 @@
             <Grid.RenderTransform>
                 <ScaleTransform x:Name="MainUndoIconScale" ScaleX="1" ScaleY="1"/>
             </Grid.RenderTransform>
-            <Button x:Name="MainUndoButton" Width="26" Height="26" Background="Transparent" BorderThickness="0" Cursor="Hand" Padding="0" Click="LogRadioUndoButton_Click" PreviewMouseLeftButtonDown="MainUndoButton_PreviewMouseLeftButtonDown" PreviewMouseLeftButtonUp="MainUndoButton_PreviewMouseLeftButtonUp" MouseLeave="MainUndoButton_MouseLeave" PreviewMouseRightButtonUp="MainUndoButton_RightClick" ToolTip="Click to undo radio frequency/mode change • Hold to clear all">
+            <Button x:Name="MainUndoButton" Width="26" Height="26" Background="Transparent" BorderThickness="0" Cursor="Hand" local:RightClickHint.Marked="True" Padding="0" Click="LogRadioUndoButton_Click" PreviewMouseLeftButtonDown="MainUndoButton_PreviewMouseLeftButtonDown" PreviewMouseLeftButtonUp="MainUndoButton_PreviewMouseLeftButtonUp" MouseLeave="MainUndoButton_MouseLeave" PreviewMouseRightButtonUp="MainUndoButton_RightClick" ToolTip="Click to undo radio frequency/mode change • Hold to clear all">
                 <Grid>
                     <Image Source="Images/UNDO_Icon.png" Width="22" Height="22" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"/>
                     <TextBlock x:Name="MainUndoCountText" FontSize="10" FontWeight="Bold" Foreground="Black" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False"/>
@@ -2433,7 +2433,7 @@
              scroll smoothly rather than in steps on a slow machine. Rows only: column virtualization is
              deliberately left off, because the confirmation strip measures real column headers and a
              virtualized header may not exist when it looks. -->
-        <DataGrid x:Name="QSODataGrid" ItemsSource="{Binding}" AutoGenerateColumns="False" AlternationCount="2"
+        <DataGrid x:Name="QSODataGrid" local:RightClickHint.Rows="True" ItemsSource="{Binding}" AutoGenerateColumns="False" AlternationCount="2"
                   EnableRowVirtualization="True" VirtualizingPanel.IsVirtualizing="True"
                   VirtualizingPanel.VirtualizationMode="Recycling" Background="{DynamicResource GridRowBg}" Foreground="{DynamicResource TextBrush}" RowBackground="{DynamicResource GridRowBg}" AlternatingRowBackground="{DynamicResource GridAltRowBg}" CanUserAddRows="False" PreviewKeyDown="QSODataGrid_PreviewKeyDown" PreviewMouseRightButtonDown="QSODataGrid_PreviewMouseRightButtonDown" PreviewMouseLeftButtonDown="QSODataGrid_PreviewMouseLeftButtonDown" FontSize="16" Sorting="QSODataGrid_Sorting" ColumnDisplayIndexChanged="QSODataGrid_ColumnDisplayIndexChanged" Drop="QSODataGrid_Drop" AllowDrop="True" LoadingRow="QSODataGrid_LoadingRow" BeginningEdit="QSODataGrid_BeginningEdit" CheckBox.Checked="PaperQsl_Changed" CheckBox.Unchecked="PaperQsl_Changed" ClipboardCopyMode="IncludeHeader" Margin="0,0,6,0" BorderBrush="#1565C0" BorderThickness="3" VerticalGridLinesBrush="{DynamicResource GridLine}" HorizontalGridLinesBrush="{DynamicResource GridLine}" Padding="0,0,0,0">
             <DataGrid.Resources>

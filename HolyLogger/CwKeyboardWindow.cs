@@ -2307,6 +2307,7 @@ namespace HolyLogger
                 // click does not also go looking for a context menu that does not exist.
                 // SINCE 2026-12-01 IT OPENS THE MACROS EDITOR (his request), with this key's macro in the
                 // set the bar is on framed in red.
+                RightClickHint.Mark(button);   // the menu pointer: right-click opens the macros editor
                 button.PreviewMouseRightButtonUp += (s, e) =>
                 {
                     e.Handled = true;
@@ -3871,6 +3872,7 @@ namespace HolyLogger
             Closed += (s, e) => MacroFolders.Saved -= onSetsSaved;
             // A CLICK LISTS ALL THE SETS to pick the active one from (his request, 2026-12-01).
             folderTag.Cursor = System.Windows.Input.Cursors.Hand;
+            RightClickHint.Mark(folderTag);   // the menu pointer: right-click opens the macros editor
             folderTag.ToolTip = "The macro set the keys send from. Click to pick another, right-click to edit the macros.";
             // Right-click opens CW Macros, as it does on the keys (his request, 2026-12-01).
             folderTag.PreviewMouseRightButtonUp += (s, e) => { e.Handled = true; ShowMacroEditor(); };

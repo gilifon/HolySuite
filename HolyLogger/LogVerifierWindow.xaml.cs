@@ -1001,6 +1001,7 @@ namespace HolyLogger
         public LogVerifierWindow(IEnumerable<QSO> qsos, string logName = null, bool hideAlreadySettled = true)
         {
             InitializeComponent();
+            RightClickHint.MarkRows(FindingsGrid);   // the menu pointer on the rows: they have a right-click menu
             _qsos = (qsos ?? Enumerable.Empty<QSO>()).Where(q => q != null).ToList();
             _hideAlreadySettled = hideAlreadySettled;
             _logName = string.IsNullOrWhiteSpace(logName) ? "" : logName.Trim();
@@ -1032,6 +1033,7 @@ namespace HolyLogger
         private LogVerifierWindow(List<Finding> prepared, string title, string headline, string summary)
         {
             InitializeComponent();
+            RightClickHint.MarkRows(FindingsGrid);   // the menu pointer on the rows: they have a right-click menu
             _qsos = new List<QSO>();
             _logName = "";
             Title = title;

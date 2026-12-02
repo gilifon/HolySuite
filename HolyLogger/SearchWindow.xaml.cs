@@ -905,6 +905,7 @@ namespace HolyLogger
         public SearchWindow(ObservableCollection<QSO> qsos, string logName = null)
         {
             InitializeComponent();
+            RightClickHint.MarkRows(ResultsGrid);   // the menu pointer on the rows: they have a right-click menu
             _allQsos = qsos;
 
             string titleLog = string.IsNullOrWhiteSpace(logName) ? "(unnamed log)" : logName.Trim();

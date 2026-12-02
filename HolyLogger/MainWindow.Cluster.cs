@@ -742,6 +742,7 @@ namespace HolyLogger
             undoButton.PreviewMouseLeftButtonUp += ClusterUndoButton_PreviewMouseLeftButtonUp;
             undoButton.MouseLeave += ClusterUndoButton_MouseLeave;
             undoButton.PreviewMouseRightButtonUp += ClusterUndoButton_RightClick;
+            RightClickHint.Mark(undoButton);   // the menu pointer: it answers a right-click
 
             clusterWindow.LocationChanged += ClusterWindow_LocationChanged;
             clusterWindow.SizeChanged += ClusterWindow_SizeChanged;
@@ -1635,6 +1636,10 @@ namespace HolyLogger
             // Right-click a spot: the menu that puts it on the Try Again list. PREVIEW, because the
             // DataGrid's own right-button handling selects rows and would otherwise get there first.
             spotsGrid.PreviewMouseRightButtonDown += ClusterSpotsGrid_MouseRightButtonDown;
+            // The menu pointer on the rows (they have a right-click menu), on top of the list's own
+            // pointer - the hand on the DX callsign, the scroll pointer while the wheel tunes. See
+            // SetClusterListCursor.
+            spotsGrid.LoadingRow += (s, e) => e.Row.Cursor = _clusterRowCursor ?? RightClickHint.With(ClusterIdleCursor());
             spotsGrid.SizeChanged += (s, e) =>
             {
                 RequestClusterHeaderAlignmentRefresh();
@@ -3442,6 +3447,20 @@ namespace HolyLogger
         // and on the pinned Alerts strip, which is a spot line like any other, puts the pointer exactly
         // where the wheel does something. Nothing has to be taken back anywhere, so there is no second
         // rule to keep in step with this one.
+        private System.Windows.Input.Cursor _clusterRowCursor;
+
+        private static System.Collections.Generic.IEnumerable<DataGridRow> FindClusterRows(DependencyObject parent)
+        {
+            int n = System.Windows.Media.VisualTreeHelper.GetChildrenCount(parent);
+            for (int i = 0; i < n; i++)
+            {
+                var child = System.Windows.Media.VisualTreeHelper.GetChild(parent, i);
+                var row = child as DataGridRow;
+                if (row != null) { yield return row; continue; }
+                foreach (var inner in FindClusterRows(child)) yield return inner;
+            }
+        }
+
         private void SetClusterListCursor(System.Windows.Input.Cursor cursor)
         {
             if (clusterSpotsDataGrid == null) return;
@@ -3451,6 +3470,15 @@ namespace HolyLogger
                 clusterSpotsRowsArea = FindVisualChild<ScrollContentPresenter>(clusterSpotsDataGrid);
             }
             if (clusterSpotsRowsArea != null) clusterSpotsRowsArea.Cursor = cursor;
+
+            // The rows themselves (they have a right-click menu) wear the same pointer with the menu
+            // sign added. Only when it changes, so a mouse move does not walk the rows for nothing.
+            var rowCursor = RightClickHint.With(cursor);
+            if (!ReferenceEquals(rowCursor, _clusterRowCursor))
+            {
+                _clusterRowCursor = rowCursor;
+                foreach (var row in FindClusterRows(clusterSpotsDataGrid)) row.Cursor = rowCursor;
+            }
             if (clusterAlertStrip != null) clusterAlertStrip.Cursor = cursor;
 
             // The empty part of the list (see ListBackdrop in the grid's template).

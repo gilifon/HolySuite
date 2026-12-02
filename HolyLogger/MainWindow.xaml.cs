@@ -14531,6 +14531,7 @@ namespace HolyLogger
             };
 
             // Add right-click handler for color editing
+            RightClickHint.Mark(bandIndicator);   // the menu pointer: it answers a right-click
             bandIndicator.MouseRightButtonDown += (s, e) =>
             {
                 e.Handled = true;
