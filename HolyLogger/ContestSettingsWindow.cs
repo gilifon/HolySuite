@@ -55,29 +55,28 @@ namespace HolyLogger
                 Margin = new Thickness(0, 4, 0, 8)
             });
 
-            var list = new StackPanel { Margin = new Thickness(12, 4, 12, 8) };
+            // EACH SUBJECT IN A FRAME OF ITS OWN (his request, 2026-12-02), the same frame as the CW
+            // macro editor's: blue rounded edge, the subject's name in a small white box on its top line.
+            // One shared label column across all frames, so every box lines up.
+            var list = new StackPanel { Margin = new Thickness(0, 0, 0, 4) };
             Grid.SetIsSharedSizeScope(list, true);
+            StackPanel group = null;
             string lastGroup = null;
             foreach (var f in _fields)
             {
-                if (!string.IsNullOrEmpty(f.Group) && f.Group != lastGroup)
-                    list.Children.Add(new TextBlock
-                    {
-                        Text = f.Group,
-                        FontSize = 16,
-                        FontWeight = FontWeights.Bold,
-                        Foreground = ThemeManager.Brush("AccentBrush"),
-                        Margin = new Thickness(0, 8, 0, 4)
-                    });
-                lastGroup = f.Group;
-                list.Children.Add(BuildRow(f, current));
+                if (group == null || f.Group != lastGroup)
+                {
+                    lastGroup = f.Group;
+                    group = new StackPanel { Margin = new Thickness(4, 0, 4, 4) };
+                    FrameworkElement frame = string.IsNullOrEmpty(f.Group)
+                        ? (FrameworkElement)group
+                        : CwMacroEditorWindow.SetFrame(f.Group, group);
+                    frame.Margin = new Thickness(0, 0, 0, 6);
+                    list.Children.Add(frame);
+                }
+                group.Children.Add(BuildRow(f, current));
             }
-            root.Children.Add(new Border
-            {
-                BorderBrush = ThemeManager.Brush("ThemeBorderBrush"),
-                BorderThickness = new Thickness(1),
-                Child = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = list }
-            });
+            root.Children.Add(new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = list });
 
             var buttons = new StackPanel
             {

@@ -1138,7 +1138,8 @@ namespace HolyLogger
         private const double FramePaddingTop = 18;
         private const double FrameContentTop = FrameMarginTop + FrameBorderTop + FramePaddingTop;
 
-        private static FrameworkElement SetFrame(string caption, UIElement inside, string highlight = null)
+        // Also used by the Contest Settings window, so its subjects are framed the same way.
+        internal static FrameworkElement SetFrame(string caption, UIElement inside, string highlight = null)
         {
             var blue = new SolidColorBrush(Color.FromRgb(0x15, 0x65, 0xC0));
 
