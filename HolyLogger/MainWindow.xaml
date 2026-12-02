@@ -538,7 +538,7 @@
                         <TextBlock x:Name="TitleLogNameText" Text="{Binding TitleLogName, Mode=OneWay}" VerticalAlignment="Center" MaxWidth="180" TextTrimming="CharacterEllipsis"
                                    ToolTip="{Binding TitleLogName, Mode=OneWay}" shell:WindowChrome.IsHitTestVisibleInChrome="True"/>
                         <TextBlock Text="{Binding TitleProfileSeparator, Mode=OneWay}" xml:space="preserve" VerticalAlignment="Center"/>
-                        <TextBlock Text="{Binding TitleProfileLabel, Mode=OneWay}" FontWeight="Bold" VerticalAlignment="Center"/>
+                        <TextBlock Text="{Binding TitleProfileLabel, Mode=OneWay}" FontWeight="Bold" VerticalAlignment="Center" Margin="8,0,0,0"/>
                         <TextBlock Text="{Binding TitleProfileName, Mode=OneWay}" VerticalAlignment="Center" MaxWidth="80" TextTrimming="CharacterEllipsis"
                                    ToolTip="{Binding TitleProfileName, Mode=OneWay}" shell:WindowChrome.IsHitTestVisibleInChrome="True"/>
                     </StackPanel>

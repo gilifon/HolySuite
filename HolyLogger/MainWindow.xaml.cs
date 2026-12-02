@@ -2954,7 +2954,7 @@ namespace HolyLogger
             if (string.IsNullOrWhiteSpace(macroSet)) macroSet = MacroFolders.MainName;
 
             this.Title = plain + "     Profile: " + shown + "     Macro Set: " + macroSet;
-            TitleProfileSeparator = "     ";
+            TitleProfileSeparator = string.Empty;   // the gap is the label's own 8 px margin (his request, 2026-12-02)
             TitleProfileLabel = "Profile: ";
             TitleProfileName = shown;
             TitleMacroSetSeparator = "     ";
