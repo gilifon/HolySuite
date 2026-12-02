@@ -113,79 +113,19 @@
                             Click="Btn_Cabrillo_Click"/>
                 </StackPanel>
                 <StackPanel DockPanel.Dock="Left" Orientation="Horizontal">
-                    <Button x:Name="Btn_Rename" Content="Rename" Height="32" Padding="9,0" FontSize="16"
-                            Margin="0,0,8,0" Click="Btn_Rename_Click"/>
-                    <!-- Red, because it is the one button on this row that destroys a log. Same red as
-                         the Duplicates window's delete, so "this one removes things" looks the same
-                         wherever it appears. -->
-                    <Button x:Name="Btn_Delete" Content="Delete" Height="32" Padding="9,0" FontSize="16"
-                            Margin="0,0,8,0" Click="Btn_Delete_Click"
-                            Background="#C62828" Foreground="White" FontWeight="Bold"
-                            BorderBrush="#8E1B1B" BorderThickness="1.5"/>
-                    <!-- The way back from the red button on its left. Every deleted log is written to
+                    <!-- The way back from Delete (now on a log's right-click menu). Every deleted log is written to
                          an ADIF file first, and this opens the folder holding them; it sits here so the
                          operator meets it at the moment he is deleting, not months later when he needs
                          it. Not red: it destroys nothing, it only opens a folder. -->
-                    <Button x:Name="Btn_DeletedLogs" Content="Deleted Logs" Height="32" Padding="9,0" FontSize="16"
+                    <Button x:Name="Btn_DeletedLogs" Height="32" Padding="9,0" FontSize="16"
                             Margin="0,0,8,0" Click="Btn_DeletedLogs_Click"
-                            ToolTip="Open the folder where deleted logs are saved as ADIF files, so you can bring one back with Import ADIF"/>
-                    <!-- EDIT CONTEST INFO: the Cabrillo header asked for when the contest log was made
-                         (name, category, club...), open again at any time. The Create New Contest Log
-                         button's own yellow, and placed right under it with the two right edges on one
-                         line - AlignEditContestInfo sets the left margin after layout, which pushes Copy
-                         QSO to... and everything after it to the right. "Contest Info", not "Edit Contest
-                         Info": measured, the longer name ends 17.6px past the Create button's right edge,
-                         because Rename, Delete and Deleted Logs before it already reach 295px. -->
-                    <!-- ITS OWN TEMPLATE, so that OFF LOOKS OFF: with the standard one, the yellow face
-                         went pale but the black bold words stayed, and the button still looked
-                         pressable when no contest log was picked. Grey face, grey edge, grey words while
-                         disabled; the Create button's yellow, blue edge and light-blue hover otherwise.
-                         ToolTipService.ShowOnDisabled so the reason can still be read when it is grey. -->
-                    <Button x:Name="Btn_EditContestInfo" Height="32" Padding="6,0" FontSize="16" FontWeight="Bold"
-                            Margin="0,0,8,0" Click="Btn_EditContestInfo_Click" IsEnabled="False"
-                            ToolTipService.ShowOnDisabled="True"
-                            ToolTip="Change the contest information (for the Cabrillo file) and the contest settings. Select a contest log first.">
-                        <!-- A pencil (Segoe MDL2 "Edit") before the words - asked for so it reads as
-                             "edit". Padding 6, not the row's 9: with the pencil the key must still end
-                             on the Create button's right edge (measured). -->
+                            ToolTip="Open the folder where deleted logs are saved as ADIF files, so you can bring one back with Import ADIF">
+                        <!-- A magnifier (Segoe MDL2 "Search") before the words (his request, 2026-12-02). -->
                         <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="&#xE70F;" FontFamily="Segoe MDL2 Assets" FontSize="16" FontWeight="Normal"
+                            <TextBlock Text="&#xE721;" FontFamily="Segoe MDL2 Assets" FontSize="16"
                                        VerticalAlignment="Center" Margin="0,1,5,0"/>
-                            <TextBlock Text="Contest Info" VerticalAlignment="Center"/>
+                            <TextBlock Text="Deleted Logs" VerticalAlignment="Center"/>
                         </StackPanel>
-                        <Button.Style>
-                            <Style TargetType="Button">
-                                <Setter Property="Background" Value="#FFC107"/>
-                                <Setter Property="Foreground" Value="#1A1A1A"/>
-                                <Setter Property="BorderBrush" Value="#1565C0"/>
-                                <Setter Property="BorderThickness" Value="1.5"/>
-                                <Setter Property="Template">
-                                    <Setter.Value>
-                                        <ControlTemplate TargetType="Button">
-                                            <Border x:Name="Face" Background="{TemplateBinding Background}"
-                                                    BorderBrush="{TemplateBinding BorderBrush}"
-                                                    BorderThickness="{TemplateBinding BorderThickness}"
-                                                    Padding="{TemplateBinding Padding}" SnapsToDevicePixels="True">
-                                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                            </Border>
-                                        </ControlTemplate>
-                                    </Setter.Value>
-                                </Setter>
-                                <Style.Triggers>
-                                    <Trigger Property="IsMouseOver" Value="True">
-                                        <Setter Property="Background" Value="#BEE6FD"/>
-                                    </Trigger>
-                                    <Trigger Property="IsPressed" Value="True">
-                                        <Setter Property="Background" Value="#C4E5F6"/>
-                                    </Trigger>
-                                    <Trigger Property="IsEnabled" Value="False">
-                                        <Setter Property="Background" Value="#E0E0E0"/>
-                                        <Setter Property="BorderBrush" Value="#BDBDBD"/>
-                                        <Setter Property="Foreground" Value="#9E9E9E"/>
-                                    </Trigger>
-                                </Style.Triggers>
-                            </Style>
-                        </Button.Style>
                     </Button>
                     <Button x:Name="Btn_CopySettings" Content="Copy QSO to..." Height="32" Padding="9,0" FontSize="16"
                             Margin="0,0,8,0" Click="Btn_CopySettings_Click"
@@ -209,7 +149,8 @@
                   AlternationCount="2"
                   HorizontalGridLinesBrush="{DynamicResource GridLine}" VerticalGridLinesBrush="{DynamicResource GridLine}"
                   SelectionChanged="LogsGrid_SelectionChanged"
-                  MouseDoubleClick="LogsGrid_MouseDoubleClick">
+                  MouseDoubleClick="LogsGrid_MouseDoubleClick"
+                  PreviewMouseRightButtonDown="LogsGrid_PreviewMouseRightButtonDown">
             <DataGrid.Resources>
                 <!-- Keep the selected row blue even when the grid does not have keyboard focus. -->
                 <SolidColorBrush x:Key="{x:Static SystemColors.InactiveSelectionHighlightBrushKey}" Color="#3399FF"/>
@@ -349,7 +290,7 @@
 
         <!-- BUSY, AND SAYING SO. Deleting a big log is not instant: its QSOs are read, their carried
              ADIF fields fetched, the file written, and only then are the rows removed. That work runs
-             off this thread (see Btn_Delete_Click), which is what lets the ring below keep turning -
+             off this thread (see DeleteSelectedLog), which is what lets the ring below keep turning -
              an animation cannot turn while the thread that ticks it is inside SQLite. The dark sheet
              covers the whole window, so nothing can be pressed while it is up. -->
         <Border x:Name="BusyOverlay" Grid.Row="0" Grid.RowSpan="3" Visibility="Collapsed"

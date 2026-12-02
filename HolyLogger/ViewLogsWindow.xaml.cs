@@ -49,10 +49,8 @@ namespace HolyLogger
         public ViewLogsWindow(MainWindow main, DataAccess dal, string filterCallsign = null, bool contestOnly = false)
         {
             InitializeComponent();
+            RightClickHint.MarkRows(LogsGrid);   // the menu pointer on the logs: they have a right-click menu
             WindowBounds.Attach(this, "ViewLogs");   // remember position + size
-            // Once the buttons have their real widths (the margin it sets moves the ones after it).
-            Loaded += (s, e) => Dispatcher.BeginInvoke(new Action(AlignEditContestInfo),
-                System.Windows.Threading.DispatcherPriority.Loaded);
             _main = main;
             _dal = dal;
             _filterCallsign = (filterCallsign ?? string.Empty).Trim();
@@ -324,37 +322,6 @@ namespace HolyLogger
             // Callsigns applies to any selected log: one that has none yet gets its first here, and one
             // that has one can be given another.
             Btn_Callsigns.IsEnabled = Selected != null;
-            // A general log has no contest information to edit.
-            Btn_EditContestInfo.IsEnabled = Selected != null && Selected.IsContest;
-        }
-
-        private void Btn_EditContestInfo_Click(object sender, RoutedEventArgs e)
-        {
-            if (!RequireSelection()) return;
-            if (!Selected.IsContest) return;
-            _main.EditContestInfo(Selected.Id, this);
-        }
-
-        // RIGHT UNDER "Create New Contest Log", RIGHT EDGES ON ONE LINE (his request). The buttons before
-        // it on row 2 are narrower than the two Create buttons above, so a left margin fills the gap;
-        // Copy QSO to... and the rest move right with it. Worked out from the real, laid-out widths,
-        // so a different font or theme cannot put it off by a few pixels.
-        private void AlignEditContestInfo()
-        {
-            try
-            {
-                if (Btn_NewContestLog.ActualWidth <= 0 || Btn_EditContestInfo.ActualWidth <= 0) return;
-                Point contestRight = Btn_NewContestLog.TranslatePoint(new Point(Btn_NewContestLog.ActualWidth, 0), this);
-                Thickness m = Btn_EditContestInfo.Margin;
-                // Where its left edge would be with no margin at all.
-                Point editLeft = Btn_EditContestInfo.TranslatePoint(new Point(0, 0), this);
-                double natural = editLeft.X - m.Left;
-                double left = contestRight.X - Btn_EditContestInfo.ActualWidth - natural;
-                if (left < 0) left = 0;   // the buttons before it are wider: it simply follows them
-                if (Math.Abs(left - m.Left) < 0.5) return;
-                Btn_EditContestInfo.Margin = new Thickness(left, m.Top, m.Right, m.Bottom);
-            }
-            catch (Exception swallowed) { Log.Swallow(swallowed); }
         }
 
         // Searches ANY log, not just the one being logged into. The Search window works on the QSO
@@ -490,7 +457,66 @@ namespace HolyLogger
             if (Selected != null) OpenSelected();
         }
 
-        private void Btn_Rename_Click(object sender, RoutedEventArgs e)
+        // RIGHT-CLICK A LOG: Rename and Delete, and Edit Contest Settings on a contest log (his request, 2026-12-02). They were buttons in the row
+        // above the table; now they are on the log itself, Delete with the red bin the Log Workshop's
+        // menu uses. The rows wear the menu pointer (RightClickHint) so he can see the menu is there.
+        // Built on button-down, as in the Log Fixer: a menu attached in ContextMenuOpening came one
+        // click late. The clicked row is selected first - Rename and Delete act on the selected log.
+        private void LogsGrid_PreviewMouseRightButtonDown(object sender, MouseButtonEventArgs e)
+        {
+            LogsGrid.ContextMenu = null;
+            var origin = e.OriginalSource as DependencyObject;
+            var row = origin == null ? null : ItemsControl.ContainerFromElement(LogsGrid, origin) as DataGridRow;
+            var log = row?.Item as Row;
+            if (log == null) return;   // not on a log: no menu
+            LogsGrid.SelectedItem = log;
+
+            var blue = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x15, 0x65, 0xC0));
+            var red = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xC6, 0x28, 0x28));
+
+            var menu = new ContextMenu { FontSize = 16 };
+            menu.Items.Add(RowMenuParts.MakeMenuTitle(log.Name, null));
+            menu.Items.Add(new Separator());
+
+            // Deferred until the menu has closed: each opens a window of its own.
+            // A contest log only: the Cabrillo information and the contest settings (it was a button,
+            // "Contest Info", until 2026-12-02).
+            if (log.IsContest)
+            {
+                long id = log.Id;
+                var contest = new MenuItem { Header = "Edit Contest Settings…", Icon = MenuGlyph("", blue) };
+                contest.Click += (s, a) => Dispatcher.BeginInvoke(new Action(() => _main.EditContestInfo(id, this)),
+                                                                  System.Windows.Threading.DispatcherPriority.Background);
+                menu.Items.Add(contest);
+            }
+
+            var rename = new MenuItem { Header = "Rename…", Icon = MenuGlyph("", blue) };   // Segoe MDL2 "Rename" - not the pencil Edit Contest Settings wears
+            rename.Click += (s, a) => Dispatcher.BeginInvoke(new Action(RenameSelectedLog),
+                                                             System.Windows.Threading.DispatcherPriority.Background);
+            menu.Items.Add(rename);
+
+            var delete = new MenuItem { Header = "Delete", Foreground = red, Icon = MenuGlyph("", red) };
+            delete.Click += (s, a) => Dispatcher.BeginInvoke(new Action(DeleteSelectedLog),
+                                                             System.Windows.Threading.DispatcherPriority.Background);
+            menu.Items.Add(delete);
+
+            LogsGrid.ContextMenu = menu;
+        }
+
+        private static TextBlock MenuGlyph(string glyph, System.Windows.Media.Brush color)
+        {
+            return new TextBlock
+            {
+                Text = glyph,
+                FontFamily = new System.Windows.Media.FontFamily("Segoe MDL2 Assets"),
+                FontSize = 16,
+                Foreground = color,
+                VerticalAlignment = VerticalAlignment.Center,
+                HorizontalAlignment = HorizontalAlignment.Center
+            };
+        }
+
+        private void RenameSelectedLog()
         {
             if (!RequireSelection()) return;
             long id = Selected.Id;
@@ -514,7 +540,7 @@ namespace HolyLogger
 
         // async: the two slow steps - writing the ADIF copy and removing the rows - are awaited off
         // this thread, so the window keeps painting and the ring keeps turning while they run.
-        private async void Btn_Delete_Click(object sender, RoutedEventArgs e)
+        private async void DeleteSelectedLog()
         {
             if (!RequireSelection()) return;
             long id = Selected.Id;
