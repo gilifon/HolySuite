@@ -10531,6 +10531,17 @@ namespace HolyLogger
 
             string mode = (modeOverride ?? (CB_Mode == null ? "" : CB_Mode.Text) ?? "").Trim().ToUpperInvariant();
             bool voice = mode == "SSB" || mode == "FM" || mode == "AM";
+            // A CONTEST WITH NO VOICE MODE IS NEVER 59. With the BARTG RTTY log open the mode box still
+            // read SSB, so the report went out as 59 (his screenshot, 2026-12-02). The contest's own "modes" in
+            // contests.json settle it: CW / RTTY / Digital only -> 599. "All" and "Mixed" count as voice.
+            var activeContest = Properties.Settings.Default.ContestMode ? Contests.ContestService.Active : null;
+            if (voice && activeContest != null && activeContest.Modes != null && activeContest.Modes.Count > 0
+                && !activeContest.Modes.Any(m =>
+                {
+                    string cm = (m ?? string.Empty).Trim().ToUpperInvariant();
+                    return cm == "SSB" || cm == "FM" || cm == "AM" || cm == "PHONE" || cm == "ALL" || cm == "MIXED";
+                }))
+                voice = false;
 
             _rstDigits = voice ? 2 : 3;
             string best = voice ? "59" : "599";
@@ -10557,6 +10568,7 @@ namespace HolyLogger
                 TextBox editor = RstEditor(box);
                 if (editor != null) editor.MaxLength = _rstDigits;
             }
+            ResetContestRstCells(best);
         }
 
         // The TextBox inside an editable ComboBox. WPF builds it from the control template and insists on

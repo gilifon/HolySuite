@@ -70,6 +70,7 @@ namespace HolyLogger
                 ApplyContestExchangeUI();
                 ApplySukkotMap();
                 PrepareStationForContest(contest);
+                ResetRstForMode();   // an RTTY/CW-only contest reports 599 whatever the mode box says
                 UpdateDup();
             }
             else if (AnyContestRemembered())
@@ -91,7 +92,7 @@ namespace HolyLogger
         //     3. picked in Options > General > Contest Radio Setup (not in contests.json)
         //                               -> radio to VFO, simplex, no tone, no TSQL
         //                                  (ApplyContestRadioSetup; also when the radio comes on CAT later)
-        //     4. "modes": ["FM"]        -> logger and radio to FM     (ApplyContestFmOnly)
+        //     4. "modes": [...]         -> logger and radio to a contest mode (ApplyContestMode)
         //     5. "modes" without "CW"   -> the CW keyer closes        (CloseCwKeyerForContest)
         //     Satellite goes first, so nothing after it is read or tuned with the transverter shift.
         //     The radio leaves memory mode before FM is set, so FM lands on the VFO.
@@ -109,7 +110,7 @@ namespace HolyLogger
             ResumeCatForChannelContest(c);
             _contestRadioSetupDoneFor = null;   // a log just opened: the radio gets set again
             ApplyContestRadioSetup();
-            ApplyContestFmOnly(c);
+            ApplyContestMode(c);
             CloseCwKeyerForContest(c);
         }
 
@@ -151,15 +152,96 @@ namespace HolyLogger
             ToggleManualMode();     // -> CAT; it re-reads the radio when the radio is online
         }
 
-        // 4. An FM-only contest puts the logger, and the radio when CAT is live, in FM.
-        private void ApplyContestFmOnly(Contests.Contest c)
+        // 4. THE CONTEST'S MODE (his rule, 2026-12-02; it used to be done for FM-only contests alone).
+        // Opening the log puts the logger, and the radio when CAT is live, in a mode the contest is
+        // worked in:
+        //   - one mode (RTTY, CW, SSB, FM)  -> that mode;
+        //   - several modes                 -> left alone if already in one of them, otherwise SSB if
+        //                                      the contest has SSB, else CW, else its first mode;
+        //   - "All" (POTA / SOTA)           -> any mode is right, nothing changes.
+        // "Mixed" is a category, not a mode, so it is not counted. "Digital" is any data mode, RTTY too.
+        // The radio is set as the Radio Control Panel's mode buttons set it, so RTTY over AFSK is LSB
+        // with the RTTY window open, and over FSK the radio's RTTY mode. The frequency is not touched.
+        private void ApplyContestMode(Contests.Contest c)
         {
-            if (c?.Modes == null || c.Modes.Count != 1
-                || !string.Equals(c.Modes[0], "FM", StringComparison.OrdinalIgnoreCase)) return;
-            SelectLoggerMode("FM");
-            if (Properties.Settings.Default.isManualMode || !IsCatLive()) return;
-            try { SetRigMode((OmniRig.RigParamX)PM_FM); }
+            if (c?.Modes == null) return;
+            var modes = c.Modes.Select(m => (m ?? string.Empty).Trim().ToUpperInvariant())
+                               .Where(m => m.Length > 0 && m != "MIXED").ToList();
+            if (modes.Count == 0 || modes.Contains("ALL")) return;
+
+            bool cat = !Properties.Settings.Default.isManualMode && IsCatLive();
+            string now = CurrentWorkingMode(cat);
+            if (modes.Any(m => ContestModeMatches(m, now))) return;
+
+            string target = modes.Count == 1 ? modes[0]
+                          : modes.Contains("SSB") ? "SSB"
+                          : modes.Contains("CW") ? "CW"
+                          : modes[0];
+            if (target == "DIGITAL") target = "DIGI";
+            Log.Warn("Contest " + c.Name + ": mode " + (now ?? "?") + " -> " + target + (cat ? " (radio too)" : " (logger only)"));
+
+            SelectLoggerMode(target);
+            if (!cat) return;
+
+            // Opening or closing the RTTY window must wait until the main window is on screen
+            // (see feedback: a window owned by one not yet shown can stop HolyLogger starting).
+            Action setRadio = () =>
+            {
+                try
+                {
+                    TurnSplitOffIfOn();
+                    double mhz = Rig.GetRxFrequency() / 1000000.0;   // SSB: LSB below 10 MHz, USB above
+                    if (mhz <= 0) mhz = lastRealRigKhz / 1000.0;
+                    OmniRig.RigParamX rigMode;
+                    string widthColumn = null;
+                    if (target == "RTTY" && RttyByAfsk())
+                    {
+                        rigMode = (OmniRig.RigParamX)PM_SSB_L;   // AFSK: tones from the sound card on LSB
+                        widthColumn = "RTTY";
+                    }
+                    else
+                    {
+                        int? m = MapClusterModeToRigMode(target, mhz);
+                        if (m == null) return;
+                        rigMode = (OmniRig.RigParamX)m.Value;
+                    }
+                    FollowPanelMode(target);   // RTTY opens the RTTY window, any other mode closes it
+                    SetRigMode(rigMode);
+                    SendSpectrumWidthForMode(rigMode, widthColumn);
+                    UpdateRadioPanel();
+                }
+                catch (Exception swallowed) { Log.Swallow(swallowed); }
+            };
+            if (IsLoaded && IsVisible) { setRadio(); return; }
+            EventHandler whenShown = null;
+            whenShown = (s, e) => { ContentRendered -= whenShown; setRadio(); };
+            ContentRendered += whenShown;
+        }
+
+        // The mode being worked right now: the radio's when CAT is live (RTTY when the radio is on
+        // its RTTY mode, or on SSB with AFSK and the RTTY window open), otherwise the Mode box.
+        private string CurrentWorkingMode(bool cat)
+        {
+            try
+            {
+                if (cat)
+                {
+                    if (IsRttyRigMode((int)Rig.Mode, rttyDecodeWindow != null)) return "RTTY";
+                    return GetNormalizedRigMode();
+                }
+            }
             catch (Exception swallowed) { Log.Swallow(swallowed); }
+            return (CB_Mode?.Text ?? string.Empty).Trim().ToUpperInvariant();
+        }
+
+        private static bool ContestModeMatches(string contestMode, string now)
+        {
+            now = (now ?? string.Empty).Trim().ToUpperInvariant();
+            if (now.Length == 0) return false;
+            if (contestMode == "DIGITAL")
+                return now != "SSB" && now != "CW" && now != "FM" && now != "AM";
+            if (contestMode == "SSB") return now == "SSB" || now == "USB" || now == "LSB";
+            return contestMode == now;
         }
 
         // 3. The contest picked in Options > General > Contest Radio Setup (Sukkot unless another is
@@ -586,9 +668,10 @@ namespace HolyLogger
             ApplySukkotMap();
             UpdateDup();
             BackToSsbAfterContest();
+            ResetRstForMode();   // the contest's 599 rule no longer applies
         }
 
-        // BACK TO SSB. A contest log can put the radio in FM (Sukkot, ApplyContestFmOnly), and nothing
+        // BACK TO SSB. A contest log can put the radio in FM (Sukkot, ApplyContestMode), and nothing
         // took it out again: back in his main log the radio - and the Mode box - still said FM (his
         // report, 2026-09-30). A regular log now always starts in SSB, the mode used most, at whatever
         // frequency the radio is on: LSB below 10 MHz, USB from there up, as the rest of the program
@@ -685,6 +768,7 @@ namespace HolyLogger
             // The same digit limit the hidden box behind it has - 2 on voice, 3 on CW - since whatever
             // is typed here is copied straight into it.
             rstr.MaxLength = _rstDigits;
+            GuardContestField(rstr, "RST", contest);
             rstr.TextChanged += (s, e2) => { if (TB_RSTRcvd != null) TB_RSTRcvd.Text = rstr.Text; };
 
             foreach (string field in fields)
@@ -694,6 +778,7 @@ namespace HolyLogger
                 box.Text = _contestRxBoxes.Count == 0 && TB_Exchange != null ? TB_Exchange.Text : string.Empty;
                 box.TextChanged += ContestRxBox_TextChanged;
                 if (IsSerialField(field)) AllowDigitsOnly(box);
+                GuardContestField(box, field, contest);
                 if (string.Equals(field, "GRID", StringComparison.OrdinalIgnoreCase))
                 {
                     _contestRxGridBox = box;
@@ -728,12 +813,15 @@ namespace HolyLogger
             // remembered editable value, and skipped by Tab — the operator types received data.
             _contestSendSerialBox = null;
             _contestSendGridBox = null;
+            _contestSendUtcBox = null;
             _contestSendBoxes.Clear();
             if (ContestTxPanel != null)
             {
                 TextBox rsts = AddContestCell("RST S", 52, null, ContestTxPanel);
                 rsts.Text = TB_RSTSent != null ? TB_RSTSent.Text : "59";
                 rsts.MaxLength = _rstDigits;
+                GuardContestField(rsts, "RST", contest);
+                _contestRstSentBox = rsts;
                 rsts.TextChanged += (s, e2) => { if (TB_RSTSent != null) TB_RSTSent.Text = rsts.Text; };
 
                 var sentFields = Contests.ContestService.GetSentFields(contest, myCall, myCont)
@@ -749,10 +837,17 @@ namespace HolyLogger
                         _contestSendBoxes.Add(sbox);
                         continue;
                     }
+                    if (string.Equals(sf, "UTC_TIME", StringComparison.OrdinalIgnoreCase))
+                    {
+                        ShowAsCopyOfQsoTime(sbox);
+                        _contestSendBoxes.Add(sbox);
+                        continue;
+                    }
                     sbox.Text = GetSendFieldValue(sf, myCall);   // set before wiring, so it isn't "an edit"
                     string fieldKey = (sf ?? string.Empty).ToUpperInvariant();
                     sbox.TextChanged += (s, e2) => SaveSendFieldEdit(fieldKey, sbox.Text);
                     if (IsSerialField(fieldKey)) AllowDigitsOnly(sbox);
+                    GuardContestField(sbox, fieldKey, contest);
                     if (fieldKey == "SERIAL") _contestSendSerialBox = sbox;
                     _contestSendBoxes.Add(sbox);
                 }
@@ -775,6 +870,20 @@ namespace HolyLogger
         // rebuild the received frame, and Add can advance the serial, without a full re-render otherwise.
         private string _contestRxSig = string.Empty;
         private TextBox _contestRstRcvdBox;   // the RST-R cell in ContestRxPanel (edit-highlight follows the form)
+        private TextBox _contestRstSentBox;   // the RST-S cell in ContestTxPanel
+
+        // THE CONTEST RST CELLS FOLLOW THE MODE. They copied the report once, when the row was built,
+        // so a contest opened on SSB and then switched to RTTY/CW kept sending 59 while the real
+        // report boxes had already moved to 599. ResetRstForMode calls this after every mode change.
+        private void ResetContestRstCells(string best)
+        {
+            foreach (TextBox cell in new[] { _contestRstRcvdBox, _contestRstSentBox })
+            {
+                if (cell == null) continue;
+                cell.MaxLength = _rstDigits;
+                cell.Text = best;
+            }
+        }
         private TextBox _contestSendSerialBox;
         private readonly List<TextBox> _contestSendBoxes = new List<TextBox>();
 
@@ -1009,6 +1118,43 @@ namespace HolyLogger
         private TextBox _contestSendGridBox;
         private bool _myLocatorCopyWired;
 
+        // THE SENT UTC (BARTG RTTY sends the QSO's time, HHMM) IS THE QSO TIME. It used to fall into
+        // the "remembered last typed value" bucket, so it went out stale after the first QSO. Now it is
+        // a read-only copy of the QSO Time box: that box ticks with the clock, stops when the operator
+        // sets the time by hand (Time Manual) or edits a QSO, and is what the QSO is logged with -
+        // so the sent time and the logged time can never disagree.
+        private TextBox _contestSendUtcBox;
+        private bool _qsoTimeCopyWired;
+
+        private string QsoTimeForExchange()
+        {
+            return TP_Time != null && TP_Time.Value.HasValue
+                ? TP_Time.Value.Value.ToString("HHmm", System.Globalization.CultureInfo.InvariantCulture)
+                : DateTime.UtcNow.ToString("HHmm", System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        private void ShowAsCopyOfQsoTime(TextBox box)
+        {
+            _contestSendUtcBox = box;
+            box.IsReadOnly = true;
+            box.Focusable = false;
+            box.IsTabStop = false;
+            // Looks like the other send boxes (his choice), it just cannot be typed in.
+            box.Cursor = System.Windows.Input.Cursors.Arrow;
+            box.ToolTip = "The QSO time - change it there.";
+            box.Text = QsoTimeForExchange();
+
+            // One handler for the life of the window (the send row is rebuilt on every callsign change).
+            if (_qsoTimeCopyWired || TP_Time == null) return;
+            _qsoTimeCopyWired = true;
+            TP_Time.ValueChanged += (s, e) =>
+            {
+                if (_contestSendUtcBox == null) return;
+                string t = QsoTimeForExchange();
+                if (_contestSendUtcBox.Text != t) _contestSendUtcBox.Text = t;
+            };
+        }
+
         private string MyLocatorForExchange()
             => TB_MyLocator != null ? (TB_MyLocator.Text ?? string.Empty).Trim().ToUpperInvariant() : string.Empty;
 
@@ -1151,6 +1297,95 @@ namespace HolyLogger
                     return false;
                 }
             return true;
+        }
+
+        // A RECEIVED UTC IS A TIME, HHMM. He typed "SDFG" into it and it was taken. Now only digits go
+        // in, at most four, and only ones that can still make a real time: hour 00-23, minute 00-59.
+        // Each keystroke (and a paste) is checked against what the box WOULD hold, so a half-typed
+        // time like "1" or "23" is fine but "24" or "236" is refused on the spot.
+        private static bool IsPartialUtcTime(string t)
+        {
+            if (t.Length > 4) return false;
+            foreach (char c in t) if (c < '0' || c > '9') return false;
+            if (t.Length >= 1 && t[0] > '2') return false;
+            if (t.Length >= 2 && (t[0] - '0') * 10 + (t[1] - '0') > 23) return false;
+            if (t.Length >= 3 && t[2] > '5') return false;
+            return true;
+        }
+
+        // EVERY CONTEST BOX REFUSES RUBBISH (his request, 2026-12-02: "SDFG" in the UTC box, "SDAF" in
+        // CQ Zone). Each field gets the characters its value is made of, and where the value has a fixed
+        // form, only text that can still become that form. Each keystroke and each paste is checked
+        // against what the box WOULD hold, so a half-typed value is fine but a wrong one never gets in.
+        // Only rules that are certain from the contests' own definitions; GRID and HOLYLAND_AREA keep
+        // their own checks, SERIAL keeps AllowDigitsOnly.
+        private static readonly string[] Continents = { "AF", "AN", "AS", "EU", "NA", "OC", "SA" };
+
+        private static Func<string, bool> ContestFieldRule(string field, Contests.Contest contest)
+        {
+            string f = (field ?? string.Empty).Trim().ToUpperInvariant();
+            Func<string, bool> digits = t => t.All(c => c >= '0' && c <= '9');
+            Func<string, bool> lettersDigits = t => t.All(c => (c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z'));
+            Func<int, int, Func<string, bool>> number = (maxLen, max) => t =>
+                t.Length <= maxLen && digits(t)
+                && (t.Length == 0 || int.Parse(t, System.Globalization.CultureInfo.InvariantCulture) <= max);
+            // IARU HF: HQ stations send their society (ARRL, DARC...) where the others send a zone, and
+            // the box cannot tell which is coming - so there a zone box takes letters too.
+            bool hqContest = contest?.Exchange != null
+                && contest.Exchange.Keys.Any(k => k.EndsWith("_HQ", StringComparison.OrdinalIgnoreCase));
+
+            switch (f)
+            {
+                case "UTC_TIME":  return IsPartialUtcTime;                       // HHMM, 0000-2359
+                case "CQ_ZONE":   return number(2, 40);
+                case "ITU_ZONE":  return hqContest ? lettersDigits : number(2, 90);
+                case "AGE":       return number(2, 99);                          // "00" = not told
+                case "CHECK":     return number(2, 99);                          // last 2 digits of a year
+                case "RST": case "RS": return t => t.Length <= 3 && digits(t);
+                case "PRECEDENCE": return t => t.Length <= 1 && t.All(c => "ABMQSU".IndexOf(c) >= 0);
+                case "CONTINENT": return t => t.Length <= 2 && Continents.Any(x => x.StartsWith(t, StringComparison.Ordinal));
+                case "NAME":      return t => t.All(c => (c >= 'A' && c <= 'Z') || c == '-');
+                case "AGE_GROUP": return t => t.All(c => (c >= 'A' && c <= 'Z') || c == ' ');   // OM / YL / YOUTH / YOUTH YL
+                case "CALLSIGN":  return t => t.All(c => (c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') || c == '/');
+                case "IOTA_REF":
+                case "POTA_REF":  return t => t.All(c => (c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') || c == '-');
+                case "SOTA_REF":  return t => t.All(c => (c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') || c == '-' || c == '/');
+                case "GRID":
+                case "HOLYLAND_AREA":
+                case "SERIAL":    return null;                                   // checked elsewhere
+                default:          return lettersDigits;   // states, provinces, districts, sections, classes, power, member numbers
+            }
+        }
+
+        private static void GuardContestField(TextBox box, string field, Contests.Contest contest)
+        {
+            if (box == null) return;
+            Func<string, bool> rule = ContestFieldRule(field, contest);
+            if (rule == null) return;
+            string f = (field ?? string.Empty).Trim().ToUpperInvariant();
+            if (f == "UTC_TIME") box.MaxLength = 4;
+            else if (f == "CQ_ZONE" || f == "AGE" || f == "CHECK" || f == "CONTINENT"
+                     || (f == "ITU_ZONE" && !rule("A"))) box.MaxLength = 2;   // ITU: not in IARU HF
+            bool spaceOk = rule("A A");
+
+            Func<string, string> after = typed =>
+            {
+                string cur = box.Text ?? string.Empty;
+                int start = Math.Min(box.SelectionStart, cur.Length);
+                int len = Math.Min(box.SelectionLength, cur.Length - start);
+                return cur.Remove(start, len).Insert(start, typed ?? string.Empty).ToUpperInvariant();
+            };
+
+            box.PreviewTextInput += (s, e) => { if (!rule(after(e.Text))) e.Handled = true; };
+            // The space bar does not raise PreviewTextInput as printable text in a TextBox.
+            box.PreviewKeyDown += (s, e) => { if (e.Key == Key.Space && !(spaceOk && rule(after(" ")))) e.Handled = true; };
+            DataObject.AddPastingHandler(box, (s, e) =>
+            {
+                string pasted = e.DataObject.GetDataPresent(DataFormats.UnicodeText)
+                    ? (e.DataObject.GetData(DataFormats.UnicodeText) as string ?? string.Empty).Trim()
+                    : string.Empty;
+                if (!rule(after(pasted))) e.CancelCommand();
+            });
         }
 
         private static bool IsSerialField(string field)
