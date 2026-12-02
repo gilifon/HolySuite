@@ -618,6 +618,9 @@ namespace HolyLogger
             CredentialStore.RestoreMissing(firstRunOfThisIdentity);
             Log.Step("ctor: credentials restored");
             CredentialStore.Backup();
+            // THE CW MACROS FROM THEIR SHARED FILE - the same in the VS build and the installed program
+            // (his request, 2026-12-01). After the upgrade and the mirror above, so the file has the last word.
+            MacroStore.Start();
             // 2026-11-25: the "LOG READ" mark below covered everything from here, ~2 s on 11,006 QSOs,
             // while the query itself takes 0.2-0.5 s. These marks split it so the log names the part.
             Log.Step("ctor: credentials backed up");

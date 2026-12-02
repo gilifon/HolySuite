@@ -2378,12 +2378,136 @@ namespace HolyLogger
     /// that sends or shows a macro had to change. The others are kept as snapshots of those same
     /// settings in CwMacroFoldersJson, and making one active swaps the snapshots over.
     /// </summary>
+    // -- THE MACROS IN ONE FILE, THE SAME FOR EVERY COPY OF HOLYLOGGER (his request, 2026-12-01) --------------
+    //
+    // Settings live in a user.config per program location and version, so the copy Visual Studio builds and the
+    // installed copy each had macros of their own - he wrote macros while developing and the installed program
+    // did not have them. Every CW macro (MacroFolders.Keys) and the macro sets (CwMacroFoldersJson) are now kept
+    // also in cw_macros.json beside the log (%LOCALAPPDATA%\4Z1KD\HolyLogger), which every copy reads at start
+    // and writes at every settings save. The file wins at start; with no file yet, it is written from the
+    // settings as they are - so an upgrading operator keeps exactly the macros he had.
+    internal static class MacroStore
+    {
+        private static string _lastWritten;
+
+        private static string[] AllKeys
+        {
+            get
+            {
+                var keys = new List<string>(MacroFolders.Keys);
+                keys.Add("CwMacroFoldersJson");
+                return keys.ToArray();
+            }
+        }
+
+        private static string FilePath
+        {
+            get
+            {
+                var fvi = System.Diagnostics.FileVersionInfo.GetVersionInfo(System.Reflection.Assembly.GetExecutingAssembly().Location);
+                string dir = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                                                    fvi.CompanyName ?? "4Z1KD", fvi.ProductName ?? "HolyLogger");
+                System.IO.Directory.CreateDirectory(dir);
+                return System.IO.Path.Combine(dir, "cw_macros.json");
+            }
+        }
+
+        // At start, once, after the settings have been upgraded: the file into the settings (or the settings
+        // into a new file), and from then on every save of the settings writes the file again.
+        internal static void Start()
+        {
+            try
+            {
+                string path = FilePath;
+                if (System.IO.File.Exists(path))
+                {
+                    var values = Newtonsoft.Json.JsonConvert.DeserializeObject<Dictionary<string, string>>(
+                                     System.IO.File.ReadAllText(path, Encoding.UTF8));
+                    if (values != null && Differs(values))
+                    {
+                        Put(values);
+                        try { Properties.Settings.Default.Save(); } catch (Exception swallowed) { Log.Swallow(swallowed); }
+                    }
+                }
+                Write();
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+
+            Properties.Settings.Default.SettingsSaving += (s, e) => Write();
+        }
+
+        private static Dictionary<string, string> Read()
+        {
+            var values = new Dictionary<string, string>();
+            foreach (string key in AllKeys)
+            {
+                try
+                {
+                    object v = Properties.Settings.Default[key];
+                    values[key] = v == null ? string.Empty : Convert.ToString(v, CultureInfo.InvariantCulture);
+                }
+                catch (Exception swallowed) { Log.Swallow(swallowed); }
+            }
+            return values;
+        }
+
+        private static bool Differs(Dictionary<string, string> values)
+        {
+            var now = Read();
+            foreach (var kv in values)
+            {
+                string mine;
+                if (now.TryGetValue(kv.Key, out mine) && !string.Equals(mine, kv.Value ?? string.Empty, StringComparison.Ordinal)) return true;
+            }
+            return false;
+        }
+
+        private static void Put(Dictionary<string, string> values)
+        {
+            foreach (string key in AllKeys)
+            {
+                string v;
+                if (!values.TryGetValue(key, out v)) continue;
+                try
+                {
+                    var type = Properties.Settings.Default.Properties[key].PropertyType;
+                    if (type == typeof(bool)) Properties.Settings.Default[key] = string.Equals(v, "True", StringComparison.OrdinalIgnoreCase);
+                    else Properties.Settings.Default[key] = v ?? string.Empty;
+                }
+                catch (Exception swallowed) { Log.Swallow(swallowed); }
+            }
+        }
+
+        // Only when something in it changed - the settings are saved for many reasons (window sizes...).
+        // Written beside and then swapped in, so a crash half way never leaves half a file.
+        private static void Write()
+        {
+            try
+            {
+                string json = Newtonsoft.Json.JsonConvert.SerializeObject(Read(), Newtonsoft.Json.Formatting.Indented);
+                if (string.Equals(json, _lastWritten, StringComparison.Ordinal)) return;
+                string path = FilePath;
+                if (System.IO.File.Exists(path) && string.Equals(System.IO.File.ReadAllText(path, Encoding.UTF8), json, StringComparison.Ordinal))
+                {
+                    _lastWritten = json;
+                    return;
+                }
+                string temp = path + ".new";
+                System.IO.File.WriteAllText(temp, json, new UTF8Encoding(false));
+                if (System.IO.File.Exists(path)) System.IO.File.Replace(temp, path, null);
+                else System.IO.File.Move(temp, path);
+                _lastWritten = json;
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+        }
+    }
+
     internal static class MacroFolders
     {
         internal const string MainName = "Main";
 
-        // Every setting a folder holds.
-        private static readonly string[] Keys =
+        // Every setting a folder holds. (MacroStore below keeps the same ones in its shared file.)
+        internal static readonly string[] Keys =
         {
             "CwKeyerButtonsJson", "CwKeyerButtonsSpJson", "CwKeyerButtonsOffJson",
             "CwKeyerLabelsJson", "CwKeyerLabelsOffJson", "CwKeyerExtraKeysJson",
