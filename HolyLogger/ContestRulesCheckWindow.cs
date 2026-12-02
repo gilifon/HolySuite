@@ -13,7 +13,7 @@ namespace HolyLogger
     public class ContestRulesCheckWindow : Window
     {
         private readonly Contest _contest;
-        private readonly TextBlock _message;
+        private readonly TextBlock _heading, _message;
         private readonly TextBox _address;
         private readonly Button _skip, _check, _open, _again, _continue;
 
@@ -29,14 +29,15 @@ namespace HolyLogger
             SetResourceReference(BackgroundProperty, "WindowBg");
 
             var root = new StackPanel { Margin = new Thickness(16), Width = 480 };
-            root.Children.Add(new TextBlock
+            _heading = new TextBlock
             {
                 Text = "Rules — " + name,
                 FontSize = 17,
                 FontWeight = FontWeights.Bold,
                 Foreground = ThemeManager.Brush("AccentBrush"),
                 TextWrapping = TextWrapping.Wrap
-            });
+            };
+            root.Children.Add(_heading);
 
             _message = new TextBlock
             {
@@ -133,6 +134,14 @@ namespace HolyLogger
             {
                 _message.Text = "The rules page has not changed since the contest list was updated" + since + ".";
                 _open.Visibility = Visibility.Visible;
+
+                // ALL GOOD: the whole window turns green (his request, 2026-12-02). Fixed colours, not
+                // theme ones, so the text stays dark on the light green in every theme.
+                var darkGreen = new SolidColorBrush(Color.FromRgb(0x1B, 0x5E, 0x20));
+                Background = new SolidColorBrush(Color.FromRgb(0xC8, 0xE6, 0xC9));
+                _heading.Foreground = darkGreen;
+                _message.Foreground = darkGreen;
+                _address.Foreground = new SolidColorBrush(Color.FromRgb(0x33, 0x69, 0x1E));
             }
             else
             {
