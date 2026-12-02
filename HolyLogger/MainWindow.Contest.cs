@@ -472,12 +472,13 @@ namespace HolyLogger
         // there is no Tools-menu item and no standalone "exit contest" action.
 
         // Lets the operator pick a contest and name a brand-new log for it. Used by the "Create New
-        // Contest Log" button in ViewLogsWindow. Returns true if a new contest log was created and
-        // made active; false if the operator cancelled at any step.
-        public bool CreateNewContestLog(Window owner)
+        // Contest Log" button in ViewLogsWindow. Returns the new log's id, or 0 if he cancelled.
+        // The log is made but NOT opened (his request, 2026-12-02): he goes back to the Log Manager
+        // and sees it in the list, as with a new regular log.
+        public long CreateNewContestLog(Window owner)
         {
             var picker = new ContestPickerWindow(Contests.ContestService.Active) { Owner = owner };
-            if (picker.ShowDialog() != true || picker.SelectedContest == null) return false;
+            if (picker.ShowDialog() != true || picker.SelectedContest == null) return 0;
 
             // Offer to check the contest's rules page first (Skip goes straight on). Never blocks.
             if (Contests.RulesCheck.HasRulesPage(picker.SelectedContest.RulesUrl))
@@ -485,7 +486,7 @@ namespace HolyLogger
                 try { new ContestRulesCheckWindow(picker.SelectedContest) { Owner = owner }.ShowDialog(); }
                 catch (Exception ex) { Log.Swallow(ex); }
             }
-            return EnterContest(picker.SelectedContest);
+            return MakeContestLog(picker.SelectedContest, owner);
         }
 
         /// <summary>
@@ -516,49 +517,38 @@ namespace HolyLogger
             catch (Exception ex) { Log.Swallow(ex); }
         }
 
-        // Entering a contest selects its profile AND turns on Contest Mode (duplicate flagging).
-        // Returns true if the contest log was created and activated; false if cancelled.
-        private bool EnterContest(Contests.Contest c)
+        // Makes a brand-new log for the contest: the user must give it a (unique) name. The log's Event
+        // Type is the contest, so contest mode and Cabrillo export follow the log once it is opened.
+        // The log is NOT opened here: the log that is open stays open, and the new one starts clean
+        // (serial 001) the first time it is opened (SwitchActiveLog). Returns its id, or 0 if cancelled.
+        private long MakeContestLog(Contests.Contest c, Window owner)
         {
-            // Selecting a contest forces a brand-new log dedicated to it: the user must give it a
-            // (unique) name. The log's Event Type is the contest, so contest mode and Cabrillo
-            // export follow the log from now on. Cancelling the name dialog aborts entering.
+            owner = owner ?? this;
             string suggested = UniqueLogName(c.Name + " " + DateTime.UtcNow.ToString("yyyy-MM-dd"));
             var dlg = new NewLogWindow(dal,
                 "Name the log for the contest \"" + c.Name + "\":", suggested, 0,
                 showCopyOptions: true, defaultCallsign: CurrentStationCallsign,
-                showCopyTarget: false) { Owner = this };   // "Copy new QSOs into" is asked in Contest Settings
-            if (dlg.ShowDialog() != true) return false;   // cancelled -> do not enter the contest
+                showCopyTarget: false) { Owner = owner };   // "Copy new QSOs into" is asked in Contest Settings
+            if (dlg.ShowDialog() != true) return 0;   // cancelled -> no log
 
             long id = dal.CreateLog(dlg.LogName, c.Id, dlg.LogCallsign, dlg.CopyTargetLogId);
-
-            // A freshly selected contest starts clean: serial back to 001 and no zone override (use
-            // cty.dat). Set these before switching; ApplyContestModeForActiveLog won't reset them.
-            // A restart mid-contest goes through Activate (not here), so it resumes instead.
-            Properties.Settings.Default.ContestNextSerial = 1;
-            Properties.Settings.Default.ContestMyZoneOverride = string.Empty;
-            Properties.Settings.Default.Save();
-
-            // Switch to the new (empty) log; this activates the contest via its Event Type and
-            // refreshes the entry form, title bar, counts and dup check.
-            SwitchActiveLog(id);
 
             // Offer to fill this contest's Cabrillo header fields now (skippable). Whatever is entered
             // is kept; anything still missing is enforced later at Cabrillo export.
             try
             {
                 var values = Contests.ContestHeaderStore.Load(c.Id);
-                var info = new ContestInfoWindow(c, values, exportMode: false) { Owner = this };
+                var info = new ContestInfoWindow(c, values, exportMode: false) { Owner = owner };
                 info.ShowDialog();
                 if (info.Values != null) Contests.ContestHeaderStore.Save(c.Id, info.Values);
             }
             catch (Exception ex) { Log.Swallow(ex); }
 
             // Then the contest's own settings, filled from the last log made for this same contest.
-            ShowContestSettings(c, this, id, newLog: true);
-            ApplyContestWindows(c);
+            // Its windows open and close when the log is opened from the Log Manager, not now.
+            ShowContestSettings(c, owner, id, newLog: true);
 
-            return true;
+            return id;
         }
 
         // -- WINDOWS PER CONTEST (his request, 2026-12-01) ----------------------------------------------------

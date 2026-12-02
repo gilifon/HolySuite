@@ -46,7 +46,8 @@ namespace HolyLogger
             public string Operator { get; set; }
         }
 
-        public ViewLogsWindow(MainWindow main, DataAccess dal, string filterCallsign = null, bool contestOnly = false)
+        public ViewLogsWindow(MainWindow main, DataAccess dal, string filterCallsign = null, bool contestOnly = false,
+            long selectLogId = 0)
         {
             InitializeComponent();
             RightClickHint.MarkRows(LogsGrid);   // the menu pointer on the logs: they have a right-click menu
@@ -71,7 +72,7 @@ namespace HolyLogger
             else if (_contestOnly)
                 Title = "Your contest logs";
 
-            LoadLogs();   // sets the hint line, which depends on whether the callsign has any log
+            LoadLogs(selectLogId);   // sets the hint line, which depends on whether the callsign has any log
             ShowSyncState();
         }
 
@@ -441,7 +442,9 @@ namespace HolyLogger
 
         private void Btn_NewContestLog_Click(object sender, RoutedEventArgs e)
         {
-            if (_main.CreateNewContestLog(this)) Close();
+            // Made but not opened: the list shows it, selected, as with a new regular log.
+            long id = _main.CreateNewContestLog(this);
+            if (id > 0) LoadLogs(id);
         }
 
         // The new log is created but NOT activated, so this window stays open on the list it was

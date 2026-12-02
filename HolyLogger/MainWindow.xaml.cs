@@ -3157,6 +3157,16 @@ namespace HolyLogger
                 // an edit: the contact it belongs to is not in the table any more.
                 ClearUndo();
 
+                // A contest log with no QSOs yet starts clean: serial 001 and no zone override (cty.dat
+                // decides). This used to happen when the log was made, but a new contest log is no
+                // longer opened then (his request, 2026-12-02) - so it happens the first time it is.
+                if (Qsos.Count == 0 && !string.IsNullOrWhiteSpace(dal.GetLogEventType(logId)))
+                {
+                    Properties.Settings.Default.ContestNextSerial = 1;
+                    Properties.Settings.Default.ContestMyZoneOverride = string.Empty;
+                    Properties.Settings.Default.Save();
+                }
+
                 ApplyContestModeForActiveLog();
                 UpdateActiveLogTitle();
 
@@ -16877,9 +16887,9 @@ namespace HolyLogger
 
         // Opens the Log Manager (same as File -> View Logs). When filterCallsign is given (the callsign-
         // change flow), the list shows only logs for that callsign.
-        private void OpenLogManager(string filterCallsign = null, bool contestOnly = false)
+        private void OpenLogManager(string filterCallsign = null, bool contestOnly = false, long selectLogId = 0)
         {
-            var win = new ViewLogsWindow(this, dal, filterCallsign, contestOnly) { Owner = this };
+            var win = new ViewLogsWindow(this, dal, filterCallsign, contestOnly, selectLogId) { Owner = this };
             win.ShowDialog();
         }
 

@@ -846,7 +846,8 @@ namespace HolyLogger
                 // The dark green the word "Contest" wears in the list this window was opened from.
                 "#1B5E20", "#FFFFFF", "#1565C0");
 
-            if (answer == 1) CreateNewContestLog(this);
+            // A new contest log is made but not opened: the Log Manager then shows it in the list.
+            if (answer == 1) { long id = CreateNewContestLog(this); if (id > 0) OpenLogManager(null, true, id); }
             else if (answer == 2) OpenExistingContestLog();
         }
 
@@ -874,7 +875,7 @@ namespace HolyLogger
                 "Create New Contest Log", "Not now",
                 "#FFC107", "#1A1A1A", "#1565C0");
 
-            if (make) CreateNewContestLog(this);
+            if (make) { long id = CreateNewContestLog(this); if (id > 0) OpenLogManager(null, true, id); }
         }
 
         private string activityLogged;
