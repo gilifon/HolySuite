@@ -8,11 +8,11 @@ namespace HolyLogger
 {
     /// <summary>
     /// The Radio Control Panel's band memory, copied from the IC-7610's "band stacking register": three
-    /// memories for every band, each a frequency and a mode, most recent first.
+    /// memories for every band, each a frequency and a mode, one to three, in fixed places.
     ///
     /// Pressing a band button goes to the most recent memory of that band - where the radio was when it
     /// last left it - and pressing the button of the band the radio is already on steps to the next
-    /// memory, round the three. While the radio sits on a band the first memory follows it (frequency
+    /// memory, round the three. While the radio sits on a band the memory in use follows it (frequency
     /// and mode), so leaving a band saves where it was, and tuning inside a band overwrites the memory
     /// in use, as on the radio.
     ///
@@ -31,6 +31,9 @@ namespace HolyLogger
         }
 
         private static Dictionary<string, List<Slot>> _stacks;
+        // Which of a band's memories is the one in use (0-based). The memories keep their places - the
+        // number shown on the band button is this index plus one, so it must not change by itself.
+        private static Dictionary<string, int> _current;
         private static DateTime _quietUntilUtc = DateTime.MinValue;
 
         private static readonly string[] Modes = { "SSB", "CW", "RTTY", "AM", "FM" };
@@ -39,6 +42,7 @@ namespace HolyLogger
         {
             if (_stacks != null) return;
             _stacks = new Dictionary<string, List<Slot>>(StringComparer.OrdinalIgnoreCase);
+            _current = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
             try
             {
                 string text = Properties.Settings.Default.BandStacks ?? string.Empty;
@@ -47,7 +51,15 @@ namespace HolyLogger
                     int eq = bandPart.IndexOf('=');
                     if (eq <= 0) continue;
                     var list = new List<Slot>();
-                    foreach (var slotPart in bandPart.Substring(eq + 1).Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries))
+                    string slotText = bandPart.Substring(eq + 1);
+                    int at = slotText.IndexOf('@');
+                    int cur = 0;
+                    if (at >= 0)
+                    {
+                        int.TryParse(slotText.Substring(at + 1), out cur);
+                        slotText = slotText.Substring(0, at);
+                    }
+                    foreach (var slotPart in slotText.Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries))
                     {
                         var f = slotPart.Split('|');
                         double khz;
@@ -55,7 +67,11 @@ namespace HolyLogger
                         if (!Modes.Contains(f[1], StringComparer.OrdinalIgnoreCase)) continue;
                         list.Add(new Slot { Khz = khz, Mode = f[1].ToUpperInvariant(), FromRttyPreset = f.Length > 2 && f[2] == "p" });
                     }
-                    if (list.Count > 0) _stacks[bandPart.Substring(0, eq)] = list;
+                    if (list.Count > 0)
+                    {
+                        _stacks[bandPart.Substring(0, eq)] = list;
+                        _current[bandPart.Substring(0, eq)] = cur >= 0 && cur < list.Count ? cur : 0;
+                    }
                 }
             }
             catch (Exception swallowed) { Log.Swallow(swallowed); }
@@ -72,6 +88,8 @@ namespace HolyLogger
                     sb.Append(pair.Key).Append('=');
                     sb.Append(string.Join(",", pair.Value.Select(s =>
                         s.Khz.ToString("0.###", CultureInfo.InvariantCulture) + "|" + s.Mode + (s.FromRttyPreset ? "|p" : ""))));
+                    int cur;
+                    sb.Append('@').Append(_current.TryGetValue(pair.Key, out cur) ? cur : 0);
                 }
                 Properties.Settings.Default.BandStacks = sb.ToString();
                 SettingsFlush.RequestSave();   // the debounced save every other window uses
@@ -91,6 +109,7 @@ namespace HolyLogger
             if (band.CwKhz > 0) list.Add(new Slot { Khz = band.CwKhz, Mode = "CW" });
             if (band.RttyKhz > 0) list.Add(new Slot { Khz = band.RttyKhz, Mode = "RTTY", FromRttyPreset = true });
             _stacks[band.Name] = list;
+            _current[band.Name] = 0;
             return list;
         }
 
@@ -98,7 +117,20 @@ namespace HolyLogger
         public static Slot Latest(RadioBandPreset band)
         {
             var list = StackOf(band);
-            return list.Count > 0 ? list[0] : null;
+            return list.Count > 0 ? list[CurrentIndex(band, list)] : null;
+        }
+
+        private static int CurrentIndex(RadioBandPreset band, List<Slot> list)
+        {
+            int cur;
+            return _current.TryGetValue(band.Name, out cur) && cur >= 0 && cur < list.Count ? cur : 0;
+        }
+
+        /// <summary>The number (1, 2 or 3) of the memory this band is in - what the band button shows.</summary>
+        public static int CurrentNumber(RadioBandPreset band)
+        {
+            var list = StackOf(band);
+            return list.Count == 0 ? 0 : CurrentIndex(band, list) + 1;
         }
 
         /// <summary>The band button pressed again: on to the next memory, round the three.</summary>
@@ -106,31 +138,41 @@ namespace HolyLogger
         {
             var list = StackOf(band);
             if (list.Count == 0) return null;
+            int cur = CurrentIndex(band, list);
             if (list.Count > 1)
             {
-                var first = list[0];
-                list.RemoveAt(0);
-                list.Add(first);
+                cur = (cur + 1) % list.Count;
+                _current[band.Name] = cur;
                 Save();
             }
-            return list[0];
+            return list[cur];
         }
 
         /// <summary>
-        /// The radio is on this band at this frequency and mode: the first memory follows it. Not while
+        /// The radio is on this band at this frequency and mode: the memory in use follows it. Not while
         /// a panel press is still being carried out - the radio then still reports where it came from,
         /// and that must not overwrite the memory it is on its way to.
         /// </summary>
         public static void Observe(RadioBandPreset band, double khz, string mode)
         {
-            if (band == null || khz <= 0 || string.IsNullOrEmpty(mode)) return;
             if (DateTime.UtcNow < _quietUntilUtc) return;
+            Remember(band, khz, mode);
+        }
+
+        /// <summary>
+        /// Puts this frequency and mode into the band's memory in use at once, without waiting for the
+        /// radio to report it: a mode button pressed and the band left a moment later must still leave
+        /// the new mode in the memory (the radio's own report comes only on OmniRig's next poll).
+        /// </summary>
+        public static void Remember(RadioBandPreset band, double khz, string mode)
+        {
+            if (band == null || khz <= 0 || string.IsNullOrEmpty(mode)) return;
             mode = mode.ToUpperInvariant();
             if (!Modes.Contains(mode)) return;
 
             var list = StackOf(band);
             if (list.Count == 0) { list.Add(new Slot { Khz = khz, Mode = mode }); Save(); return; }
-            var s = list[0];
+            var s = list[CurrentIndex(band, list)];
             if (Math.Abs(s.Khz - khz) < 0.0005 && s.Mode == mode) return;
             s.Khz = khz;
             s.Mode = mode;

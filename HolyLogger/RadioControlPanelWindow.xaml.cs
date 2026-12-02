@@ -26,6 +26,8 @@ namespace HolyLogger
 
         private List<RadioBandPreset> _bands;
         private readonly List<ToggleButton> _bandButtons = new List<ToggleButton>();
+        // The small memory number (1-3) at the top left of each band button, see RefreshMemoryNumbers.
+        private readonly Dictionary<ToggleButton, TextBlock> _memoryNumbers = new Dictionary<ToggleButton, TextBlock>();
         private ToggleButton _ssbButton;
         private ToggleButton _cwButton;
         private ToggleButton _rttyButton;
@@ -274,6 +276,7 @@ namespace HolyLogger
                                         ? b.LowKhz >= 144000
                                         : b.LowKhz < 1000000).ToList();
             _bandButtons.Clear();
+            _memoryNumbers.Clear();
             ButtonGrid.Children.Clear();
             ModeRow.Children.Clear();
             RttySlot.Children.Clear();
@@ -371,13 +374,33 @@ namespace HolyLogger
                 HorizontalAlignment = HorizontalAlignment.Center
             });
 
+            // The number of the band's memory in use (1-3), small, top left - drawn over the button's
+            // own text, so it takes no room and does not make the button any bigger.
+            var number = new TextBlock
+            {
+                FontSize = 12,
+                FontWeight = FontWeights.Bold,
+                LineHeight = 12,
+                LineStackingStrategy = LineStackingStrategy.BlockLineHeight,
+                HorizontalAlignment = HorizontalAlignment.Left,
+                VerticalAlignment = VerticalAlignment.Top,
+                Margin = new Thickness(-3, 3, 0, 0),
+                IsHitTestVisible = false
+            };
+            // A fixed width, nearly the button's whole inner width, so the number sits at the button's own
+            // left edge instead of at the edge of whatever text the band has.
+            var content = new Grid { Width = 54 };
+            content.Children.Add(text);
+            content.Children.Add(number);
+
             var button = new ToggleButton
             {
                 Style = style,
-                Content = text,
+                Content = content,
                 Tag = band
             };
             button.Click += BandButton_Click;
+            _memoryNumbers[button] = number;
 
             // The band's own colour, same source as the Cluster's band checkboxes (MainWindow.
             // GetBandBrush); 8m and 4m are not among the Cluster's own bands, so both are marked
@@ -391,6 +414,18 @@ namespace HolyLogger
 
             _bandButtons.Add(button);
             return button;
+        }
+
+        /// <summary>Shows on every band button which of the band's three memories it is in.</summary>
+        private void RefreshMemoryNumbers()
+        {
+            foreach (var pair in _memoryNumbers)
+            {
+                var band = pair.Key.Tag as RadioBandPreset;
+                int n = band == null ? 0 : BandStackMemory.CurrentNumber(band);
+                string text = n > 0 ? n.ToString() : string.Empty;
+                if (pair.Value.Text != text) pair.Value.Text = text;
+            }
         }
 
         // The band's colour on one button. The mark is part of the template and sits over the face, so
@@ -468,6 +503,7 @@ namespace HolyLogger
             // band buttons use the activity's own frequencies and the ordinary memory stays as it was.
             if (rigOnline && _currentBand != null && khz > 0 && _main.ActivityFrequencySet == null)
                 BandStackMemory.Observe(_currentBand, khz, RttyOverSsb ? "RTTY" : mode);
+            RefreshMemoryNumbers();
 
             // 30m has no phone allocation by international band plan - CW and digital only, nothing
             // WARC calls "All modes" the way 17m gets one. SSB, AM and FM all go dark while the radio
@@ -829,7 +865,11 @@ namespace HolyLogger
                     if (slot.FromRttyPreset) recallKhz += 2.125;   // the Options frequency is the signal, the dial sits above it
                 }
 
-                if (!string.Equals(recallMode, _mode, StringComparison.OrdinalIgnoreCase))
+                // With AFSK the radio reports RTTY as SSB (it is on LSB), so the mode the panel is
+                // really on is RTTY while the decoder makes it so - compared as SSB, an SSB memory
+                // recalled from AFSK RTTY left the decoder open and the memory was saved back as RTTY.
+                string panelMode = RttyOverSsb ? "RTTY" : _mode;
+                if (!string.Equals(recallMode, panelMode, StringComparison.OrdinalIgnoreCase))
                 {
                     _mode = recallMode;
                     if (IsHfMode(recallMode)) _lastHfMode = recallMode;
@@ -837,6 +877,7 @@ namespace HolyLogger
                 }
 
                 BandStackMemory.PauseObserving(1500);
+                RefreshMemoryNumbers();
                 _main.TuneRadioToKhz(recallKhz, recallSend, recallWidth);
                 return;
             }
@@ -897,6 +938,15 @@ namespace HolyLogger
                 sendMode = "LSB";
                 widthColumn = "RTTY";
                 if (activity && _currentBand != null) khz += 2.125;
+            }
+
+            // The new mode goes into the band's memory now, not when the radio next reports it - leaving
+            // the band a moment later must not lose it. For a moment after, the radio's reports (still
+            // the old mode until it has switched) are not taken into the memory.
+            if (!activity && _currentBand != null && _rigKhz > 0)
+            {
+                BandStackMemory.Remember(_currentBand, _rigKhz, mode);
+                BandStackMemory.PauseObserving(1500);
             }
 
             _main.TuneRadioToKhz(khz, sendMode, widthColumn);
