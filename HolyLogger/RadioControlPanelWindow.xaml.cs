@@ -168,7 +168,18 @@ namespace HolyLogger
             // Transparent, not null, so the gaps between the buttons answer the right-click too.
             ButtonGrid.Background = System.Windows.Media.Brushes.Transparent;
             var bandMenu = new ContextMenu { FontSize = 16 };
-            var resetItem = new MenuItem { Header = "Reset band memories" };
+            // In a red frame, so it stands out (his request).
+            var resetItem = new MenuItem
+            {
+                Header = new Border
+                {
+                    BorderBrush = System.Windows.Media.Brushes.Red,
+                    BorderThickness = new Thickness(2),
+                    CornerRadius = new CornerRadius(3),
+                    Padding = new Thickness(6, 2, 6, 2),
+                    Child = new TextBlock { Text = "Reset band memories" }
+                }
+            };
             resetItem.Click += ResetBandMemories_Click;
             bandMenu.Items.Add(resetItem);
             ButtonGrid.ContextMenu = bandMenu;
