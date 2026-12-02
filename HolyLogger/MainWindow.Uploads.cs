@@ -73,7 +73,7 @@ namespace HolyLogger
             try
             {
                 if (qso == null || dal == null) return;
-                if (!Properties.Settings.Default.EqslAutoUpload) return;
+                if (!Contests.ContestUploads.EqslAuto) return;   // Options, or the open contest log's Logging Service
 
                 EqslAccount acct = dal.GetEqslAccount(qso.MyCall);
                 if (acct == null || string.IsNullOrWhiteSpace(acct.Username) || string.IsNullOrWhiteSpace(acct.Password))

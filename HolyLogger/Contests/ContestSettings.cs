@@ -63,6 +63,16 @@ namespace HolyLogger.Contests
         public static readonly string[] WindowKeys =
             { WinCluster, WinRadioPanel, WinCwKeyer, WinCwDecoder, WinRttyDecoder, WinMap, WinMatrix };
 
+        // LOGGING SERVICE (his request, 2026-12-02): while this contest's log is open, these decide the
+        // automatic uploads instead of Options (ContestUploads). The first time, they start as Options has them.
+        public const string ServiceGroup = "Logging Service";
+        public const string UpEqsl = "UPLOAD-EQSL";
+        public const string UpQrz = "UPLOAD-QRZ";
+        public const string UpClublog = "UPLOAD-CLUBLOG";
+        public const string UpLotwOnExit = "UPLOAD-LOTW-ON-EXIT";
+        // In the order of Options > LoTW "upload on exit" (0, 1, 2).
+        public static readonly string[] LotwOnExitChoices = { "Do not upload", "Ask me first", "Always upload" };
+
         public static readonly IReadOnlyList<ContestSettingField> Fields = new List<ContestSettingField>
         {
             new ContestSettingField(WinCluster,     "Cluster",             ContestSettingInput.CheckBox, "false", group: WindowsGroup),
@@ -72,6 +82,11 @@ namespace HolyLogger.Contests
             new ContestSettingField(WinRttyDecoder, "RTTY Decoder",        ContestSettingInput.CheckBox, "false", group: WindowsGroup),
             new ContestSettingField(WinMap,         "Map",                 ContestSettingInput.CheckBox, "false", group: WindowsGroup),
             new ContestSettingField(WinMatrix,      "Matrix",              ContestSettingInput.CheckBox, "false", group: WindowsGroup),
+            new ContestSettingField(UpEqsl,       "Upload each QSO to eQSL",     ContestSettingInput.CheckBox, "false", group: ServiceGroup),
+            new ContestSettingField(UpQrz,        "Upload each QSO to QRZ",      ContestSettingInput.CheckBox, "false", group: ServiceGroup),
+            new ContestSettingField(UpClublog,    "Upload each QSO to Club Log", ContestSettingInput.CheckBox, "false", group: ServiceGroup),
+            new ContestSettingField(UpLotwOnExit, "LoTW, when HolyLogger closes", ContestSettingInput.Choice, LotwOnExitChoices[0],
+                choices: LotwOnExitChoices, group: ServiceGroup),
         };
 
         // The settings this contest uses (an empty list means the window is not shown at all).
@@ -144,6 +159,18 @@ namespace HolyLogger.Contests
             catch (Exception swallowed) { Log.Swallow(swallowed); }
         }
 
+        // Only what was SAVED for the contest - no default. False when the contest never saved this key
+        // (e.g. its settings were saved before the key existed).
+        public static bool TryGetSaved(string contestId, string key, out string value)
+        {
+            value = null;
+            if (string.IsNullOrWhiteSpace(contestId) || string.IsNullOrEmpty(key)) return false;
+            if (!ReadAll().TryGetValue(contestId, out var saved) || saved == null) return false;
+            foreach (var kv in saved)
+                if (string.Equals(kv.Key, key, StringComparison.OrdinalIgnoreCase)) { value = kv.Value ?? string.Empty; return true; }
+            return false;
+        }
+
         // READING A SETTING. contestId null = the active contest.
         public static string Get(string key, string contestId = null)
         {
@@ -157,5 +184,66 @@ namespace HolyLogger.Contests
 
         public static int GetInt(string key, int fallback = 0, string contestId = null) =>
             int.TryParse(Get(key, contestId), out int n) ? n : fallback;
+    }
+}
+
+namespace HolyLogger.Contests
+{
+    // THE AUTOMATIC UPLOADS, as they stand NOW: the open contest log's Logging Service choices when it
+    // has them, Options when not (a regular log, a contest whose settings were never saved, or saved
+    // before these choices existed). Only the on/off switch is decided here - a service still needs its
+    // account set up in Options to send anything.
+    public static class ContestUploads
+    {
+        private static bool TryContest(string key, out string value)
+        {
+            value = null;
+            var c = ContestService.Active;
+            return c != null && ContestSettingsStore.TryGetSaved(c.Id, key, out value) && !string.IsNullOrWhiteSpace(value);
+        }
+
+        private static bool Bool(string key, bool options) =>
+            TryContest(key, out string v) ? string.Equals(v, "true", StringComparison.OrdinalIgnoreCase) : options;
+
+        public static bool EqslAuto => Bool(ContestSettingsCatalog.UpEqsl, Properties.Settings.Default.EqslAutoUpload);
+        public static bool QrzAuto => Bool(ContestSettingsCatalog.UpQrz, Properties.Settings.Default.qrz_logbook_auto_push);
+        public static bool ClublogAuto => Bool(ContestSettingsCatalog.UpClublog, Properties.Settings.Default.ClublogAutoUpload);
+
+        // 0 = do not upload, 1 = ask, 2 = always - as Options > LoTW.
+        public static int LotwOnExitMode
+        {
+            get
+            {
+                if (TryContest(ContestSettingsCatalog.UpLotwOnExit, out string v))
+                {
+                    int i = Array.IndexOf(ContestSettingsCatalog.LotwOnExitChoices, v.Trim());
+                    if (i >= 0) return i;
+                }
+                return Properties.Settings.Default.LotwUploadOnExitMode;
+            }
+        }
+
+        // What Options has now, as the window's values - the starting point the first time.
+        public static string OptionsValue(string key)
+        {
+            var s = Properties.Settings.Default;
+            switch (key)
+            {
+                case ContestSettingsCatalog.UpEqsl:    return s.EqslAutoUpload ? "true" : "false";
+                case ContestSettingsCatalog.UpQrz:     return s.qrz_logbook_auto_push ? "true" : "false";
+                case ContestSettingsCatalog.UpClublog: return s.ClublogAutoUpload ? "true" : "false";
+                case ContestSettingsCatalog.UpLotwOnExit:
+                    int m = s.LotwUploadOnExitMode;
+                    return m >= 0 && m < ContestSettingsCatalog.LotwOnExitChoices.Length
+                        ? ContestSettingsCatalog.LotwOnExitChoices[m] : ContestSettingsCatalog.LotwOnExitChoices[0];
+            }
+            return null;
+        }
+
+        public static readonly string[] Keys =
+        {
+            ContestSettingsCatalog.UpEqsl, ContestSettingsCatalog.UpQrz,
+            ContestSettingsCatalog.UpClublog, ContestSettingsCatalog.UpLotwOnExit
+        };
     }
 }

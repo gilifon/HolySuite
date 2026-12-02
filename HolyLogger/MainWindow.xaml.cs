@@ -2380,7 +2380,7 @@ namespace HolyLogger
                         // (manual mode, no credentials, or a callsign not set up to send) update the badge
                         // now so the QSO is shown as queued.
                         EqslAccount eqslAcct = dal.GetEqslAccount(qso.MyCall);
-                        bool willAutoUpload = Properties.Settings.Default.EqslAutoUpload
+                        bool willAutoUpload = Contests.ContestUploads.EqslAuto
                                               && eqslAcct != null
                                               && !string.IsNullOrWhiteSpace(eqslAcct.Username)
                                               && !string.IsNullOrWhiteSpace(eqslAcct.Password);
@@ -8637,7 +8637,7 @@ namespace HolyLogger
         {
             get
             {
-                return Properties.Settings.Default.qrz_logbook_auto_push
+                return Contests.ContestUploads.QrzAuto   // Options, or the open contest log's Logging Service
                        && !string.IsNullOrWhiteSpace(Properties.Settings.Default.qrz_api_key);
             }
         }
@@ -8695,7 +8695,7 @@ namespace HolyLogger
                 return !_clublogAuthBlockedThisSession
                        && ClublogService.HasApiKey
                        && s.UseClublogService
-                       && s.ClublogAutoUpload
+                       && Contests.ContestUploads.ClublogAuto   // Options, or the open contest log's Logging Service
                        && !string.IsNullOrWhiteSpace(s.ClublogEmail)
                        && !string.IsNullOrWhiteSpace(s.ClublogPassword);
             }
@@ -12369,7 +12369,7 @@ namespace HolyLogger
 
                 // ── LoTW ─────────────────────────────────────────────────────────────────────
                 int lotwMode = Properties.Settings.Default.UseLotwService
-                    ? Properties.Settings.Default.LotwUploadOnExitMode
+                    ? Contests.ContestUploads.LotwOnExitMode   // Options, or the open contest log's Logging Service
                     : 0;   // service switched off in Options -> never prompt or upload on exit
                 if (lotwMode != 0)
                 {

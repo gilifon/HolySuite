@@ -144,7 +144,7 @@
                     <Button x:Name="Btn_EditContestInfo" Height="32" Padding="6,0" FontSize="16" FontWeight="Bold"
                             Margin="0,0,8,0" Click="Btn_EditContestInfo_Click" IsEnabled="False"
                             ToolTipService.ShowOnDisabled="True"
-                            ToolTip="Change the contest information of a contest log (for the Cabrillo file). Select a contest log first.">
+                            ToolTip="Change the contest information (for the Cabrillo file) and the contest settings. Select a contest log first.">
                         <!-- A pencil (Segoe MDL2 "Edit") before the words - asked for so it reads as
                              "edit". Padding 6, not the row's 9: with the pencil the key must still end
                              on the Create button's right edge (measured). -->

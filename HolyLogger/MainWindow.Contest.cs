@@ -500,6 +500,11 @@ namespace HolyLogger
                 info.ShowDialog();
                 // Closed with the X: nothing to save. Save or Skip: what is in the boxes is kept.
                 if (info.Values != null) Contests.ContestHeaderStore.Save(storeKey, info.Values);
+
+                // Then the contest's own settings, as when the log was made. Changed for the log that is
+                // open now: its windows follow at once (the uploads read the settings as they go).
+                if (ShowContestSettings(contest, owner) && dal != null && dal.ActiveLogId == logId)
+                    ApplyContestWindows(contest);
             }
             catch (Exception ex) { Log.Swallow(ex); }
         }
@@ -647,6 +652,10 @@ namespace HolyLogger
                 if (!savedBefore)
                     foreach (var key in Contests.ContestSettingsCatalog.WindowKeys)
                         current[key] = IsContestWindowOpen(key) ? "true" : "false";
+                // Logging Service never saved for this contest: start from what Options has now.
+                foreach (var key in Contests.ContestUploads.Keys)
+                    if (!Contests.ContestSettingsStore.TryGetSaved(c.Id, key, out _))
+                        current[key] = Contests.ContestUploads.OptionsValue(key);
 
                 var win = new ContestSettingsWindow(c, fields, current, savedBefore) { Owner = owner ?? this };
                 win.ShowDialog();
