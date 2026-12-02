@@ -163,6 +163,25 @@ namespace HolyLogger
             // Typing is filtered by PreviewTextInput; a paste does not go through it, so it is caught
             // here as well - otherwise a right-click Paste could drop a callsign into the box.
             DataObject.AddPastingHandler(TB_Frequency, TB_Frequency_Pasting);
+
+            // Right-click anywhere on the band buttons: a menu, its first item resets the band memories.
+            // Transparent, not null, so the gaps between the buttons answer the right-click too.
+            ButtonGrid.Background = System.Windows.Media.Brushes.Transparent;
+            var bandMenu = new ContextMenu { FontSize = 16 };
+            var resetItem = new MenuItem { Header = "Reset band memories" };
+            resetItem.Click += ResetBandMemories_Click;
+            bandMenu.Items.Add(resetItem);
+            ButtonGrid.ContextMenu = bandMenu;
+        }
+
+        private void ResetBandMemories_Click(object sender, RoutedEventArgs e)
+        {
+            if (!HolyMessageBox.ShowConfirm(
+                    "Reset all band memories?\n\nEvery band goes back to its frequency from the Options table, in SSB (30m in CW).",
+                    "Reset band memories", HolyMsgType.Warning, this, width: 580, yesText: "Reset", noText: "Cancel"))
+                return;
+            BandStackMemory.ResetAll();
+            RefreshMemoryNumbers();
         }
 
         // ---- where the panel sits ----------------------------------------------------------
@@ -876,7 +895,7 @@ namespace HolyLogger
                     _main.FollowPanelMode(recallMode);
                 }
 
-                BandStackMemory.PauseObserving(1500);
+                BandStackMemory.WaitForArrival(_rigKhz, recallKhz);
                 RefreshMemoryNumbers();
                 _main.TuneRadioToKhz(recallKhz, recallSend, recallWidth);
                 return;

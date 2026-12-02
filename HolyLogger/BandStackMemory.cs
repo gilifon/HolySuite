@@ -35,6 +35,11 @@ namespace HolyLogger
         // number shown on the band button is this index plus one, so it must not change by itself.
         private static Dictionary<string, int> _current;
         private static DateTime _quietUntilUtc = DateTime.MinValue;
+        // A band press in progress: the memory takes nothing from the radio until the radio is AT the
+        // recalled frequency (his rule: the button moves the radio, the radio does not move the memory).
+        private static bool _waiting;
+        private static double _waitTargetKhz, _waitFromKhz;
+        private static DateTime _waitUntilUtc;
 
         private static readonly string[] Modes = { "SSB", "CW", "RTTY", "AM", "FM" };
 
@@ -161,6 +166,20 @@ namespace HolyLogger
         public static void Observe(RadioBandPreset band, double khz, string mode)
         {
             if (DateTime.UtcNow < _quietUntilUtc) return;
+            if (_waiting)
+            {
+                if (Math.Abs(khz - _waitTargetKhz) < 0.05)
+                    _waiting = false;                       // arrived: from now on the memory follows the radio
+                else if (DateTime.UtcNow < _waitUntilUtc)
+                    return;                                 // still on its way
+                else if (Math.Abs(khz - _waitFromKhz) < 0.05)
+                    return;                                 // never moved: keep the memory as it is
+                else
+                {
+                    Log.Warn("Band memory: radio did not arrive at " + _waitTargetKhz + " kHz, it is at " + khz + " kHz - following it");
+                    _waiting = false;                       // he tuned somewhere else himself
+                }
+            }
             Remember(band, khz, mode);
         }
 
@@ -183,6 +202,28 @@ namespace HolyLogger
             s.Mode = mode;
             s.FromRttyPreset = false;
             Save();
+        }
+
+        /// <summary>Forgets every band's memories: each band starts again from the Options table.</summary>
+        public static void ResetAll()
+        {
+            EnsureLoaded();
+            _stacks.Clear();
+            _current.Clear();
+            Save();
+        }
+
+        /// <summary>
+        /// A band button sent the radio from fromKhz to targetKhz: nothing the radio reports goes into the
+        /// memory until it reports targetKhz. If it has not got there in 5 seconds, a frequency other than
+        /// the one it left from means he tuned it himself, and the memory follows again.
+        /// </summary>
+        public static void WaitForArrival(double fromKhz, double targetKhz)
+        {
+            _waiting = true;
+            _waitFromKhz = fromKhz;
+            _waitTargetKhz = targetKhz;
+            _waitUntilUtc = DateTime.UtcNow.AddSeconds(5);
         }
 
         /// <summary>Ignore what the radio reports for a moment: a panel press has just sent it somewhere.</summary>
