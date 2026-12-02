@@ -503,7 +503,7 @@ namespace HolyLogger
 
                 // Then the contest's own settings, as when the log was made. Changed for the log that is
                 // open now: its windows follow at once (the uploads read the settings as they go).
-                if (ShowContestSettings(contest, owner) && dal != null && dal.ActiveLogId == logId)
+                if (ShowContestSettings(contest, owner, logId, newLog: false) && dal != null && dal.ActiveLogId == logId)
                     ApplyContestWindows(contest);
             }
             catch (Exception ex) { Log.Swallow(ex); }
@@ -519,7 +519,8 @@ namespace HolyLogger
             string suggested = UniqueLogName(c.Name + " " + DateTime.UtcNow.ToString("yyyy-MM-dd"));
             var dlg = new NewLogWindow(dal,
                 "Name the log for the contest \"" + c.Name + "\":", suggested, 0,
-                showCopyOptions: true, defaultCallsign: CurrentStationCallsign) { Owner = this };
+                showCopyOptions: true, defaultCallsign: CurrentStationCallsign,
+                showCopyTarget: false) { Owner = this };   // "Copy new QSOs into" is asked in Contest Settings
             if (dlg.ShowDialog() != true) return false;   // cancelled -> do not enter the contest
 
             long id = dal.CreateLog(dlg.LogName, c.Id, dlg.LogCallsign, dlg.CopyTargetLogId);
@@ -547,7 +548,7 @@ namespace HolyLogger
             catch (Exception ex) { Log.Swallow(ex); }
 
             // Then the contest's own settings, filled from the last log made for this same contest.
-            ShowContestSettings(c, this);
+            ShowContestSettings(c, this, id, newLog: true);
             ApplyContestWindows(c);
 
             return true;
@@ -638,7 +639,9 @@ namespace HolyLogger
         /// the next log for the same contest starts from them. Not shown when the contest has none.
         /// Returns true when the operator pressed Save.
         /// </summary>
-        internal bool ShowContestSettings(Contests.Contest c, Window owner)
+        // logId: the log the settings are for - its copy-target is set from them on Save. newLog: a log just
+        // made, which starts from the contest's remembered copy-target; an existing one shows its own.
+        internal bool ShowContestSettings(Contests.Contest c, Window owner, long logId = 0, bool newLog = false)
         {
             try
             {
@@ -657,10 +660,32 @@ namespace HolyLogger
                     if (!Contests.ContestSettingsStore.TryGetSaved(c.Id, key, out _))
                         current[key] = Contests.ContestUploads.OptionsValue(key);
 
-                var win = new ContestSettingsWindow(c, fields, current, savedBefore) { Owner = owner ?? this };
+                // COPY QSO: the regular logs it may copy into (a contest log's QSOs never go into another
+                // contest log - the Log Manager's Copy QSO list follows the same rule), and where it stands.
+                string copyKey = Contests.ContestSettingsCatalog.CopyTarget;
+                var copyItems = new List<KeyValuePair<string, string>> { new KeyValuePair<string, string>("0", "(don't copy)") };
+                foreach (var l in dal.GetLogs())
+                    if (l.Id != logId && string.IsNullOrEmpty(l.EventType))
+                        copyItems.Add(new KeyValuePair<string, string>(l.Id.ToString(), l.Name));
+                string copyNow = "0";
+                if (newLog) { if (Contests.ContestSettingsStore.TryGetSaved(c.Id, copyKey, out string saved)) copyNow = saved; }
+                else if (logId > 0) { long? t = dal.GetCopyTargetLogId(logId); copyNow = t.HasValue ? t.Value.ToString() : "0"; }
+                if (!copyItems.Any(k => k.Key == copyNow)) copyNow = "0";   // that log was deleted since
+                current[copyKey] = copyNow;
+                var choiceItems = new Dictionary<string, IList<KeyValuePair<string, string>>> { { copyKey, copyItems } };
+
+                var win = new ContestSettingsWindow(c, fields, current, savedBefore, choiceItems) { Owner = owner ?? this };
                 win.ShowDialog();
                 if (win.Values == null) return false;   // Skip: nothing changes
                 Contests.ContestSettingsStore.Save(c.Id, win.Values);
+
+                if (logId > 0 && win.Values.TryGetValue(copyKey, out string chosen))
+                {
+                    long tid;
+                    long.TryParse(chosen, out tid);
+                    dal.SetCopyTarget(logId, tid > 0 ? (long?)tid : null);
+                    RefreshCopyIndicator();   // the red "copying is live" dot, if it is the open log
+                }
                 return true;
             }
             catch (Exception ex) { Log.Swallow(ex); return false; }

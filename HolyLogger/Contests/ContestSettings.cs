@@ -73,6 +73,13 @@ namespace HolyLogger.Contests
         // In the order of Options > LoTW "upload on exit" (0, 1, 2).
         public static readonly string[] LotwOnExitChoices = { "Do not upload", "Ask me first", "Always upload" };
 
+        // COPY QSO (his request, 2026-12-02): which regular log this contest's log copies its new QSOs
+        // into - the Log Manager's "Copy QSO to..." choice, kept with the contest so the next log for it
+        // starts from the same answer. Stored as the target log's id ("0" = don't copy); its list of logs
+        // is built when the window opens (MainWindow.ShowContestSettings), not here.
+        public const string CopyGroup = "Copy QSO";
+        public const string CopyTarget = "COPY-TARGET-LOG";
+
         public static readonly IReadOnlyList<ContestSettingField> Fields = new List<ContestSettingField>
         {
             new ContestSettingField(WinCluster,     "Cluster",             ContestSettingInput.CheckBox, "false", group: WindowsGroup),
@@ -87,6 +94,7 @@ namespace HolyLogger.Contests
             new ContestSettingField(UpClublog,    "Upload each QSO to Club Log", ContestSettingInput.CheckBox, "false", group: ServiceGroup),
             new ContestSettingField(UpLotwOnExit, "LoTW, when HolyLogger closes", ContestSettingInput.Choice, LotwOnExitChoices[0],
                 choices: LotwOnExitChoices, group: ServiceGroup),
+            new ContestSettingField(CopyTarget, "Copy new QSOs into", ContestSettingInput.Choice, "0", group: CopyGroup),
         };
 
         // The settings this contest uses (an empty list means the window is not shown at all).

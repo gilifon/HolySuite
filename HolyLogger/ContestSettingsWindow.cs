@@ -14,13 +14,17 @@ namespace HolyLogger
     {
         private readonly List<ContestSettingField> _fields;
         private readonly Dictionary<string, FrameworkElement> _inputs = new Dictionary<string, FrameworkElement>();
+        // Choice lists made when the window opens (value, shown text) - e.g. the logs Copy QSO can go to.
+        private readonly IDictionary<string, IList<KeyValuePair<string, string>>> _choiceItems;
         private const double InputWidth = 220;
 
         public Dictionary<string, string> Values { get; private set; }
 
         public ContestSettingsWindow(Contest contest, IList<ContestSettingField> fields,
-            IDictionary<string, string> current, bool savedBefore)
+            IDictionary<string, string> current, bool savedBefore,
+            IDictionary<string, IList<KeyValuePair<string, string>>> choiceItems = null)
         {
+            _choiceItems = choiceItems ?? new Dictionary<string, IList<KeyValuePair<string, string>>>();
             _fields = new List<ContestSettingField>(fields ?? new List<ContestSettingField>());
             current = current ?? new Dictionary<string, string>();
 
@@ -142,11 +146,17 @@ namespace HolyLogger
                     break;
                 case ContestSettingInput.Choice:
                     var combo = new ComboBox { FontSize = 16, Height = 30 };
-                    foreach (var c in field.Choices)
+                    IList<KeyValuePair<string, string>> items;
+                    if (!_choiceItems.TryGetValue(field.Key, out items) || items == null)
                     {
-                        var item = new ComboBoxItem { Content = c, Tag = c };
+                        items = new List<KeyValuePair<string, string>>();
+                        foreach (var c in field.Choices) items.Add(new KeyValuePair<string, string>(c, c));
+                    }
+                    foreach (var kv in items)
+                    {
+                        var item = new ComboBoxItem { Content = kv.Value, Tag = kv.Key, ToolTip = kv.Value };
                         combo.Items.Add(item);
-                        if (c == val) combo.SelectedItem = item;
+                        if (kv.Key == val) combo.SelectedItem = item;
                     }
                     if (combo.SelectedItem == null && combo.Items.Count > 0) combo.SelectedIndex = 0;
                     input = combo;

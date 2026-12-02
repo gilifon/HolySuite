@@ -452,8 +452,13 @@ namespace HolyLogger
             if (id > 0) LoadLogs(id);
         }
 
+        // Only a double-click ON A LOG opens it. A double-click on a column header's edge (to fit the
+        // column) or on the empty space under the rows opened the selected log too (his bug, 2026-12-02).
         private void LogsGrid_MouseDoubleClick(object sender, MouseButtonEventArgs e)
         {
+            var origin = e.OriginalSource as DependencyObject;
+            var row = origin == null ? null : ItemsControl.ContainerFromElement(LogsGrid, origin) as DataGridRow;
+            if (row == null) return;
             if (Selected != null) OpenSelected();
         }
 
@@ -485,7 +490,8 @@ namespace HolyLogger
             {
                 long id = log.Id;
                 var contest = new MenuItem { Header = "Edit Contest Settings…", Icon = MenuGlyph("", blue) };
-                contest.Click += (s, a) => Dispatcher.BeginInvoke(new Action(() => _main.EditContestInfo(id, this)),
+                // Then the table again: its Copy New Qso to... column may have changed.
+                contest.Click += (s, a) => Dispatcher.BeginInvoke(new Action(() => { _main.EditContestInfo(id, this); LoadLogs(id); }),
                                                                   System.Windows.Threading.DispatcherPriority.Background);
                 menu.Items.Add(contest);
             }
