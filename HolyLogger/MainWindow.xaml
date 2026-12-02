@@ -534,7 +534,7 @@
                                 TextElement.FontSize="16" TextElement.Foreground="{DynamicResource TextBrush}"
                                 DataContext="{Binding RelativeSource={RelativeSource AncestorType=Window}}">
                         <TextBlock Text="{Binding TitlePrefix, Mode=OneWay}" VerticalAlignment="Center"/>
-                        <TextBlock Text="{Binding TitleLogLabel, Mode=OneWay}" FontWeight="Bold" VerticalAlignment="Center" Margin="12,0,0,0"/>
+                        <TextBlock Text="{Binding TitleLogLabel, Mode=OneWay}" FontWeight="Bold" VerticalAlignment="Center" Margin="8,0,0,0"/>
                         <TextBlock x:Name="TitleLogNameText" Text="{Binding TitleLogName, Mode=OneWay}" VerticalAlignment="Center" MaxWidth="180" TextTrimming="CharacterEllipsis"
                                    ToolTip="{Binding TitleLogName, Mode=OneWay}" shell:WindowChrome.IsHitTestVisibleInChrome="True"/>
                         <TextBlock Text="{Binding TitleProfileSeparator, Mode=OneWay}" xml:space="preserve" VerticalAlignment="Center"/>

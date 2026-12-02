@@ -576,7 +576,7 @@ namespace HolyLogger
             
 
             this.Title = title;
-            TitlePrefix = title;   // custom title bar shows this until UpdateActiveLogTitle runs
+            TitlePrefix = title.TrimEnd();   // custom title bar shows this until UpdateActiveLogTitle runs
             // Macro Set's fixed place before the UTC clock follows the window's width and the names before it.
             TitleGrid.SizeChanged += (s2, e2) => PlaceTitleMacroSet();
             TitleLeftPanel.SizeChanged += (s2, e2) => PlaceTitleMacroSet();
@@ -2898,14 +2898,16 @@ namespace HolyLogger
                 // empty table belongs to.
                 bool noLog = dal != null && !dal.HasActiveLog;
                 this.Title = noLog ? title + "  —  no log open" : title;
-                TitlePrefix = title;
+                TitlePrefix = title.TrimEnd();
                 TitleLogLabel = string.Empty;   // no dash in the title bar (his request, 2026-12-02)
                 TitleLogName = noLog ? "no log open" : string.Empty;
             }
             else
             {
                 this.Title = title + "  —  Log: " + name;
-                TitlePrefix = title;            // no dash in the title bar (his request, 2026-12-02); the gap is a margin
+                // No dash (his request, 2026-12-02), and not the 3 spaces "title" ends with: the gap before
+                // "Log:" is the label's own 8 px margin, nothing else.
+                TitlePrefix = title.TrimEnd();
                 TitleLogLabel = "Log: ";
                 TitleLogName = name;
             }
