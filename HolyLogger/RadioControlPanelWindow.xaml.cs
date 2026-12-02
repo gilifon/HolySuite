@@ -463,6 +463,12 @@ namespace HolyLogger
             foreach (var button in _bandButtons)
                 button.IsChecked = rigOnline && ReferenceEquals(button.Tag, _currentBand);
 
+            // The band memory (like the IC-7610's band stacking register) follows the radio while it
+            // sits on a band, so leaving a band saves where it was. Not during an activation: then the
+            // band buttons use the activity's own frequencies and the ordinary memory stays as it was.
+            if (rigOnline && _currentBand != null && khz > 0 && _main.ActivityFrequencySet == null)
+                BandStackMemory.Observe(_currentBand, khz, RttyOverSsb ? "RTTY" : mode);
+
             // 30m has no phone allocation by international band plan - CW and digital only, nothing
             // WARC calls "All modes" the way 17m gets one. SSB, AM and FM all go dark while the radio
             // is showing 30m, however it got there (the band button, the wheel, the radio's own VFO)
@@ -794,6 +800,47 @@ namespace HolyLogger
 
             if (band == null) return;
 
+            // THE BAND BUTTON WORKS LIKE THE IC-7610's (his request): it goes to where the radio last
+            // was on that band - frequency AND mode - and pressing the button of the band the radio is
+            // already on steps to the next of that band's three memories. During a WWFF / COTA
+            // activation the activity's own frequencies still win, as before.
+            if (_main.ActivityFrequencySet == null)
+            {
+                _main.TurnSplitOffIfOn();
+                bool sameBand = ReferenceEquals(band, _currentBand);
+                var slot = sameBand ? BandStackMemory.Next(band) : BandStackMemory.Latest(band);
+                if (slot == null) return;
+
+                string recallMode = slot.Mode;
+                double recallKhz = slot.Khz;
+                // 30m has no phone by band plan: a phone memory there goes to its CW frequency instead.
+                if (string.Equals(band.Name, "30m", StringComparison.OrdinalIgnoreCase)
+                    && (recallMode == "SSB" || recallMode == "AM" || recallMode == "FM"))
+                {
+                    recallMode = "CW";
+                    recallKhz = band.CwKhz;
+                }
+
+                string recallSend = recallMode, recallWidth = null;
+                if (recallMode == "RTTY" && MainWindow.RttyByAfsk())
+                {
+                    recallSend = "LSB";
+                    recallWidth = "RTTY";
+                    if (slot.FromRttyPreset) recallKhz += 2.125;   // the Options frequency is the signal, the dial sits above it
+                }
+
+                if (!string.Equals(recallMode, _mode, StringComparison.OrdinalIgnoreCase))
+                {
+                    _mode = recallMode;
+                    if (IsHfMode(recallMode)) _lastHfMode = recallMode;
+                    _main.FollowPanelMode(recallMode);
+                }
+
+                BandStackMemory.PauseObserving(1500);
+                _main.TuneRadioToKhz(recallKhz, recallSend, recallWidth);
+                return;
+            }
+
             // 30m has no SSB by international band plan - pressing its button always asks for CW,
             // whatever mode the panel was on, rather than repeating whatever the operator was last
             // doing on a band that allows it. Every other band keeps the panel's current mode.
@@ -830,16 +877,14 @@ namespace HolyLogger
             // RTTY opens the RTTY decoder and any other mode shuts it (his request, 2026-10-22).
             _main.FollowPanelMode(mode);
 
-            // SSB, CW and RTTY each have their own frequency for every band (the Options page), so
-            // asking for CW on 20m puts the radio on the 20m CW frequency, not on CW where the SSB
-            // part of the band was - and the same now holds for RTTY. AM and FM have no frequency of
-            // their own to go with a band, so pressing either just changes the mode at wherever the
-            // radio already is, rather than jumping to the SSB slot for a sub-band that is usually
-            // somewhere else entirely.
+            // A MODE BUTTON CHANGES THE MODE AND NOTHING ELSE (his request, like the IC-7610): the radio
+            // stays on the frequency it is on. During a WWFF / COTA activation the band's activity
+            // frequency for that mode still applies, as before.
             bool hasOwnFrequency = string.Equals(mode, "SSB", StringComparison.OrdinalIgnoreCase)
                 || string.Equals(mode, "CW", StringComparison.OrdinalIgnoreCase)
                 || string.Equals(mode, "RTTY", StringComparison.OrdinalIgnoreCase);
-            double khz = hasOwnFrequency && _currentBand != null ? _currentBand.FrequencyFor(mode, _main.ActivityFrequencySet) : _rigKhz;
+            bool activity = _main.ActivityFrequencySet != null;
+            double khz = activity && hasOwnFrequency && _currentBand != null ? _currentBand.FrequencyFor(mode, _main.ActivityFrequencySet) : _rigKhz;
             if (khz <= 0) return;
 
             // AFSK (his request, 2026-10-23): the tones come from the sound card, so the radio goes to LSB,
@@ -851,7 +896,7 @@ namespace HolyLogger
             {
                 sendMode = "LSB";
                 widthColumn = "RTTY";
-                if (_currentBand != null) khz += 2.125;
+                if (activity && _currentBand != null) khz += 2.125;
             }
 
             _main.TuneRadioToKhz(khz, sendMode, widthColumn);

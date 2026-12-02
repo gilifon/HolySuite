@@ -321,6 +321,7 @@
       <DependentUpon>SplitSettingsControl.xaml</DependentUpon>
     </Compile>
     <Compile Include="SplitSettingsWindow.cs" />
+    <Compile Include="BandStackMemory.cs" />
     <Compile Include="OptionsUserControls\RadioControlPanelControl.xaml.cs">
       <DependentUpon>RadioControlPanelControl.xaml</DependentUpon>
       <SubType>Code</SubType>
