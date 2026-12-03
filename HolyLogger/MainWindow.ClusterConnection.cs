@@ -1,0 +1,623 @@
+﻿using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Collections.ObjectModel;
+using System.ComponentModel;
+using Microsoft.Win32;
+using System.Collections.Specialized;
+using System.Threading;
+using System.Net;
+using System.Xml.Linq;
+using System.Net.Http;
+using System.Threading.Tasks;
+using DXCCManager;
+using HolyParser;
+using System.Diagnostics;
+using System.Net.Cache;
+using System.Globalization;
+using Blue.Windows;
+using System.Windows.Media.Imaging;
+using System.Runtime.InteropServices;
+using System.Windows.Threading;
+using System.Windows.Documents;
+using System.Net.NetworkInformation;
+using System.Windows.Media;
+using System.Net.Sockets;
+using System.Net.WebSockets;
+using System.Windows.Controls.Primitives;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
+using System.Text.RegularExpressions;
+using System.Data.SQLite;
+
+namespace HolyLogger
+{
+    // The spot feed: connecting to HolyCluster, reading the spots that arrive, and turning the cluster on
+    // and off.
+    public partial class MainWindow
+    {
+        private static void AppendClusterLog(string message)
+        {
+            try
+            {
+                string dir = System.IO.Path.GetDirectoryName(ClusterLogPath);
+                if (!System.IO.Directory.Exists(dir))
+                    System.IO.Directory.CreateDirectory(dir);
+                string line = string.Format("[{0:yyyy-MM-dd HH:mm:ss}] {1}{2}",
+                    DateTime.Now, message, Environment.NewLine);
+                System.IO.File.AppendAllText(ClusterLogPath, line, Encoding.UTF8);
+            }
+            catch (System.Exception swallowed) { Log.Swallow(swallowed); }
+        }
+
+        private async Task ConnectClusterWebSocketAsync(TextBlock statusText, ObservableCollection<ClusterSpotViewItem> spots)
+        {
+            CloseClusterWebSocket();
+            clusterWebSocketCts = new CancellationTokenSource();
+            CancellationToken token = clusterWebSocketCts.Token;
+            int attempt = 0;
+
+            AppendClusterLog("Cluster connection started.");
+
+            while (!token.IsCancellationRequested)
+            {
+                attempt++;
+                try
+                {
+                    DisposeClusterWebSocket();
+                    clusterWebSocket = new ClientWebSocket();
+
+                    AppendClusterLog(string.Format("Connecting to cluster (attempt {0})...", attempt));
+
+                    // The attempt is given a deadline, because ConnectAsync has none of its own. A
+                    // network that REFUSES is not the problem - Windows gives up on that in about
+                    // twenty seconds and the loop below comes round again. The problem is a network
+                    // that accepts the connection and then never answers: a captive portal, the hotel
+                    // wifi still waiting for someone to click "I agree". There the wait never ends,
+                    // the loop never comes round, and the cluster stays silently dead until the
+                    // window is closed and reopened. Cancelling the attempt puts it back in the loop.
+                    using (var attemptCts = CancellationTokenSource.CreateLinkedTokenSource(token))
+                    {
+                        attemptCts.CancelAfter(ClusterConnectTimeoutMs);
+                        try
+                        {
+                            await clusterWebSocket.ConnectAsync(new Uri(HolyClusterWebSocketUrl), attemptCts.Token);
+                        }
+                        catch (OperationCanceledException) when (!token.IsCancellationRequested)
+                        {
+                            // The deadline, not the window closing. Say which, and let the loop retry.
+                            throw new TimeoutException("The cluster did not answer within "
+                                + (ClusterConnectTimeoutMs / 1000) + " seconds.");
+                        }
+                    }
+                    AppendClusterLog("Connected successfully.");
+                    attempt = 0;
+                    // Everything the server sends from here that is OLDER than this moment is backlog.
+                    _clusterConnectedUnix = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+
+                    if (statusText != null)
+                    {
+                        _ = statusText.Dispatcher.BeginInvoke(new Action(() =>
+                        {
+                            statusText.Text = "(connected)";
+                            statusText.Foreground = new SolidColorBrush(Color.FromRgb(0, 190, 0));
+                        }));
+                    }
+
+                    string initJson = clusterLastSpotTime > 0
+                        ? "{\"last_time\":" + clusterLastSpotTime.ToString(CultureInfo.InvariantCulture) + "}"
+                        : "{\"initial\":true}";
+
+                    byte[] initBytes = Encoding.UTF8.GetBytes(initJson);
+                    await clusterWebSocket.SendAsync(new ArraySegment<byte>(initBytes), WebSocketMessageType.Text, true, token);
+
+                    await ReceiveClusterMessagesAsync(statusText, spots, token);
+
+                    AppendClusterLog("WebSocket receive loop ended (connection closed by server).");
+                }
+                catch (OperationCanceledException)
+                {
+                    AppendClusterLog("Cluster connection cancelled (window closed).");
+                    break;
+                }
+                catch (Exception ex)
+                {
+                    AppendClusterLog(string.Format("Disconnected with error: {0}", ex.Message));
+                }
+
+                if (token.IsCancellationRequested)
+                    break;
+
+                AppendClusterLog("Waiting 10 seconds before reconnecting...");
+                if (statusText != null)
+                {
+                    _ = statusText.Dispatcher.BeginInvoke(new Action(() =>
+                    {
+                        statusText.Text = "(reconnecting...)";
+                        statusText.Foreground = Brushes.Orange;
+                    }));
+                }
+
+                try
+                {
+                    await Task.Delay(10000, token);
+                }
+                catch (OperationCanceledException)
+                {
+                    AppendClusterLog("Cluster connection cancelled during reconnect wait (window closed).");
+                    break;
+                }
+            }
+
+            if (statusText != null)
+            {
+                _ = statusText.Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    statusText.Text = "(disconnected)";
+                    statusText.Foreground = Brushes.Red;
+                }));
+            }
+        }
+
+        private async Task ReceiveClusterMessagesAsync(TextBlock statusText, ObservableCollection<ClusterSpotViewItem> spots, CancellationToken cancellationToken)
+        {
+            byte[] buffer = new byte[8192];
+
+            while (clusterWebSocket != null && clusterWebSocket.State == WebSocketState.Open && !cancellationToken.IsCancellationRequested)
+            {
+                WebSocketReceiveResult result;
+                using (var ms = new MemoryStream())
+                {
+                    do
+                    {
+                        result = await clusterWebSocket.ReceiveAsync(new ArraySegment<byte>(buffer), cancellationToken);
+                        if (result.MessageType == WebSocketMessageType.Close)
+                        {
+                            await clusterWebSocket.CloseAsync(WebSocketCloseStatus.NormalClosure, "Closed", CancellationToken.None);
+                            if (statusText != null)
+                            {
+                                _ = statusText.Dispatcher.BeginInvoke(new Action(() =>
+                                {
+                                    statusText.Text = "(disconnected)";
+                                    statusText.Foreground = Brushes.Red;
+                                }));
+                            }
+                            return;
+                        }
+
+                        ms.Write(buffer, 0, result.Count);
+                    }
+                    while (!result.EndOfMessage);
+
+                    string payload = Encoding.UTF8.GetString(ms.ToArray());
+                    ApplyClusterPayload(payload, spots);
+                }
+            }
+        }
+
+        private string ExtractClusterSpotLocator(JToken spotToken, string comment)
+        {
+            if (spotToken == null)
+            {
+                return ExtractValidMaidenheadLocator(comment);
+            }
+
+            string[] preferredFieldNames =
+            {
+                "locator", "dx_locator", "grid", "dx_grid", "dxlocator", "maidenhead", "dx_loc"
+            };
+
+            foreach (string fieldName in preferredFieldNames)
+            {
+                JToken valueToken = spotToken[fieldName];
+                string locator = string.Empty;
+
+                if (valueToken != null && valueToken.Type == JTokenType.Array)
+                {
+                    var arr = valueToken as JArray;
+                    if (arr != null && arr.Count >= 2)
+                    {
+                        double lon;
+                        double lat;
+                        if (double.TryParse(arr[0].ToString(), NumberStyles.Float, CultureInfo.InvariantCulture, out lon)
+                            && double.TryParse(arr[1].ToString(), NumberStyles.Float, CultureInfo.InvariantCulture, out lat))
+                        {
+                            try
+                            {
+                                locator = MaidenheadLocator.LatLngToLocator(lat, lon);
+                            }
+                            catch
+                            {
+                                locator = string.Empty;
+                            }
+                        }
+                    }
+                }
+
+                if (string.IsNullOrWhiteSpace(locator))
+                {
+                    locator = ExtractValidMaidenheadLocator(valueToken != null ? valueToken.ToString() : string.Empty);
+                }
+
+                if (!string.IsNullOrWhiteSpace(locator))
+                {
+                    return locator;
+                }
+            }
+
+            var spotObject = spotToken as JObject;
+            if (spotObject != null)
+            {
+                foreach (var prop in spotObject.Properties())
+                {
+                    string name = prop.Name ?? string.Empty;
+                    if (name.IndexOf("loc", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                        name.IndexOf("grid", StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        string locator = ExtractValidMaidenheadLocator(prop.Value != null ? prop.Value.ToString() : string.Empty);
+                        if (!string.IsNullOrWhiteSpace(locator))
+                        {
+                            return locator;
+                        }
+                    }
+                }
+            }
+
+            return ExtractValidMaidenheadLocator(comment);
+        }
+
+        private void ApplyClusterPayload(string payload, ObservableCollection<ClusterSpotViewItem> spots)
+        {
+            try
+            {
+                JObject root = JObject.Parse(payload);
+                JToken spotsToken;
+                if (!root.TryGetValue("spots", out spotsToken) || spotsToken == null || spotsToken.Type != JTokenType.Array)
+                {
+                    return;
+                }
+
+                // Use the cached worked-countries set (rebuilt only when the log changes) instead of
+                // rescanning all ~11k QSOs on every payload. Also build an O(1) lookup of logged DX
+                // callsigns ONCE per payload, so the per-spot "in log?" test is a hash lookup instead
+                // of a linear scan of the entire log for every single spot. With a big log this is the
+                // difference between the UI thread freezing on each spot batch and staying responsive.
+                var workedCountries = clusterWorkedCountries ?? GetWorkedCountriesFromLog();
+                var confirmedEntities = GetClusterConfirmedEntities();   // LoTW-confirmed names (empty if never fetched)
+                var loggedDxCalls = BuildLoggedDxCallSet();
+
+                var newItems = new System.Collections.Generic.List<ClusterSpotViewItem>();
+
+                foreach (JToken spotToken in spotsToken)
+                {
+                    string dx = (string)spotToken["dx_callsign"] ?? string.Empty;
+                    string spotter = (string)spotToken["spotter_callsign"] ?? string.Empty;
+                    long unixTime = spotToken["time"] != null ? (long)spotToken["time"] : 0;
+                    string key = dx + "|" + spotter + "|" + unixTime.ToString(CultureInfo.InvariantCulture);
+
+                    if (clusterSpotKeys.Contains(key))
+                    {
+                        continue;
+                    }
+
+                    clusterSpotKeys.Add(key);
+                    if (unixTime > clusterLastSpotTime)
+                    {
+                        clusterLastSpotTime = unixTime;
+                    }
+
+                    double freq = spotToken["freq"] != null ? (double)spotToken["freq"] : 0;
+                    string bandText = spotToken["band"] != null ? spotToken["band"].ToString() : string.Empty;
+                    string mode = (string)spotToken["mode"] ?? string.Empty;
+                    string comment = (string)spotToken["comment"] ?? string.Empty;
+                    // Where the spot came from. HolyCluster tags only its three award-programme
+                    // collectors ("pota"/"sota"/"wwff"); an ordinary DX-cluster spot carries no
+                    // "type" at all, so no tag means telnet. Kept as one of the four lowercase
+                    // names the Spot Source settings frame stores.
+                    string spotSource = NormalizeClusterSpotSource((string)spotToken["type"]);
+                    string dxLocator = ExtractClusterSpotLocator(spotToken, comment);
+
+                    double? dxLat = null;
+                    double? dxLon = null;
+                    var dxLocToken = spotToken["dx_loc"];
+                    if (dxLocToken != null && dxLocToken.Type == JTokenType.Array)
+                    {
+                        var arr = dxLocToken as Newtonsoft.Json.Linq.JArray;
+                        if (arr != null && arr.Count >= 2)
+                        {
+                            double tmpLon, tmpLat;
+                            if (double.TryParse(arr[0].ToString(), System.Globalization.NumberStyles.Float, CultureInfo.InvariantCulture, out tmpLon)
+                                && double.TryParse(arr[1].ToString(), System.Globalization.NumberStyles.Float, CultureInfo.InvariantCulture, out tmpLat))
+                            {
+                                dxLon = tmpLon;
+                                dxLat = tmpLat;
+                            }
+                        }
+                    }
+
+                    double? spotterLat = null;
+                    double? spotterLon = null;
+                    var spotterLocToken = spotToken["spotter_loc"];
+                    if (spotterLocToken != null && spotterLocToken.Type == Newtonsoft.Json.Linq.JTokenType.Array)
+                    {
+                        var arr2 = spotterLocToken as Newtonsoft.Json.Linq.JArray;
+                        if (arr2 != null && arr2.Count >= 2)
+                        {
+                            double tmpLon2, tmpLat2;
+                            if (double.TryParse(arr2[0].ToString(), System.Globalization.NumberStyles.Float, CultureInfo.InvariantCulture, out tmpLon2)
+                                && double.TryParse(arr2[1].ToString(), System.Globalization.NumberStyles.Float, CultureInfo.InvariantCulture, out tmpLat2))
+                            {
+                                spotterLon = tmpLon2;
+                                spotterLat = tmpLat2;
+                            }
+                        }
+                    }
+
+                    // Fall back to the spotter's DXCC-entity location when the cluster didn't send
+                    // spotter_loc, so the spotter->DX arc can be drawn (and highlighted on hover)
+                    // for every spot, not only the few that carry exact spotter coordinates.
+                    if ((!spotterLat.HasValue || !spotterLon.HasValue) && !string.IsNullOrWhiteSpace(spotter))
+                    {
+                        try
+                        {
+                            var spDxcc = CountryLookup.Shared.Resolve(spotter.Trim());
+                            if (spDxcc != null && !string.IsNullOrWhiteSpace(spDxcc.Locator))
+                            {
+                                var spll = MaidenheadLocator.LocatorToLatLng(spDxcc.Locator);
+                                spotterLat = spll.Lat;
+                                spotterLon = spll.Long;
+                            }
+                        }
+                        catch (System.Exception swallowed) { Log.Swallow(swallowed); }
+                    }
+
+                    var dxccInfo = CountryLookup.Shared.Resolve(dx.Trim());
+                    string countryName = dxccInfo != null ? dxccInfo.Name : string.Empty;
+                    string flagPath = GetFlagPathFromCountryName(countryName);
+                    var item = new ClusterSpotViewItem
+                    {
+                        UnixTime = unixTime,
+                        TimeUtc = unixTime > 0
+                            ? DateTimeOffset.FromUnixTimeSeconds(unixTime).UtcDateTime.ToString("HH:mm", CultureInfo.InvariantCulture)
+                            : string.Empty,
+                        FreqText = freq > 0 ? freq.ToString("0.0", CultureInfo.InvariantCulture) : string.Empty,
+                        FreqDisplayText = freq > 0 ? ((freq >= 1000 ? (freq / 1000.0) : freq).ToString("0.000", CultureInfo.InvariantCulture)) : string.Empty,
+                        BandText = bandText,
+                        Mode = mode,
+                        DXCallsign = dx,
+                        SpotterCallsign = spotter,
+                        Comment = comment,
+                        SpotSource = spotSource,
+                        Locator = dxLocator,
+                        DxLat = dxLat,
+                        DxLon = dxLon,
+                        SpotterLat = spotterLat,
+                        SpotterLon = spotterLon,
+                        Country = countryName,
+                        FlagPath = flagPath,
+                        IsInLog = !string.IsNullOrWhiteSpace(dx) && loggedDxCalls.Contains(dx.Trim()),
+                        IsMyCallsign = IsMyStationCallsign(dx),
+                        IsNeededCountry = IsNeededCountry(dx, workedCountries),
+                        IsUnconfirmedCountry = IsUnconfirmedCountry(dx, workedCountries, confirmedEntities),
+                        IsLotwUser = LotwUserService.IsLotwUser(dx),
+                        IsAlertCallsign = IsClusterAlertSpot(dx, mode),
+                        SpotKey = key
+                    };
+
+                    newItems.Add(item);
+                }
+
+                if (newItems.Count == 0)
+                    return;
+
+                // Single dispatcher call for the whole batch
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    foreach (var item in newItems)
+                    {
+                        clusterAllSpots.Insert(0, item);
+                    }
+                    // Trim excess once after inserting the whole batch
+                    while (clusterAllSpots.Count > 1500)
+                    {
+                        var evicted = clusterAllSpots[clusterAllSpots.Count - 1];
+                        if (evicted.SpotKey != null)
+                            clusterSpotKeys.Remove(evicted.SpotKey);
+                        clusterAllSpots.RemoveAt(clusterAllSpots.Count - 1);
+                    }
+
+                    // ONLY WHILE THE CLUSTER WINDOW IS OPEN. Closing it does not close the connection -
+                    // the spots still feed the map in the main window - so the alerts went on sounding
+                    // for a table nobody had in front of them. A sound is a summons: it says "look at
+                    // the cluster", and there is nothing to look at. clusterWindow is set to null when
+                    // that window closes, which makes it the whole test.
+                    // The Test buttons in Cluster Settings are unaffected: they play the sound directly.
+                    if (clusterWindow != null)
+                    {
+                        // The watch list is asked FIRST: a callsign the operator typed in himself is the
+                        // one he is waiting for, so it wins the single ring a batch is allowed.
+                        if (newItems.Any(ClusterSpotQualifiesForAlertCallsignAlert))
+                            PlayAlertCallsignAlert();
+                        else if (newItems.Any(ClusterSpotQualifiesForNewCountryAlert))
+                            PlayNewCountrySpotAlert();
+                        else if (newItems.Any(ClusterSpotQualifiesForUnconfirmedAlert))
+                            PlayUnconfirmedSpotAlert();
+                    }
+
+                    RefreshClusterVisibleSpotsForNewSpots();
+                }));
+            }
+            catch (System.Exception swallowed) { Log.Swallow(swallowed); }
+        }
+
+        private void DisposeClusterWebSocket()
+        {
+            try
+            {
+                if (clusterWebSocket != null)
+                {
+                    clusterWebSocket.Dispose();
+                    clusterWebSocket = null;
+                }
+            }
+            catch (System.Exception swallowed) { Log.Swallow(swallowed); }
+        }
+
+        private void CloseClusterWebSocket()
+        {
+            try
+            {
+                if (clusterWebSocketCts != null)
+                {
+                    clusterWebSocketCts.Cancel();
+                    clusterWebSocketCts.Dispose();
+                    clusterWebSocketCts = null;
+                }
+            }
+            catch (System.Exception swallowed) { Log.Swallow(swallowed); }
+
+            try
+            {
+                if (clusterWebSocket != null)
+                {
+                    clusterWebSocket.Dispose();
+                    clusterWebSocket = null;
+                }
+            }
+            catch (System.Exception swallowed) { Log.Swallow(swallowed); }
+        }
+
+        public void UpdateClusterMapFromSettings()
+        {
+            if (Properties.Settings.Default.ClusterMapEnabled)
+            {
+                UpdateClusterSpotsOnMap();
+            }
+            else
+            {
+                ClearClusterSpotsFromMap();
+            }
+        }
+
+        public void HandleClusterActiveChanged(bool isActive)
+        {
+            if (!isActive)
+            {
+                if (clusterWindow != null)
+                {
+                    clusterWindow.Close();
+                }
+                CloseClusterWebSocket();
+                ClearClusterSpotsFromMap();
+                if (clusterVisibleSpots != null)
+                {
+                    clusterVisibleSpots.Clear();
+                }
+            }
+            else
+            {
+                // Initialize cluster data structures if needed
+                if (clusterVisibleSpots == null)
+                {
+                    clusterVisibleSpots = new BulkObservableCollection<ClusterSpotViewItem>();
+                }
+                if (clusterWorkedCountries == null)
+                {
+                    clusterWorkedCountries = GetWorkedCountriesFromLog();
+                }
+                Log.Step("cluster: worked countries read from the log");
+
+                // Load filter settings even if window is not shown
+                clusterLastMinutesFilterValue = LoadClusterLastMinutesFilterSetting();
+
+                // Refresh visible spots and map with any existing data
+                RefreshClusterVisibleSpots();
+                Log.Step("cluster: visible spots refreshed");
+
+                // Start WebSocket connection for cluster activity
+                StartClusterConnectionAsync();
+                Log.Step("cluster: websocket connection started");
+
+                // Open window only if Visible is checked - and AFTER the main window has been painted.
+                //
+                // THE SMALL WINDOW USED TO ARRIVE FIRST. This runs from the main window's Loaded, which
+                // is over before that window has been drawn even once; the cluster is small and paints
+                // in a moment, so it stood on the screen a second and a half ahead of the program it
+                // belongs to (measured 2026-09-03: cluster shown +5.9s, main window painted +7.5s).
+                // The operator saw the cluster appear out of nothing and then waited for the log.
+                //
+                // The CONNECTION is not held back - only the window. Spots keep arriving for the map
+                // and for the alert sounds exactly as before.
+                if (Properties.Settings.Default.ShowClusterWindowOption && clusterWindow == null)
+                {
+                    if (_mainWindowPainted)
+                    {
+                        GenerateNewClusterWindow();
+                    }
+                    else
+                    {
+                        EventHandler openWhenPainted = null;
+                        openWhenPainted = (s, e) =>
+                        {
+                            ContentRendered -= openWhenPainted;
+                            Log.Step("painted: cluster window - starting");
+                            if (Properties.Settings.Default.ClusterActive &&
+                                Properties.Settings.Default.ShowClusterWindowOption &&
+                                clusterWindow == null)
+                                GenerateNewClusterWindow();
+                            Log.Step("painted: cluster window - done");
+                        };
+                        ContentRendered += openWhenPainted;
+                    }
+                }
+            }
+        }
+
+        private async void StartClusterConnectionAsync()
+        {
+            // Speaking the words takes about a second, far too long to do when the spot arrives,
+            // so the files are made now, in the background, before the first spot can land.
+            if (VoiceAlerts.IsVoiceName(Properties.Settings.Default.ClusterNewCountrySound) ||
+                VoiceAlerts.IsVoiceName(Properties.Settings.Default.ClusterAlertCallSound) ||
+                VoiceAlerts.IsVoiceName(Properties.Settings.Default.ClusterUnconfirmedSound))
+            {
+                VoiceAlerts.PrepareInBackground();
+            }
+
+            if (clusterVisibleSpots == null)
+            {
+                clusterVisibleSpots = new BulkObservableCollection<ClusterSpotViewItem>();
+            }
+
+            await ConnectClusterWebSocketAsync(null, clusterVisibleSpots);
+        }
+
+        public void HandleClusterVisibilityChanged(bool isVisible)
+        {
+            if (!Properties.Settings.Default.ClusterActive)
+            {
+                return; // Don't show window if cluster is not active
+            }
+
+            if (isVisible)
+            {
+                if (clusterWindow == null)
+                {
+                    GenerateNewClusterWindow();
+                }
+            }
+            else
+            {
+                if (clusterWindow != null)
+                {
+                    clusterWindow.Close();
+                }
+            }
+        }
+    }
+}

@@ -435,7 +435,8 @@ namespace HolyLogger
                 SendQueueToEqslMenuItem.Header = header;
             }
 
-// Keep an open queue window in sync too (e.g. a QSO was deleted from the log behind it).
+
+            // Keep an open queue window in sync too (e.g. a QSO was deleted from the log behind it).
             if (_eqslQueueWindow != null)
                 _eqslQueueWindow.RefreshList();
         }

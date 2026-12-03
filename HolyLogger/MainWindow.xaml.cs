@@ -467,8 +467,9 @@ namespace HolyLogger
             _mapUpdateDebounceTimer.Tick += (s, e) => { _mapUpdateDebounceTimer.Stop(); DoUpdateClusterSpotsOnMap(); };
             UpdateVoiceMessageAvailabilityState();
             checkForAutoUpload();
+            
 
-this.Title = title;
+            this.Title = title;
             TitlePrefix = title.TrimEnd();   // custom title bar shows this until UpdateActiveLogTitle runs
             // Macro Set's fixed place before the UTC clock follows the window's width and the names before it.
             TitleGrid.SizeChanged += (s2, e2) => PlaceTitleMacroSet();
@@ -1345,7 +1346,9 @@ this.Title = title;
 
         }
 
-public void Qsos_CollectionChanged(object sender, NotifyCollectionChangedEventArgs e)
+
+        
+        public void Qsos_CollectionChanged(object sender, NotifyCollectionChangedEventArgs e)
         {
             if (e.Action == NotifyCollectionChangedAction.Remove)
             {
@@ -1804,7 +1807,8 @@ public void Qsos_CollectionChanged(object sender, NotifyCollectionChangedEventAr
 
         #region Property
 
-/// <summary>
+
+        /// <summary>
         /// RX
         /// </summary>
         public const string FLD_RX = "RX";

@@ -1,0 +1,881 @@
+﻿using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Collections.ObjectModel;
+using System.ComponentModel;
+using Microsoft.Win32;
+using System.Collections.Specialized;
+using System.Threading;
+using System.Net;
+using System.Xml.Linq;
+using System.Net.Http;
+using System.Threading.Tasks;
+using DXCCManager;
+using HolyParser;
+using System.Diagnostics;
+using System.Net.Cache;
+using System.Globalization;
+using Blue.Windows;
+using System.Windows.Media.Imaging;
+using System.Runtime.InteropServices;
+using System.Windows.Threading;
+using System.Windows.Documents;
+using System.Net.NetworkInformation;
+using System.Windows.Media;
+using System.Net.Sockets;
+using System.Net.WebSockets;
+using System.Windows.Controls.Primitives;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
+using System.Text.RegularExpressions;
+using System.Data.SQLite;
+
+namespace HolyLogger
+{
+    // Cluster alerts: new country, not confirmed, watched callsigns and modes, the bell, the alert strip
+    // and the sounds.
+    public partial class MainWindow
+    {
+        // THE ALERTS BELL, drawn once and used wherever the alerts are offered - the button under the
+        // "Latest" toggle, and the "Copy to Alert" line on a spot's right-click card. Vector paths
+        // rather than a bitmap or an icon-font glyph: sharp at every DPI, and one red in one place.
+        //
+        // A NEW ONE EVERY TIME, not a shared instance: a WPF element belongs to one parent only, so a
+        // single bell could hang in one place at a time.
+        internal static FrameworkElement MakeAlertBell(double size)
+        {
+            var red = new SolidColorBrush(Color.FromRgb(0xD9, 0x3B, 0x3B));
+            red.Freeze();
+
+            var art = new Canvas { Width = 24, Height = 24 };
+
+            // Bell: knob, dome and flared lip in one shape, with the clapper below it.
+            art.Children.Add(new System.Windows.Shapes.Path
+            {
+                Fill = red,
+                Data = Geometry.Parse("M 12 2.1 C 13.05 2.1 13.75 2.9 13.75 3.85 L 13.75 4.5 C 16.65 5.35 18.6 7.95 18.6 11.0 L 18.6 15.5 C 18.6 16.3 19.0 16.6 19.6 17.0 C 20.35 17.5 20.3 18.35 19.35 18.35 L 4.65 18.35 C 3.7 18.35 3.65 17.5 4.4 17.0 C 5.0 16.6 5.4 16.3 5.4 15.5 L 5.4 11.0 C 5.4 7.95 7.35 5.35 10.25 4.5 L 10.25 3.85 C 10.25 2.9 10.95 2.1 12 2.1 Z")
+            });
+            art.Children.Add(new System.Windows.Shapes.Path
+            {
+                Fill = red,
+                Data = Geometry.Parse("M 9.7 18.75 A 2.3 2.3 0 0 0 14.3 18.75 Z")
+            });
+
+            // Two ringing arcs on each side.
+            foreach (string arc in new[]
+            {
+                "M 5.3 3.3 A 7.8 7.8 0 0 0 1.5 9.5",
+                "M 6.7 4.7 A 5.6 5.6 0 0 0 3.7 9.6",
+                "M 18.7 3.3 A 7.8 7.8 0 0 1 22.5 9.5",
+                "M 17.3 4.7 A 5.6 5.6 0 0 1 20.3 9.6"
+            })
+            {
+                art.Children.Add(new System.Windows.Shapes.Path
+                {
+                    Stroke = red,
+                    StrokeThickness = 1.15,
+                    StrokeStartLineCap = PenLineCap.Round,
+                    StrokeEndLineCap = PenLineCap.Round,
+                    Data = Geometry.Parse(arc)
+                });
+            }
+
+            return new Viewbox { Width = size, Height = size, Stretch = Stretch.Uniform, Child = art };
+        }
+
+        // The Alerts bell as a button, sitting under the "Latest" toggle, with HOW MANY CALLSIGNS ARE ON
+        // THE LIST written across it - the same idea as the number on the undo icon above it. A list
+        // typed once and forgotten is the way this feature fails quietly; the number keeps it in sight.
+        private Button BuildClusterAlertsButton()
+        {
+            // White on the bell's red body, and NOT centred: the bell's mass is below its middle, so a
+            // number sitting on the true centre would stand half on the dome and half in the air.
+            clusterAlertsCountText = new TextBlock
+            {
+                Text = string.Empty,
+                FontSize = 11,
+                FontWeight = FontWeights.Bold,
+                Foreground = Brushes.White,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+                TextAlignment = TextAlignment.Center,
+                Margin = new Thickness(0, -1, 0, 0),
+                IsHitTestVisible = false
+            };
+
+            var content = new Grid();
+            content.Children.Add(MakeAlertBell(28));
+            content.Children.Add(clusterAlertsCountText);
+
+            var btn = new Button
+            {
+                Width = 36,
+                Height = 36,
+                Background = Brushes.Transparent,
+                BorderBrush = Brushes.Transparent,
+                BorderThickness = new Thickness(0),
+                Padding = new Thickness(0),
+                Cursor = Cursors.Hand,
+                ToolTip = "Alerts: the callsigns and modes you are waiting for. A spot for one of them rings and is framed in purple.",
+                Content = content
+            };
+            // Opt out of the app-wide themed Button style, whose padding would squeeze the icon — the
+            // undo icon just above it does the same.
+            btn.Style = null;
+            btn.Click += (s, e) => OpenClusterAlertsWindow();
+
+            UpdateClusterAlertsCount();
+            return btn;
+        }
+
+        // THE NUMBER IS ALWAYS THERE, zero included (user, 2026-09-05): a bell reading 0 says the list
+        // is empty, which is worth knowing - a bell with nothing written on it only says nobody looked.
+        private void UpdateClusterAlertsCount()
+        {
+            if (clusterAlertsCountText == null) return;
+
+            // Callsigns and ticked modes alike (user, 2026-10-26): a bell reading 0 while CW is ticked
+            // under Mode alert says nothing is watched, which is not so.
+            int count = GetClusterAlertCallSet().Count + GetClusterAlertModes().Count;
+            clusterAlertsCountText.Text = count.ToString(CultureInfo.InvariantCulture);
+
+            // The bell's body is thirteen pixels across at its widest, so two digits at the one-digit
+            // size stand on its edges. They step down instead of running over the red.
+            clusterAlertsCountText.FontSize = clusterAlertsCountText.Text.Length >= 2 ? 9.5 : 11;
+        }
+
+        // ── New-country spot sound alert ───────────────────────────────────────────────────────────
+        // A "New Country" spot can arrive invisibly: Live Scale narrows the table to the active band
+        // and sorts strictly by frequency (no top pin), so a rare one on another band — or far from
+        // the VFO — never catches the eye. The sound alert fires on ARRIVAL, judged against the
+        // user's OWN band/mode preferences (never Live Scale's temporary Active-band narrowing).
+
+        private bool ClusterSpotQualifiesForNewCountryAlert(ClusterSpotViewItem item)
+        {
+            if (item == null || !item.IsNeededCountry) return false;
+            if (!Properties.Settings.Default.ClusterNewCountrySoundOn) return false;
+            if (!IsClusterModeEnabled(item.Mode)) return false;
+            if (!ClusterSpotArrivedWhileConnected(item)) return false;
+
+            // Ignore stale spots outside the "Last N min" window.
+            if (item.UnixTime <= 0 ||
+                item.UnixTime < DateTimeOffset.UtcNow.ToUnixTimeSeconds() - (clusterLastMinutesFilterValue * 60L))
+                return false;
+
+            // Band gate: the user's preference, not Live Scale's forced Active mode.
+            string mode = clusterLiveScaleOn
+                ? (clusterPreLiveScaleBandFilterMode ?? "PreSelected")
+                : (Properties.Settings.Default.ClusterBandFilterMode ?? "PreSelected");
+            if (string.Equals(mode, "All", StringComparison.OrdinalIgnoreCase)) return true;
+            string band = NormalizeClusterBandKey(item.BandText);
+            if (string.Equals(mode, "Active", StringComparison.OrdinalIgnoreCase))
+            {
+                string active = NormalizeClusterBandKey(TB_Band != null ? TB_Band.Text : string.Empty);
+                return !string.IsNullOrWhiteSpace(active) && string.Equals(active, band, StringComparison.OrdinalIgnoreCase);
+            }
+            return GetEnabledClusterBands().Contains(band);
+        }
+
+        // THE SOUND IS FOR SPOTS THAT ARRIVE WHILE YOU ARE THERE. On connect the program asks the server
+        // for the backlog ({"initial":true}, or everything since the last spot it saw), and those spots
+        // come down the same pipe as live ones. They are recent - that is what a backlog is - so the
+        // "Last N min" test lets them through, and the program rang the moment it started, for a spot
+        // that had been on the air before it was even launched. A spot posted before this connection was
+        // made is not news; it is history, and history is read, not announced.
+        private bool ClusterSpotArrivedWhileConnected(ClusterSpotViewItem item)
+        {
+            if (_clusterConnectedUnix <= 0) return true;   // not connected through the socket -> nothing to judge
+            return item.UnixTime >= _clusterConnectedUnix;
+        }
+
+        // A SPOKEN new-country alert says the words THREE TIMES, then stops. Once is easy to miss
+        // across the room or under headphones; three is enough to turn your head, and a fixed count
+        // means it never nags. A chime keeps its single ring - three chimes carry no more meaning
+        // than one, they are just louder for longer.
+        const int NewCountrySpokenRepeats = 3;
+
+        // 0/1 rather than a bool because the flag is cleared from the playback thread: while a run
+        // of three is in the air, further new-country spots do NOT start a second run on top of it.
+        // The run finishes, and the next new country after that gets its own three.
+        static int _newCountrySpeaking;
+
+        // One ring per burst: a batch (or reconnect backlog) with several needed spots plays once.
+        private void PlayNewCountrySpotAlert()
+        {
+            string sound = Properties.Settings.Default.ClusterNewCountrySound;
+
+            if (VoiceAlerts.IsVoiceName(sound))
+            {
+                if (System.Threading.Interlocked.CompareExchange(ref _newCountrySpeaking, 1, 0) != 0)
+                    return;   // still speaking the last one
+
+                PlayClusterAlertSound(sound, NewCountrySpokenRepeats,
+                    () => System.Threading.Interlocked.Exchange(ref _newCountrySpeaking, 0));
+                return;
+            }
+
+            var now = DateTime.UtcNow;
+            if ((now - _lastNewCountryAlertUtc).TotalSeconds < 3) return;
+            _lastNewCountryAlertUtc = now;
+            PlayClusterAlertSound(sound);
+        }
+
+        // Same arrival test as the new-country alert, but for a worked-but-unconfirmed-on-LoTW spot.
+        private bool ClusterSpotQualifiesForUnconfirmedAlert(ClusterSpotViewItem item)
+        {
+            if (item == null || !item.IsUnconfirmedCountry) return false;
+            if (!Properties.Settings.Default.ClusterUnconfirmedSoundOn) return false;
+            if (!IsClusterModeEnabled(item.Mode)) return false;
+            if (!ClusterSpotArrivedWhileConnected(item)) return false;
+
+            if (item.UnixTime <= 0 ||
+                item.UnixTime < DateTimeOffset.UtcNow.ToUnixTimeSeconds() - (clusterLastMinutesFilterValue * 60L))
+                return false;
+
+            string mode = clusterLiveScaleOn
+                ? (clusterPreLiveScaleBandFilterMode ?? "PreSelected")
+                : (Properties.Settings.Default.ClusterBandFilterMode ?? "PreSelected");
+            if (string.Equals(mode, "All", StringComparison.OrdinalIgnoreCase)) return true;
+            string band = NormalizeClusterBandKey(item.BandText);
+            if (string.Equals(mode, "Active", StringComparison.OrdinalIgnoreCase))
+            {
+                string active = NormalizeClusterBandKey(TB_Band != null ? TB_Band.Text : string.Empty);
+                return !string.IsNullOrWhiteSpace(active) && string.Equals(active, band, StringComparison.OrdinalIgnoreCase);
+            }
+            return GetEnabledClusterBands().Contains(band);
+        }
+
+        private void PlayUnconfirmedSpotAlert()
+        {
+            var now = DateTime.UtcNow;
+            if ((now - _lastUnconfirmedAlertUtc).TotalSeconds < 3) return;
+            _lastUnconfirmedAlertUtc = now;
+            PlayClusterAlertSound(Properties.Settings.Default.ClusterUnconfirmedSound);
+        }
+
+        // ── Alerts: the watch list ──────────────────────────────────────────────────
+        // The callsigns typed into the Alerts window, kept as one comma-separated line in the settings.
+        // Matching uses the log's own identity rule, so 4Z5SL also catches 4Z5SL/M and 4Z5SL/P — but not
+        // 4X/4Z5SL, which is a different operation in a different country.
+
+        internal List<string> GetClusterAlertCallsigns()
+        {
+            var list = new List<string>();
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            string raw = Properties.Settings.Default.ClusterAlertCallsigns ?? string.Empty;
+            foreach (string part in raw.Split(new[] { ',', ';', '\n', '\r', '\t', ' ' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                string call = part.Trim().ToUpperInvariant();
+                if (call.Length == 0 || !seen.Add(call)) continue;
+                list.Add(call);
+            }
+            return list;
+        }
+
+        // The set every spot is matched against: identity BASES, so the stroke-suffix rule is applied
+        // once here instead of on each of 1500 spots. Cleared (and rebuilt) when the list is edited.
+        private HashSet<string> GetClusterAlertCallSet()
+        {
+            // Read into a local first: the spots are parsed on the websocket thread while an edit in
+            // the Alerts window clears this field on the UI thread, and returning the field itself
+            // could hand back the null that lands between the two.
+            var set = _clusterAlertCalls;
+            if (set == null)
+            {
+                set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (string call in GetClusterAlertCallsigns())
+                    set.Add(CallsignIdentity.Base(call));
+                _clusterAlertCalls = set;
+            }
+            return set;
+        }
+
+        internal bool IsClusterAlertCallsign(string callsign)
+        {
+            if (string.IsNullOrWhiteSpace(callsign)) return false;
+            var set = GetClusterAlertCallSet();
+            if (set.Count == 0) return false;
+            return set.Contains(CallsignIdentity.Base(callsign.Trim()));
+        }
+
+        // Called by the Alerts window after every edit. The whole spot buffer is re-marked, so a callsign
+        // typed in now also catches the spots that arrived before it was typed.
+        internal void SetClusterAlertCallsigns(IEnumerable<string> calls)
+        {
+            SetClusterAlertCallsigns(calls, GetClusterAlertCallModes());
+        }
+
+        internal void SetClusterAlertCallsigns(IEnumerable<string> calls, IDictionary<string, string> callModes)
+        {
+            var list = new List<string>();
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (string c in (calls ?? Enumerable.Empty<string>()))
+            {
+                string call = (c ?? string.Empty).Trim().ToUpperInvariant();
+                if (call.Length == 0 || !seen.Add(call)) continue;
+                list.Add(call);
+            }
+
+            // Only callsigns still on the list, and only the ones asking for one mode: a call taken off
+            // takes its answer with it, so putting it back later starts from the plain any-mode watch
+            // everybody gets.
+            var pairs = new List<string>();
+            var pairsSeen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (callModes != null)
+                foreach (var kv in callModes)
+                {
+                    string call = (kv.Key ?? string.Empty).Trim().ToUpperInvariant();
+                    string mode = (kv.Value ?? string.Empty).Trim().ToUpperInvariant();
+                    if (call.Length == 0 || mode.Length == 0) continue;
+                    if (string.Equals(mode, ClusterAlertAnyMode, StringComparison.OrdinalIgnoreCase)) continue;
+                    if (!seen.Contains(call) || !pairsSeen.Add(call)) continue;
+                    pairs.Add(call + "=" + mode);
+                }
+
+            Properties.Settings.Default.ClusterAlertCallsigns = string.Join(",", list);
+            Properties.Settings.Default.ClusterAlertCallsignModes = string.Join(",", pairs);
+            try { Properties.Settings.Default.Save(); } catch (System.Exception swallowed) { Log.Swallow(swallowed); }
+
+            _clusterAlertCalls = null;   // rebuilt on the next match
+            _clusterAlertCallModes = null;
+            RemarkClusterAlertSpots();
+            UpdateClusterAlertsCount();   // the number on the bell follows the list
+        }
+
+        // ── Alerts: the mode each watched callsign is wanted on ──────────────────────
+        // A watched callsign normally reaches the operator whatever mode it is spotted on - that is what
+        // a watch is for. But a man who only works SSB does not want his watched call ringing on FT8
+        // (4X1ZQ, 2026-11-21), so every line of the list carries a mode: "Any", or one of the modes the
+        // cluster knows. "Any" is how a line starts and how the list behaved before the column existed.
+        // A line asking for CW rings on CW and on nothing else - and it rings even when CW is unticked
+        // in the cluster window, because the line itself already says which mode is wanted.
+        //
+        // Kept as a second comma-separated line of CALL=MODE pairs, holding only the lines that ask for
+        // one mode; an empty setting - what every existing installation has - means Any throughout.
+        internal const string ClusterAlertAnyMode = "Any";
+        Dictionary<string, string> _clusterAlertCallModes = null;   // identity base -> mode, upper case
+
+        // The pairs as they are stored: keyed by the callsign as it is written on the list, for the
+        // Alerts window to fill its boxes from.
+        internal Dictionary<string, string> GetClusterAlertCallModes()
+        {
+            var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            string raw = Properties.Settings.Default.ClusterAlertCallsignModes ?? string.Empty;
+            foreach (string part in raw.Split(new[] { ',', ';', '\n', '\r', '\t', ' ' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                int eq = part.IndexOf('=');
+                if (eq <= 0) continue;
+                string call = part.Substring(0, eq).Trim().ToUpperInvariant();
+                string mode = part.Substring(eq + 1).Trim().ToUpperInvariant();
+                if (call.Length == 0 || mode.Length == 0) continue;
+                map[call] = mode;
+            }
+            return map;
+        }
+
+        // Identity bases, like the watch list itself, so 4Z5SL/M answers for 4Z5SL here too.
+        private Dictionary<string, string> GetClusterAlertCallModeSet()
+        {
+            var map = _clusterAlertCallModes;
+            if (map == null)
+            {
+                map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var kv in GetClusterAlertCallModes())
+                    map[CallsignIdentity.Base(kv.Key)] = kv.Value;
+                _clusterAlertCallModes = map;
+            }
+            return map;
+        }
+
+        // The mode this watched callsign is wanted on, or null for any mode.
+        private string ClusterAlertCallMode(string callsign)
+        {
+            if (string.IsNullOrWhiteSpace(callsign)) return null;
+            var map = GetClusterAlertCallModeSet();
+            if (map.Count == 0) return null;
+            string mode;
+            return map.TryGetValue(CallsignIdentity.Base(callsign.Trim()), out mode) ? mode : null;
+        }
+
+        // ── Alerts: the Mode alert boxes ─────────────────────────────────────────────
+        // The modes ticked under "Mode alert" in the Alerts window. A spot on one of them is treated
+        // exactly like a spot for a watched callsign (user, 2026-10-25): it rings the Alerts sound, is
+        // framed in purple, sorted to the top, and pinned above the table when the table hides it.
+        // Kept as one comma-separated line, in the same words as the cluster's own mode boxes.
+
+        internal HashSet<string> GetClusterAlertModes()
+        {
+            var set = _clusterAlertModes;
+            if (set == null)
+            {
+                set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                string raw = Properties.Settings.Default.ClusterAlertModes ?? string.Empty;
+                foreach (string part in raw.Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries))
+                {
+                    string mode = part.Trim().ToUpperInvariant();
+                    if (mode.Length > 0) set.Add(mode);
+                }
+                _clusterAlertModes = set;
+            }
+            return set;
+        }
+
+        internal void SetClusterAlertModes(IEnumerable<string> modes)
+        {
+            var list = (modes ?? Enumerable.Empty<string>())
+                .Select(m => (m ?? string.Empty).Trim().ToUpperInvariant())
+                .Where(m => m.Length > 0)
+                .Distinct()
+                .ToList();
+
+            Properties.Settings.Default.ClusterAlertModes = string.Join(",", list);
+            try { Properties.Settings.Default.Save(); } catch (System.Exception swallowed) { Log.Swallow(swallowed); }
+
+            _clusterAlertModes = null;   // rebuilt on the next match
+            RemarkClusterAlertSpots();
+            UpdateClusterAlertsCount();   // the number on the bell counts the ticked modes too
+        }
+
+        private bool IsClusterAlertMode(string mode)
+        {
+            string m = (mode ?? string.Empty).Trim();
+            if (m.Length == 0) return false;
+            return GetClusterAlertModes().Contains(m);
+        }
+
+        // A watched callsign OR a ticked mode. IsAlertCallsign carries both, so everything that
+        // frames, pins and rings for a watched callsign does the same for a ticked mode.
+        //
+        // A watched callsign asking for one mode counts on that mode only; on any other it is an
+        // ordinary spot the table's own filters deal with, exactly as if it had never been watched.
+        private bool IsClusterAlertSpot(string callsign, string mode)
+        {
+            if (IsClusterAlertCallsign(callsign))
+            {
+                string wanted = ClusterAlertCallMode(callsign);
+                if (string.IsNullOrEmpty(wanted)) return true;
+                if (string.Equals(wanted, (mode ?? string.Empty).Trim(), StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+
+            return IsClusterAlertMode(mode);
+        }
+
+        // The radio's frequency as the log shows it, in MHz; 0 when there is none.
+        private double ClusterRadioFreqMhz()
+        {
+            double mhz = 0;
+            string text = TB_Frequency == null ? null : TB_Frequency.Text;
+            double.TryParse((text ?? string.Empty).Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out mhz);
+            return mhz;
+        }
+
+        // The same half-kHz the on-frequency tint uses.
+        private static bool IsClusterSpotOnFreq(ClusterSpotViewItem spot, double radioMhz)
+        {
+            return spot != null && spot.FreqMhz > 0 && radioMhz > 0
+                   && Math.Abs(spot.FreqMhz - radioMhz) * 1000.0 <= 0.5;
+        }
+
+        private static string ClusterSpotKeysSig(IEnumerable<ClusterSpotViewItem> spots)
+        {
+            return string.Join("|", spots.Select(x => x.SpotKey ?? string.Empty));
+        }
+
+        private bool HasClusterAlerts()
+        {
+            return GetClusterAlertCallSet().Count > 0 || GetClusterAlertModes().Count > 0;
+        }
+
+        // The whole spot buffer is re-marked, so a change made now also catches the spots that
+        // arrived before it.
+        private void RemarkClusterAlertSpots()
+        {
+            if (clusterAllSpots != null)
+                foreach (var spot in clusterAllSpots)
+                    spot.IsAlertCallsign = IsClusterAlertSpot(spot.DXCallsign, spot.Mode);
+            RefreshClusterVisibleSpots();
+        }
+
+        // ── Alerts strip: the watched spots the table is not showing ─────────────────────────
+        // One line per such spot, directly above the table and outside it, framed in purple and lined up
+        // with the table's own columns (each cell follows its column's live width, so the strip stays in
+        // step when a column is dragged wider). Empty -> collapsed, and the window looks as it always did.
+
+        private FrameworkElement BuildClusterAlertStrip()
+        {
+            clusterAlertStrip = new StackPanel
+            {
+                Orientation = Orientation.Vertical,
+                Visibility = Visibility.Collapsed,
+                Margin = new Thickness(0, 1, 0, 1)
+            };
+            // The table's own text size, so a pinned line reads as one of its rows.
+            TextElement.SetFontSize(clusterAlertStrip, 13);
+
+            // More pinned lines than fit get a scroll bar of their own, never a cap: an alert that is
+            // not on screen is no alert. MaxHeight follows the table's height (see the grid's SizeChanged).
+            clusterAlertStripScroller = new ScrollViewer
+            {
+                Content = clusterAlertStrip,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+                Focusable = false,
+                MaxHeight = 150
+            };
+            return clusterAlertStripScroller;
+        }
+
+        // EVERY ALERT IN SIGHT, ALWAYS (user, 2026-10-25). The strip holds two kinds of line: alert
+        // spots the table's filters leave out, and alert rows that ARE in the table but have scrolled
+        // out of its window - in Live Scale a row sits at its own frequency, and dragging the list moved
+        // it off the edge. Such a row is pinned until it scrolls back into view.
+        //
+        // Run after layout and coalesced: it is asked on every scroll, and the strip changing height
+        // changes the rows' window and asks again. That settles - a taller strip can only push rows out,
+        // a shorter one only bring them back - and the strip is rebuilt only when its lines change.
+        private void RequestClusterAlertStripUpdate()
+        {
+            if (_clusterAlertStripUpdatePending || clusterAlertStrip == null) return;
+            _clusterAlertStripUpdatePending = true;
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                _clusterAlertStripUpdatePending = false;
+                try { UpdateClusterAlertStrip(); }
+                catch (System.Exception swallowed) { Log.Swallow(swallowed); }
+            }), System.Windows.Threading.DispatcherPriority.Loaded);
+        }
+
+        private void UpdateClusterAlertStrip()
+        {
+            if (clusterAlertStrip == null) return;
+
+            var spots = new List<ClusterSpotViewItem>();
+            if (clusterHiddenAlertSpots != null) spots.AddRange(clusterHiddenAlertSpots);
+            if (clusterVisibleSpots != null && clusterSpotsDataGrid != null)
+                foreach (var spot in clusterVisibleSpots)
+                    if (spot.IsAlertCallsign && !IsClusterRowInView(spot))
+                        spots.Add(spot);
+            spots = spots.OrderByDescending(s => s.UnixTime).ToList();
+
+            var shown = clusterAlertStripSpots ?? new List<ClusterSpotViewItem>();
+            if (shown.SequenceEqual(spots)) return;   // nothing changed: no rebuild, no new layout pass
+            RefreshClusterAlertStrip(spots);
+        }
+
+        // Whole row inside the table's window (a few pixels of slack). A row with no container has been
+        // virtualized away, which means it is nowhere near the window.
+        private bool IsClusterRowInView(ClusterSpotViewItem spot)
+        {
+            var row = clusterSpotsDataGrid.ItemContainerGenerator.ContainerFromItem(spot) as DataGridRow;
+            if (row == null || !row.IsVisible) return false;
+
+            var sv = clusterSpotsScrollViewer;
+            var rowsWindow = sv == null ? null : sv.Template.FindName("PART_ScrollContentPresenter", sv) as FrameworkElement;
+            if (rowsWindow == null) return true;
+
+            try
+            {
+                double top = row.TransformToVisual(rowsWindow).Transform(new Point(0, 0)).Y;
+                const double slack = 3;
+                return top >= -slack && top + row.ActualHeight <= rowsWindow.ActualHeight + slack;
+            }
+            catch (System.Exception swallowed) { Log.Swallow(swallowed); return true; }
+        }
+
+        private void RefreshClusterAlertStrip(List<ClusterSpotViewItem> spots)
+        {
+            clusterAlertStripSpots = spots;
+            if (clusterAlertStrip == null) return;
+
+            clusterAlertStrip.Children.Clear();
+            if (spots == null || spots.Count == 0 || clusterSpotsGrid == null)
+            {
+                clusterAlertStrip.Visibility = Visibility.Collapsed;
+                return;
+            }
+
+            foreach (var spot in spots)
+                clusterAlertStrip.Children.Add(BuildClusterAlertStripRow(spot));
+            clusterAlertStrip.Visibility = Visibility.Visible;
+        }
+
+        private FrameworkElement BuildClusterAlertStripRow(ClusterSpotViewItem spot)
+        {
+            var cells = new StackPanel { Orientation = Orientation.Horizontal };
+            foreach (var col in clusterSpotsGrid.Columns.OrderBy(c => c.DisplayIndex))
+            {
+                string key;
+                if (!clusterColumnKeys.TryGetValue(col, out key)) continue;
+
+                var holder = new Border
+                {
+                    Padding = new Thickness(2, 0, 2, 0),
+                    ClipToBounds = true,
+                    Child = BuildClusterAlertStripCell(key)
+                };
+                // The column's live width, so the strip stays lined up with the table through a resize
+                // or a column drag without anything having to notice that it happened.
+                holder.SetBinding(FrameworkElement.WidthProperty,
+                                  new System.Windows.Data.Binding("ActualWidth") { Source = col });
+                cells.Children.Add(holder);
+            }
+
+            var frame = new Border
+            {
+                BorderBrush = new SolidColorBrush(Color.FromRgb(0xAA, 0x00, 0xFF)),   // the watch-list purple
+                BorderThickness = new Thickness(2),
+                Padding = new Thickness(0, 1, 0, 1),
+                Margin = new Thickness(0, 0, 0, 1),
+                HorizontalAlignment = HorizontalAlignment.Left,
+                DataContext = spot,
+                // No pointer of its own: it takes the list's (see SetClusterListCursor), so in Live
+                // Scale it wears the drag pointer like the rest of the list.
+                ToolTip = "An alert, pinned here so you can see it. Double-click to tune to it.",
+                Child = cells
+            };
+            frame.SetResourceReference(Border.BackgroundProperty, "GridRowBg");
+            frame.MouseLeftButtonDown += (s, e) =>
+            {
+                if (e.ClickCount == 2) TuneToClusterSpot(spot);   // same as double-clicking a row
+            };
+            return frame;
+        }
+
+        // One cell of a strip line, built to look exactly like the same column's cell in the table.
+        // The spot is the line's DataContext, so these are the same bindings the table columns use.
+        private FrameworkElement BuildClusterAlertStripCell(string columnKey)
+        {
+            if (columnKey == "Flag")
+            {
+                var flag = new System.Windows.Controls.Image
+                {
+                    Width = 24,
+                    Height = 16,
+                    Stretch = Stretch.Uniform,
+                    HorizontalAlignment = HorizontalAlignment.Center
+                };
+                flag.SetBinding(System.Windows.Controls.Image.SourceProperty, new System.Windows.Data.Binding("FlagPath"));
+                return flag;
+            }
+
+            var text = new TextBlock { VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
+            switch (columnKey)
+            {
+                case "DX":
+                    text.SetBinding(TextBlock.TextProperty, new System.Windows.Data.Binding("DXCallsign"));
+                    text.SetBinding(TextBlock.FontWeightProperty, new System.Windows.Data.Binding("DXFontWeight"));
+                    text.SetBinding(TextBlock.ForegroundProperty, new System.Windows.Data.Binding("DXForeground"));
+                    text.SetBinding(TextBlock.BackgroundProperty, new System.Windows.Data.Binding("DXBackground"));
+                    break;
+                case "Freq":
+                    text.SetBinding(TextBlock.TextProperty, new System.Windows.Data.Binding("FreqDisplayText"));
+                    text.SetBinding(TextBlock.ForegroundProperty, new System.Windows.Data.Binding("FreqForeground"));
+                    text.FontWeight = FontWeights.Bold;
+                    break;
+                case "Mode":
+                    text.SetBinding(TextBlock.TextProperty, new System.Windows.Data.Binding("Mode"));
+                    text.SetBinding(TextBlock.ForegroundProperty, new System.Windows.Data.Binding("ModeForeground"));
+                    text.SetBinding(TextBlock.FontWeightProperty, new System.Windows.Data.Binding("ModeFontWeight"));
+                    text.TextAlignment = TextAlignment.Center;
+                    text.HorizontalAlignment = HorizontalAlignment.Center;
+                    break;
+                case "UTC":
+                    text.SetBinding(TextBlock.TextProperty, new System.Windows.Data.Binding("TimeUtc"));
+                    text.TextAlignment = TextAlignment.Center;
+                    text.HorizontalAlignment = HorizontalAlignment.Center;
+                    text.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
+                    break;
+                case "Spotter":
+                    text.SetBinding(TextBlock.TextProperty, new System.Windows.Data.Binding("SpotterCallsign"));
+                    text.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
+                    break;
+                case "Country":
+                    text.SetBinding(TextBlock.TextProperty, new System.Windows.Data.Binding("Country"));
+                    text.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
+                    break;
+                default:   // Comment
+                    text.SetBinding(TextBlock.TextProperty, new System.Windows.Data.Binding("Comment"));
+                    text.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
+                    break;
+            }
+            return text;
+        }
+
+        // The bell under "Latest". One window only — clicking the bell again brings it forward.
+        private void OpenClusterAlertsWindow()
+        {
+            if (clusterAlertsWindow != null)
+            {
+                clusterAlertsWindow.Activate();
+                return;
+            }
+            clusterAlertsWindow = new ClusterAlertsWindow(this);
+            clusterAlertsWindow.Closed += (s, e) => clusterAlertsWindow = null;
+            clusterAlertsWindow.Show();
+        }
+
+        // A spot for a watched callsign. Unlike the other two alerts this one asks nothing about band or
+        // mode: the operator named the station, so where it turns up is not a reason to stay quiet. The
+        // clock still applies — the same "Last N min" window the table shows.
+        //
+        // ITS OWN SWITCH AND ITS OWN SOUND (user, 2026-09-03). It used to follow the new-country switch,
+        // which tied two unrelated things together: a man who does not want to be told about new
+        // countries was also silently deprived of the alerts he had typed in himself. They are separate
+        // settings now, and the Alerts sound is a different one, so the ear can tell them apart.
+        private bool ClusterSpotQualifiesForAlertCallsignAlert(ClusterSpotViewItem item)
+        {
+            if (item == null || !item.IsAlertCallsign) return false;
+            if (!Properties.Settings.Default.ClusterAlertCallSoundOn) return false;
+            if (!ClusterSpotArrivedWhileConnected(item)) return false;
+
+            return item.UnixTime > 0 &&
+                   item.UnixTime >= DateTimeOffset.UtcNow.ToUnixTimeSeconds() - (clusterLastMinutesFilterValue * 60L);
+        }
+
+        // Its own sound, and its own three-second throttle so a burst rings once.
+        private void PlayAlertCallsignAlert()
+        {
+            var now = DateTime.UtcNow;
+            if ((now - _lastAlertCallsignAlertUtc).TotalSeconds < 3) return;
+            _lastAlertCallsignAlertUtc = now;
+            PlayClusterAlertSound(Properties.Settings.Default.ClusterAlertCallSound);
+        }
+
+        // Plays the alert sound named in Options → General. A *.wav name plays from C:\Windows\Media,
+        // anything else is one of the five system sounds. Also used by the options page's Test button,
+        // hence static. This overload uses the saved output device.
+        static System.Media.SoundPlayer _clusterAlertWavPlayer;   // kept alive so playback isn't GC-cut
+
+        internal static void PlayClusterAlertSound(string name)
+            => PlayClusterAlertSound(name, Properties.Settings.Default.SoundOutputDevice);
+
+        // times: how many times the sound is played, one after the other. onFinished (may be null)
+        // runs once the last one has finished, on a background thread.
+        internal static void PlayClusterAlertSound(string name, int times, Action onFinished)
+            => PlayClusterAlertSound(name, Properties.Settings.Default.SoundOutputDevice, times, onFinished);
+
+        // deviceName empty/default -> the Windows default device (original behavior). A specific device
+        // (e.g. the speakers, chosen so alerts don't go down a USB radio codec) needs a WAV to target it,
+        // so a system-sound name is mapped to a comparable Windows\Media WAV in that case.
+        internal static void PlayClusterAlertSound(string name, string deviceName)
+            => PlayClusterAlertSound(name, deviceName, 1, null);
+
+        internal static void PlayClusterAlertSound(string name, string deviceName, int times, Action onFinished)
+        {
+            try
+            {
+                string n = (name ?? string.Empty).Trim();
+                uint deviceId = WaveOutPlayer.ResolveDeviceId(deviceName);
+                bool specificDevice = !string.IsNullOrWhiteSpace(deviceName) && deviceId != 0xFFFFFFFF;
+
+                if (specificDevice)
+                {
+                    string wav = ResolveAlertWavPath(n);
+                    if (wav != null) { WaveOutPlayer.Play(wav, deviceId, times, onFinished); return; }
+                    // No WAV available -> fall through to default-device playback below.
+                }
+
+                // A spoken alert ("New country") is a WAV in the program's own data folder, made
+                // on first use by Windows' speech engine. If this PC has no usable voice we fall
+                // through to the chime below rather than letting the alert go silent.
+                if (VoiceAlerts.IsVoiceName(n))
+                {
+                    string voice = VoiceAlerts.WavPathFor(n);
+                    if (voice != null) { PlayWavOnDefaultDevice(voice, times, onFinished); return; }
+                }
+
+                if (n.EndsWith(".wav", StringComparison.OrdinalIgnoreCase))
+                {
+                    string path = System.IO.Path.Combine(
+                        Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Media", n);
+                    if (System.IO.File.Exists(path))
+                    {
+                        PlayWavOnDefaultDevice(path, times, onFinished);
+                        return;
+                    }
+                    // fall through to the default chime if the file vanished
+                }
+                switch (n)
+                {
+                    case "Beep": System.Media.SystemSounds.Beep.Play(); break;
+                    case "Exclamation": System.Media.SystemSounds.Exclamation.Play(); break;
+                    case "Question": System.Media.SystemSounds.Question.Play(); break;
+                    case "Critical": System.Media.SystemSounds.Hand.Play(); break;
+                    default: System.Media.SystemSounds.Asterisk.Play(); break;   // "Chime"
+                }
+                if (onFinished != null) onFinished();   // nothing to wait for; release the caller
+            }
+            catch (System.Exception swallowed)
+            {
+                Log.Swallow(swallowed);
+                // The caller may be holding a "still playing" flag on the strength of this call.
+                // Releasing it here is what stops one failed alert from silencing all the rest.
+                if (onFinished != null) onFinished();
+            }
+        }
+
+        // Plays a WAV on the Windows default device, optionally several times over. One play with
+        // nothing waiting on it keeps the old fire-and-forget path; a repeat run needs a thread of
+        // its own, because waiting for each play to end is the only way to start the next one
+        // cleanly and that must not happen on the UI thread.
+        static void PlayWavOnDefaultDevice(string path, int times, Action onFinished)
+        {
+            if (times <= 1 && onFinished == null)
+            {
+                _clusterAlertWavPlayer = new System.Media.SoundPlayer(path);
+                _clusterAlertWavPlayer.Play();   // async; no blocking of the UI thread
+                return;
+            }
+
+            System.Threading.Tasks.Task.Run(() =>
+            {
+                try
+                {
+                    using (var player = new System.Media.SoundPlayer(path))
+                    {
+                        player.Load();
+                        for (int i = 0; i < Math.Max(1, times); i++)
+                        {
+                            if (i > 0) System.Threading.Thread.Sleep(WaveOutPlayer.RepeatGapMs);
+                            player.PlaySync();
+                        }
+                    }
+                }
+                catch (System.Exception swallowed) { Log.Swallow(swallowed); }
+                finally { if (onFinished != null) onFinished(); }
+            });
+        }
+
+        // A playable WAV path for a sound name, or null if none exists. A *.wav name resolves in
+        // C:\Windows\Media; the five system-sound names map to a comparable Windows\Media WAV so they
+        // can still be routed to a chosen device (System.Media system sounds can't target a device).
+        static string ResolveAlertWavPath(string n)
+        {
+            // The spoken alerts live in our own folder, not Windows\Media.
+            if (VoiceAlerts.IsVoiceName(n)) return VoiceAlerts.WavPathFor(n);
+
+            string mediaDir = System.IO.Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Media");
+            string file;
+            if (n.EndsWith(".wav", StringComparison.OrdinalIgnoreCase))
+                file = n;
+            else
+                switch (n)
+                {
+                    case "Beep": file = "Windows Ding.wav"; break;
+                    case "Exclamation": file = "Windows Exclamation.wav"; break;
+                    case "Question": file = "Windows Ding.wav"; break;
+                    case "Critical": file = "Windows Critical Stop.wav"; break;
+                    default: file = "Windows Notify.wav"; break;   // "Chime"
+                }
+            string path = System.IO.Path.Combine(mediaDir, file);
+            return System.IO.File.Exists(path) ? path : null;
+        }
+    }
+}

@@ -538,7 +538,8 @@ namespace HolyLogger
             }
         }
 
-private async void DeleteSelectedQsos(List<QSO> picked)
+
+        private async void DeleteSelectedQsos(List<QSO> picked)
         {
             if (picked == null || picked.Count == 0) return;
 

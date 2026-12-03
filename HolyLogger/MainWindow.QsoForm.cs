@@ -1010,7 +1010,8 @@ namespace HolyLogger
                 //    }
                 //}
 
-// The frequency/band check is no longer here. Whether a QSO must sit on a real amateur band
+
+                // The frequency/band check is no longer here. Whether a QSO must sit on a real amateur band
                 // is its own opt-in setting ("Validate for HAM frequency"), enforced as a soft warning in
                 // ConfirmHamFrequencyBeforeSave on Add (F1) — independent of this general validation flag.
                 // Still refresh the status so the frequency box keeps the right border colour (red = CAT
