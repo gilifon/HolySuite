@@ -1,0 +1,499 @@
+﻿using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Collections.ObjectModel;
+using System.ComponentModel;
+using Microsoft.Win32;
+using System.Collections.Specialized;
+using System.Threading;
+using System.Net;
+using System.Xml.Linq;
+using System.Net.Http;
+using System.Threading.Tasks;
+using DXCCManager;
+using HolyParser;
+using System.Diagnostics;
+using System.Net.Cache;
+using System.Globalization;
+using Blue.Windows;
+using System.Windows.Media.Imaging;
+using System.Runtime.InteropServices;
+using System.Windows.Threading;
+using System.Windows.Documents;
+using System.Net.NetworkInformation;
+using System.Windows.Media;
+using System.Net.Sockets;
+using System.Net.WebSockets;
+using System.Windows.Controls.Primitives;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
+using System.Text.RegularExpressions;
+using System.Data.SQLite;
+
+namespace HolyLogger
+{
+    // Looking a callsign up on QRZ.com: the connection, one callsign, and the whole log.
+    public partial class MainWindow
+    {
+        // Tracks the last known QRZ.com connection state, so the QRZ icon's click can branch:
+        // connected -> normal QRZ lookup; not connected -> open the QRZ Service options page.
+        private bool _qrzConnected = true;
+
+        // The state that icon shows, readable from the other windows: their right-click "Open QRZ
+        // Page" is offered only while there is a QRZ session to open a page with. UI thread only -
+        // it walks the window list.
+        internal static bool QrzIsConnected()
+        {
+            if (Application.Current == null) return false;
+            foreach (Window w in Application.Current.Windows)
+                if (w is MainWindow) return ((MainWindow)w)._qrzConnected;
+            return false;
+        }
+
+        // Callsigns that QRZ returned no data for — skip them on subsequent service runs this session.
+        private readonly HashSet<string> _qrzNoData = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        // Reflects QRZ.com connectivity on the main-window QRZ icon: the normal blue globe
+        // (Images/qrz.png) when we have a working QRZ session, or the grayed globe + red "!" badge
+        // (Images/qrz_off.png) when there is no connection to QRZ.com. Safe to call from any thread.
+        private void SetQrzConnected(bool connected)
+        {
+            if (!Dispatcher.CheckAccess())
+            {
+                Dispatcher.BeginInvoke(new Action(() => SetQrzConnected(connected)));
+                return;
+            }
+            _qrzConnected = connected;
+            QRZBtn.Source = connected ? qrz_on_path : qrz_off_path;
+            QRZBtn.ToolTip = connected
+                ? "Get Data from QRZ.com and open the callsign's QRZ.com page"
+                : "No connection to QRZ.com — QRZ lookups are unavailable";
+            // The red "!" badge appears over the icon only when there is no QRZ.com connection.
+            QrzNoConnBadge.Visibility = connected ? Visibility.Collapsed : Visibility.Visible;
+        }
+
+        // "Not found: <call>" is QRZ's answer about the callsign. Any other error is about the session
+        // itself - "Session Timeout", "Invalid session key" - and a new login is the cure.
+        private static bool IsQrzSessionError(string errorText)
+        {
+            return !string.IsNullOrWhiteSpace(errorText)
+                && !errorText.TrimStart().StartsWith("Not found", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private async void GetQrzData(bool isRetry = false)
+        {
+            // Snapshot the lookup revision up front. Typing another character, and clearing the form
+            // with F9 or Add-with-F1 (both empty the DX-callsign box, which bumps this counter), all
+            // change it — so a QRZ response that comes back after the operator has moved on is
+            // discarded instead of writing stale ITU/CQ zones, name, etc. onto a cleared/different
+            // callsign. This mirrors the revision guard already used for the QRZ photo below.
+            int revisionAtStart = callsignLookupRevision;
+
+            if (string.IsNullOrWhiteSpace(SessionKey) && isNetworkAvailable)
+            {
+                // Await the login instead of blocking the UI thread on a synchronous web request.
+                _SessionKey = await Helper.LoginToQRZAsync();
+            }
+            if (!string.IsNullOrWhiteSpace(SessionKey) && !string.IsNullOrWhiteSpace(TB_DXCallsign.Text) && TB_DXCallsign.Text.Trim().Length >=3)
+            {
+                string dxcall = TB_DXCallsign.Text.Trim();
+                string bare_dxcall = Services.getBareCallsign(dxcall);
+
+                try
+                {
+                    string baseRequest = "https://xmldata.qrz.com/xml/current/?s=";
+                    // Started on a background thread, not here. Awaiting is not enough on .NET Framework:
+                    // the proxy for a request is resolved on whichever thread STARTS it, before the call
+                    // goes off on its own. With "automatically detect proxy settings" on - the Windows
+                    // default, and what hotel and club networks run - that resolution can take a moment,
+                    // and this method runs on every callsign the operator types. The startup code dodges
+                    // the same trap for the QRZ login; this is the typing path, where it matters more.
+                    var response = await Task.Run(() => _sharedHttpClient.GetAsync(baseRequest + SessionKey + ";callsign=" + bare_dxcall));
+                    var responseFromServer = await response.Content.ReadAsStringAsync();
+                    XDocument xDoc = XDocument.Parse(responseFromServer);
+                    XNamespace ns = xDoc.Root.GetDefaultNamespace();
+
+                    if (revisionAtStart == callsignLookupRevision && !string.IsNullOrWhiteSpace(SessionKey) && !string.IsNullOrWhiteSpace(TB_DXCallsign.Text) && (dxcall == TB_DXCallsign.Text.Trim()))
+                    {
+                        IEnumerable<XElement> xref = xDoc.Root.Descendants(ns + "xref");
+                        IEnumerable<XElement> call = xDoc.Root.Descendants(ns + "call");
+                        IEnumerable<XElement> error = xDoc.Root.Descendants(ns + "Error");
+
+                        if (call.Count() > 0 || xref.Count() > 0)
+                        {
+                            IEnumerable<XElement> fname = xDoc.Root.Descendants(ns + "fname");
+                            if (fname.Count() > 0)
+                                FName = fname.FirstOrDefault().Value;
+                            else
+                                FName = "";
+
+                            IEnumerable<XElement> lname = xDoc.Root.Descendants(ns + "name");
+                            if (lname.Count() > 0)
+                                FName += " " + lname.FirstOrDefault().Value;
+
+                            //****************** AZIMUTH *****************//
+                            IEnumerable<XElement> lat = xDoc.Root.Descendants(ns + "lat");
+                            if (lat.Count() > 0)
+                                QRZLat = lat.FirstOrDefault().Value;
+
+                            IEnumerable<XElement> lon = xDoc.Root.Descendants(ns + "lon");
+                            if (lon.Count() > 0)
+                                QRZLon = lon.FirstOrDefault().Value;
+
+                            IEnumerable<XElement> grid = xDoc.Root.Descendants(ns + "grid");
+                            if (grid.Count() > 0)
+                                QRZGrid = grid.FirstOrDefault().Value.ToUpper();
+
+                            // Override the offline (cty.dat) zones with QRZ ONLY when QRZ actually
+                            // provides them. Many records (e.g. DXpeditions like VP6D) carry no
+                            // zone fields; blanking them here would wipe the good cty.dat values.
+                            XElement ituEl = xDoc.Root.Descendants(ns + "ituzone").FirstOrDefault();
+                            if (ituEl != null && !string.IsNullOrWhiteSpace(ituEl.Value))
+                                TB_ITUZone.Text = ituEl.Value.Trim();
+                            XElement cqEl = xDoc.Root.Descendants(ns + "cqzone").FirstOrDefault();
+                            if (cqEl != null && !string.IsNullOrWhiteSpace(cqEl.Value))
+                                TB_CQZone.Text = cqEl.Value.Trim();
+
+                            IEnumerable<XElement> stateEl = xDoc.Root.Descendants(ns + "state");
+                            TB_State.Text = stateEl.Count() > 0 ? stateEl.FirstOrDefault().Value.Trim() : string.Empty;
+
+                            // The station's town. QRZ has no field called "qth": its mailing address is
+                            // split into addr1 (house number and street) and addr2 (the city), so addr2
+                            // is what ADIF calls QTH. Nothing extra is requested for it - the lookup
+                            // already returns the whole record.
+                            XElement qthEl = xDoc.Root.Descendants(ns + "addr2").FirstOrDefault();
+                            TB_QTH.Text = qthEl != null ? qthEl.Value.Trim() : string.Empty;
+
+                            SetAzimuth();
+                            SetDXLocator(QRZGrid);
+                            //*************************************************//
+
+                            AddNewCallsignIfMissing(bare_dxcall);
+
+                            // Defer the QRZ photo: only fetch it once the operator has stayed on this
+                            // callsign for a short predefined time. If they keep typing/correcting,
+                            // callsignLookupRevision changes and the image download is skipped entirely.
+                            int photoRevision = callsignLookupRevision;
+                            await Task.Delay(QrzPhotoDelayMs);
+                            if (photoRevision == callsignLookupRevision
+                                && dxcall == (TB_DXCallsign.Text ?? string.Empty).Trim())
+                            {
+                                try
+                                {
+                                    IEnumerable<XElement> image = xDoc.Root.Descendants(ns + "image");
+                                    string xmlImageUrl = image.Select(i => i.Value).FirstOrDefault();
+                                    // QRZ's <image> is documented as the callsign's primary image - the
+                                    // photo on its main page - and there is no request option to ask for
+                                    // any other one. No <image> means no photo, so SetQrzPhoto clears it.
+                                    // What used to stand here instead was a fallback that scraped the
+                                    // profile page and took the FIRST cdn-bio.qrz.com link in the HTML,
+                                    // which is not necessarily the main photo: for one user it returned a
+                                    // picture embedded in the biography while another user, whose QRZ
+                                    // account did return <image>, saw the right one for the same callsign.
+                                    // Why a photo was or was not shown, so a "no QRZ photo" report can be
+                                    // answered from the log. SubExp is QRZ's own word on the account's
+                                    // XML subscription ("non-subscriber" or an expiry date).
+                                    string subExp = xDoc.Root.Descendants(ns + "SubExp").Select(i => i.Value).FirstOrDefault();
+                                    Log.Warn("QRZ photo for " + bare_dxcall + ": "
+                                             + (string.IsNullOrWhiteSpace(xmlImageUrl) ? "QRZ sent no image" : "QRZ sent an image")
+                                             + " | Show Photo From QRZ=" + Properties.Settings.Default.ShowPhotoFromQRZ
+                                             + " | picture area mode=" + Properties.Settings.Default.MapAreaDisplayMode
+                                             + " | QRZ subscription=" + (subExp ?? "(not given)"));
+                                    SetQrzPhoto(xmlImageUrl);
+                                }
+                                catch (Exception ex)
+                                {
+                                    Log.Warn("QRZ photo for " + bare_dxcall + ": failed - " + ex.Message);
+                                    ClearQrzPhoto();
+                                }
+                            }
+
+                            string key = xDoc.Root.Descendants(ns + "Key").FirstOrDefault().Value;
+                            if (SessionKey != key)
+                                if (isNetworkAvailable) _SessionKey = await Helper.LoginToQRZAsync();
+                        }
+                        else if (error.Count() > 0)
+                        {
+                            string errorText = error.FirstOrDefault().Value ?? string.Empty;
+
+                            // THE SESSION ENDED. QRZ ends a login after a while - typically overnight -
+                            // and answers "Session Timeout" instead of the record. That answer used to
+                            // throw below (it has no ':' to split on) and nothing logged in again, so
+                            // lookups stayed dead until a restart (4X4ZP, 8.9.14). Log in and ask once more.
+                            if (IsQrzSessionError(errorText))
+                            {
+                                Log.Warn("QRZ lookup for " + bare_dxcall + ": QRZ answered \"" + errorText + "\" - "
+                                         + (isRetry ? "still failing after a new login, giving up" : "logging in again"));
+                                if (!isRetry && isNetworkAvailable)
+                                {
+                                    _SessionKey = await Helper.LoginToQRZAsync();
+                                    SetQrzConnected(!string.IsNullOrWhiteSpace(_SessionKey));
+                                    if (!string.IsNullOrWhiteSpace(_SessionKey) && revisionAtStart == callsignLookupRevision)
+                                        GetQrzData(isRetry: true);
+                                }
+                                return;
+                            }
+
+                            string[] errorParts = errorText.Split(':');
+                            string errorCall = errorParts.Length > 1 ? errorParts[1].Trim() : string.Empty;
+                            if (errorCall == dxcall || errorCall == bare_dxcall)
+                            {
+                                Log.Warn("QRZ photo for " + bare_dxcall + ": QRZ has no record of this callsign");
+                                FName = "";
+                                TB_State.Text = "";
+                                TB_QTH.Text = "";
+                                // Keep the offline cty.dat ITU/CQ zones — QRZ not finding this call
+                                // doesn't invalidate the prefix-based zones already shown.
+                                ClearQrzPhoto();
+                            }
+                        }
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Log.Warn("QRZ lookup for " + bare_dxcall + " failed, so no photo: " + ex.Message);
+                    FName = "";
+                    TB_State.Text = "";
+                    TB_QTH.Text = "";
+                    // Keep the offline cty.dat ITU/CQ zones (prefix-based, still valid).
+                    ClearQrzPhoto();
+                }
+            }
+            else
+            {
+                FName = "";
+                TB_State.Text = "";
+                TB_QTH.Text = "";
+                TB_ITUZone.Text = "";
+                TB_CQZone.Text = "";
+                ClearQrzPhoto();
+            }
+        }
+
+        private async void EntireLogQrzServiseMenuItem_Click(object sender, RoutedEventArgs e)
+        {
+            bool anyNeedLookup = Qsos.Any(q => !_qrzNoData.Contains(q.DXCall) &&
+                                               (string.IsNullOrWhiteSpace(q.Name) ||
+                                                string.IsNullOrWhiteSpace(q.DXLocator)));
+            if (!anyNeedLookup)
+            {
+                var dlg = new Window
+                {
+                    Title = "QRZ Lookup",
+                    SizeToContent = SizeToContent.WidthAndHeight,
+                    WindowStartupLocation = WindowStartupLocation.CenterOwner,
+                    Owner = this,
+                    ResizeMode = ResizeMode.NoResize
+                };
+                var btn = new System.Windows.Controls.Button
+                {
+                    Content = "OK", Width = 90, Height = 34, FontSize = 16,
+                    Margin = new Thickness(0, 16, 0, 0),
+                    IsDefault = true
+                };
+                btn.Click += (s2, e2) => dlg.Close();
+                dlg.Content = new System.Windows.Controls.StackPanel
+                {
+                    Margin = new Thickness(30, 24, 30, 20),
+                    Children =
+                    {
+                        new System.Windows.Controls.TextBlock
+                        {
+                            Text = "Log file is fully populated —\nall QSOs already have Name and Locator.",
+                            FontSize = 18, TextAlignment = TextAlignment.Center
+                        },
+                        btn
+                    }
+                };
+                dlg.ShowDialog();
+                return;
+            }
+
+            _qrzCts = new CancellationTokenSource();
+            UploadProgressTitle = "QRZ Lookup";
+            ShowStopButton(true);
+            ToggleUploadProgress(Visibility.Visible);
+            try
+            {
+                await GetQrzForEntireLogAsync(new Progress<string>(msg => UploadProgress = msg), _qrzCts.Token);
+            }
+            finally
+            {
+                ShowStopButton(false);
+                ToggleUploadProgress(Visibility.Hidden);
+                UploadProgressTitle = "";
+                _qrzCts.Dispose();
+                _qrzCts = null;
+            }
+        }
+
+        private async Task<bool> GetQrzForEntireLogAsync(IProgress<string> progress, CancellationToken token = default)
+        {
+            if (!isNetworkAvailable) return false;
+
+            var needsLookup = Qsos.Where(q => !_qrzNoData.Contains(q.DXCall) &&
+                                              (string.IsNullOrWhiteSpace(q.Name) ||
+                                               string.IsNullOrWhiteSpace(q.DXLocator))).ToList();
+            if (needsLookup.Count == 0) return true;
+
+            // Debug: dump every QSO that will be re-queried so we can see what fields are missing
+            try
+            {
+                string debugPath = System.IO.Path.Combine(
+                    DataAccess.ReportsFolder,
+                    "qrz_missing_debug.txt");
+                var sb = new System.Text.StringBuilder();
+                sb.AppendLine($"QRZ re-query candidates — {DateTime.Now:yyyy-MM-dd HH:mm:ss}  ({needsLookup.Count} QSOs)");
+                sb.AppendLine(new string('-', 100));
+                sb.AppendLine($"{"ID",-8} {"DXCall",-12} {"Date",-10} {"Time",-8} {"Band",-6} {"Mode",-6} {"Name",-20} {"DXLocator",-12} {"Country",-20} {"Freq",-10}");
+                sb.AppendLine(new string('-', 100));
+                foreach (var q in needsLookup)
+                    sb.AppendLine($"{q.id,-8} {q.DXCall,-12} {q.Date,-10} {q.Time,-8} {q.Band,-6} {q.Mode,-6} {(q.Name ?? ""),-20} {(q.DXLocator ?? ""),-12} {(q.Country ?? ""),-20} {(q.Freq ?? ""),-10}");
+                System.IO.File.WriteAllText(debugPath, sb.ToString(), System.Text.Encoding.UTF8);
+            }
+            catch { /* debug write failure must never break the main flow */ }
+
+            // Collect per-QSO QRZ results for the debug log written after the loop.
+            var debugResults = new System.Collections.Generic.List<string>();
+
+            int updated = 0;
+            for (int i = 0; i < needsLookup.Count; i++)
+            {
+                if (token.IsCancellationRequested) break;   // Stop button pressed
+                progress.Report($"{i + 1} / {needsLookup.Count}");
+                try
+                {
+                    // Small delay between requests to avoid QRZ rate-limiting
+                    // and to keep the UI message loop free between iterations.
+                    await Task.Delay(150);
+                    if (token.IsCancellationRequested) break;   // Stop pressed during the delay: write nothing
+                    QSO qso = needsLookup[i];
+                    var (name, grid) = await GetQrzForCall(qso.DXCall);
+                    if (!string.IsNullOrWhiteSpace(name))
+                        qso.Name = name.Length > 15 ? name.Substring(0, 15) + "..." : name;
+                    else if (string.IsNullOrWhiteSpace(qso.Name)) qso.Name = "N/A";
+                    if (!string.IsNullOrWhiteSpace(grid)) qso.DXLocator = grid;
+                    else if (string.IsNullOrWhiteSpace(qso.DXLocator)) qso.DXLocator = "AA00JJ";
+                    if (string.IsNullOrWhiteSpace(name) && string.IsNullOrWhiteSpace(grid))
+                        _qrzNoData.Add(qso.DXCall);
+                    dal.Update(qso);
+                    updated++;
+                    debugResults.Add($"  ID={qso.id,-6} {qso.DXCall,-12}  qrz_name=[{name}] ({name.Length} chars)  saved_name=[{qso.Name}]  saved_locator=[{qso.DXLocator}]");
+
+                    // Refresh the grid every 25 updates so the user sees progress
+                    // without paying the cost of a full refresh on every single QSO.
+                    if (updated % 25 == 0)
+                        QSODataGrid.Items.Refresh();
+                }
+                catch (Exception ex)
+                {
+                    System.Windows.Forms.MessageBox.Show("Failed to execute QRZ Service: " + ex.Message);
+                    break;
+                }
+            }
+            QSODataGrid.Items.Refresh();
+
+            // Append what QRZ returned and what was saved, so we can diagnose round-trip losses.
+            try
+            {
+                string debugPath = System.IO.Path.Combine(
+                    DataAccess.ReportsFolder,
+                    "qrz_missing_debug.txt");
+                var sb = new System.Text.StringBuilder();
+                sb.AppendLine();
+                sb.AppendLine($"QRZ results — {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
+                sb.AppendLine(new string('-', 100));
+                foreach (var line in debugResults) sb.AppendLine(line);
+                System.IO.File.AppendAllText(debugPath, sb.ToString(), System.Text.Encoding.UTF8);
+            }
+            catch (System.Exception swallowed) { Log.Swallow(swallowed); }
+
+            return true;
+        }
+
+        // QRZ's grid square for one callsign, for windows that are not this one - the Log Fixer offers
+        // it as a suggested DX Locator. The lookup needs this window's QRZ session key and its shared
+        // HTTP client, so it stays here and is reached through the running main window rather than
+        // being duplicated with a second session of its own.
+        //
+        // Returns null for anything that did not work: no main window, no subscription, no such call,
+        // network down. The caller treats null as "QRZ had no answer", which is the truth in every one
+        // of those cases and is never worth four different messages.
+        internal static async Task<string> QrzGridFor(string callsign)
+        {
+            if (string.IsNullOrWhiteSpace(callsign)) return null;
+            MainWindow mw = null;
+            if (Application.Current != null)
+                foreach (Window w in Application.Current.Windows)
+                    if (w is MainWindow) { mw = (MainWindow)w; break; }
+            if (mw == null) return null;
+            try
+            {
+                var r = await mw.GetQrzForCall(callsign);
+                return string.IsNullOrWhiteSpace(r.Grid) ? null : r.Grid.Trim().ToUpperInvariant();
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); return null; }
+        }
+
+        private async Task<(string Name, string Grid)> GetQrzForCall(string callsign, bool isRetry = false)
+        {
+            try
+            {
+                string baseRequest = "http://xmldata.qrz.com/xml/current/?s=";
+                // Off the UI thread, like the lookup on the typing path: the proxy is resolved where
+                // the request is started. This one runs once per QSO of a whole-log lookup.
+                var response = await Task.Run(() => _sharedHttpClient.GetAsync(baseRequest + SessionKey + ";callsign=" + Services.getBareCallsign(callsign)));
+                var responseFromServer = await response.Content.ReadAsStringAsync();
+                XDocument xDoc = XDocument.Parse(responseFromServer);
+
+                if (!string.IsNullOrWhiteSpace(SessionKey) && !string.IsNullOrWhiteSpace(callsign))
+                {
+                    XNamespace ns = xDoc.Root.GetDefaultNamespace();
+                    IEnumerable<XElement> call = xDoc.Root.Descendants(ns + "call");
+
+                    if (call.Count() > 0)
+                    {
+                        string name = "";
+                        IEnumerable<XElement> fname = xDoc.Root.Descendants(ns + "fname");
+                        if (fname.Count() > 0)
+                            name = fname.FirstOrDefault().Value;
+
+                        IEnumerable<XElement> lname = xDoc.Root.Descendants(ns + "name");
+                        if (lname.Count() > 0)
+                            name += " " + lname.FirstOrDefault().Value;
+
+                        string grid = xDoc.Root.Descendants(ns + "grid").FirstOrDefault()?.Value ?? "";
+
+                        string key = xDoc.Root.Descendants(ns + "Key").FirstOrDefault().Value;
+                        if (SessionKey != key) _SessionKey = await Helper.LoginToQRZAsync();
+
+                        return (name, grid);
+                    }
+                    else
+                    {
+                        // Session ended (see GetQrzData): log in again and ask once more.
+                        string errorText = xDoc.Root.Descendants(ns + "Error").FirstOrDefault()?.Value;
+                        if (!isRetry && IsQrzSessionError(errorText) && isNetworkAvailable)
+                        {
+                            Log.Warn("QRZ lookup for " + callsign + ": QRZ answered \"" + errorText + "\" - logging in again");
+                            _SessionKey = await Helper.LoginToQRZAsync();
+                            if (!string.IsNullOrWhiteSpace(_SessionKey))
+                                return await GetQrzForCall(callsign, isRetry: true);
+                        }
+                        return ("", "");
+                    }
+                }
+            }
+            catch (Exception)
+            {
+                return ("", "");
+            }
+            return ("", "");
+        }
+    }
+}
