@@ -222,6 +222,109 @@ namespace HolyLogger.Tests
             Check.True(clock.ElapsedMilliseconds < 5000, "removing 1,300 copies took " + clock.ElapsedMilliseconds + " ms - the blocks are not working");
         }
 
+        // The same loop "Delete" on ticked rows runs (MainWindow.DeleteSelectedQsos): blocks of 500,
+        // a block is all or nothing, and the work stops at the first block that fails.
+        // failAt = the row at which a delete is made to fail, or -1 for none.
+        static string DeleteTicked(DataAccess dal, List<QSO> toDelete, List<QSO> deleted, List<long> logIds, int failAt = -1)
+        {
+            const int Block = 500;
+            for (int from = 0; from < toDelete.Count; from += Block)
+            {
+                int first = from, last = Math.Min(from + Block, toDelete.Count);
+                var goneHere = new List<QSO>();
+                var logIdsHere = new List<long>();
+                try
+                {
+                    dal.RunInTransaction(() =>
+                    {
+                        for (int i = first; i < last; i++)
+                        {
+                            long logId = dal.GetQsoLogId(toDelete[i].id);
+                            if (i == failAt) throw new InvalidOperationException("stopped on purpose");
+                            dal.Delete(toDelete[i].id);
+                            goneHere.Add(toDelete[i]);
+                            logIdsHere.Add(logId);
+                        }
+                    });
+                }
+                catch (Exception ex) { return ex.Message; }
+
+                deleted.AddRange(goneHere);
+                logIds.AddRange(logIdsHere);
+            }
+            return null;
+        }
+
+        static List<QSO> ManyContacts(int count)
+        {
+            var all = new List<QSO>();
+            for (int i = 0; i < count; i++)
+                all.Add(Q("K" + (i % 10) + "D" + i.ToString("0000"), (10 + i / 600).ToString("00") + ((i / 10) % 60).ToString("00") + "00"));
+            return all;
+        }
+
+        [Test] public static void Deleting_ticked_rows_in_blocks_removes_only_those_rows_and_Undo_puts_them_back()
+        {
+            long log;
+            DataAccess dal = NewLog(out log);
+            InsertAll(dal, ManyContacts(1300));
+
+            var loaded = dal.GetQSOsForLog(log).ToList();
+            var before = new HashSet<string>(loaded.Select(q => QSO.MatchKey(q)));
+            Check.Equal(1300, before.Count, "contacts before");
+
+            var ticked = loaded.Where((q, i) => i % 13 != 0).ToList();       // 1,200 rows: three blocks
+            var stay = new HashSet<int>(loaded.Select(q => q.id).Except(ticked.Select(q => q.id)));
+
+            var deleted = new List<QSO>();
+            var logIds = new List<long>();
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            string failure = DeleteTicked(dal, ticked, deleted, logIds);
+            clock.Stop();
+
+            Check.Equal(null, failure, "failure");
+            Check.Equal(ticked.Count, deleted.Count, "rows reported deleted");
+            Check.True(logIds.All(id => id == log), "every deleted row remembers the log it was in");
+
+            var after = dal.GetQSOsForLog(log).ToList();
+            Check.True(new HashSet<int>(after.Select(q => q.id)).SetEquals(stay), "exactly the rows that were not ticked are left");
+            Console.WriteLine("      " + ticked.Count.ToString("N0") + " ticked rows deleted in " + clock.ElapsedMilliseconds + " ms");
+            Check.True(clock.ElapsedMilliseconds < 5000, "deleting took " + clock.ElapsedMilliseconds + " ms - the blocks are not working");
+
+            // UNDO, the way MainWindow does it: every deleted contact back into the log it came from.
+            for (int i = 0; i < deleted.Count; i++)
+            {
+                int newId = dal.RestoreQso(deleted[i], logIds[i]);
+                Check.True(newId > 0, "the contact came back with an id");
+            }
+            var restored = dal.GetQSOsForLog(log).ToList();
+            Check.Equal(1300, restored.Count, "contacts after Undo");
+            Check.True(new HashSet<string>(restored.Select(q => QSO.MatchKey(q))).SetEquals(before), "the same contacts as before the delete");
+        }
+
+        [Test] public static void A_block_that_fails_stays_in_the_log_whole_and_earlier_blocks_stay_deleted()
+        {
+            long log;
+            DataAccess dal = NewLog(out log);
+            InsertAll(dal, ManyContacts(1300));
+            var ticked = dal.GetQSOsForLog(log).ToList();
+
+            var deleted = new List<QSO>();
+            var logIds = new List<long>();
+            string failure = DeleteTicked(dal, ticked, deleted, logIds, failAt: 730);   // inside the second block
+
+            Check.True(failure != null, "the failure is reported");
+            Check.Equal(500, deleted.Count, "rows reported deleted - the first block only");
+            Check.Equal(500, logIds.Count, "log ids kept for Undo");
+
+            // What the program says must be what the database holds: every row not reported as
+            // deleted is still there, including the 230 of the failed block that were already done.
+            var left = new HashSet<int>(dal.GetQSOsForLog(log).Select(q => q.id));
+            Check.Equal(800, left.Count, "contacts still in the log");
+            Check.False(deleted.Any(q => left.Contains(q.id)), "a row reported deleted is still in the log");
+            Check.True(ticked.Skip(500).All(q => left.Contains(q.id)), "every row not reported deleted is still in the log");
+        }
+
         [Test] public static void Remove_Duplicates_does_not_touch_another_log()
         {
             long a;

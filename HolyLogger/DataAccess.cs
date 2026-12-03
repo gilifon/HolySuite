@@ -1282,63 +1282,6 @@ Environment.NewLine +
             }
         }
 
-        public bool Insert(IEnumerable<QSO> qsos)
-        {
-            BumpContentVersion();   // this write can change who is in the log or what they are called
-            lock (_dbLock)
-            {
-            if (con != null && con.State == System.Data.ConnectionState.Open)
-            {
-                SQLiteTransaction T = con.BeginTransaction();
-                foreach (var qso in qsos)
-                {
-                    SQLiteCommand insertSQL = new SQLiteCommand("INSERT INTO qso (my_callsign,operator,my_square,my_locator,dx_locator,frequency,band,dx_callsign,rst_rcvd,rst_sent,date,time,mode,submode,exchange,comment,name,country,continent,cq_zone,itu_zone,prop_mode,sat_name,soapbox,iota,sota_ref,pota_ref,wwff_ref,sig,sig_info,my_wwff_ref,eqsl_status,qrz_status,lotw_status,clublog_status,log_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1,1,1,1," + ActiveLogId + ")", con);
-                    insertSQL.Transaction = T;
-                    insertSQL.Parameters.Add(new SQLiteParameter("my_callsign", qso.MyCall));
-                    insertSQL.Parameters.Add(new SQLiteParameter("operator", qso.Operator));
-                    insertSQL.Parameters.Add(new SQLiteParameter("my_square", qso.STX));
-                    insertSQL.Parameters.Add(new SQLiteParameter("my_locator", qso.MyLocator));
-                    insertSQL.Parameters.Add(new SQLiteParameter("dx_locator", qso.DXLocator));
-                    insertSQL.Parameters.Add(new SQLiteParameter("frequency", qso.Freq));
-                    insertSQL.Parameters.Add(new SQLiteParameter("band", qso.Band));
-                    insertSQL.Parameters.Add(new SQLiteParameter("dx_callsign", qso.DXCall));
-                    insertSQL.Parameters.Add(new SQLiteParameter("rst_rcvd", qso.RST_RCVD));
-                    insertSQL.Parameters.Add(new SQLiteParameter("rst_sent", qso.RST_SENT));
-                    insertSQL.Parameters.Add(new SQLiteParameter("date", qso.Date));
-                    insertSQL.Parameters.Add(new SQLiteParameter("time", qso.Time));
-                    insertSQL.Parameters.Add(new SQLiteParameter("mode", qso.Mode));
-                    insertSQL.Parameters.Add(new SQLiteParameter("submode", qso.SUBMode));
-                    insertSQL.Parameters.Add(new SQLiteParameter("exchange", qso.SRX));
-                    insertSQL.Parameters.Add(new SQLiteParameter("comment", qso.Comment));
-                    insertSQL.Parameters.Add(new SQLiteParameter("name", qso.Name));
-                    insertSQL.Parameters.Add(new SQLiteParameter("country", qso.Country));
-                    insertSQL.Parameters.Add(new SQLiteParameter("continent", qso.Continent));
-                    insertSQL.Parameters.Add(new SQLiteParameter("cq_zone", qso.CQZone));
-                    insertSQL.Parameters.Add(new SQLiteParameter("itu_zone", qso.ITUZone));
-                    insertSQL.Parameters.Add(new SQLiteParameter("prop_mode", qso.PROP_MODE));
-                    insertSQL.Parameters.Add(new SQLiteParameter("sat_name", qso.SAT_NAME));
-                    insertSQL.Parameters.Add(new SQLiteParameter("soapbox", qso.SOAPBOX));
-                    AddActivityParams(insertSQL, qso, "");
-                }
-                try
-                {
-                    T.Commit();
-                    return true;
-                }
-                catch (Exception e)
-                {
-                    // The whole batch is rolled back and the caller is told "false" - which is all the
-                    // caller can say to the operator. WHY it failed only exists here, so write it down.
-                    Log.Warn("Insert of a batch of QSOs FAILED and was rolled back: " +
-                             e.GetType().Name + ": " + e.Message);
-                    T.Rollback();
-                    return false;
-                }
-            }
-            return false;
-            }
-        }
-
         // failed, when supplied, receives every QSO the database refused ALONG WITH what it said. The
         // count on its own told the operator that contacts had been lost without telling them which,
         // and a number is not something anyone can act on.

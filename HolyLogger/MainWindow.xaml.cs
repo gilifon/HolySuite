@@ -8476,32 +8476,53 @@ namespace HolyLogger
                 await Task.Run(() =>
                 {
                     var report = (IProgress<int>)progress;
-                    var lastPost = System.Diagnostics.Stopwatch.StartNew();
 
-                    for (int i = 0; i < toDelete.Count; i++)
+                    // IN BLOCKS, ONE COMMIT PER BLOCK. Each delete on its own is its own commit, and
+                    // a commit waits for the disk: about 8 ms a row on an 11,000-QSO log, so a few
+                    // thousand ticked rows took most of a minute. Inside one transaction the same
+                    // rows are one wait. Blocks rather than one giant job, so the count on screen
+                    // still moves and no other writer waits long for the database.
+                    //
+                    // A BLOCK IS ALL OR NOTHING. If one row in it cannot be deleted, the whole block
+                    // is put back by the database and the work stops there - so "deleted" holds only
+                    // rows that are really gone, and the message below ("they are still in your
+                    // log") stays true for every row that is not in it.
+                    const int Block = 500;
+                    for (int from = 0; from < toDelete.Count; from += Block)
                     {
-                        QSO q = toDelete[i];
+                        int first = from, last = Math.Min(from + Block, toDelete.Count);
+                        var goneHere = new List<QSO>(last - first);
+                        var logIdsHere = new List<long>(last - first);
+                        QSO current = null;
                         try
                         {
-                            long logId = dal != null ? dal.GetQsoLogId(q.id) : -1;
-                            if (dal != null) dal.Delete(q.id);
-                            deleted.Add(q);
-                            logIds.Add(logId);
+                            Action work = () =>
+                            {
+                                for (int i = first; i < last; i++)
+                                {
+                                    current = toDelete[i];
+                                    long logId = dal != null ? dal.GetQsoLogId(current.id) : -1;
+                                    if (dal != null) dal.Delete(current.id);
+                                    goneHere.Add(current);
+                                    logIdsHere.Add(logId);
+                                }
+                            };
+                            if (dal != null) dal.RunInTransaction(work); else work();
                         }
                         catch (Exception ex)
                         {
                             failure = ex.Message;
-                            Log.Warn("Deleting " + (q.DXCall ?? "?") + " failed: " + ex.GetType().Name + ": " + ex.Message);
+                            Log.Warn("Deleting " + (current != null ? (current.DXCall ?? "?") : "?") + " failed: "
+                                     + ex.GetType().Name + ": " + ex.Message + " - the " + (last - first)
+                                     + " QSO(s) of that block are all still in the log.");
                             break;
                         }
 
-                        // Throttled, and always on the last one: a report per row floods the dispatcher
-                        // at Normal priority, which outranks rendering - and the panel then never paints.
-                        if (i == toDelete.Count - 1 || lastPost.ElapsedMilliseconds >= 150)
-                        {
-                            lastPost.Restart();
-                            report.Report(i + 1);
-                        }
+                        deleted.AddRange(goneHere);
+                        logIds.AddRange(logIdsHere);
+
+                        // Once per block: few enough that the dispatcher is never flooded.
+                        report.Report(last);
                     }
                 });
             }
