@@ -524,9 +524,59 @@ namespace HolyLogger
                 _eqslQueueWindow.RefreshList();
         }
 
+        // AN UPLOAD CLICK ON A SERVICE THAT IS SWITCHED OFF MUST SAY SO.
+        //
+        // Each queue pump returns at once when its "Use ... for QSOs logging" box in Options is not
+        // ticked. The click still opened the progress window, which then showed an empty list and
+        // "Done." - he had 5 QSOs waiting and could not tell why none went (2026-12-03). Each Upload
+        // Queue click asks this first and stops with a plain message naming the box to tick.
+        //
+        // AND THE MESSAGE TAKES HIM THERE (his request, 2026-12-03): rather than telling him which
+        // Options page to go and find, it has an "Open Options" button that opens Options on that
+        // service's page. pickPage chooses the page on the Options window.
+        private bool RequireUploadServiceOn(bool isOn, string service, Func<OptionsWindow, System.Windows.Controls.TreeViewItem> pickPage)
+        {
+            if (isOn) return true;
+            OfferUploadServiceOptions(
+                $"{service} is turned off, so nothing will be sent.\n\n" +
+                $"Press Open Options and tick:\n\"Use {service} for QSOs logging\"",
+                service, pickPage);
+            return false;
+        }
+
+        // A "service not set up" message with an Open Options button that opens Options on the page
+        // where it is set up. Close just closes the message.
+        private void OfferUploadServiceOptions(string message, string title, Func<OptionsWindow, System.Windows.Controls.TreeViewItem> pickPage)
+        {
+            if (!HolyMessageBox.ShowConfirm(message, title, HolyMsgType.Warning, this,
+                    yesText: "Open Options", noText: "Close",
+                    yesBackground: "#2E7D32", yesForeground: "#FFFFFF", yesBorder: "#1B5E20",
+                    fitLongestLine: true))   // "Club Log is turned off, ..." stays on one line
+                return;
+            try
+            {
+                OptionsMenuItemMenuItem_Click(null, null);
+                if (options != null)
+                {
+                    var page = pickPage(options);
+                    if (page != null) page.IsSelected = true;
+                    options.Activate();
+                }
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+        }
+
         private async void SendQueueToEqslMenuItem_Click(object sender, RoutedEventArgs e)
         {
             if (!RequireActiveLog("upload")) return;
+            if (!RequireUploadServiceOn(Properties.Settings.Default.UseEqslService, "eQSL", o => o.EqslItem)) return;
+            if ((dal?.GetEqslAccounts()?.Count ?? 0) == 0)
+            {
+                OfferUploadServiceOptions(
+                    "No eQSL account is set, so nothing will be sent.\n\nPress Open Options and add your account.",
+                    "eQSL", o => o.EqslItem);
+                return;
+            }
             int before = dal?.GetPendingEqslCount() ?? 0;
             if (before == 0)
             {
@@ -614,12 +664,13 @@ namespace HolyLogger
         private async void UploadQueueToQrzMenuItem_Click(object sender, RoutedEventArgs e)
         {
             if (!RequireActiveLog("upload")) return;
+            if (!RequireUploadServiceOn(Properties.Settings.Default.UseQrzLogbook, "QRZ Logbook", o => o.QRZItem)) return;
             string key = (Properties.Settings.Default.qrz_api_key ?? string.Empty).Trim();
             if (string.IsNullOrWhiteSpace(key))
             {
-                HolyMessageBox.ShowWarning(
-                    "QRZ Logbook API key is not configured.\nPlease enter your API key in Options → QRZ Services.",
-                    "QRZ Logbook", this);
+                OfferUploadServiceOptions(
+                    "No QRZ Logbook API key is set, so nothing will be sent.\n\nPress Open Options and enter your API key.",
+                    "QRZ Logbook", o => o.QRZItem);
                 return;
             }
 
@@ -724,12 +775,15 @@ namespace HolyLogger
         private async void SendQueueToLotwMenuItem_Click(object sender, RoutedEventArgs e)
         {
             if (!RequireActiveLog("upload")) return;
+            if (!RequireUploadServiceOn(Properties.Settings.Default.UseLotwService, "LoTW", o => o.LotwItem)) return;
             string tqslPath = Properties.Settings.Default.LotwTqslPath?.Trim();
             string password = Properties.Settings.Default.LotwTqslPassword;
 
             if (string.IsNullOrWhiteSpace(tqslPath) || !System.IO.File.Exists(tqslPath))
             {
-                HolyMessageBox.ShowWarning("TQSL executable not found.\nPlease set the correct path in Options → LoTW Upload.", "LoTW Upload", this);
+                OfferUploadServiceOptions(
+                    "TQSL was not found, so nothing will be sent.\n\nPress Open Options and set where TQSL is.",
+                    "LoTW Upload", o => o.LotwItem);
                 return;
             }
 

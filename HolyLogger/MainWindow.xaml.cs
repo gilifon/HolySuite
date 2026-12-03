@@ -9132,6 +9132,7 @@ namespace HolyLogger
         private async void UploadQueueToClublogMenuItem_Click(object sender, RoutedEventArgs e)
         {
             if (!RequireActiveLog("upload")) return;
+            if (!RequireUploadServiceOn(Properties.Settings.Default.UseClublogService, "Club Log", o => o.ClublogItem)) return;
             if (!ClublogService.HasApiKey)
             {
                 HolyMessageBox.ShowError(
@@ -9144,7 +9145,9 @@ namespace HolyLogger
             var s = Properties.Settings.Default;
             if (string.IsNullOrWhiteSpace(s.ClublogEmail) || string.IsNullOrWhiteSpace(s.ClublogPassword))
             {
-                HolyMessageBox.ShowWarning("Set your Club Log e-mail and password first in Options → Club Log Service (and press Test).", "Club Log", this);
+                OfferUploadServiceOptions(
+                    "No Club Log e-mail and password are set, so nothing will be sent.\n\nPress Open Options, enter them and press Test.",
+                    "Club Log", o => o.ClublogItem);
                 return;
             }
 
