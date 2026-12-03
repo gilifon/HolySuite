@@ -258,7 +258,7 @@ namespace HolyLogger
         //
         // The bigger gain on his signal is still there to be had, at 0.5 dit and joining everything -
         // but only by a test that can tell a torn dah from two dits by something other than length.
-        const double DipDits = 0.3;
+        static readonly double DipDits = 0.3;   // not const: at const the compiler reports the "DipDits <= 0" branch as unreachable
 
         // A piece of a mark shorter than this, in dits, is a fragment - no operator sends one.
         const double FragmentDits = 0.75;

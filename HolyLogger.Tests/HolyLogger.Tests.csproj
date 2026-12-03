@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  THE PROGRAM'S OWN CHECKS. Not part of HolySuite.sln on purpose: nothing here is built when the
+  program is built, and nothing here ships. Run with tools/run-tests.ps1, which builds HolyLogger
+  into a temporary folder, builds this project into the same folder, and runs every test.
+
+  HolyBin is that temporary folder. The tests never open the operator's own database, settings or
+  holylogger.log - see TestDb.cs.
+
+  A plain console program with its own small runner (Program.cs), so it needs no test framework
+  and no NuGet package: whatever builds HolyLogger can build and run this.
+-->
+<Project ToolsVersion="15.0" DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <PropertyGroup>
+    <Configuration Condition=" '$(Configuration)' == '' ">Debug</Configuration>
+    <Platform>x64</Platform>
+    <PlatformTarget>x64</PlatformTarget>
+    <Prefer32Bit>false</Prefer32Bit>
+    <ProjectGuid>{7C1F5E0A-5B0E-4F0B-9D6E-2A1B8C4D9E11}</ProjectGuid>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>HolyLogger.Tests</RootNamespace>
+    <AssemblyName>HolyLogger.Tests</AssemblyName>
+    <TargetFrameworkVersion>v4.8</TargetFrameworkVersion>
+    <LangVersion>7.3</LangVersion>
+    <DebugSymbols>true</DebugSymbols>
+    <DebugType>full</DebugType>
+    <Optimize>false</Optimize>
+    <OutputPath>$(HolyBin)/</OutputPath>
+    <WarningLevel>4</WarningLevel>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="System" />
+    <Reference Include="System.Core" />
+    <Reference Include="System.Data" />
+    <Reference Include="System.Xaml" />
+    <Reference Include="WindowsBase" />
+    <Reference Include="PresentationCore" />
+    <Reference Include="PresentationFramework" />
+    <Reference Include="System.Data.SQLite">
+      <HintPath>$(HolyBin)/System.Data.SQLite.dll</HintPath>
+      <Private>False</Private>
+    </Reference>
+    <Reference Include="HolyLogger">
+      <HintPath>$(HolyBin)/HolyLogger.exe</HintPath>
+      <Private>False</Private>
+    </Reference>
+    <Reference Include="HolyParser">
+      <HintPath>$(HolyBin)/HolyParser.dll</HintPath>
+      <Private>False</Private>
+    </Reference>
+    <Reference Include="DXCCManager">
+      <HintPath>$(HolyBin)/DXCCManager.dll</HintPath>
+      <Private>False</Private>
+    </Reference>
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="*.cs" />
+  </ItemGroup>
+  <Import Project="$(MSBuildToolsPath)/Microsoft.CSharp.targets" />
+</Project>

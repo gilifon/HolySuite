@@ -113,7 +113,7 @@ namespace HolyLogger
         // The network also needs the plain decoder running: the note and the speed it measures are
         // what the network's front end is set up from.
         static readonly CwNeuralNet SharedNet = new CwNeuralNet();
-        const bool RunNetwork = false;
+        static readonly bool RunNetwork = false;   // a switch, not a constant: a constant made the compiler report the code behind it as unreachable
         static bool _netTried;
         CwNeuralDecoder _neural;
 
