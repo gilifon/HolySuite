@@ -2168,6 +2168,22 @@ namespace HolyLogger
         // Escape: the radio stops and the backlog is thrown away. WHAT HAS ALREADY GONE STAYS in the
         // row below - it was sent, and a record that quietly loses the last thing it sent is worse
         // than no record at all.
+        // Something handed to the radio (or the port) and not yet over - for Esc in the main window, which
+        // stops this window's sending too (2026-12-03).
+        internal bool IsSending
+        {
+            get
+            {
+                DateTime now = DateTime.UtcNow;
+                return _inFlight.Count > 0 || now < _radioBusyUntil || now < _worstCaseDoneUtc;
+            }
+        }
+
+        internal void StopSendingNow()
+        {
+            StopEverything();
+        }
+
         private void StopEverything()
         {
             try { if (_stopSending != null) _stopSending(); }

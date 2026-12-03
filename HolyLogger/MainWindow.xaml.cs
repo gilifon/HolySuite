@@ -10015,6 +10015,13 @@ namespace HolyLogger
         // CAT command and resetting the message state. Returns true if something was actually stopped.
         // Best-effort: if the stop CAT command can't be sent we still reset state so the UI recovers.
         // Called by Esc (which otherwise clears the entry form).
+        // Esc pressed in another window - the CW Decoder (2026-12-03). True when something was stopped.
+        internal bool StopTransmissionFromEsc()
+        {
+            try { return StopActiveMessageTransmission(); }
+            catch (Exception swallowed) { Log.Swallow(swallowed); return false; }
+        }
+
         private bool StopActiveMessageTransmission()
         {
             // Esc stops RTTY going out too, whichever way it was started.
@@ -10031,12 +10038,23 @@ namespace HolyLogger
             if (StopQsoListen()) return true;
 
             int? current = activeVoiceMessageNumber ?? pendingVoiceMessageNumber;
-            if (!current.HasValue)
+
+            // CW THAT NO MACRO BUTTON STARTED STOPS TOO (his report, 2026-12-03: Esc did not stop the CW).
+            // A message from the keyer window - its F-keys, ; and ', or typing - goes out with no Macro
+            // button marked, so this returned "nothing to stop" and Esc only cleared the form while the
+            // COM port went on keying. Now the keyer's own sending and a busy keying port count as well.
+            bool portBusy = CwPortBusy;
+            bool keyerSending = cwKeyboard != null && cwKeyboard.IsSending;
+            bool liteSending = cwLiteKeyer != null && cwLiteKeyer.IsSending;   // the small keyer on the bar
+            if (!current.HasValue && !portBusy && !keyerSending && !liteSending)
                 return false;
+
+            if (keyerSending) cwKeyboard.StopSendingNow();   // its typing row emptied and its own stop sent
+            if (liteSending) cwLiteKeyer.StopSendingNow();   // its box emptied at once, not when the radio is back
 
             string rigType = NormalizeRigType(Rig != null ? Rig.RigType : null);
 
-            if (IsCwModeActive() && CwByPort)
+            if (CwByPort && (IsCwModeActive() || portBusy))
             {
                 StopCwByPort();
             }

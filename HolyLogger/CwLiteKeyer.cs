@@ -472,6 +472,24 @@ namespace HolyLogger
             }
         }
 
+        // FOR THE MAIN WINDOW'S ESC (his report, 2026-12-03). This strip sits inside the main window, whose
+        // Esc runs first and stopped the keying - but this box was never told, and emptied itself only a
+        // second or two later, when the radio came back to receive. The main window now asks and stops it.
+        internal bool IsSending
+        {
+            get
+            {
+                DateTime now = DateTime.UtcNow;
+                return _inFlight.Count > 0 || now < _radioBusyUntil || now < _worstCaseDoneUtc
+                       || (_box.Text ?? string.Empty).Length > 0;
+            }
+        }
+
+        internal void StopSendingNow()
+        {
+            StopEverything();
+        }
+
         private void StopEverything()
         {
             try { if (_stopSending != null) _stopSending(); }
