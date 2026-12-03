@@ -40,3 +40,6 @@ using System.Windows;
     // app, or any theme specific resource dictionaries)
 )]
 
+// The automated tests (HolyLogger.Tests) may call the program's internal classes directly,
+// so logic taken out of the windows can be tested without making it public to everybody.
+[assembly: InternalsVisibleTo("HolyLogger.Tests")]
