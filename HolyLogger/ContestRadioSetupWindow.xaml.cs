@@ -14,14 +14,17 @@ using HolyLogger.Contests;
 
 namespace HolyLogger
 {
-    // Options > General > Contest Radio Setup: one row per radio, holding the commands that put it in VFO mode,
-    // simplex, no tone and no TSQL, and the one contest they are for (picked at the top). Opening a
-    // log of that contest sends the row of the radio on CAT - see MainWindow.ApplyContestRadioSetup.
+    // Radio Commands (Contest Settings > Radio Setup; Options > General until 2026-12-03): one row per
+    // radio, holding the commands that put it in VFO mode, simplex, no tone and no TSQL. Which contests
+    // send them is each contest's own tick in Contest Settings, so the old Contest box is gone; the
+    // contest it had picked is kept in the file, as the starting tick for a contest never saved.
+    // Opening such a log sends the row of the radio on CAT - see MainWindow.ApplyContestRadioSetup.
     // Saved when the window closes.
     public partial class ContestRadioSetupWindow : Window
     {
         private readonly ObservableCollection<RadioCommandSet> _sets = new ObservableCollection<RadioCommandSet>();
         private readonly Func<RadioCommandSet, string> _sendNow;
+        private readonly string _contestId;   // kept as it was in the file (see above)
 
         // Offered in the Radio box: radios that work on 2m and/or 70cm (ContestRadioCommands.VhfUhfRadios)
         // AND have a file in OmniRig right now, read fresh each time the window opens. The ones set up as
@@ -39,13 +42,7 @@ namespace HolyLogger
             _sendNow = sendNow;
 
             var setup = ContestRadioCommands.Load();
-
-            // A contest picked before that no longer has 2m/70cm still shows, so it is not lost silently.
-            var contests = ContestRadioCommands.VhfUhfContests();
-            var picked = ContestService.FindById(setup.ContestId);
-            if (picked != null && !contests.Contains(picked)) contests.Insert(0, picked);
-            ContestBox.ItemsSource = contests;
-            ContestBox.SelectedItem = picked ?? contests.FirstOrDefault();
+            _contestId = setup.ContestId;
 
             foreach (var s in setup.Radios) _sets.Add(s);
 
@@ -289,7 +286,7 @@ namespace HolyLogger
         {
             if (_shown == null) return;
             string name = string.IsNullOrWhiteSpace(_shown.Radio) ? "this radio" : "the " + _shown.Radio.Trim();
-            if (!HolyMessageBox.ShowConfirm("Delete the commands for " + name + "?", "Contest Radio Setup",
+            if (!HolyMessageBox.ShowConfirm("Delete the commands for " + name + "?", "Radio Commands",
                                             HolyMsgType.Warning, this))
                 return;
             _sets.Remove(_shown);
@@ -309,13 +306,13 @@ namespace HolyLogger
             if (!CheckCommands(new[] { s })) return;
             string result = _sendNow?.Invoke(s);
             if (!string.IsNullOrEmpty(result))
-                HolyMessageBox.Show(result, "Contest Radio Setup", HolyMsgType.Info, this);
+                HolyMessageBox.Show(result, "Radio Commands", HolyMsgType.Info, this);
         }
 
         private void Window_Closing(object sender, CancelEventArgs e)
         {
             if (!CheckCommands(_sets)) { e.Cancel = true; return; }
-            ContestRadioCommands.Save((ContestBox.SelectedItem as Contest)?.Id, _shown?.Radio, _sets);
+            ContestRadioCommands.Save(_contestId, _shown?.Radio, _sets);
         }
 
         // Stops a byte typed with one digit ("07 0 FD") from being sent as text.
@@ -333,7 +330,7 @@ namespace HolyLogger
                     SelectInBox((s.Radio ?? "").Trim());
                     HolyMessageBox.ShowError("The " + label + " command for " + radio + " is not right.\n\n"
                                              + "Each byte needs two digits, with a space between: FE FE 8C E0 07 00 FD",
-                                             "Contest Radio Setup", this);
+                                             "Radio Commands", this);
                     return false;
                 }
             }

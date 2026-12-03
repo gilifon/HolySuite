@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using HolyLogger.Contests;
@@ -16,15 +17,22 @@ namespace HolyLogger
         private readonly Dictionary<string, FrameworkElement> _inputs = new Dictionary<string, FrameworkElement>();
         // Choice lists made when the window opens (value, shown text) - e.g. the logs Copy QSO can go to.
         private readonly IDictionary<string, IList<KeyValuePair<string, string>>> _choiceItems;
+        // What each Button field does, given this window as the owner - e.g. Radio Commands opens the
+        // radios' command window. A Button with no action here is not shown.
+        private readonly IDictionary<string, Action<Window>> _actions;
         private const double InputWidth = 220;
 
         public Dictionary<string, string> Values { get; private set; }
 
         public ContestSettingsWindow(Contest contest, IList<ContestSettingField> fields,
             IDictionary<string, string> current, bool savedBefore,
-            IDictionary<string, IList<KeyValuePair<string, string>>> choiceItems = null)
+            IDictionary<string, IList<KeyValuePair<string, string>>> choiceItems = null,
+            IDictionary<string, Action<Window>> actions = null)
         {
             _choiceItems = choiceItems ?? new Dictionary<string, IList<KeyValuePair<string, string>>>();
+            _actions = actions ?? new Dictionary<string, Action<Window>>();
+            fields = (fields ?? new List<ContestSettingField>())
+                .Where(f => f.Input != ContestSettingInput.Button || _actions.ContainsKey(f.Key)).ToList();
             _fields = new List<ContestSettingField>(fields ?? new List<ContestSettingField>());
             current = current ?? new Dictionary<string, string>();
 
@@ -62,25 +70,45 @@ namespace HolyLogger
             // EACH SUBJECT IN A FRAME OF ITS OWN (his request, 2026-12-02), the same frame as the CW
             // macro editor's: blue rounded edge, the subject's name in a small white box on its top line.
             // One shared label column across all frames, so every box lines up.
-            var list = new StackPanel { Margin = new Thickness(0, 0, 0, 4) };
-            Grid.SetIsSharedSizeScope(list, true);
-            StackPanel group = null;
-            string lastGroup = null;
-            foreach (var f in _fields)
+            // TWO COLUMNS (his request, 2026-12-03): each field says which (Column); Radio Setup is on the
+            // right. Each column lines up its own labels. A column with nothing in it takes no room.
+            var columns = new Grid { Margin = new Thickness(0, 0, 0, 4) };
+            var lists = new StackPanel[2];
+            for (int i = 0; i < 2; i++)
             {
-                if (group == null || f.Group != lastGroup)
-                {
-                    lastGroup = f.Group;
-                    group = new StackPanel { Margin = new Thickness(4, 0, 4, 4) };
-                    FrameworkElement frame = string.IsNullOrEmpty(f.Group)
-                        ? (FrameworkElement)group
-                        : CwMacroEditorWindow.SetFrame(f.Group, group);
-                    frame.Margin = new Thickness(0, 0, 0, 6);
-                    list.Children.Add(frame);
-                }
-                group.Children.Add(BuildRow(f, current));
+                columns.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                lists[i] = new StackPanel { VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(i == 0 ? 0 : 14, 0, 0, 0) };
+                Grid.SetIsSharedSizeScope(lists[i], true);
+                Grid.SetColumn(lists[i], i);
+                columns.Children.Add(lists[i]);
             }
-            root.Children.Add(new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = list });
+            for (int col = 0; col < 2; col++)
+            {
+                StackPanel group = null;
+                string lastGroup = null;
+                foreach (var f in _fields)
+                {
+                    if ((f.Column == 1 ? 1 : 0) != col) continue;
+                    if (group == null || f.Group != lastGroup)
+                    {
+                        lastGroup = f.Group;
+                        group = new StackPanel { Margin = new Thickness(4, 0, 4, 4) };
+                        FrameworkElement frame = string.IsNullOrEmpty(f.Group)
+                            ? (FrameworkElement)group
+                            : CwMacroEditorWindow.SetFrame(f.Group, group);
+                        frame.Margin = new Thickness(0, 0, 0, 6);
+                        lists[col].Children.Add(frame);
+                    }
+                    group.Children.Add(BuildRow(f, current));
+                }
+            }
+            if (lists[1].Children.Count == 0) lists[1].Margin = new Thickness(0);
+            root.Children.Add(new ScrollViewer
+            {
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+                Content = columns
+            });
 
             var buttons = new StackPanel
             {
@@ -137,6 +165,27 @@ namespace HolyLogger
             FrameworkElement input;
             switch (field.Input)
             {
+                case ContestSettingInput.Button:
+                    // No value: the label says what it is for, the button (its text is the field's
+                    // Default) opens the window. Kept out of _inputs, so nothing is saved for it.
+                    var btn = new Button
+                    {
+                        Content = field.Default,
+                        FontSize = 16,
+                        Height = 32,
+                        Padding = new Thickness(12, 0, 12, 0),
+                        HorizontalAlignment = HorizontalAlignment.Left,
+                        Margin = new Thickness(0, 3, 0, 3)
+                    };
+                    btn.Click += (s, e) =>
+                    {
+                        try { _actions[field.Key](this); }
+                        catch (Exception ex) { Log.Swallow(ex); }
+                    };
+                    Grid.SetColumn(btn, 1);
+                    grid.Children.Add(btn);
+                    return grid;
+
                 case ContestSettingInput.CheckBox:
                     input = new CheckBox
                     {
@@ -163,10 +212,12 @@ namespace HolyLogger
                     break;
                 default:   // Text, Number
                     var tb = new TextBox { FontSize = 16, Height = 30, Text = val, VerticalContentAlignment = VerticalAlignment.Center };
+                    // Digits, and one decimal point (a frequency like 1840.5 kHz).
                     if (field.Input == ContestSettingInput.Number)
                         tb.PreviewTextInput += (s, e) =>
                         {
-                            foreach (char ch in e.Text) if (!char.IsDigit(ch)) { e.Handled = true; return; }
+                            foreach (char ch in e.Text)
+                                if (!char.IsDigit(ch) && !(ch == '.' && !tb.Text.Contains("."))) { e.Handled = true; return; }
                         };
                     input = tb;
                     break;

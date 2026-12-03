@@ -60,17 +60,8 @@
         </Border>
         </Grid>
 
-        <!-- CONTEST RADIO SETUP. The commands that put a radio in VFO, simplex, no tone and no TSQL,
-             sent when a log of the contest picked there is opened (ContestRadioSetupWindow). Here,
-             under the rig it is sent to. -->
-        <Grid Margin="0,12,0,0">
-            <Button x:Name="BTN_ContestRadioSetup" Content="Contest Radio Setup" Style="{StaticResource OrangeActionButtonStyle}"
-                    HorizontalAlignment="Left" VerticalAlignment="Top" Width="190" Height="32"
-                    FontSize="16" Click="BTN_ContestRadioSetup_Click"/>
-            <TextBlock HorizontalAlignment="Left" VerticalAlignment="Top" Margin="200,5,0,0" FontSize="16"
-                       Foreground="Gray" TextWrapping="Wrap" Width="380"
-                       Text="Radio commands sent when a contest log opens."/>
-        </Grid>
+        <!-- Contest Radio Setup was here until 2026-12-03: it is now in each contest's Contest Settings
+             (Radio Setup frame), set while the contest log is made. -->
 
         <!-- OmniRig has two CW modes, CW_U and CW_L, and which of them is CW normal depends on the
              radio - see CwRigModeForConnectedRig in MainWindow.Rig.cs, which reads the answer out of

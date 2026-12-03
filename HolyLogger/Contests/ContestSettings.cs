@@ -15,7 +15,8 @@ namespace HolyLogger.Contests
     // returns, and the code that uses a setting reads it with ContestSettingsStore.Get / GetBool /
     // GetInt for the active contest. Nothing else needs to change.
 
-    public enum ContestSettingInput { Text, Number, Choice, CheckBox }
+    // Button: no value of its own - opens a window given by the caller (see ContestSettingsWindow's actions).
+    public enum ContestSettingInput { Text, Number, Choice, CheckBox, Button }
 
     public sealed class ContestSettingField
     {
@@ -27,12 +28,14 @@ namespace HolyLogger.Contests
         public string Hint { get; }                       // optional short line under the box
         public Func<Contest, bool> AppliesTo { get; }     // null = every contest
         public string Group { get; }                      // heading shown above the first field of a group
+        public int Column { get; }                        // 0 = left column of the window, 1 = right
 
         public ContestSettingField(string key, string label, ContestSettingInput input,
             string defaultValue = "", IEnumerable<string> choices = null, string hint = null,
-            Func<Contest, bool> appliesTo = null, string group = null)
+            Func<Contest, bool> appliesTo = null, string group = null, int column = 0)
         {
             Group = group;
+            Column = column;
             Key = key;
             Label = label;
             Input = input;
@@ -80,9 +83,31 @@ namespace HolyLogger.Contests
         public const string CopyGroup = "Copy QSO";
         public const string CopyTarget = "COPY-TARGET-LOG";
 
+        // RADIO SETUP (his request, 2026-12-03, moved here from Options > General): whether opening this
+        // contest's log sends the radio on CAT its commands for VFO, FM wide, simplex, no tone and no TSQL
+        // (MainWindow.ApplyContestRadioSetup). The commands are the radio's, the same for every contest,
+        // so they are kept once (ContestRadioCommands) and the button only opens them. Offered for 2m/70cm
+        // contests only: every radio in that list is a VHF/UHF FM radio. Never saved for a contest = on
+        // for the one contest the old Options window had picked (Sukkot), off for the rest.
+        // BAND and MODE (his request, 2026-12-03), for every contest: the band the radio goes to when the
+        // log opens - picked from the contest's own bands, never typed ("he may mistype it") - and the
+        // mode. The frequency is the band's own in Options > Radio Control Panel (the band plan), for
+        // that mode. One band: it is offered at once; several: a list, "Leave as is" first. Mode starts
+        // on SSB when the contest has it. Both lists are built per contest when the window opens
+        // (MainWindow.ShowContestSettings). Never saved = the old rule: band untouched, the contest's mode.
+        public const string RadioGroup = "Radio Setup";
+        public const string RadioBand = "RADIO-BAND";
+        public const string RadioMode = "RADIO-MODE";
+        public const string ModeAuto = "AUTO";
+        public const string ModeLeave = "LEAVE";
+        public const string RadioSetup = "RADIO-SETUP";
+        public const string RadioCommands = "RADIO-COMMANDS";
+
+        private static bool IsVhfUhf(Contest c) => ContestRadioCommands.VhfUhfContests().Contains(c);
+
         public static readonly IReadOnlyList<ContestSettingField> Fields = new List<ContestSettingField>
         {
-            new ContestSettingField(WinCluster,     "Cluster",             ContestSettingInput.CheckBox, "false", group: WindowsGroup),
+            new ContestSettingField(WinCluster,    "Cluster",             ContestSettingInput.CheckBox, "false", group: WindowsGroup),
             new ContestSettingField(WinRadioPanel,  "Radio Control Panel", ContestSettingInput.CheckBox, "false", group: WindowsGroup),
             new ContestSettingField(WinCwKeyer,     "CW Keyer",            ContestSettingInput.CheckBox, "false", group: WindowsGroup),
             new ContestSettingField(WinCwDecoder,   "CW Decoder",          ContestSettingInput.CheckBox, "false", group: WindowsGroup),
@@ -95,6 +120,12 @@ namespace HolyLogger.Contests
             new ContestSettingField(UpLotwOnExit, "LoTW, when HolyLogger closes", ContestSettingInput.Choice, LotwOnExitChoices[0],
                 choices: LotwOnExitChoices, group: ServiceGroup),
             new ContestSettingField(CopyTarget, "Copy new QSOs into", ContestSettingInput.Choice, "0", group: CopyGroup),
+            new ContestSettingField(RadioBand, "Band", ContestSettingInput.Choice, ModeLeave, group: RadioGroup, column: 1),
+            new ContestSettingField(RadioMode, "Mode", ContestSettingInput.Choice, ModeAuto, group: RadioGroup, column: 1),
+            new ContestSettingField(RadioSetup, "Set the radio for FM simplex", ContestSettingInput.CheckBox, "false",
+                hint: "VFO, FM wide, simplex, no tone - sent when the log opens.", appliesTo: IsVhfUhf, group: RadioGroup, column: 1),
+            new ContestSettingField(RadioCommands, "Each radio's commands", ContestSettingInput.Button, "Radio Commands…",
+                appliesTo: IsVhfUhf, group: RadioGroup, column: 1),
         };
 
         // The settings this contest uses (an empty list means the window is not shown at all).

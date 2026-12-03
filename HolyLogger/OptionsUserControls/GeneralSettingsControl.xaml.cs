@@ -909,18 +909,6 @@ namespace HolyLogger.OptionsUserControls
             catch (Exception swallowed) { Log.Swallow(swallowed); }
         }
 
-        // The radio commands a Sukkot log sends (VFO, simplex, no tone, no TSQL). The window needs the
-        // main window, which knows the rig on CAT, for its Send now button.
-        private void BTN_ContestRadioSetup_Click(object sender, RoutedEventArgs e)
-        {
-            try
-            {
-                var main = Application.Current != null ? Application.Current.MainWindow as MainWindow : null;
-                if (main != null) main.OpenContestRadioSetup(Window.GetWindow(this));
-            }
-            catch (Exception swallowed) { Log.Swallow(swallowed); }
-        }
-
         // The ADIF Monitor list. Like the UDP Ports table, it is re-read when the Options window closes.
         private void BTN_AdifMonitor_Click(object sender, RoutedEventArgs e)
         {

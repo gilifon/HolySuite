@@ -89,10 +89,11 @@ namespace HolyLogger
         //   on opening the log (PrepareStationForContest), in this order:
         //     1. "no_satellite": true   -> Satellite Mode off         (EndSatelliteModeForContest)
         //     2. "channels": [...]      -> back to CAT if CAT is on   (ResumeCatForChannelContest)
-        //     3. picked in Options > General > Contest Radio Setup (not in contests.json)
+        //     3. ticked in the contest's Contest Settings > Radio Setup (not in contests.json)
         //                               -> radio to VFO, simplex, no tone, no TSQL
         //                                  (ApplyContestRadioSetup; also when the radio comes on CAT later)
-        //     4. "modes": [...]         -> logger and radio to a contest mode (ApplyContestMode)
+        //     4. "modes": [...]         -> radio to Radio Setup's frequency, if any, then logger and
+        //                                  radio to a contest mode, or Radio Setup's (ApplyContestMode)
         //     5. "modes" without "CW"   -> the CW keyer closes        (CloseCwKeyerForContest)
         //     Satellite goes first, so nothing after it is read or tuned with the transverter shift.
         //     The radio leaves memory mode before FM is set, so FM lands on the VFO.
@@ -161,22 +162,46 @@ namespace HolyLogger
         //   - "All" (POTA / SOTA)           -> any mode is right, nothing changes.
         // "Mixed" is a category, not a mode, so it is not counted. "Digital" is any data mode, RTTY too.
         // The radio is set as the Radio Control Panel's mode buttons set it, so RTTY over AFSK is LSB
-        // with the RTTY window open, and over FSK the radio's RTTY mode. The frequency is not touched.
+        // with the RTTY window open, and over FSK the radio's RTTY mode. The frequency is not touched,
+        // unless the contest's Radio Setup gives one (below).
+        //
+        // RADIO SETUP (his request, 2026-12-03) can change that, per contest, in Contest Settings:
+        //   - Mode: a chosen mode, or "Leave as is"; never saved: the rule above;
+        //   - Band: the radio (CAT only) goes to that band's band-plan frequency for the mode it ends up
+        //     in, and the mode is then set for THAT frequency (SSB on the right sideband).
         private void ApplyContestMode(Contests.Contest c)
         {
-            if (c?.Modes == null) return;
-            var modes = c.Modes.Select(m => (m ?? string.Empty).Trim().ToUpperInvariant())
-                               .Where(m => m.Length > 0 && m != "MIXED").ToList();
-            if (modes.Count == 0 || modes.Contains("ALL")) return;
-
+            if (c == null) return;
             bool cat = !Properties.Settings.Default.isManualMode && IsCatLive();
             string now = CurrentWorkingMode(cat);
-            if (modes.Any(m => ContestModeMatches(m, now))) return;
 
-            string target = modes.Count == 1 ? modes[0]
-                          : modes.Contains("SSB") ? "SSB"
-                          : modes.Contains("CW") ? "CW"
-                          : modes[0];
+            // The mode wanted: null = the mode stays as it is.
+            string target = null;
+            string choice = Contests.ContestSettingsStore.Get(Contests.ContestSettingsCatalog.RadioMode, c.Id).Trim().ToUpperInvariant();
+            if (choice == Contests.ContestSettingsCatalog.ModeLeave) target = null;
+            else if (choice.Length > 0 && choice != Contests.ContestSettingsCatalog.ModeAuto)
+                target = ContestModeMatches(choice, now) ? null : choice;
+            else
+            {
+                var modes = ContestModeList(c);
+                if (modes.Count > 0 && !(c.Modes ?? new List<string>()).Any(m => string.Equals((m ?? "").Trim(), "ALL", StringComparison.OrdinalIgnoreCase))
+                    && !modes.Any(m => ContestModeMatches(m, now)))
+                    target = modes.Count == 1 ? modes[0]
+                           : modes.Contains("SSB") ? "SSB"
+                           : modes.Contains("CW") ? "CW"
+                           : modes[0];
+            }
+
+            // The band: its band-plan frequency for the mode the radio will be in.
+            int startKhz = cat ? ContestBandKhz(c, target ?? (choice != Contests.ContestSettingsCatalog.ModeLeave
+                                                                 && choice != Contests.ContestSettingsCatalog.ModeAuto
+                                                                 && choice.Length > 0 ? choice : now)) : 0;
+            if (startKhz > 0)
+            {
+                Log.Warn("Contest " + c.Name + ": radio to " + startKhz + " kHz (Radio Setup band)");
+                TuneRadioToKhz(startKhz, null);
+            }
+            if (target == null) return;
             if (target == "DIGITAL") target = "DIGI";
             Log.Warn("Contest " + c.Name + ": mode " + (now ?? "?") + " -> " + target + (cat ? " (radio too)" : " (logger only)"));
 
@@ -190,7 +215,9 @@ namespace HolyLogger
                 try
                 {
                     TurnSplitOffIfOn();
-                    double mhz = Rig.GetRxFrequency() / 1000000.0;   // SSB: LSB below 10 MHz, USB above
+                    // SSB: LSB below 10 MHz, USB above - for the frequency Radio Setup just sent it to,
+                    // which the radio may not have reported back yet.
+                    double mhz = startKhz > 0 ? startKhz / 1000.0 : Rig.GetRxFrequency() / 1000000.0;
                     if (mhz <= 0) mhz = lastRealRigKhz / 1000.0;
                     OmniRig.RigParamX rigMode;
                     string widthColumn = null;
@@ -216,6 +243,55 @@ namespace HolyLogger
             EventHandler whenShown = null;
             whenShown = (s, e) => { ContentRendered -= whenShown; setRadio(); };
             ContentRendered += whenShown;
+        }
+
+        // The modes the contest is worked in ("All" - POTA, SOTA - means the usual four).
+        private static List<string> ContestModeList(Contests.Contest c)
+        {
+            var modes = (c?.Modes ?? new List<string>()).Select(m => (m ?? string.Empty).Trim().ToUpperInvariant())
+                                                       .Where(m => m.Length > 0 && m != "MIXED").Distinct().ToList();
+            if (modes.Contains("ALL")) modes = new List<string> { "SSB", "CW", "FM", "RTTY" };
+            return modes;
+        }
+
+        // Radio Setup's Mode list: the contest's modes, SSB first when it has it, then "Leave as is".
+        private static List<KeyValuePair<string, string>> ContestModeChoices(Contests.Contest c)
+        {
+            var modes = ContestModeList(c).OrderBy(m => m == "SSB" ? 0 : 1).ToList();
+            var list = modes.Select(m => new KeyValuePair<string, string>(m, m)).ToList();
+            list.Add(new KeyValuePair<string, string>(Contests.ContestSettingsCatalog.ModeLeave, "Leave as is"));
+            return list;
+        }
+
+        // Radio Setup's Band list: "Leave as is", then each of the contest's bands that the band plan
+        // (Options > Radio Control Panel) has a frequency for, shown with that frequency.
+        private static List<KeyValuePair<string, string>> ContestBandChoices(Contests.Contest c)
+        {
+            var list = new List<KeyValuePair<string, string>>
+            {
+                new KeyValuePair<string, string>(Contests.ContestSettingsCatalog.ModeLeave, "Leave as is")
+            };
+            var plan = RadioPanelPresets.Load();
+            foreach (string b in c?.Bands ?? new List<string>())
+            {
+                var p = plan.FirstOrDefault(x => string.Equals(x.Name, (b ?? "").Trim(), StringComparison.OrdinalIgnoreCase));
+                if (p != null) list.Add(new KeyValuePair<string, string>(p.Name, p.Name));
+            }
+            return list;
+        }
+
+        // The frequency (kHz) Radio Setup's band sends the radio to, in this mode; 0 = none. FM has no
+        // frequency in the band plan, so an FM contest keeps the radio where it is (Sukkot has channels).
+        private static int ContestBandKhz(Contests.Contest c, string mode)
+        {
+            string band = Contests.ContestSettingsStore.Get(Contests.ContestSettingsCatalog.RadioBand, c?.Id).Trim();
+            if (band.Length == 0 || band == Contests.ContestSettingsCatalog.ModeLeave) return 0;
+            mode = (mode ?? "").Trim().ToUpperInvariant();
+            if (mode == "LSB" || mode == "USB") mode = "SSB";
+            if (mode == "FM") return 0;
+            if (mode == "DIGITAL" || mode == "DIGI") mode = "RTTY";
+            var p = RadioPanelPresets.Load().FirstOrDefault(x => string.Equals(x.Name, band, StringComparison.OrdinalIgnoreCase));
+            return p == null ? 0 : p.FrequencyFor(mode);
         }
 
         // The mode being worked right now: the radio's when CAT is live (RTTY when the radio is on
@@ -244,10 +320,10 @@ namespace HolyLogger
             return contestMode == now;
         }
 
-        // 3. The contest picked in Options > General > Contest Radio Setup (Sukkot unless another is
-        // picked) puts the radio on CAT in VFO mode, simplex, no tone and no TSQL. OmniRig has no way to
-        // say any of that for every radio, so these are the radio's own commands, one set per radio
-        // model, from that same window. Any other contest leaves the radio alone.
+        // 3. A contest whose Contest Settings tick "Set the radio for FM simplex" puts the radio on CAT in
+        // VFO mode, simplex, no tone and no TSQL. OmniRig has no way to say any of that for every radio,
+        // so these are the radio's own commands, one set per radio model (Radio Commands, opened from
+        // Contest Settings). Any other contest leaves the radio alone.
         //
         // SENT ONCE, when both are true: the log is open AND a radio is on CAT. Whichever comes second
         // sends it - opening the log with the radio already on, or switching the radio on (or picking
@@ -260,8 +336,8 @@ namespace HolyLogger
         {
             var c = Contests.ContestService.Active;
             if (c == null || !IsCatLive()) return;
+            if (!ContestRadioSetupOn(c)) return;
             var setup = Contests.ContestRadioCommands.Load();
-            if (!string.Equals(c.Id, setup.ContestId, StringComparison.OrdinalIgnoreCase)) return;
 
             string rigType = NormalizeRigType(Rig.RigType);
             string key = (Properties.Settings.Default.SelectedOmniRig2 ? "RIG2|" : "RIG1|") + rigType;
@@ -273,7 +349,7 @@ namespace HolyLogger
             string problem = null;
             if (commands == null || commands.Count == 0)
                 problem = "HolyLogger has no commands to set the " + radio + " to VFO, simplex and no tone for the "
-                        + c.Name + ".\n\nYou can add them in Options > General > Contest Radio Setup.";
+                        + c.Name + ".\n\nYou can add them in the Log Manager: right-click the log, Edit Contest Settings, then Radio Commands.";
             else if (!SendRadioSetupCommands(rigType, commands))
                 problem = "HolyLogger could not send the " + c.Name + " setup to the " + radio + ".";
 
@@ -282,6 +358,18 @@ namespace HolyLogger
                 Dispatcher.BeginInvoke(new Action(() =>
                     HolyMessageBox.Show(problem, "Contest Radio Setup", HolyMsgType.Info, this)),
                     DispatcherPriority.Background);
+        }
+
+        // Whether opening this contest's log sets the radio: its Contest Settings' tick once saved; before
+        // that, the old rule - on for the one contest the Options window had picked (Sukkot by default).
+        private static bool ContestRadioSetupOn(Contests.Contest c)
+        {
+            if (c == null || !Contests.ContestSettingsCatalog.For(c).Any(f => f.Key == Contests.ContestSettingsCatalog.RadioSetup))
+                return false;
+            if (Contests.ContestSettingsStore.TryGetSaved(c.Id, Contests.ContestSettingsCatalog.RadioSetup, out string v)
+                && !string.IsNullOrWhiteSpace(v))
+                return string.Equals(v, "true", StringComparison.OrdinalIgnoreCase);
+            return string.Equals(c.Id, Contests.ContestRadioCommands.Load().ContestId, StringComparison.OrdinalIgnoreCase);
         }
 
         // Rig events arrive while other work is going on; the check runs once that has settled.
@@ -300,7 +388,7 @@ namespace HolyLogger
             return allSent;
         }
 
-        // The "Send now" button in Options > General > Contest Radio Setup: sends one radio's row, to try it out.
+        // The "Send now" button in Radio Commands: sends one radio's row, to try it out.
         // Only to that radio - the row's commands mean nothing to another model.
         private string SendContestRadioSetupNow(Contests.RadioCommandSet set)
         {
@@ -315,7 +403,7 @@ namespace HolyLogger
                 : "Could not send the commands to the " + rigType + ".";
         }
 
-        // Opened from Options > General, under Select Rig.
+        // Opened from Contest Settings > Radio Setup > Radio Commands (was Options > General until 2026-12-03).
         internal void OpenContestRadioSetup(Window owner)
         {
             // The radio on CAT now, so the window opens on it and Send now can be pressed at once.
@@ -480,6 +568,10 @@ namespace HolyLogger
             var picker = new ContestPickerWindow(Contests.ContestService.Active) { Owner = owner };
             if (picker.ShowDialog() != true || picker.SelectedContest == null) return 0;
 
+            // A log for this contest already there? Say so, and let him stop (his request, 2026-12-03):
+            // a second log is allowed (next year's, another callsign) but often a mistake.
+            if (!AnotherContestLogWanted(picker.SelectedContest, owner)) return 0;
+
             // Offer to check the contest's rules page first (Skip goes straight on). Never blocks.
             if (Contests.RulesCheck.HasRulesPage(picker.SelectedContest.RulesUrl))
             {
@@ -487,6 +579,33 @@ namespace HolyLogger
                 catch (Exception ex) { Log.Swallow(ex); }
             }
             return MakeContestLog(picker.SelectedContest, owner);
+        }
+
+        // True when there is no log for this contest yet, or there is and he still wants a new one.
+        // A log's Event Type holds the contest's id (older logs may hold its name): both are matched.
+        private bool AnotherContestLogWanted(Contests.Contest c, Window owner)
+        {
+            List<LogInfo> same;
+            try
+            {
+                same = dal.GetLogs()
+                    .Where(l => string.Equals(l.EventType, c.Id, StringComparison.OrdinalIgnoreCase)
+                             || string.Equals(l.EventType, c.Name, StringComparison.OrdinalIgnoreCase))
+                    .OrderByDescending(l => l.Id)
+                    .ToList();
+            }
+            catch (Exception ex) { Log.Swallow(ex); return true; }
+            if (same.Count == 0) return true;
+
+            var sb = new System.Text.StringBuilder();
+            sb.Append(same.Count == 1 ? "You already have a log for this contest:" : "You already have " + same.Count + " logs for this contest:");
+            foreach (var l in same.Take(5))
+                sb.Append("\n   " + l.Name + "  (" + l.QsoCount.ToString("N0") + (l.QsoCount == 1 ? " QSO)" : " QSOs)"));
+            if (same.Count > 5) sb.Append("\n   and " + (same.Count - 5) + " more");
+            sb.Append("\n\nMake another one?");
+
+            return HolyMessageBox.ShowConfirm(sb.ToString(), "Contest Log Exists", HolyMsgType.Warning, owner ?? this,
+                yesText: "Make Another Log", noText: "Cancel", heading: c.Name, fitLongestLine: true);
         }
 
         /// <summary>
@@ -669,9 +788,29 @@ namespace HolyLogger
                 else if (logId > 0) { long? t = dal.GetCopyTargetLogId(logId); copyNow = t.HasValue ? t.Value.ToString() : "0"; }
                 if (!copyItems.Any(k => k.Key == copyNow)) copyNow = "0";   // that log was deleted since
                 current[copyKey] = copyNow;
-                var choiceItems = new Dictionary<string, IList<KeyValuePair<string, string>>> { { copyKey, copyItems } };
+                var choiceItems = new Dictionary<string, IList<KeyValuePair<string, string>>>
+                {
+                    { copyKey, copyItems },
+                    { Contests.ContestSettingsCatalog.RadioMode, ContestModeChoices(c) },
+                    { Contests.ContestSettingsCatalog.RadioBand, ContestBandChoices(c) }
+                };
+                // Never saved: a one-band contest starts on its band, a contest with SSB on SSB (his rule).
+                var bandChoices = choiceItems[Contests.ContestSettingsCatalog.RadioBand];
+                if (!Contests.ContestSettingsStore.TryGetSaved(c.Id, Contests.ContestSettingsCatalog.RadioBand, out _))
+                    current[Contests.ContestSettingsCatalog.RadioBand] = bandChoices.Count == 2
+                        ? bandChoices[1].Key : Contests.ContestSettingsCatalog.ModeLeave;
+                if (!Contests.ContestSettingsStore.TryGetSaved(c.Id, Contests.ContestSettingsCatalog.RadioMode, out string savedMode)
+                    || savedMode == Contests.ContestSettingsCatalog.ModeAuto)
+                    current[Contests.ContestSettingsCatalog.RadioMode] = ContestModeChoices(c)[0].Key;
 
-                var win = new ContestSettingsWindow(c, fields, current, savedBefore, choiceItems) { Owner = owner ?? this };
+                // RADIO SETUP: on or off as it works now, then the radios' commands one press away.
+                current[Contests.ContestSettingsCatalog.RadioSetup] = ContestRadioSetupOn(c) ? "true" : "false";
+                var actions = new Dictionary<string, Action<Window>>
+                {
+                    { Contests.ContestSettingsCatalog.RadioCommands, w => OpenContestRadioSetup(w) }
+                };
+
+                var win = new ContestSettingsWindow(c, fields, current, savedBefore, choiceItems, actions) { Owner = owner ?? this };
                 win.ShowDialog();
                 if (win.Values == null) return false;   // Skip: nothing changes
                 Contests.ContestSettingsStore.Save(c.Id, win.Values);
