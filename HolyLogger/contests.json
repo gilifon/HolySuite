@@ -871,7 +871,6 @@
       "period": "Third weekend of April",
       "duration_hours": 24,
       "bands": [
-        "160m",
         "80m",
         "40m",
         "20m",
@@ -901,15 +900,16 @@
           "SERIAL"
         ]
       },
-      "notes": "HOLYLAND_AREA = 10x10km grid square + region abbreviation (e.g. F15TA). 23 regions in Israel. Israeli stations (4X/4Z prefix) send their area; DX stations send serial number.",
+      "notes": "Everyone works everyone. HOLYLAND_AREA = 10x10km grid square + region abbreviation (e.g. F15TA). Israeli stations (4X/4Z prefix) send their area; other stations send a serial number from 001.",
       "multipliers": [
-        "Holyland areas per band"
+        "Holyland areas per band",
+        "DXCC countries per band"
       ],
-      "qso_points": "2pt on 160/80/40m, 1pt on 20/15/10m",
+      "qso_points": "Non-4X: 8pt with 4X/4Z, 4pt other continent, 2pt same continent, 1pt same country. 4X/4Z: 8pt with DX, 2pt same continent (Asia), 1pt with 4X/4Z",
       "dupe_rule": "Once per band per mode",
       "cabrillo_name": "HOLYLAND",
       "rules_url": "https://tools.iarc.org/wwhc/#/rules",
-      "rules_fingerprint": ""
+      "rules_fingerprint": "dc696c53427a83b6"
     },
     {
       "id": "CQ_160M_CW",

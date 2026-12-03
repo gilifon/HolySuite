@@ -107,6 +107,22 @@ namespace HolyLogger.Contests
                     int chars;
                     result.Fingerprint = Fingerprint(body, media, out chars);
                     result.TextChars = chars;
+
+                    // A web APP (the IARC Holyland rules): the page is an empty shell and the rules
+                    // text sits inside the app's own script files. Read it from there.
+                    if (chars >= 0 && chars < MinTextChars)
+                    {
+                        Uri pageUri = resp.RequestMessage?.RequestUri ?? new Uri(url);
+                        string appText = await ReadAppTextAsync(Encoding.UTF8.GetString(body), pageUri).ConfigureAwait(false);
+                        // Only when it is clearly contest rules: an app's scripts also hold its own
+                        // error messages (SOTA's site has 43,000 characters of those and no rules).
+                        if (appText.Length >= MinTextChars
+                            && Regex.Matches(appText, @"\bQSOs?\b", RegexOptions.IgnoreCase).Count >= 10)
+                        {
+                            result.Fingerprint = Hash(Encoding.UTF8.GetBytes(appText));
+                            result.TextChars = appText.Length;
+                        }
+                    }
                     result.Status = RulesFetchStatus.Ok;
                     return result;
                 }
@@ -139,6 +155,62 @@ namespace HolyLogger.Contests
             return result;
         }
 
+        private static readonly Regex ScriptSrc = new Regex(@"<script\b[^>]*\bsrc\s*=\s*[""']([^""']+)[""']",
+            RegexOptions.IgnoreCase | RegexOptions.Compiled);
+        private static readonly Regex BaseHref = new Regex(@"<base\b[^>]*\bhref\s*=\s*[""']([^""']+)[""']",
+            RegexOptions.IgnoreCase | RegexOptions.Compiled);
+        // A string in a script: "...", '...' or `...`, escapes kept.
+        private static readonly Regex JsString = new Regex(@"""(?:[^""\\\r\n]|\\.)*""|'(?:[^'\\\r\n]|\\.)*'|`(?:[^`\\]|\\.)*`",
+            RegexOptions.Compiled);
+        private static readonly Regex CodeLike = new Regex(@"[{};]|=>|\)\s*,|\(\)|\bfunction\b|\breturn\b",
+            RegexOptions.Compiled);
+        private static readonly Regex JsEscape = new Regex(@"\\u([0-9a-fA-F]{4})|\\x([0-9a-fA-F]{2})|\\(.)", RegexOptions.Compiled);
+
+        // The readable sentences inside a web app's own script files (same site only - not the
+        // trackers or style libraries it also loads). Only strings that look like words are kept, in
+        // their order, so a rebuild of the app that changes no wording gives the same text.
+        // A script that cannot be downloaded throws, and FetchAsync reports it like any failed page.
+        private static async Task<string> ReadAppTextAsync(string html, Uri pageUri)
+        {
+            Uri baseUri = pageUri;
+            var bm = BaseHref.Match(html);
+            if (bm.Success) Uri.TryCreate(pageUri, bm.Groups[1].Value, out baseUri);
+            if (baseUri == null) baseUri = pageUri;
+
+            var sb = new StringBuilder();
+            foreach (Match m in ScriptSrc.Matches(html))
+            {
+                Uri src;
+                if (!Uri.TryCreate(baseUri, WebUtility.HtmlDecode(m.Groups[1].Value), out src)) continue;
+                if (!string.Equals(src.Host, pageUri.Host, StringComparison.OrdinalIgnoreCase)) continue;
+                // An Angular app's helper files: framework messages only, never the page's own words.
+                string file = System.IO.Path.GetFileName(src.AbsolutePath);
+                if (file.StartsWith("polyfills", StringComparison.OrdinalIgnoreCase)
+                    || file.StartsWith("runtime", StringComparison.OrdinalIgnoreCase)) continue;
+
+                string js;
+                using (var resp = await Http.GetAsync(src).ConfigureAwait(false))
+                {
+                    resp.EnsureSuccessStatusCode();
+                    js = Encoding.UTF8.GetString(await resp.Content.ReadAsByteArrayAsync().ConfigureAwait(false));
+                }
+                foreach (Match s in JsString.Matches(js))
+                {
+                    string v = s.Value.Substring(1, s.Value.Length - 2);
+                    if (v.Length < 20 || v.IndexOf(' ') < 0 || CodeLike.IsMatch(v)) continue;
+                    int letters = 0;
+                    foreach (char ch in v) if (char.IsLetter(ch)) letters++;
+                    if (letters * 2 < v.Length) continue;
+                    v = JsEscape.Replace(v, e =>
+                        e.Groups[1].Success ? ((char)Convert.ToInt32(e.Groups[1].Value, 16)).ToString()
+                        : e.Groups[2].Success ? ((char)Convert.ToInt32(e.Groups[2].Value, 16)).ToString()
+                        : e.Groups[3].Value == "n" ? " " : e.Groups[3].Value);
+                    sb.Append(Spaces.Replace(v, " ").Trim()).Append('\n');
+                }
+            }
+            return sb.ToString();
+        }
+
         private static bool IsOnline()
         {
             try { return NetworkInterface.GetIsNetworkAvailable(); }
@@ -154,7 +226,8 @@ namespace HolyLogger.Contests
         // The page's fingerprint: 16 hex digits. HTML/text pages by their visible text; anything else
         // (PDF) by its bytes.
         // Below this much readable text a web page is taken to be a shell that needs a browser
-        // (SOTA, the IARC Holyland site...): the tool gives it no fingerprint, so no false "not changed".
+        // (SOTA...): the tool gives it no fingerprint, so no false "not changed". If the shell is a web
+        // app whose scripts hold the text (the IARC Holyland rules), that text is used instead.
         public const int MinTextChars = 2000;
 
         public static string Fingerprint(byte[] body, string mediaType) => Fingerprint(body, mediaType, out _);
@@ -178,6 +251,11 @@ namespace HolyLogger.Contests
                 textChars = s.Length;
                 data = Encoding.UTF8.GetBytes(s);
             }
+            return Hash(data);
+        }
+
+        private static string Hash(byte[] data)
+        {
             using (var sha = SHA256.Create())
             {
                 byte[] h = sha.ComputeHash(data);
