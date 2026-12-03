@@ -172,6 +172,7 @@ namespace HolyLogger
                 e.Handled = true;
                 if (inBox)
                 {
+                    if (esc && ReferenceEquals(System.Windows.Input.Keyboard.FocusedElement, _tabNameBox)) _tabNameUndo = true;
                     System.Windows.Input.Keyboard.ClearFocus();
                     ShowSends(null);
                 }
@@ -1985,7 +1986,16 @@ namespace HolyLogger
         private string _pendingActive;
 
         private StackPanel _folderTabs;
-        private TextBox _folderName;
+        // THE TABS SCROLL SIDEWAYS when there are more sets than fit (his report, 2026-12-03: with seven sets
+        // the "+" had slid under the Name box). "+" has a place of its own, so it is always there; the arrows
+        // show only while some tabs are out of sight.
+        private ScrollViewer _tabScroller;
+        private Button _tabLeft, _tabRight;
+        // RENAMED ON THE TAB ITSELF (his request, 2026-12-03 - the Name box went): a click on the tab that is
+        // already shown turns its name into a box. Enter or a click elsewhere keeps it, Esc puts the old one back.
+        private TextBox _tabNameBox;
+        private bool _tabNameUndo;
+        private System.Windows.Threading.DispatcherTimer _renameTimer;
         private Border _colorSwatch;
 
         private void PickFolderColor()
@@ -2038,7 +2048,6 @@ namespace HolyLogger
             return t;
         }
         private Border _setFrame;
-        private bool _fillingName;
 
         private void InitFolders()
         {
@@ -2117,8 +2126,8 @@ namespace HolyLogger
             };
             _book.Folders.Add(copy);
             ShowFolder(_book.Folders.Count - 1);
-            _folderName.Focus();
-            _folderName.SelectAll();
+            // Its name ready to type over, on its own tab.
+            Dispatcher.BeginInvoke(new Action(StartTabRename), System.Windows.Threading.DispatcherPriority.Loaded);
         }
 
         private void DeleteShownFolder()
@@ -2187,29 +2196,6 @@ namespace HolyLogger
         {
             _folderTabs = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Bottom };
 
-            _folderName = new TextBox
-            {
-                FontSize = 16,
-                Width = 170,
-                MaxLength = MacroFolders.NameMaxLength,   // 10 letters: typing and pasting stop there
-                Padding = new Thickness(4, 2, 4, 2),
-                VerticalContentAlignment = VerticalAlignment.Center,
-                ToolTip = "The macro set's name - the one {MACROSET:name} uses. Main cannot be renamed."
-            };
-            _folderName.PreviewTextInput += (s, e) =>
-            {
-                foreach (char c in e.Text)
-                    if (!MacroFolders.NameCharOk(c)) { e.Handled = true; MainWindow.BeepRefusedKey(); return; }
-            };
-            _folderName.TextChanged += (s, e) =>
-            {
-                if (_fillingName || _shown == 0) return;
-                string old = _book.Folders[_shown].Name;
-                _book.Folders[_shown].Name = _folderName.Text;
-                if (string.Equals(_pendingActive, old, StringComparison.OrdinalIgnoreCase)) _pendingActive = _folderName.Text;
-                RefreshTabs();
-            };
-
             _activeBtn = new Button
             {
                 FontSize = 16,
@@ -2235,9 +2221,6 @@ namespace HolyLogger
             };
             _deleteBtn.Click += (s, e) => DeleteShownFolder();
 
-            var nameLabel = new TextBlock { Text = "Name:", FontSize = 16, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) };
-            nameLabel.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
-
             // THE FOLDER'S COLOUR, a square to click - the same Windows colour picker as Customize Colors.
             _colorSwatch = new Border
             {
@@ -2259,16 +2242,62 @@ namespace HolyLogger
                 VerticalAlignment = VerticalAlignment.Center,
                 Margin = new Thickness(0, 0, 0, 6)
             };
-            controls.Children.Add(nameLabel);
-            controls.Children.Add(_folderName);
             controls.Children.Add(_colorSwatch);
             controls.Children.Add(_activeBtn);
             controls.Children.Add(_deleteBtn);
 
             // The line the tabs stand on is the top of the set's frame below (see the constructor); the
             // shown tab hides it under itself, as in Statistics.
+            // Tabs | arrows | + | Name, colour, Active, Delete - side by side, so nothing can cover anything.
+            _tabScroller = new ScrollViewer
+            {
+                Content = _folderTabs,
+                HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
+                VerticalAlignment = VerticalAlignment.Bottom,
+                Focusable = false
+            };
+            _tabScroller.PreviewMouseWheel += (s, e) =>
+            {
+                if (_tabScroller.ScrollableWidth <= 0) return;
+                _tabScroller.ScrollToHorizontalOffset(_tabScroller.HorizontalOffset - e.Delta / 2.0);
+                e.Handled = true;
+            };
+            _tabScroller.ScrollChanged += (s, e) => UpdateTabArrows();
+
+            _tabLeft = TabArrow("◀", -1);
+            _tabRight = TabArrow("▶", +1);
+            var arrows = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                VerticalAlignment = VerticalAlignment.Bottom,
+                Margin = new Thickness(4, 0, 0, 4)
+            };
+            arrows.Children.Add(_tabLeft);
+            arrows.Children.Add(_tabRight);
+
+            var plus = FolderTab("+", false, FolderTabBrush, AddFolder, "Adds a macro set - a copy of Main.");
+            plus.Margin = new Thickness(4, 0, 10, 2);
+            controls.HorizontalAlignment = HorizontalAlignment.Left;
+
+            // "+" right after the last tab while they all fit: the tabs, arrows and "+" are one left-aligned
+            // grid, so it is only as wide as they need - and once that is more than the room, the tabs'
+            // star column gives way and they scroll.
+            var tabsAndPlus = new Grid { HorizontalAlignment = HorizontalAlignment.Left };
+            tabsAndPlus.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            tabsAndPlus.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            tabsAndPlus.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            Grid.SetColumn(arrows, 1);
+            Grid.SetColumn(plus, 2);
+            tabsAndPlus.Children.Add(_tabScroller);
+            tabsAndPlus.Children.Add(arrows);
+            tabsAndPlus.Children.Add(plus);
+
             var bar = new Grid();
-            bar.Children.Add(_folderTabs);
+            bar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            bar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            Grid.SetColumn(controls, 1);
+            bar.Children.Add(tabsAndPlus);
             bar.Children.Add(controls);
 
             RefreshFolderBar();
@@ -2285,11 +2314,6 @@ namespace HolyLogger
             RefreshTabs();
 
             var shown = _book.Folders[_shown];
-            _fillingName = true;
-            _folderName.Text = shown.Name;
-            _fillingName = false;
-            _folderName.IsReadOnly = _shown == 0;
-            _folderName.Opacity = _shown == 0 ? 0.6 : 1.0;
             _colorSwatch.Background = MacroFolders.BrushOf(shown);
             if (_setFrame != null) _setFrame.Background = MacroFolders.BrushOf(shown);
             RepaintSetKeys();   // a set's colour or name may have changed under a key that goes to it
@@ -2311,6 +2335,7 @@ namespace HolyLogger
         // standing on the line; the active one green so it is found at a glance. "+" adds a folder.
         private void RefreshTabs()
         {
+            if (_tabNameBox != null) EndTabRename(false);   // a name being typed is kept, not lost with its tab
             _folderTabs.Children.Clear();
             for (int i = 0; i < _book.Folders.Count; i++)
             {
@@ -2320,13 +2345,155 @@ namespace HolyLogger
                 bool active = string.Equals(_pendingActive, f.Name, StringComparison.OrdinalIgnoreCase);
                 // Each tab in its folder's own colour; the active one carries a tick.
                 string name = string.IsNullOrWhiteSpace(f.Name) ? "(no name)" : f.Name;
+                string tip = shown
+                    ? (active ? "The active macro set - the keys send from it." : "The macro set shown below.")
+                      + (index > 0 ? "\nClick to rename it." : "")
+                    : (active ? "The active macro set - the keys send from it." : "Click to show this macro set.");
                 _folderTabs.Children.Add(FolderTab(active ? "✓ " + name : name, shown, MacroFolders.BrushOf(f),
-                                                   () => { if (!_closedByTab) SwitchFolder(index); },
-                                                   (active ? "The active macro set - the keys send from it." : "Click to show this macro set.")
-                                                   + "\nDouble-click: make it active, save and close.",
-                                                   () => UseFolderNow(index)));
+                                                   () =>
+                                                   {
+                                                       if (_closedByTab) return;
+                                                       if (index == _shown) { if (index > 0) ScheduleTabRename(); }
+                                                       else SwitchFolder(index);
+                                                   },
+                                                   tip + "\nDouble-click: make it active, save and close.",
+                                                   () => { StopRenameTimer(); UseFolderNow(index); }));
             }
-            _folderTabs.Children.Add(FolderTab("+", false, FolderTabBrush, AddFolder, "Adds a macro set - a copy of Main."));
+            // The shown tab scrolled into sight once the row is laid out.
+            Dispatcher.BeginInvoke(new Action(ShowShownTab), System.Windows.Threading.DispatcherPriority.Loaded);
+        }
+
+        // A click on the shown tab renames it - but only once it is plain the click was not the first half
+        // of a double-click (make active, save and close).
+        private void ScheduleTabRename()
+        {
+            StopRenameTimer();
+            _renameTimer = new System.Windows.Threading.DispatcherTimer
+            {
+                Interval = TimeSpan.FromMilliseconds(System.Windows.Forms.SystemInformation.DoubleClickTime)
+            };
+            _renameTimer.Tick += (s, e) => { StopRenameTimer(); if (!_closedByTab && IsVisible) StartTabRename(); };
+            _renameTimer.Start();
+        }
+
+        private void StopRenameTimer()
+        {
+            if (_renameTimer == null) return;
+            _renameTimer.Stop();
+            _renameTimer = null;
+        }
+
+        // The shown tab's name becomes a box, all of it selected. Main keeps its name.
+        private void StartTabRename()
+        {
+            if (_shown <= 0 || _shown >= _folderTabs.Children.Count || _tabNameBox != null) return;
+            var tab = _folderTabs.Children[_shown] as Border;
+            if (tab == null) return;
+            int index = _shown;
+            string old = _book.Folders[index].Name ?? string.Empty;
+
+            var box = new TextBox
+            {
+                Text = old,
+                FontSize = 16,
+                FontWeight = FontWeights.Bold,
+                MinWidth = 70,
+                MaxLength = MacroFolders.NameMaxLength,   // 10 letters: typing and pasting stop there
+                Padding = new Thickness(2, 0, 2, 0),
+                Margin = new Thickness(-4, -2, -4, -2),
+                VerticalContentAlignment = VerticalAlignment.Center,
+                ToolTip = "Type the new name. Enter keeps it, Esc puts the old one back."
+            };
+            box.PreviewTextInput += (s, e) =>
+            {
+                foreach (char c in e.Text)
+                    if (!MacroFolders.NameCharOk(c)) { e.Handled = true; MainWindow.BeepRefusedKey(); return; }
+            };
+            // Pasted text keeps only what may be typed.
+            DataObject.AddPastingHandler(box, (s, e) =>
+            {
+                string text = e.DataObject.GetData(DataFormats.UnicodeText) as string;
+                if (text == null) return;
+                var kept = new string(System.Linq.Enumerable.ToArray(System.Linq.Enumerable.Where(text, MacroFolders.NameCharOk)));
+                if (kept != text) { e.CancelCommand(); box.SelectedText = kept; }
+            });
+            box.LostKeyboardFocus += (s, e) => EndTabRename(true);
+
+            _renameIndex = index;
+            _renameOld = old;
+            _tabNameBox = box;
+            _tabNameUndo = false;
+            tab.Child = box;
+            box.Focus();
+            box.SelectAll();
+        }
+
+        private int _renameIndex;
+        private string _renameOld;
+
+        // refresh false: the tabs are being redrawn anyway (another tab clicked, a colour picked) - the name is
+        // only kept.
+        private void EndTabRename(bool refresh)
+        {
+            var box = _tabNameBox;
+            if (box == null) return;
+            _tabNameBox = null;
+            int index = _renameIndex;
+            string old = _renameOld ?? string.Empty;
+            string now = (box.Text ?? string.Empty).Trim();
+            if (_tabNameUndo || now.Length == 0) now = old;   // Esc, or nothing left: the old name
+            _tabNameUndo = false;
+            if (index >= 0 && index < _book.Folders.Count && now != old)
+            {
+                _book.Folders[index].Name = now;
+                if (string.Equals(_pendingActive, old, StringComparison.OrdinalIgnoreCase)) _pendingActive = now;
+            }
+            if (refresh) RefreshFolderBar();
+        }
+
+        private void ShowShownTab()
+        {
+            if (_tabScroller == null || _shown < 0 || _shown >= _folderTabs.Children.Count) return;
+            try
+            {
+                var tab = (FrameworkElement)_folderTabs.Children[_shown];
+                double left = tab.TransformToAncestor(_folderTabs).Transform(new Point(0, 0)).X;
+                double right = left + tab.ActualWidth;
+                if (_shown == _folderTabs.Children.Count - 1) _tabScroller.ScrollToRightEnd();   // the last: all the way
+                else if (left < _tabScroller.HorizontalOffset) _tabScroller.ScrollToHorizontalOffset(left);
+                else if (right > _tabScroller.HorizontalOffset + _tabScroller.ViewportWidth)
+                    _tabScroller.ScrollToHorizontalOffset(right - _tabScroller.ViewportWidth);
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+            UpdateTabArrows();
+        }
+
+        private Button TabArrow(string text, int way)
+        {
+            var b = new Button
+            {
+                Content = text,
+                FontSize = 16,
+                Width = 30,
+                Height = 30,
+                Padding = new Thickness(0),
+                Margin = new Thickness(0, 0, 2, 0),
+                Cursor = System.Windows.Input.Cursors.Hand,
+                Visibility = Visibility.Collapsed,
+                ToolTip = way < 0 ? "More macro sets to the left" : "More macro sets to the right"
+            };
+            b.Click += (s, e) => _tabScroller.ScrollToHorizontalOffset(_tabScroller.HorizontalOffset + way * 150);
+            return b;
+        }
+
+        // The arrows only while some tabs are out of sight; each greyed out at its end.
+        private void UpdateTabArrows()
+        {
+            if (_tabScroller == null || _tabLeft == null) return;
+            bool overflow = _tabScroller.ScrollableWidth > 0.5;
+            _tabLeft.Visibility = _tabRight.Visibility = overflow ? Visibility.Visible : Visibility.Collapsed;
+            _tabLeft.IsEnabled = _tabScroller.HorizontalOffset > 0.5;
+            _tabRight.IsEnabled = _tabScroller.HorizontalOffset < _tabScroller.ScrollableWidth - 0.5;
         }
 
         // DOUBLE-CLICK ON A TAB (his request, 2026-12-01): that set made active, everything saved and the
