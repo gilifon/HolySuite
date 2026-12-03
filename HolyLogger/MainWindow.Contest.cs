@@ -1566,6 +1566,48 @@ namespace HolyLogger
             WarnInvalidField(box, HolylandSquareMessage(value), "Wrong Holyland Square");
         }
 
+        // AN EMPTY EXCHANGE BOX IS SAID ON ADD (his request, 2026-12-03). A contest QSO used to be saved
+        // with empty exchange boxes and no word, and a QSO missing part of the exchange is one the
+        // adjudicator throws out. It only asks: he may know better (a station that sent nothing for a
+        // field, a contact logged now and fixed later). Read-only boxes (sent UTC, sent grid) are left
+        // out - they fill themselves, and My Locator has its own check.
+        internal bool ConfirmContestExchangeBeforeSave()
+        {
+            if (!Properties.Settings.Default.ContestMode || Contests.ContestService.Active == null) return true;
+
+            var received = new List<TextBox>();
+            if (_contestRstRcvdBox != null) received.Add(_contestRstRcvdBox);
+            received.AddRange(_contestRxBoxes);
+            var sent = new List<TextBox>();
+            if (_contestRstSentBox != null) sent.Add(_contestRstSentBox);
+            sent.AddRange(_contestSendBoxes);
+
+            Func<TextBox, bool> empty = b => b != null && !b.IsReadOnly && b.IsVisible
+                                             && string.IsNullOrWhiteSpace(b.Text);
+            var emptyReceived = received.Where(empty).ToList();
+            var emptySent = sent.Where(empty).ToList();
+            if (emptyReceived.Count == 0 && emptySent.Count == 0) return true;
+
+            Func<TextBox, string> name = b =>
+                b.Parent is StackPanel cell && cell.Children.Count > 0 && cell.Children[0] is TextBlock caption
+                    ? caption.Text : "?";
+            var lines = new List<string>();
+            if (emptyReceived.Count > 0) lines.Add("Received: **" + string.Join(", ", emptyReceived.Select(name)) + "**");
+            if (emptySent.Count > 0) lines.Add("Send: **" + string.Join(", ", emptySent.Select(name)) + "**");
+
+            bool logItAnyway = HolyMessageBox.ShowConfirm(
+                "Empty exchange box:" + Environment.NewLine + string.Join(Environment.NewLine, lines)
+                + Environment.NewLine + Environment.NewLine + "Log the QSO anyway?",
+                "Check the exchange", HolyMsgType.Warning, this, 0, "Log it anyway", "Let me fill it");
+
+            if (!logItAnyway)
+            {
+                TextBox first = emptyReceived.Concat(emptySent).First();
+                try { first.Focus(); } catch (Exception swallowed) { Log.Swallow(swallowed); }
+            }
+            return logItAnyway;
+        }
+
         internal bool ContestNotesOkBeforeSave()
         {
             if (_closeInProgress) return true;   // X wins, as for the Grid Locator

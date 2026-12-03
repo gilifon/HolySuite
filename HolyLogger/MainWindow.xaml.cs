@@ -2236,6 +2236,7 @@ namespace HolyLogger
             // and let him log it anyway. Runs before the frequency question so the most basic thing
             // about the contact is settled first.
             if (!ConfirmCallsignBeforeSave()) return;
+            if (!ConfirmContestExchangeBeforeSave()) return;   // an empty contest exchange box
             // Optional HAM-frequency check (Options > General). Applies in Manual AND CAT: if the
             // frequency is not an amateur band the operator is warned and can save anyway, bail out, or
             // jump to the setting to switch the check off. Runs after Validate so field-presence is
