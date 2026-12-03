@@ -491,10 +491,14 @@ namespace HolyLogger
             // SAVE THE TEXT TO A FILE (his request, 2026-12-03) - see "the text to a file" below.
             var saveBtn = BarButton("Save text", string.Empty);
             saveBtn.Height = 28;
-            saveBtn.Margin = new Thickness(0, 0, 4, 0);
-            clearPanel.Children.Add(saveBtn);
+            saveBtn.Margin = new Thickness(0);
+            var folderBtn = DecoderTextSaver.MakeFolderKey();
+            var savePanel = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            savePanel.Children.Add(saveBtn);
+            savePanel.Children.Add(folderBtn);
             clearPanel.Children.Add(clearBtn);
             _saver = new DecoderTextSaver(this, false, saveBtn, FlushRows);
+            folderBtn.Click += (s, e) => _saver.OpenFolder();
 
             _speedText = new TextBlock
             {
@@ -565,6 +569,8 @@ namespace HolyLogger
             _whichFrame = GroupFrame(whichPanel);
             _whichFrame.Visibility = _devMode ? Visibility.Visible : Visibility.Collapsed;
             right.Children.Add(_whichFrame);
+            // Save text in a frame of its own, not with Clear (his request, 2026-12-03).
+            right.Children.Add(GroupFrame(savePanel));
             right.Children.Add(GroupFrame(clearPanel));
             right.Children.Add(closeBtn);
 
@@ -2117,8 +2123,8 @@ namespace HolyLogger
 
     // SAVING A DECODER'S ROWS TO A TEXT FILE (his request, 2026-12-03), for the CW and the RTTY decoder alike.
     // Each row is one line: the UTC moment it appeared, a Tab, the row's text. Two ways in:
-    //   THE "Save text" KEY on the window's bar, any time, any mode: he names the file and the rows go into it
-    //   (added at its end if it is there already) until he presses the key again.
+    //   THE "Save text" KEY on the window's bar, any time, any mode: a new file named by the UTC date and
+    //   time, until he presses the key again.
     //   A CONTEST: Contest Settings has a "Save CW decoder text" box (CW contests) and a "Save RTTY decoder text"
     //   box (RTTY contests), each with its file shown under it and a Change... key. Ticked, while that contest's
     //   log is open the rows go into that file by themselves. Looked at once a second, so it follows the log
@@ -2150,17 +2156,58 @@ namespace HolyLogger
         }
 
         string SavingTo { get { return _chosenFile ?? _contestFile; } }
+        string _lastFile;                  // the file saved to most recently, for the folder key
+
+        // THE FOLDER KEY (his request, 2026-12-03: "I need to browse the folder and open it from there"): Windows
+        // Explorer on the folder of the file being saved (or the last one), that file picked out; else the
+        // Decoder Text folder.
+        public static Button MakeFolderKey()
+        {
+            var key = new Button
+            {
+                Content = "",   // Segoe MDL2 open folder
+                FontFamily = new FontFamily("Segoe MDL2 Assets"),
+                FontSize = 16,
+                Foreground = Brushes.Black,
+                BorderThickness = new Thickness(0),
+                Padding = new Thickness(7, 0, 7, 0),
+                Margin = new Thickness(2, 0, 0, 0),
+                Height = 28,
+                Cursor = System.Windows.Input.Cursors.Hand,
+                ToolTip = "Open the folder of the saved texts."
+            };
+            System.Windows.Shell.WindowChrome.SetIsHitTestVisibleInChrome(key, true);
+            return key;
+        }
+
+        public void OpenFolder()
+        {
+            try
+            {
+                string file = SavingTo ?? _lastFile;
+                if (file != null && System.IO.File.Exists(file))
+                    System.Diagnostics.Process.Start("explorer.exe", "/select,\"" + file + "\"");
+                else
+                {
+                    string folder = file != null ? System.IO.Path.GetDirectoryName(file) : null;
+                    if (string.IsNullOrEmpty(folder) || !System.IO.Directory.Exists(folder)) folder = Folder();
+                    System.Diagnostics.Process.Start("explorer.exe", "\"" + folder + "\"");
+                }
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+        }
 
         public void Write(DateTime shownUtc, string row)
         {
             string file = SavingTo;
             if (file == null || string.IsNullOrEmpty(row)) return;
+            _lastFile = file;
             try
             {
                 string folder = System.IO.Path.GetDirectoryName(file);
                 if (!string.IsNullOrEmpty(folder)) System.IO.Directory.CreateDirectory(folder);
                 System.IO.File.AppendAllText(file,
-                    shownUtc.ToString("yyyy-MM-dd HH:mm:ss.fff", System.Globalization.CultureInfo.InvariantCulture)
+                    shownUtc.ToString("yyyy-MM-dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture)
                     + "\t" + row + "\r\n", new UTF8Encoding(false));
             }
             catch (Exception swallowed) { Log.Swallow(swallowed); }
@@ -2190,22 +2237,11 @@ namespace HolyLogger
                 return;
             }
 
-            var contest = Contests.ContestService.Active;
-            string name = contest != null
-                ? SafeFileName(contest.Name ?? contest.Id)
-                : (_rtty ? "RTTY " : "CW ") + DateTime.UtcNow.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
-            var dialog = new Microsoft.Win32.SaveFileDialog
-            {
-                Title = _rtty ? "Save the RTTY decoder text to" : "Save the CW decoder text to",
-                Filter = "Text files (*.txt)|*.txt",
-                DefaultExt = ".txt",
-                AddExtension = true,
-                OverwritePrompt = false,   // an old file is added to, never wiped
-                InitialDirectory = Folder(),
-                FileName = name
-            };
-            if (dialog.ShowDialog(_owner) != true) return;
-            _chosenFile = dialog.FileName;
+            // A NEW FILE EVERY TIME, NAMED BY THE UTC DATE AND TIME (his choice, 2026-12-03): no name to type and
+            // never one used before - "CW 2026-12-03 17-08-10.txt" in the Decoder Text folder (a file name cannot
+            // hold ":"). The folder key finds them. A contest keeps adding to its one file (CheckContest).
+            _chosenFile = System.IO.Path.Combine(Folder(), (_rtty ? "RTTY " : "CW ")
+                + DateTime.UtcNow.ToString("yyyy-MM-dd HH-mm-ss", System.Globalization.CultureInfo.InvariantCulture) + ".txt");
             ShowState();
         }
 

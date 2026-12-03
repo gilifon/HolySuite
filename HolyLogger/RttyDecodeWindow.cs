@@ -440,8 +440,13 @@ namespace HolyLogger
             // SAVE THE TEXT TO A FILE (his request, 2026-12-03): each row with the time it appeared - see
             // DecoderTextSaver. A row is handed out as its line ends; the open one on Clear, stop and close.
             var saveBtn = BarButton("Save text", string.Empty);
-            keys.Children.Add(saveBtn);
             _saver = new DecoderTextSaver(this, true, saveBtn, () => { if (_text != null) _text.FinishOpenRow(); });
+            var folderBtn = DecoderTextSaver.MakeFolderKey();
+            folderBtn.Height = 24;
+            folderBtn.Click += (s, e) => _saver.OpenFolder();
+            var savePanel = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            savePanel.Children.Add(saveBtn);
+            savePanel.Children.Add(folderBtn);
 
             _readout = new TextBlock
             {
@@ -487,6 +492,7 @@ namespace HolyLogger
             var right = new StackPanel { Orientation = Orientation.Horizontal };
             DockPanel.SetDock(right, Dock.Right);
             right.Children.Add(snapPanel);
+            right.Children.Add(GroupFrame(savePanel));   // in a frame of its own, not with Clear (his request, 2026-12-03)
             var keysFrame = GroupFrame(keys);
             // Right against the cross (his eye, 2026-10-22 and again 2026-10-23: "a few more pixels to the right").
             ((Border)keysFrame).Margin = new Thickness(0);
