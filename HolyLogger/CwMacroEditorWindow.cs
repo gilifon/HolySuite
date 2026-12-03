@@ -904,7 +904,21 @@ namespace HolyLogger
                 e.Handled = true;
                 var copy = new MenuItem { Header = "Copy color", FontSize = 16 };
                 copy.Click += (s2, e2) => _copiedColor = GetMacroColor(box) ?? string.Empty;   // "" = the standard color
-                var standard = new MenuItem { Header = "Standard color", FontSize = 16, IsEnabled = GetMacroColor(box) != null };
+                // WITH ITS SQUARE TOO (his request, 2026-12-03), like Paste: the color the key goes back to - the
+                // keycap's own, or for a key that switches macro set that set's color (as LinkSetKey paints it).
+                string goesTo = MacroFolders.FolderIn(box.Text);
+                var goesToSet = goesTo == null || _book == null ? null : _book.Find(goesTo);
+                var standardHeader = new StackPanel { Orientation = Orientation.Horizontal };
+                standardHeader.Children.Add(new TextBlock { Text = "Standard color", VerticalAlignment = VerticalAlignment.Center });
+                standardHeader.Children.Add(new Border
+                {
+                    Width = 16, Height = 16, Margin = new Thickness(10, 0, 0, 0),
+                    CornerRadius = new CornerRadius(3),
+                    BorderThickness = new Thickness(1), BorderBrush = Brushes.Gray,
+                    Background = goesToSet != null ? MacroFolders.BrushOf(goesToSet) : KeyFaceBrush,
+                    VerticalAlignment = VerticalAlignment.Center
+                });
+                var standard = new MenuItem { Header = standardHeader, FontSize = 16, IsEnabled = GetMacroColor(box) != null };
                 standard.Click += (s2, e2) => SetMacroColor(box, null);
                 var menu = PlainMenu(); menu.Items.Add(copy); menu.Items.Add(standard);
                 menu.PlacementTarget = square; menu.IsOpen = true;
