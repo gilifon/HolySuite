@@ -136,84 +136,215 @@ namespace HolyLogger.Contests
 
         // ── STAGE 2: COMMANDS FROM THE MAKER'S OWN MANUAL ───────────────────────────────────────────
         // Things OmniRig cannot set (preamp, attenuator, AGC, filter, noise blanker…), copied byte for
-        // byte from the maker's CI-V / CAT reference - never guessed. Each radio says where its list
-        // came from and whether a command was tried on a real radio. A family covers its OmniRig files
-        // ("IC-7610", "IC-7610-DATA", "IC-7610-DATA-FIL1": same radio, same address).
+        // byte from the maker's CI-V / CAT reference - never guessed. Each radio names the manual its
+        // list came from (all in the Radio Manuals folder). A command a manual does not give plainly is
+        // left out rather than guessed. Shown as "from Icom's manual" etc. - no "not yet checked" (his
+        // call, 2026-12-03: "checking all these commands will take years").
+        //
+        // A radio covers its OmniRig files: each name in Names, and that name with "-…" after it
+        // ("IC-7610" also covers "IC-7610-DATA" and "IC-7610-DATA-FIL1").
         private class MakerRadio
         {
-            public string Family;        // OmniRig name, and the start of its variants' names
-            public string Prefix;        // the bytes before the command, e.g. "FE FE 98 E0"
-            public string Suffix;        // the bytes after it, e.g. "FD"
-            public string Source;        // said beside each command in the list
+            public string[] Names;       // OmniRig file names (and the start of their variants)
+            public string Prefix = "";   // bytes before the command, e.g. "FE FE 98 E0"; "" for text commands
+            public string Suffix = "";   // bytes after it, e.g. "FD"
+            public string Source;        // said beside the commands in the list
             public (string Group, string Name, string Body)[] Commands;
         }
 
+        private static (string, string, string)[] Join(params (string, string, string)[][] parts)
+            => parts.SelectMany(p => p).ToArray();
+
+        private static (string, string, string)[] OffOn(string group, string what, string off, string on)
+            => new[] { (group, what + " off", off), (group, what + " on", on) };
+
+        // ── Icom CI-V pieces, each checked in every manual that uses it ──
+        //   16 02 preamp, 11 attenuator (dB in BCD), 16 12 AGC, 06 mode+filter (mode 00 LSB, 01 USB,
+        //   03 CW; filter 01-03), 16 22 NB, 16 40 NR, 16 41 auto notch, 16 44 compressor,
+        //   16 47 break-in (00 off, 01 semi, 02 full), 16 4E DIGI-SEL, 16 55 roofing filter.
+        private static readonly (string, string, string)[] IcomPreamp12 =
+        {
+            ("Preamp", "Preamp off", "16 02 00"), ("Preamp", "Preamp 1 on", "16 02 01"), ("Preamp", "Preamp 2 on", "16 02 02"),
+        };
+
+        private static (string, string, string)[] IcomAtt(params int[] dbSteps)
+            => dbSteps.Select(db => ("Attenuator", db == 0 ? "Attenuator off" : "Attenuator " + db + " dB",
+                                     "11 " + db.ToString("00"))).ToArray();
+
+        private static (string, string, string)[] IcomAgc(string fast, string mid, string slow)
+        {
+            var l = new List<(string, string, string)> { ("AGC", "AGC fast", "16 12 " + fast) };
+            if (mid != null) l.Add(("AGC", "AGC mid", "16 12 " + mid));
+            l.Add(("AGC", "AGC slow", "16 12 " + slow));
+            return l.ToArray();
+        }
+
+        private static readonly (string, string, string)[] IcomFilters =
+            new[] { ("LSB", "00"), ("USB", "01"), ("CW", "03") }
+                .SelectMany(m => new[] { "01", "02", "03" }
+                    .Select(f => ("Filter", m.Item1 + " filter " + int.Parse(f), "06 " + m.Item2 + " " + f)))
+                .ToArray();
+
+        private static readonly (string, string, string)[] IcomNoise = Join(
+            OffOn("Noise", "Noise blanker", "16 22 00", "16 22 01"),
+            OffOn("Noise", "Noise reduction", "16 40 00", "16 40 01"),
+            OffOn("Noise", "Auto notch", "16 41 00", "16 41 01"));
+
+        private static readonly (string, string, string)[] IcomTx =
+        {
+            ("Transmit", "Speech compressor off", "16 44 00"), ("Transmit", "Speech compressor on", "16 44 01"),
+            ("Transmit", "Break-in off", "16 47 00"), ("Transmit", "Semi break-in", "16 47 01"),
+            ("Transmit", "Full break-in", "16 47 02"),
+        };
+
+        private static readonly (string, string, string)[] IcomDigiSel = OffOn("Receiver", "DIGI-SEL", "16 4E 00", "16 4E 01");
+        private static readonly (string, string, string)[] IcomIpPlus = OffOn("Receiver", "IP+", "16 65 00", "16 65 01");
+
+        private static (string, string, string)[] IcomRoofing(params (string Khz, string Data)[] r)
+            => r.Select(x => ("Receiver", "Roofing filter " + x.Khz + " kHz", "16 55 " + x.Data)).ToArray();
+
+        // ── Yaesu CAT pieces (P1 = 0: the main receiver) ──
+        //   PA0n preamp (0 IPO, 1 AMP1, 2 AMP2), RA0n attenuator, GT0n AGC (1 fast, 2 mid, 3 slow,
+        //   4 auto), NB0n, NR0n, BC0n auto notch, BIn break-in. PR (speech processor) differs per radio.
+        private static readonly (string, string, string)[] YaesuAgc =
+        {
+            ("AGC", "AGC fast", "GT01;"), ("AGC", "AGC mid", "GT02;"), ("AGC", "AGC slow", "GT03;"), ("AGC", "AGC auto", "GT04;"),
+        };
+
+        private static readonly (string, string, string)[] YaesuNoise = Join(
+            OffOn("Noise", "Noise blanker", "NB00;", "NB01;"),
+            OffOn("Noise", "Noise reduction", "NR00;", "NR01;"),
+            OffOn("Noise", "Auto notch", "BC00;", "BC01;"));
+
+        private static readonly (string, string, string)[] YaesuPreamp12 =
+        {
+            ("Preamp", "Preamp off (IPO)", "PA00;"), ("Preamp", "AMP 1 on", "PA01;"), ("Preamp", "AMP 2 on", "PA02;"),
+        };
+
+        private static readonly (string, string, string)[] YaesuAtt6_12_18 =
+        {
+            ("Attenuator", "Attenuator off", "RA00;"), ("Attenuator", "Attenuator 6 dB", "RA01;"),
+            ("Attenuator", "Attenuator 12 dB", "RA02;"), ("Attenuator", "Attenuator 18 dB", "RA03;"),
+        };
+
+        // Speech processor: "PR0" + off/on value - 1/2 on most, 0/1 on the FT-891 (its manual).
+        private static (string, string, string)[] YaesuTx(string procOff, string procOn) => Join(
+            OffOn("Transmit", "Speech processor", "PR0" + procOff + ";", "PR0" + procOn + ";"),
+            OffOn("Transmit", "Break-in", "BI0;", "BI1;"));
+
+        private const string IcomManual = "from Icom's manual";
+        private const string YaesuManual = "from Yaesu's manual";
+
         private static readonly MakerRadio[] MakerRadios =
         {
-            // IC-7610: Icom "IC-7610 CI-V Reference Guide" (Radio Manuals folder), command table p. 2-4
-            // and "Operating mode" p. 10. Address 98h, the radio's default and OmniRig's.
-            //   11 xx      attenuator, xx = dB in BCD (00 = off, 03 … 45 in 3 dB steps)
-            //   16 02 xx   preamp (00 off, 01 P.AMP1, 02 P.AMP2)
-            //   16 12 xx   AGC (01 FAST, 02 MID, 03 SLOW)
-            //   16 22 xx   noise blanker, 16 40 noise reduction, 16 41 auto notch,
-            //   16 4E DIGI-SEL, 16 65 IP Plus, 16 44 speech compressor (00 off, 01 on)
-            //   16 47 xx   break-in (00 off, 01 semi, 02 full)
-            //   06 mm ff   mode + filter (mm 00 LSB, 01 USB, 03 CW; ff 01-03 = FIL1-3)
-            // Added 2026-12-03, none yet tried on a radio.
-            new MakerRadio
-            {
-                Family = "IC-7610", Prefix = "FE FE 98 E0", Suffix = "FD",
-                Source = "from Icom's manual, not yet checked",
-                Commands = new[]
+            // ── ICOM ── address = the manual's default, the same as OmniRig's file.
+            // IC-7610: "IC-7610 CI-V Reference" p. 2-4, 10. Attenuator 3-45 dB in 3 dB steps.
+            new MakerRadio { Names = new[] { "IC-7610" }, Prefix = "FE FE 98 E0", Suffix = "FD", Source = IcomManual,
+                Commands = Join(IcomPreamp12, IcomAtt(0, 3, 6, 9, 12, 15, 18, 21, 24, 27, 30, 33, 36, 39, 42, 45),
+                                IcomAgc("01", "02", "03"), IcomFilters, IcomNoise, IcomDigiSel, IcomIpPlus, IcomTx) },
+            // IC-7760: "IC-7760 CI-V Reference" p. 3-5, 17 - same command set as the IC-7610.
+            new MakerRadio { Names = new[] { "IC-7760" }, Prefix = "FE FE B2 E0", Suffix = "FD", Source = IcomManual,
+                Commands = Join(IcomPreamp12, IcomAtt(0, 3, 6, 9, 12, 15, 18, 21, 24, 27, 30, 33, 36, 39, 42, 45),
+                                IcomAgc("01", "02", "03"), IcomFilters, IcomNoise, IcomDigiSel, IcomIpPlus, IcomTx) },
+            // IC-7300 (first model): "IC-7300 Full Manual" ch. 19. IP+ is 1A 07 here (not 16 65).
+            // "IC-7300" covers "IC-7300-DATA", not "IC-7300MK2".
+            new MakerRadio { Names = new[] { "IC-7300" }, Prefix = "FE FE 94 E0", Suffix = "FD", Source = IcomManual,
+                Commands = Join(IcomPreamp12, IcomAtt(0, 20), IcomAgc("01", "02", "03"), IcomFilters, IcomNoise,
+                                OffOn("Receiver", "IP+", "1A 07 00", "1A 07 01"), IcomTx) },
+            // IC-7300MK2: "IC-7300MK2 CI-V Reference" p. 3-6, 16.
+            new MakerRadio { Names = new[] { "IC-7300MK2" }, Prefix = "FE FE B6 E0", Suffix = "FD", Source = IcomManual,
+                Commands = Join(IcomPreamp12, IcomAtt(0, 20), IcomAgc("01", "02", "03"), IcomFilters, IcomNoise, IcomIpPlus, IcomTx) },
+            // IC-705: "IC-705 CI-V Reference" p. 3-4, 16. On 2m/70cm the preamp is only off/on (01).
+            new MakerRadio { Names = new[] { "IC-705" }, Prefix = "FE FE A4 E0", Suffix = "FD", Source = IcomManual,
+                Commands = Join(IcomPreamp12, IcomAtt(0, 20), IcomAgc("01", "02", "03"), IcomFilters, IcomNoise, IcomTx) },
+            // IC-9700: "IC-9700 CI-V" p. 3-5, 13. 16 02 = preamp and external preamp together; 10 dB ATT.
+            new MakerRadio { Names = new[] { "IC-9700" }, Prefix = "FE FE A2 E0", Suffix = "FD", Source = IcomManual,
+                Commands = Join(new[]
                 {
-                    ("Preamp", "Preamp off", "16 02 00"),
-                    ("Preamp", "Preamp 1 on", "16 02 01"),
-                    ("Preamp", "Preamp 2 on", "16 02 02"),
-                    ("Attenuator", "Attenuator off", "11 00"),
-                    ("Attenuator", "Attenuator 3 dB", "11 03"),
-                    ("Attenuator", "Attenuator 6 dB", "11 06"),
-                    ("Attenuator", "Attenuator 9 dB", "11 09"),
-                    ("Attenuator", "Attenuator 12 dB", "11 12"),
-                    ("Attenuator", "Attenuator 15 dB", "11 15"),
-                    ("Attenuator", "Attenuator 18 dB", "11 18"),
-                    ("Attenuator", "Attenuator 21 dB", "11 21"),
-                    ("Attenuator", "Attenuator 24 dB", "11 24"),
-                    ("Attenuator", "Attenuator 27 dB", "11 27"),
-                    ("Attenuator", "Attenuator 30 dB", "11 30"),
-                    ("Attenuator", "Attenuator 33 dB", "11 33"),
-                    ("Attenuator", "Attenuator 36 dB", "11 36"),
-                    ("Attenuator", "Attenuator 39 dB", "11 39"),
-                    ("Attenuator", "Attenuator 42 dB", "11 42"),
-                    ("Attenuator", "Attenuator 45 dB", "11 45"),
-                    ("AGC", "AGC fast", "16 12 01"),
-                    ("AGC", "AGC mid", "16 12 02"),
-                    ("AGC", "AGC slow", "16 12 03"),
-                    ("Filter", "LSB filter 1", "06 00 01"),
-                    ("Filter", "LSB filter 2", "06 00 02"),
-                    ("Filter", "LSB filter 3", "06 00 03"),
-                    ("Filter", "USB filter 1", "06 01 01"),
-                    ("Filter", "USB filter 2", "06 01 02"),
-                    ("Filter", "USB filter 3", "06 01 03"),
-                    ("Filter", "CW filter 1", "06 03 01"),
-                    ("Filter", "CW filter 2", "06 03 02"),
-                    ("Filter", "CW filter 3", "06 03 03"),
-                    ("Noise", "Noise blanker off", "16 22 00"),
-                    ("Noise", "Noise blanker on", "16 22 01"),
-                    ("Noise", "Noise reduction off", "16 40 00"),
-                    ("Noise", "Noise reduction on", "16 40 01"),
-                    ("Noise", "Auto notch off", "16 41 00"),
-                    ("Noise", "Auto notch on", "16 41 01"),
-                    ("Receiver", "DIGI-SEL off", "16 4E 00"),
-                    ("Receiver", "DIGI-SEL on", "16 4E 01"),
-                    ("Receiver", "IP+ off", "16 65 00"),
-                    ("Receiver", "IP+ on", "16 65 01"),
-                    ("Transmit", "Speech compressor off", "16 44 00"),
-                    ("Transmit", "Speech compressor on", "16 44 01"),
-                    ("Transmit", "Break-in off", "16 47 00"),
-                    ("Transmit", "Semi break-in", "16 47 01"),
-                    ("Transmit", "Full break-in", "16 47 02"),
-                },
-            },
+                    ("Preamp", "Preamp off", "16 02 00"), ("Preamp", "Preamp on", "16 02 01"),
+                    ("Preamp", "External preamp on", "16 02 02"), ("Preamp", "Preamp and external preamp on", "16 02 03"),
+                }, IcomAtt(0, 10), IcomAgc("01", "02", "03"), IcomFilters, IcomNoise, IcomIpPlus, IcomTx) },
+            // IC-7100: "IC-7100 Full Manual" p. 20-3, 20-4, 20-11. 12 dB ATT. Preamp 1 = "Preamp on" on 2m/70cm.
+            new MakerRadio { Names = new[] { "IC-7100", "IC-7100e4" }, Prefix = "FE FE 88 E0", Suffix = "FD", Source = IcomManual,
+                Commands = Join(IcomPreamp12, IcomAtt(0, 12), IcomAgc("01", "02", "03"), IcomFilters, IcomNoise, IcomTx) },
+            // IC-7200: "IC-7200 Advanced Instructions" p. 11-3. One preamp; AGC 01 fast, 02 slow (no mid);
+            // its manual gives no filter byte for command 06, so no Filter list.
+            new MakerRadio { Names = new[] { "IC-7200", "IC-7200v2", "IC-7200v2_2" }, Prefix = "FE FE 76 E0", Suffix = "FD", Source = IcomManual,
+                Commands = Join(OffOn("Preamp", "Preamp", "16 02 00", "16 02 01"), IcomAtt(0, 20),
+                                IcomAgc("01", null, "02"), IcomNoise, IcomTx) },
+            // IC-7410: "IC-7410 Instruction Manual" p. 102-103, 106. Roofing 00=15, 01=6, 02=3 kHz.
+            new MakerRadio { Names = new[] { "IC-7410", "IC-7410 (1)", "IC-7410v2" }, Prefix = "FE FE 80 E0", Suffix = "FD", Source = IcomManual,
+                Commands = Join(IcomPreamp12, IcomAtt(0, 20), IcomAgc("01", "02", "03"), IcomFilters, IcomNoise,
+                                IcomRoofing(("15", "00"), ("6", "01"), ("3", "02")), IcomTx) },
+            // IC-7600: "IC-7600 Instruction Manual" p. 160-161. AGC 00 fast, 01 mid, 02 slow (one lower
+            // than the others); ATT 6/12/18; roofing 00=15, 01=6, 02=3 kHz.
+            new MakerRadio { Names = new[] { "IC-7600", "IC-7600v2" }, Prefix = "FE FE 7A E0", Suffix = "FD", Source = IcomManual,
+                Commands = Join(IcomPreamp12, IcomAtt(0, 6, 12, 18), IcomAgc("00", "01", "02"), IcomFilters, IcomNoise,
+                                IcomRoofing(("15", "00"), ("6", "01"), ("3", "02")), IcomTx) },
+            // IC-7850/7851: "IC-7850-7851 Instruction Manual" p. 18-3, 18-4. ATT 3-21 dB; roofing adds 1.2 kHz.
+            new MakerRadio { Names = new[] { "IC-7850", "IC-7851" }, Prefix = "FE FE 8E E0", Suffix = "FD", Source = IcomManual,
+                Commands = Join(IcomPreamp12, IcomAtt(0, 3, 6, 9, 12, 15, 18, 21), IcomAgc("01", "02", "03"), IcomFilters, IcomNoise,
+                                IcomDigiSel, IcomRoofing(("15", "00"), ("6", "01"), ("3", "02"), ("1.2", "03")), IcomTx) },
+            // IC-9100: "IC-9100 Instruction Manual" p. 184-185. Roofing the other way round: 00=3, 01=6, 02=15 kHz.
+            new MakerRadio { Names = new[] { "IC-9100", "IC-9100v2" }, Prefix = "FE FE 7C E0", Suffix = "FD", Source = IcomManual,
+                Commands = Join(IcomPreamp12, IcomAtt(0, 20), IcomAgc("01", "02", "03"), IcomFilters, IcomNoise,
+                                IcomRoofing(("3", "00"), ("6", "01"), ("15", "02")), IcomTx) },
+            // The next four from Icom's own download page (icomjapan.com, 2026-12-03). None of their
+            // manuals gives a filter byte for command 06, so no Filter list.
+            // IC-7000: "IC-7000 Instruction Manual" p. 143. One preamp; 12 dB ATT.
+            new MakerRadio { Names = new[] { "IC-7000", "IC-7000v2" }, Prefix = "FE FE 70 E0", Suffix = "FD", Source = IcomManual,
+                Commands = Join(OffOn("Preamp", "Preamp", "16 02 00", "16 02 01"), IcomAtt(0, 12),
+                                IcomAgc("01", "02", "03"), IcomNoise, IcomTx) },
+            // IC-756PROIII: "IC-756PROIII Instruction Manual" p. 111-112. ATT 6/12/18.
+            new MakerRadio { Names = new[] { "IC-756 Pro III" }, Prefix = "FE FE 6E E0", Suffix = "FD", Source = IcomManual,
+                Commands = Join(IcomPreamp12, IcomAtt(0, 6, 12, 18), IcomAgc("01", "02", "03"), IcomNoise, IcomTx) },
+            // IC-756PROII: "IC-756PROII Instruction Manual" p. 79-80. Same set as the PRO III.
+            new MakerRadio { Names = new[] { "IC-756 Pro II", "IC-756 Pro II_LSB" }, Prefix = "FE FE 64 E0", Suffix = "FD", Source = IcomManual,
+                Commands = Join(IcomPreamp12, IcomAtt(0, 6, 12, 18), IcomAgc("01", "02", "03"), IcomNoise, IcomTx) },
+            // IC-756PRO: "IC-756PRO Instruction Manual" p. 79. Its break-in is only off/on (16 47 00/01).
+            new MakerRadio { Names = new[] { "IC-756 Pro" }, Prefix = "FE FE 5C E0", Suffix = "FD", Source = IcomManual,
+                Commands = Join(IcomPreamp12, IcomAtt(0, 6, 12, 18), IcomAgc("01", "02", "03"), IcomNoise,
+                                OffOn("Transmit", "Speech compressor", "16 44 00", "16 44 01"),
+                                OffOn("Transmit", "Break-in", "16 47 00", "16 47 01")) },
+
+            // ── YAESU ── text commands.
+            // FT-991A: "FT-991A CAT Reference". ATT is on/off; processor PR01 off, PR02 on. Only "FT-991A"
+            // - the manual is for the A model (ID 0670); the FT-991 files are not covered.
+            new MakerRadio { Names = new[] { "FT-991A" }, Source = YaesuManual,
+                Commands = Join(YaesuPreamp12, OffOn("Attenuator", "Attenuator", "RA00;", "RA01;"), YaesuAgc, YaesuNoise, YaesuTx("1", "2")) },
+            // FT-891: "FT-891 CAT Reference". One preamp (AMP); processor PR00 off, PR01 on.
+            new MakerRadio { Names = new[] { "FT-891", "FT-891 - WA2FZW" }, Source = YaesuManual,
+                Commands = Join(new[] { ("Preamp", "Preamp off (IPO)", "PA00;"), ("Preamp", "Preamp on (AMP)", "PA01;") },
+                                OffOn("Attenuator", "Attenuator", "RA00;", "RA01;"), YaesuAgc, YaesuNoise, YaesuTx("0", "1")) },
+            // FTDX10: "FTDX10 CAT Reference". ATT 6/12/18 dB.
+            new MakerRadio { Names = new[] { "FTDX10" }, Source = YaesuManual,
+                Commands = Join(YaesuPreamp12, YaesuAtt6_12_18, YaesuAgc, YaesuNoise, YaesuTx("1", "2")) },
+            // FTDX101D/MP: "FTDX101 CAT Reference". P1 0 = MAIN band.
+            new MakerRadio { Names = new[] { "FTDX101D" }, Source = YaesuManual,
+                Commands = Join(YaesuPreamp12, YaesuAtt6_12_18, YaesuAgc, YaesuNoise, YaesuTx("1", "2")) },
+            // FT-710: "FT-710 CAT Reference (Japanese)" - command tables in English, read from the page.
+            new MakerRadio { Names = new[] { "FT-710" }, Source = YaesuManual,
+                Commands = Join(YaesuPreamp12, YaesuAtt6_12_18, YaesuAgc, YaesuNoise, YaesuTx("1", "2")) },
+
+            // ── KENWOOD ── TS-590S / TS-590SG: "TS-590S-SG PC Command Reference". NT set is "NT P1 P2;".
+            // No AGC here: its GT command is a time-constant number, not fast/slow.
+            new MakerRadio { Names = new[] { "TS-590" }, Source = "from Kenwood's manual",
+                Commands = Join(OffOn("Preamp", "Preamp", "PA0;", "PA1;"), OffOn("Attenuator", "Attenuator", "RA00;", "RA01;"),
+                                new[]
+                                {
+                                    ("Noise", "Noise blanker off", "NB0;"), ("Noise", "Noise blanker 1 on", "NB1;"), ("Noise", "Noise blanker 2 on", "NB2;"),
+                                    ("Noise", "Noise reduction off", "NR0;"), ("Noise", "Noise reduction 1 on", "NR1;"), ("Noise", "Noise reduction 2 on", "NR2;"),
+                                    ("Noise", "Notch off", "NT00;"), ("Noise", "Auto notch on", "NT10;"),
+                                    ("Noise", "Beat cancel off", "BC0;"), ("Noise", "Beat cancel 1 on", "BC1;"), ("Noise", "Beat cancel 2 on", "BC2;"),
+                                },
+                                OffOn("Transmit", "Speech processor", "PR0;", "PR1;")) },
+
+            // ── ELECRAFT ── K3 / K3S / KX3 / KX2: "K3S-K3-KX3-KX2 Programmer's Reference G5".
+            // Preamp 2 (KXV3B) left out: it needs an option and a per-band menu setting.
+            new MakerRadio { Names = new[] { "Elecraft K3", "Elecraft KX3", "Elecraft KX2" }, Source = "from Elecraft's manual",
+                Commands = Join(OffOn("Preamp", "Preamp", "PA0;", "PA1;"), OffOn("Attenuator", "Attenuator", "RA00;", "RA01;"),
+                                new[] { ("AGC", "AGC fast", "GT002;"), ("AGC", "AGC slow", "GT004;") },
+                                OffOn("Noise", "Noise blanker", "NB0;", "NB1;")) },
         };
 
         // How many radio models have maker commands - for the record, and for the "how many" question.
@@ -223,17 +354,18 @@ namespace HolyLogger.Contests
         {
             foreach (var m in MakerRadios)
             {
-                bool match = string.Equals(radio, m.Family, StringComparison.OrdinalIgnoreCase)
-                             || radio.StartsWith(m.Family + "-", StringComparison.OrdinalIgnoreCase);
+                bool match = m.Names.Any(n => string.Equals(radio, n, StringComparison.OrdinalIgnoreCase)
+                                              || radio.StartsWith(n + "-", StringComparison.OrdinalIgnoreCase));
                 if (!match) continue;
                 foreach (var (group, label, body) in m.Commands)
                     yield return new LibraryCommand
                     {
                         Name = label,
-                        Command = m.Prefix + " " + body + " " + m.Suffix,
+                        Command = string.Join(" ", new[] { m.Prefix, body, m.Suffix }.Where(s => !string.IsNullOrEmpty(s))),
                         Source = m.Source,
                         Group = group
                     };
+                yield break;
             }
         }
 
