@@ -881,6 +881,9 @@
     <Setting Name="CwMacroFoldersJson" Type="System.String" Scope="User">
       <Value Profile="(Default)" />
     </Setting>
+    <Setting Name="CwMacroColorsJson" Type="System.String" Scope="User">
+      <Value Profile="(Default)" />
+    </Setting>
     <Setting Name="CwKeyerLabelsOffJson" Type="System.String" Scope="User">
       <Value Profile="(Default)" />
     </Setting>

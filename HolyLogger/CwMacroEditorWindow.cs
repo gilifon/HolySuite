@@ -119,6 +119,7 @@ namespace HolyLogger
             Panel.SetZIndex(keyerTable, 1);
             stack.Children.Add(keyerTable);
             stack.Children.Add(BuildMsgTable());
+            LoadColorsIntoBoxes();   // each macro's key colour, onto the boxes just built (MacroColors)
 
             // THE MACRO SET'S FRAME (his request, 2026-12-01): the tabs' line goes on down the left,
             // the bottom and the right, round all the tables, as a folder does. Built in the 16 margin
@@ -511,7 +512,15 @@ namespace HolyLogger
                     colour = f != null ? MacroFolders.BrushOf(f) : KeyFaceBrush;
                     break;
                 }
-                face.Background = colour ?? KeyFaceBrush;
+                // His own colour for the first macro first (MacroColors, 2026-12-03) - in Contest the Run one;
+                // the S&P one shows on its own square.
+                Brush own = macros.Length > 0 ? MacroColors.ToBrush(GetMacroColor(macros[0])) : null;
+                face.Background = own ?? colour ?? KeyFaceBrush;
+                // White writing on a dark key (2026-12-03), black otherwise - the name, its caret and the arrow.
+                Brush writing = MacroColors.IsDark(face.Background) ? Brushes.White : Brushes.Black;
+                nameBox.Foreground = writing;
+                nameBox.CaretBrush = writing;
+                arrow.Foreground = writing;
                 arrow.Visibility = colour != null ? Visibility.Visible : Visibility.Collapsed;
                 // An empty name shows the set's name, as the key will (and the "Txt 1" hint steps aside).
                 bool unnamed = string.IsNullOrEmpty(nameBox.Text);
@@ -699,6 +708,7 @@ namespace HolyLogger
             // let go there - the carried row in its red frame, the others already shifted. Let go outside
             // the frame, or Esc, and they go back as they were.
             string[][] before = null;
+            string[][] beforeColor = null;   // each box's key colour travels with its text (MacroColors)
             int shownAt = -1;
             Action<int> arrange = to =>
             {
@@ -710,7 +720,10 @@ namespace HolyLogger
                 order.Insert(to, from);
                 for (int c = 0; c < columns.Length; c++)
                     for (int k = 0; k < rows; k++)
+                    {
                         if (columns[c][k].Text != before[c][order[k]]) columns[c][k].Text = before[c][order[k]];
+                        if (GetMacroColor(columns[c][k]) != beforeColor[c][order[k]]) SetMacroColor(columns[c][k], beforeColor[c][order[k]]);
+                    }
                 Grid.SetRow(marker, to + 1);
                 marker.Visibility = Visibility.Visible;
             };
@@ -752,10 +765,12 @@ namespace HolyLogger
                 start = null;
                 System.Windows.Input.Mouse.Capture(null);   // the name box took the mouse to select text
                 before = new string[columns.Length][];
+                beforeColor = new string[columns.Length][];
                 for (int c = 0; c < columns.Length; c++)
                 {
                     before[c] = new string[rows];
-                    for (int k = 0; k < rows; k++) before[c][k] = columns[c][k].Text;
+                    beforeColor[c] = new string[rows];
+                    for (int k = 0; k < rows; k++) { before[c][k] = columns[c][k].Text; beforeColor[c][k] = GetMacroColor(columns[c][k]); }
                 }
                 shownAt = -1;
                 arrange(from);   // the frame round the row he picked up, at once
@@ -802,6 +817,154 @@ namespace HolyLogger
                 arrange(to >= 0 ? to : from);
                 e.Effects = to >= 0 ? DragDropEffects.Move : DragDropEffects.None;
             };
+        }
+
+        // -- THE COLOUR SQUARE BESIDE EACH MACRO BOX (his request, 2026-12-03) - see MacroColors ----------------
+        //
+        // A small square at the right end of the box, inside it: the key's colour now (the keycap cyan when he
+        // has chosen none). Click: the Windows colour picker, the same one the macro sets use. Right-click:
+        // back to the standard colour. The colour rides on the box (MacroColor), so dragging a row takes its
+        // colour with it, and it is written to the settings with the texts - nothing is kept until Save.
+        internal static readonly DependencyProperty MacroColorProperty = DependencyProperty.RegisterAttached(
+            "MacroColor", typeof(string), typeof(CwMacroEditorWindow), new PropertyMetadata(null, OnMacroColorChanged));
+        private static readonly DependencyProperty ColorSquareProperty = DependencyProperty.RegisterAttached(
+            "ColorSquare", typeof(Border), typeof(CwMacroEditorWindow), new PropertyMetadata(null));
+
+        private static string GetMacroColor(TextBox box) { return box == null ? null : (string)box.GetValue(MacroColorProperty); }
+        private static void SetMacroColor(TextBox box, string hex) { if (box != null) box.SetValue(MacroColorProperty, string.IsNullOrWhiteSpace(hex) ? null : hex); }
+
+        private static void OnMacroColorChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+        {
+            var square = d.GetValue(ColorSquareProperty) as Border;
+            if (square != null) PaintSquare(square, e.NewValue as string);
+            var window = Window.GetWindow(d) as CwMacroEditorWindow;
+            if (window != null) window.RepaintSetKeys();
+        }
+
+        private static void PaintSquare(Border square, string hex)
+        {
+            square.Background = MacroColors.ToBrush(hex) ?? KeyFaceBrush;
+        }
+
+        private readonly List<KeyValuePair<TextBox, string>> _colorBoxes = new List<KeyValuePair<TextBox, string>>();
+        private string _copiedColor;   // null = nothing copied yet; "" = the standard colour was copied
+
+        private void AddColorSquare(Grid grid, TextBox box, string id)
+        {
+            box.Padding = new Thickness(box.Padding.Left, box.Padding.Top, 24, box.Padding.Bottom);   // text stops short of it
+            var square = new Border
+            {
+                Width = 16,
+                Height = 16,
+                CornerRadius = new CornerRadius(3),
+                BorderThickness = new Thickness(1),
+                BorderBrush = new SolidColorBrush(Color.FromRgb(0x60, 0x60, 0x60)),
+                HorizontalAlignment = HorizontalAlignment.Right,
+                VerticalAlignment = VerticalAlignment.Center,
+                // The cell's own margins (10 right, 4 below) and 4 inside the box's edge.
+                Margin = new Thickness(0, 0, 10 + 4, 4),
+                Cursor = System.Windows.Input.Cursors.Hand,
+                ToolTip = "The key's color. Click to set or paste one. Right-click to copy it or go back to standard."
+            };
+            Grid.SetRow(square, Grid.GetRow(box));
+            Grid.SetColumn(square, Grid.GetColumn(box));
+            Panel.SetZIndex(square, 5);
+            box.SetValue(ColorSquareProperty, square);
+            PaintSquare(square, GetMacroColor(box));
+
+            // TWO MENUS (his design, 2026-12-03). Left click puts a color ON the key: Set color (the picker) or
+            // Paste color, which shows the copied color in a square so he knows exactly what the key will
+            // look like - greyed out until something is copied. Right-click takes FROM the key: Copy color,
+            // or back to the Standard color.
+            square.MouseLeftButtonUp += (s, e) =>
+            {
+                e.Handled = true;
+                var set = new MenuItem { Header = "Set color...", FontSize = 16 };
+                set.Click += (s2, e2) => PickMacroColor(box);
+
+                var pasteHeader = new StackPanel { Orientation = Orientation.Horizontal };
+                pasteHeader.Children.Add(new TextBlock { Text = "Paste color", VerticalAlignment = VerticalAlignment.Center });
+                if (_copiedColor != null)
+                    pasteHeader.Children.Add(new Border
+                    {
+                        Width = 16, Height = 16, Margin = new Thickness(10, 0, 0, 0),   // the same square as beside the boxes
+                        CornerRadius = new CornerRadius(3),
+                        BorderThickness = new Thickness(1), BorderBrush = Brushes.Gray,
+                        Background = MacroColors.ToBrush(_copiedColor) ?? KeyFaceBrush,
+                        VerticalAlignment = VerticalAlignment.Center
+                    });
+                var paste = new MenuItem { Header = pasteHeader, FontSize = 16, IsEnabled = _copiedColor != null };
+                paste.Click += (s2, e2) => SetMacroColor(box, _copiedColor == string.Empty ? null : _copiedColor);
+
+                var menu = PlainMenu(); menu.Items.Add(set); menu.Items.Add(paste);
+                menu.PlacementTarget = square; menu.IsOpen = true;
+            };
+            square.MouseRightButtonUp += (s, e) =>
+            {
+                e.Handled = true;
+                var copy = new MenuItem { Header = "Copy color", FontSize = 16 };
+                copy.Click += (s2, e2) => _copiedColor = GetMacroColor(box) ?? string.Empty;   // "" = the standard color
+                var standard = new MenuItem { Header = "Standard color", FontSize = 16, IsEnabled = GetMacroColor(box) != null };
+                standard.Click += (s2, e2) => SetMacroColor(box, null);
+                var menu = PlainMenu(); menu.Items.Add(copy); menu.Items.Add(standard);
+                menu.PlacementTarget = square; menu.IsOpen = true;
+            };
+
+            grid.Children.Add(square);
+            _colorBoxes.Add(new KeyValuePair<TextBox, string>(box, id));
+        }
+
+        // A MENU WITHOUT THE ICON-COLUMN LINE (his screen, 2026-12-03): Windows' own menu draws a thin vertical
+        // line down the left for icons these menus do not have. Its own frame instead - white, a grey edge.
+        private static ContextMenu PlainMenu()
+        {
+            var host = new FrameworkElementFactory(typeof(StackPanel));
+            host.SetValue(Panel.IsItemsHostProperty, true);
+            var frame = new FrameworkElementFactory(typeof(Border));
+            frame.SetValue(Border.BackgroundProperty, Brushes.White);
+            frame.SetValue(Border.BorderBrushProperty, new SolidColorBrush(Color.FromRgb(0xA0, 0xA0, 0xA0)));
+            frame.SetValue(Border.BorderThicknessProperty, new Thickness(1));
+            frame.SetValue(Border.PaddingProperty, new Thickness(2));
+            frame.AppendChild(host);
+            return new ContextMenu { Template = new ControlTemplate(typeof(ContextMenu)) { VisualTree = frame } };
+        }
+
+        private void PickMacroColor(TextBox box)
+        {
+            Color current = Colors.White;
+            var brush = MacroColors.ToBrush(GetMacroColor(box)) as SolidColorBrush ?? KeyFaceBrush as SolidColorBrush;
+            if (brush != null) current = brush.Color;
+
+            using (var dlg = new System.Windows.Forms.ColorDialog())
+            {
+                dlg.FullOpen = true;
+                dlg.Color = System.Drawing.Color.FromArgb(current.R, current.G, current.B);
+                if (dlg.ShowDialog() != System.Windows.Forms.DialogResult.OK) return;
+                SetMacroColor(box, string.Format("#{0:X2}{1:X2}{2:X2}", dlg.Color.R, dlg.Color.G, dlg.Color.B));
+            }
+        }
+
+        // The settings' colours onto the boxes (the shown set's - called wherever the texts are filled).
+        private void LoadColorsIntoBoxes()
+        {
+            var colors = MacroColors.Load();
+            foreach (var kv in _colorBoxes)
+            {
+                string hex;
+                SetMacroColor(kv.Key, colors.TryGetValue(kv.Value, out hex) ? hex : null);
+            }
+        }
+
+        // The boxes' colours into the settings, with the texts (WriteBoxesToSettings).
+        private void WriteColorsToSettings()
+        {
+            var colors = new Dictionary<string, string>();
+            foreach (var kv in _colorBoxes)
+            {
+                string hex = GetMacroColor(kv.Key);
+                if (!string.IsNullOrWhiteSpace(hex)) colors[kv.Value] = hex;
+            }
+            MacroColors.Put(colors);
         }
 
         private void RepaintSetKeys()
@@ -992,6 +1155,7 @@ namespace HolyLogger
                 offGrid.Children.Add(offCap);
                 LinkSetKey(offCap, _offLabels[i], _off[i]);
                 offGrid.Children.Add(_off[i]);
+                AddColorSquare(offGrid, _off[i], MacroColors.IdFor(CwKeyboardWindow.Bank.Off, i));
 
                 _labels[i] = Cell(labels[i], 0, row);
                 _run[i] = Cell(run[i], 1, row, MacroLength);
@@ -1001,6 +1165,8 @@ namespace HolyLogger
                 LinkSetKey(runCap, _labels[i], _run[i], _sp[i]);
                 runGrid.Children.Add(_run[i]);
                 runGrid.Children.Add(_sp[i]);
+                AddColorSquare(runGrid, _run[i], MacroColors.IdFor(CwKeyboardWindow.Bank.Run, i));
+                AddColorSquare(runGrid, _sp[i], MacroColors.IdFor(CwKeyboardWindow.Bank.Sp, i));
 
                 // A NAME IS ONLY WORTH WHAT THE KEYCAP CAN SHOW - measured in the font the keycap
                 // writes in, so the typing stops where the key does. See the keyer's own editor,
@@ -1267,10 +1433,12 @@ namespace HolyLogger
                 cqGrid.Children.Add(cqCap);
                 LinkSetKey(cqCap, _msgLabels[i], _msgTexts[i]);
                 cqGrid.Children.Add(_msgTexts[i]);
+                AddColorSquare(cqGrid, _msgTexts[i], MacroColors.MsgId(false, i + 1));
                 var ansCap = AsKeycap(WithPlaceholder(_ansLabels[i], "Txt " + (i + 1)), _ansLabels[i]);
                 ansGrid.Children.Add(ansCap);
                 LinkSetKey(ansCap, _ansLabels[i], _ansTexts[i]);
                 ansGrid.Children.Add(_ansTexts[i]);
+                AddColorSquare(ansGrid, _ansTexts[i], MacroColors.MsgId(true, i + 1));
             }
 
             MakeRowsMovable(cqGrid, MsgButtons, _msgLabels, _msgTexts);
@@ -1861,6 +2029,8 @@ namespace HolyLogger
         // Every box into the settings - the folder that is showing, on its way into its snapshot.
         private void WriteBoxesToSettings()
         {
+            WriteColorsToSettings();
+
             var labels = new string[KeyerButtons];
             var run = new string[KeyerButtons];
             var sp = new string[KeyerButtons];
@@ -1969,6 +2139,7 @@ namespace HolyLogger
 
             _qrlText.Text = CwKeyboardWindow.QrlText();
             _qrlOn.IsChecked = CwKeyboardWindow.QrlOn;
+            LoadColorsIntoBoxes();
         }
 
         // -- THE FOLDERS (his request, 2026-12-01) - see MacroFolders ------------------------------
@@ -2231,7 +2402,7 @@ namespace HolyLogger
                 BorderThickness = new Thickness(1),
                 Margin = new Thickness(10, 0, 0, 0),
                 Cursor = System.Windows.Input.Cursors.Hand,
-                ToolTip = "This macro set's colour - click to change it."
+                ToolTip = "This macro set's color - click to change it."
             };
             _colorSwatch.MouseLeftButtonUp += (s, e) => PickFolderColor();
 
@@ -2678,6 +2849,92 @@ namespace HolyLogger
         }
     }
 
+    // -- EACH MACRO'S OWN KEY COLOUR (his request, 2026-12-03) ----------------------------------------------------
+    //
+    // A colour he picks per macro, worn by the key that sends it - the keyer's F-keys (per bar: Gen, Run, S&P) and
+    // the main window's four Macro buttons (per group: CQ, ANS). No colour = the key as it always was. One setting,
+    // CwMacroColorsJson, { "Run3": "#FFCC80", "Cq1": "#C8E6C9", ... }; it is one of MacroFolders.Keys, so every
+    // macro set has colours of its own and the shared macro file carries them. Ids: Off1-12, Run1-12, Sp1-12,
+    // Cq1-4, Ans1-4 (1-based, as the keys are numbered).
+    internal static class MacroColors
+    {
+        internal static Dictionary<string, string> Load()
+        {
+            try
+            {
+                string json = Properties.Settings.Default.CwMacroColorsJson;
+                if (!string.IsNullOrWhiteSpace(json))
+                {
+                    var d = Newtonsoft.Json.JsonConvert.DeserializeObject<Dictionary<string, string>>(json);
+                    if (d != null) return d;
+                }
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+            return new Dictionary<string, string>();
+        }
+
+        // Into the settings only; the caller saves.
+        internal static void Put(Dictionary<string, string> colors)
+        {
+            var keep = new Dictionary<string, string>();
+            if (colors != null)
+                foreach (var kv in colors)
+                    if (!string.IsNullOrWhiteSpace(kv.Value)) keep[kv.Key] = kv.Value;
+            try { Properties.Settings.Default.CwMacroColorsJson = keep.Count == 0 ? string.Empty : Newtonsoft.Json.JsonConvert.SerializeObject(keep); }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+        }
+
+        internal static string IdFor(CwKeyboardWindow.Bank bank, int index)
+        {
+            string prefix = bank == CwKeyboardWindow.Bank.Off ? "Off" : bank == CwKeyboardWindow.Bank.Sp ? "Sp" : "Run";
+            return prefix + (index + 1).ToString(CultureInfo.InvariantCulture);
+        }
+
+        internal static string MsgId(bool answerSet, int messageNumber)
+        {
+            return (answerSet ? "Ans" : "Cq") + messageNumber.ToString(CultureInfo.InvariantCulture);
+        }
+
+        // The brush for one id, or null when he has chosen none.
+        internal static Brush BrushFor(string id)
+        {
+            string hex;
+            if (!Load().TryGetValue(id, out hex)) return null;
+            return ToBrush(hex);
+        }
+
+        // A DARK COLOUR TAKES WHITE WRITING (his request, 2026-12-03: black on dark blue could not be read).
+        // Perceived brightness, the usual 0.299 / 0.587 / 0.114 weights; below 140 of 255 the writing goes white.
+        internal static bool IsDark(Brush background)
+        {
+            var solid = background as SolidColorBrush;
+            if (solid == null) return false;
+            var c = solid.Color;
+            return 0.299 * c.R + 0.587 * c.G + 0.114 * c.B < 140;
+        }
+
+        internal static readonly Brush LightKeyLine = MakeFrozen(Color.FromRgb(0xE0, 0xE0, 0xE0));   // the F-key line on a dark key
+
+        private static Brush MakeFrozen(Color c)
+        {
+            var b = new SolidColorBrush(c);
+            b.Freeze();
+            return b;
+        }
+
+        internal static Brush ToBrush(string hex)
+        {
+            if (string.IsNullOrWhiteSpace(hex)) return null;
+            try
+            {
+                var b = new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex));
+                b.Freeze();
+                return b;
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); return null; }
+        }
+    }
+
     internal static class MacroFolders
     {
         internal const string MainName = "Main";
@@ -2692,7 +2949,8 @@ namespace HolyLogger
             "CwKeyerLabelsJson", "CwKeyerLabelsOffJson", "CwKeyerExtraKeysJson",
             "CwMsgText1", "CwMsgText2", "CwMsgText3", "CwMsgText4", "CwMsgLabelsJson",
             "CwMsgAnsTextsJson", "CwMsgAnsLabelsJson",
-            "CwKeyerQrlText", "CwKeyerQrlLabel", "CwKeyerQrlOn"
+            "CwKeyerQrlText", "CwKeyerQrlLabel", "CwKeyerQrlOn",
+            "CwMacroColorsJson"     // each macro's own key colour (MacroColors), his request 2026-12-03
         };
 
         internal sealed class Folder
@@ -2820,7 +3078,12 @@ namespace HolyLogger
             foreach (string key in Keys)
             {
                 string v;
-                if (!values.TryGetValue(key, out v)) continue;
+                // A set saved before key colours existed has none - not the colours of the set shown before it.
+                if (!values.TryGetValue(key, out v))
+                {
+                    if (key != "CwMacroColorsJson") continue;
+                    v = string.Empty;
+                }
                 try
                 {
                     var type = Properties.Settings.Default.Properties[key].PropertyType;

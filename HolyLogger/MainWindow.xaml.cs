@@ -586,7 +586,11 @@ namespace HolyLogger
             UpdateTitleClock();
             // The active CW macro set is on the title bar - redrawn whenever the sets are saved, from
             // the CW Macros window, the keyer, or a {MACROSET:name} macro.
-            MacroFolders.Saved += () => Dispatcher.BeginInvoke(new Action(UpdateProfileTitle));
+            MacroFolders.Saved += () => Dispatcher.BeginInvoke(new Action(() =>
+            {
+                UpdateProfileTitle();
+                UpdateMessageButtonLabels();   // and the four keys' own colours (MacroColors), 2026-12-03
+            }));
 
             NetworkFlagItem.Visibility = Properties.Settings.Default.ShowNetworkFlag ? Visibility.Visible : Visibility.Collapsed;
             UpdateShareIconVisibility();
@@ -7626,6 +7630,7 @@ namespace HolyLogger
             Style rttyStyle = (Style)FindResource("MsgButtonRttyStyle");
             button.Style = isRtty ? rttyStyle : isCw ? cwStyle : ssbStyle;
             if (isCw && !isRtty) UpdateVoiceMessageButtonHighlight(button, messageNumber);
+            PaintMsgButtonWriting(button);
             ApplyMsgButtonTip(button, messageNumber);
 
             // GREYED OUT when it switches to a macro set this contest does not use (Contest Settings > Macros,
@@ -7633,6 +7638,31 @@ namespace HolyLogger
             string setTo = isCw && !isRtty ? MacroFolders.FolderIn(GetCwMessageText(messageNumber)) : null;
             button.IsEnabled = setTo == null || Contests.ContestMacroSets.IsAllowed(setTo);
             ToolTipService.SetShowOnDisabled(button, true);
+        }
+
+        // WHITE WRITING ON A DARK KEY (his request, 2026-12-03) - a dark colour he gave the macro - and the
+        // usual black name and grey key line on every other face (voice, RTTY, the light highlights).
+        private static readonly Brush MsgKeyLineBrush = MakeMsgKeyLineBrush();
+
+        private static Brush MakeMsgKeyLineBrush()
+        {
+            var b = new SolidColorBrush(Color.FromRgb(0x44, 0x44, 0x44));
+            b.Freeze();
+            return b;
+        }
+
+        private static void PaintMsgButtonWriting(Button button)
+        {
+            var panel = button == null ? null : button.Content as StackPanel;
+            if (panel == null || panel.Children.Count < 1) return;
+            var local = button.ReadLocalValue(Control.BackgroundProperty) as Brush;
+            bool dark = local != null && MacroColors.IsDark(local);
+
+            if (panel.Children[0] is TextBlock name) name.Foreground = dark ? Brushes.White : Brushes.Black;
+            TextBlock keyLine = panel.Children.Count > 1 ? panel.Children[1] as TextBlock : null;
+            if (keyLine == null && panel.Children.Count > 1 && panel.Children[1] is Grid keyRow && keyRow.Children.Count > 0)
+                keyLine = keyRow.Children[0] as TextBlock;
+            if (keyLine != null) keyLine.Foreground = dark ? MacroColors.LightKeyLine : MsgKeyLineBrush;
         }
 
         // -- THE CQ BUTTON AND ITS QUESTION ------------------------------------------------------
@@ -10573,11 +10603,14 @@ namespace HolyLogger
                 }
                 else
                 {
-                    // In the colour of the macro set it switches to, if it does (his request, 2026-12-01).
-                    var setBrush = MacroFolders.TargetBrush(GetCwMessageText(messageNumber));
+                    // HIS OWN COLOUR FOR THIS MACRO first (MacroColors, his request 2026-12-03), else the colour of
+                    // the macro set it switches to, if it does (2026-12-01), else the keycap's own.
+                    var setBrush = MacroColors.BrushFor(MacroColors.MsgId(CwKeyboardWindow.MsgAnswerSetOn, messageNumber))
+                                   ?? MacroFolders.TargetBrush(GetCwMessageText(messageNumber));
                     if (setBrush != null) button.Background = setBrush;
                     else button.ClearValue(Control.BackgroundProperty);
                 }
+                PaintMsgButtonWriting(button);
                 return;
             }
 

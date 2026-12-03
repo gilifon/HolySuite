@@ -2063,12 +2063,18 @@ namespace HolyLogger
             if (_qrlNext)
             {
                 button.Background = QrlWarningBrush;
+                PaintKeyWriting(0);
                 return;
             }
 
-            // Back to whatever it wore before - the ESM light if it is that button's turn, and the
-            // keycap's own colour otherwise.
-            button.ClearValue(BackgroundProperty);
+            // Back to what it wore before the red - ONLY when it was red. This runs once a second, and clearing
+            // every time took away the key's own colour (MacroColors) and the set colour a second after they
+            // were put on (2026-12-03). Its own / set colour back on, then the writing to match.
+            if (ReferenceEquals(button.Background, QrlWarningBrush))
+            {
+                button.ClearValue(BackgroundProperty);
+                PaintSetKey(0);
+            }
         }
 
         private void RefreshTitle()
@@ -2359,12 +2365,12 @@ namespace HolyLogger
                 // red is the one that matters: it says the button will ask rather than call.
                 if (i == 0 && _qrlNext) continue;
 
-                if (i + 1 == messageNumber) button.Background = EsmNextBrush;
+                if (i + 1 == messageNumber) { button.Background = EsmNextBrush; PaintKeyWriting(i); }
                 else { button.ClearValue(BackgroundProperty); PaintSetKey(i); }
             }
         }
 
-        // The colour of the set a key switches to, or the keycap's own when it switches nothing. Leaves
+        // His colour for the macro, else the colour of the set a key switches to, else the keycap's own. Leaves
         // the CQ key alone while it is red for QRL?, and a key ESM has marked green - those say more.
         private void PaintSetKey(int index)
         {
@@ -2373,9 +2379,29 @@ namespace HolyLogger
             if (index == 0 && _qrlNext) return;
             if (ReferenceEquals(button.Background, EsmNextBrush)) return;
 
-            Brush set = MacroFolders.TargetBrush(_buttonTexts[index]);
+            // His own colour for this macro on this bar first (MacroColors, 2026-12-03), then the set's.
+            Brush set = MacroColors.BrushFor(MacroColors.IdFor(ShowingBank, index))
+                        ?? MacroFolders.TargetBrush(_buttonTexts[index]);
             if (set != null) { button.Background = set; button.Tag = "set"; }
             else if ("set".Equals(button.Tag)) { button.ClearValue(BackgroundProperty); button.Tag = null; }
+            PaintKeyWriting(index);
+        }
+
+        // WHITE WRITING ON A DARK KEY (his request, 2026-12-03), the theme's own otherwise. Called after every
+        // change of a key's colour - its own colour, the ESM green, the QRL? red - and after its face is drawn.
+        private void PaintKeyWriting(int index)
+        {
+            var button = _buttons[index];
+            if (button == null) return;
+            var local = button.ReadLocalValue(BackgroundProperty) as Brush;
+            bool dark = local != null && MacroColors.IsDark(local);
+            var face = button.Content as StackPanel;
+
+            if (dark) button.Foreground = Brushes.White;
+            else button.SetResourceReference(ForegroundProperty,
+                                             string.IsNullOrEmpty(_buttonTexts[index]) ? "MutedTextBrush" : "TextBrush");
+            if (face != null && face.Children.Count > 0 && face.Children[face.Children.Count - 1] is TextBlock keyLine)
+                keyLine.Foreground = dark ? MacroColors.LightKeyLine : FKeyBrush;
         }
 
         private static readonly Brush EsmNextBrush = MakeEsmNextBrush();
@@ -2781,8 +2807,7 @@ namespace HolyLogger
             face.Children.Add(key);
 
             button.Content = face;
-            button.SetResourceReference(ForegroundProperty,
-                                       text.Length == 0 ? "MutedTextBrush" : "TextBrush");
+            PaintKeyWriting(index);   // white on a dark key colour, the theme's writing otherwise
 
             // Something has to be here for ToolTipOpening to fire at all; the real one is built there.
             button.ToolTip = BuildButtonTooltip(index);
