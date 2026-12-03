@@ -67,9 +67,11 @@ namespace HolyLogger.Tests
             string dir = SourceFolder();
             if (dir == null) { Console.WriteLine("      (skipped: HOLY_SRC is not set)"); return; }
 
-            string text = File.ReadAllText(Path.Combine(dir, "MainWindow.xaml.cs"));
+            // The main window is many files (MainWindow.*.cs); the function is in one of them.
+            string text = Directory.GetFiles(dir, "MainWindow*.cs").Select(File.ReadAllText)
+                .FirstOrDefault(t => t.Contains("private void ShowLogOnScreen(")) ?? "";
             int start = text.IndexOf("private void ShowLogOnScreen(", StringComparison.Ordinal);
-            Check.True(start >= 0, "ShowLogOnScreen exists in MainWindow.xaml.cs");
+            Check.True(start >= 0, "ShowLogOnScreen exists in one of the MainWindow files");
             int end = text.IndexOf("public void ReloadActiveLogQsos()", start, StringComparison.Ordinal);
             Check.True(end > start, "ReloadActiveLogQsos comes after it");
             string body = text.Substring(start, end - start);
