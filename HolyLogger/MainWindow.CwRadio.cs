@@ -96,7 +96,7 @@ namespace HolyLogger
             if (rig.Length == 0)
                 return "No radio is connected, so there is nothing to say yet.";
 
-            RadioVoiceCommandProfile profile = VoiceProfileFor(rig);
+            VoiceRadio.RadioVoiceCommandProfile profile = VoiceRadio.VoiceProfileFor(rig);
             if (profile == null)
                 return "No. This radio has no CAT command for playing a recorded voice message. "
                      + "Play your messages from the radio's own memory keys.";

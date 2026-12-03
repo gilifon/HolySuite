@@ -47,40 +47,6 @@ namespace HolyLogger
             dialog.ShowDialog();
         }
 
-        // HOW RECENT A CONTACT HAS TO BE BEFORE IT CAN BE SPOTTED. A spot is a claim about the present
-        // tense - "this station is on this frequency" - so a contact from an hour ago is not evidence of
-        // anything. One number, used by both ways in: the log row's Spot menu and the F3 window.
-        internal const int SpotFreshnessMinutes = 5;
-
-        // Minutes since the contact was logged, or null when the stored date/time cannot be read.
-        // The log keeps them as yyyyMMdd and HHmmss in UTC, which is what the clock at the top shows.
-        private static double? MinutesSinceQso(QSO qso)
-        {
-            if (qso == null) return null;
-
-            string d = (qso.Date ?? string.Empty).Trim();
-            string t = (qso.Time ?? string.Empty).Trim();
-            if (d.Length != 8) return null;
-            if (t.Length == 4) t += "00";        // some records carry only HHmm
-            if (t.Length != 6) return null;
-
-            DateTime when;
-            if (!DateTime.TryParseExact(d + t, "yyyyMMddHHmmss",
-                    System.Globalization.CultureInfo.InvariantCulture,
-                    System.Globalization.DateTimeStyles.AssumeUniversal |
-                    System.Globalization.DateTimeStyles.AdjustToUniversal, out when))
-                return null;
-
-            double minutes = (DateTime.UtcNow - when).TotalMinutes;
-            return minutes < 0 ? 0 : minutes;    // a contact logged this second may round into the future
-        }
-
-        private static bool IsFreshEnoughToSpot(QSO qso)
-        {
-            double? age = MinutesSinceQso(qso);
-            return age.HasValue && age.Value <= SpotFreshnessMinutes;
-        }
-
         private Window BuildSpotDialog(string presetCallsign = null, string presetFrequency = null)
         {
             bool hasPreset = !string.IsNullOrWhiteSpace(presetCallsign);
@@ -126,7 +92,7 @@ namespace HolyLogger
             //     no way to tell which the operator means. The window asks, and sends nothing until it
             //     is told (see the two buttons below).
             QSO lastQso = LastQSO;
-            bool lastIsFresh = !hasPreset && IsFreshEnoughToSpot(lastQso);
+            bool lastIsFresh = !hasPreset && QsoText.IsFreshEnoughToSpot(lastQso);
             string dxBoxCall = (TB_DXCallsign != null ? (TB_DXCallsign.Text ?? string.Empty) : string.Empty).Trim();
             bool mustChoose = lastIsFresh
                               && dxBoxCall.Length > 0

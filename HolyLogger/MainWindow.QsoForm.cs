@@ -1010,8 +1010,7 @@ namespace HolyLogger
                 //    }
                 //}
 
-
-                // The frequency/band check is no longer here. Whether a QSO must sit on a real amateur band
+// The frequency/band check is no longer here. Whether a QSO must sit on a real amateur band
                 // is its own opt-in setting ("Validate for HAM frequency"), enforced as a soft warning in
                 // ConfirmHamFrequencyBeforeSave on Add (F1) — independent of this general validation flag.
                 // Still refresh the status so the frequency box keeps the right border colour (red = CAT
@@ -1398,7 +1397,7 @@ namespace HolyLogger
             string band = BandForLog();
             string mode = CB_Mode.Text;
             DateTime when;
-            if (!TryQsoMoment(
+            if (!QsoText.TryQsoMoment(
                     TP_Date.Value.HasValue ? TP_Date.Value.Value : DateTime.MinValue,
                     TP_Time.Value.HasValue ? TP_Time.Value.Value : DateTime.MinValue,
                     out when)) return true;
@@ -1416,7 +1415,7 @@ namespace HolyLogger
                                        StringComparison.OrdinalIgnoreCase)) continue;
 
                     DateTime its;
-                    if (!TryQsoMoment(q.Date, q.Time, out its)) continue;
+                    if (!QsoText.TryQsoMoment(q.Date, q.Time, out its)) continue;
                     if (Math.Abs((when - its).TotalMinutes) > 10) continue;
 
                     already = q;
@@ -1427,7 +1426,7 @@ namespace HolyLogger
 
             if (already == null) return true;
 
-            int minutes = (int)Math.Round(Math.Abs((when - QsoMomentOrDefault(already, when)).TotalMinutes));
+            int minutes = (int)Math.Round(Math.Abs((when - QsoText.QsoMomentOrDefault(already, when)).TotalMinutes));
             string howLongAgo = minutes <= 0 ? "a moment ago" : minutes + (minutes == 1 ? " minute ago" : " minutes ago");
 
             Log.Warn("Add: " + call + " is already in the log on " + band + " " + mode + " ("
@@ -1438,37 +1437,6 @@ namespace HolyLogger
                 + "**, " + howLongAgo + "." + Environment.NewLine + Environment.NewLine
                 + "Log this contact as well?",
                 "Already in the log", HolyMsgType.Warning, this, 0, "Log it as well", "Do not log it");
-        }
-
-        // A QSO's date and time as one moment. Both come from the database as plain digits - the date
-        // as yyyyMMdd, the time as HHmmss or HHmm - and either can be missing or malformed in an old
-        // or imported record, which is what the false is for.
-        private static bool TryQsoMoment(string date, string time, out DateTime moment)
-        {
-            moment = DateTime.MinValue;
-            string d = (date ?? string.Empty).Trim();
-            string t = (time ?? string.Empty).Trim();
-            if (d.Length != 8) return false;
-            if (t.Length == 4) t += "00";
-            if (t.Length != 6) return false;
-            return DateTime.TryParseExact(d + t, "yyyyMMddHHmmss",
-                                          CultureInfo.InvariantCulture,
-                                          DateTimeStyles.None, out moment);
-        }
-
-        // The same, from the two pickers on the entry form.
-        private static bool TryQsoMoment(DateTime date, DateTime time, out DateTime moment)
-        {
-            moment = DateTime.MinValue;
-            if (date == DateTime.MinValue || time == DateTime.MinValue) return false;
-            moment = new DateTime(date.Year, date.Month, date.Day, time.Hour, time.Minute, time.Second);
-            return true;
-        }
-
-        private static DateTime QsoMomentOrDefault(QSO q, DateTime fallback)
-        {
-            DateTime m;
-            return TryQsoMoment(q != null ? q.Date : null, q != null ? q.Time : null, out m) ? m : fallback;
         }
 
         // Soft HAM-frequency guard on Add (F1). Returns true to let the save proceed, false to stop it.

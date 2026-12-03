@@ -356,19 +356,6 @@ namespace HolyLogger
         // and failing early costs a full ten-second wait before the next try.
         private const int ClusterConnectTimeoutMs = 20000;
 
-        private sealed class RadioVoiceCommandProfile
-        {
-            public RadioVoiceCommandProfile(string message1, string message2, string message3, string message4, string stop)
-            {
-                MessageCommands = new[] { message1, message2, message3, message4 };
-                StopCommand = stop;
-            }
-
-            public string[] MessageCommands { get; }
-
-            public string StopCommand { get; }
-        }
-
         private async Task SubmitSpotToClusterAsync(string spotterCallsign, string dxCallsign, string frequencyText, string comment)
         {
             List<string> clusterLines = new List<string>();
@@ -1350,8 +1337,7 @@ namespace HolyLogger
             };
             spotsGrid.SetBinding(FrameworkElement.MaxWidthProperty, dgMaxWidthBinding);
 
-
-            ToolTipService.SetShowDuration(spotsGrid, 3000);
+ToolTipService.SetShowDuration(spotsGrid, 3000);
 
             clusterHoverToolTip = new ToolTip
             {

@@ -80,7 +80,7 @@ namespace HolyLogger
                 return;
             }
 
-            if (!TryGetVoiceCommandProfile(out RadioVoiceCommandProfile profile, out string rigType, out string errorMessage))
+            if (!TryGetVoiceCommandProfile(out VoiceRadio.RadioVoiceCommandProfile profile, out string rigType, out string errorMessage))
             {
                 Log.Warn(VoiceMsgTag + "Msg " + messageNumber + " NOT SENT (radio memory): " + (errorMessage ?? "no voice commands for " + rigType));
                 HolyMessageBox.ShowWarning(errorMessage, "Voice Message", this);
@@ -258,7 +258,7 @@ namespace HolyLogger
                 if (!string.IsNullOrWhiteSpace(stopCommand))
                     TrySendOmniRigCustomCommand(stopCommand);
             }
-            else if (TryGetVoiceCommandProfile(out RadioVoiceCommandProfile profile, out _, out _)
+            else if (TryGetVoiceCommandProfile(out VoiceRadio.RadioVoiceCommandProfile profile, out _, out _)
                      && !string.IsNullOrWhiteSpace(profile.StopCommand))
             {
                 TrySendOmniRigCustomCommand(profile.StopCommand);
@@ -268,7 +268,7 @@ namespace HolyLogger
             return true;
         }
 
-        private bool TryGetVoiceCommandProfile(out RadioVoiceCommandProfile profile, out string rigType, out string errorMessage)
+        private bool TryGetVoiceCommandProfile(out VoiceRadio.RadioVoiceCommandProfile profile, out string rigType, out string errorMessage)
         {
             profile = null;
             if (!TryGetVoiceMessageAvailability(out rigType, out errorMessage))
@@ -276,7 +276,7 @@ namespace HolyLogger
                 return false;
             }
 
-            profile = VoiceProfileFor(rigType);
+            profile = VoiceRadio.VoiceProfileFor(rigType);
             return profile != null;
         }
 
@@ -312,7 +312,7 @@ namespace HolyLogger
             // has a play-back command at all - and on an Icom it also has to reach OmniRig's rig
             // file for the address, which can fail on its own. Either way there is nothing to send.
             // NOT ASKED AT ALL when the messages come from this PC: then any radio CAT can key will do.
-            if (!AudioMessages.UsePc && (string.IsNullOrWhiteSpace(rigType) || VoiceProfileFor(rigType) == null))
+            if (!AudioMessages.UsePc && (string.IsNullOrWhiteSpace(rigType) || VoiceRadio.VoiceProfileFor(rigType) == null))
             {
                 errorMessage = "Playing a recorded voice message by CAT is not supported for this radio model.";
                 return false;

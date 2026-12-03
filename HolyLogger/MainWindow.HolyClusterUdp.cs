@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
@@ -26,8 +26,6 @@ namespace HolyLogger
     // 0xFFFFFFFF denotes a null string.
     public partial class MainWindow
     {
-        private const uint WsjtxMagic = 0xADBCCBDA;
-        private const uint WsjtxStatusType = 1;
 
         // The last spot we acted on (callsign|frequency). HolyCluster re-sends the SAME status for the
         // currently-selected spot every time its UI refreshes (new spots arrive every few seconds), not
@@ -112,55 +110,6 @@ namespace HolyLogger
             {
                 System.Diagnostics.Debug.WriteLine("ApplyHolyClusterSpot error: " + ex.Message);
             }
-        }
-
-        // Parses a WSJT-X Status datagram, extracting the DX callsign and dial frequency (as MHz).
-        // Returns false for anything that isn't a Status message with a callsign.
-        private static bool TryParseWsjtxStatus(byte[] data, out string dxCall, out double freqMhz)
-        {
-            dxCall = null;
-            freqMhz = 0;
-            if (data == null || data.Length < 12) return false;
-
-            int pos = 0;
-            uint magic = ReadUInt32BE(data, ref pos);
-            if (magic != WsjtxMagic) return false;
-            ReadUInt32BE(data, ref pos);                 // schema version - accept any
-            uint type = ReadUInt32BE(data, ref pos);
-            if (type != WsjtxStatusType) return false;   // only the Status message carries the highlighted spot
-
-            ReadUtf8String(data, ref pos);               // Id (e.g. "WSJT-X") - skip
-            ulong dialHz = ReadUInt64BE(data, ref pos);  // Dial Frequency (Hz)
-            ReadUtf8String(data, ref pos);               // Mode - skip (we leave the logger's mode alone)
-            dxCall = ReadUtf8String(data, ref pos);      // DX call - what we want
-
-            freqMhz = dialHz / 1000000.0;
-            return !string.IsNullOrWhiteSpace(dxCall);
-        }
-
-        private static uint ReadUInt32BE(byte[] d, ref int p)
-        {
-            if (p + 4 > d.Length) throw new FormatException("WSJT-X datagram truncated (u32).");
-            uint v = ((uint)d[p] << 24) | ((uint)d[p + 1] << 16) | ((uint)d[p + 2] << 8) | d[p + 3];
-            p += 4;
-            return v;
-        }
-
-        private static ulong ReadUInt64BE(byte[] d, ref int p)
-        {
-            ulong hi = ReadUInt32BE(d, ref p);
-            ulong lo = ReadUInt32BE(d, ref p);
-            return (hi << 32) | lo;
-        }
-
-        private static string ReadUtf8String(byte[] d, ref int p)
-        {
-            uint size = ReadUInt32BE(d, ref p);
-            if (size == 0xFFFFFFFF) return string.Empty;   // QDataStream null string
-            if (size > (uint)(d.Length - p)) throw new FormatException("WSJT-X string length overruns datagram.");
-            string s = Encoding.UTF8.GetString(d, p, (int)size);
-            p += (int)size;
-            return s;
         }
     }
 }

@@ -62,7 +62,7 @@ namespace HolyLogger
             {
                 if (Rig == null || Rig.Status != OmniRig.RigStatusX.ST_ONLINE) return null;
                 string rigType = NormalizeRigType(Rig.RigType);
-                if (rigType.Length == 0 || VoiceProfileFor(rigType) != null) return null;
+                if (rigType.Length == 0 || VoiceRadio.VoiceProfileFor(rigType) != null) return null;
                 return "This radio (" + rigType + ") cannot be told to play its memory by CAT.";
             }
             catch (Exception swallowed) { Log.Swallow(swallowed); return null; }

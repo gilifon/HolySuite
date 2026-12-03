@@ -210,7 +210,7 @@ namespace HolyLogger
             {
                 string dxCall;
                 double freqMhz;
-                if (TryParseWsjtxStatus(datagram, out dxCall, out freqMhz))
+                if (UdpMessages.TryParseWsjtxStatus(datagram, out dxCall, out freqMhz))
                 {
                     // Act only when the highlighted station changes; ignore identical re-sends, so an
                     // F9 clear is not undone by the sender reaffirming the same selection.
@@ -249,37 +249,11 @@ namespace HolyLogger
             }
 
             // An ADIF record, on its own or wrapped in a binary envelope (WSJT-X and its like).
-            string record = ExtractAdifRecord(data);
+            string record = UdpMessages.ExtractAdifRecord(data);
 
             // Nothing recognisable: hand the whole datagram to the reader the old fixed port used, for
             // the programs that send a bare field list with no <eor> at the end.
             await LogQsoFromUdp(record ?? data, arrivedOn);
-        }
-
-        // Cuts a single ADIF record out of a datagram: everything after an <eoh> header if there is one,
-        // starting at the first real ADIF field (a tag with a length, e.g. "<call:5>"), up to the <eor>.
-        // Returns null when the datagram holds no ADIF record at all, which is how the status, decode
-        // and heartbeat datagrams of WSJT-X are passed over.
-        private static readonly Regex AdifRecordStartRegex = new Regex(@"<[A-Za-z_][A-Za-z0-9_]*:\d", RegexOptions.Compiled);
-
-        internal static string ExtractAdifRecord(string data)
-        {
-            if (string.IsNullOrEmpty(data)) return null;
-
-            int start = 0;
-            int eoh = data.IndexOf("<eoh>", StringComparison.OrdinalIgnoreCase);
-            if (eoh >= 0) start = eoh + 5;
-
-            int eor = data.IndexOf("<eor>", start, StringComparison.OrdinalIgnoreCase);
-            if (eor < 0) return null;
-
-            Match first = AdifRecordStartRegex.Match(data, start);
-            if (!first.Success || first.Index >= eor) return null;
-
-            // Without the <eor> itself, exactly as the file reader hands a record over, and with the
-            // line breaks taken out so a record written over several lines reads the same.
-            string record = data.Substring(first.Index, eor - first.Index);
-            return record.Replace("\r", string.Empty).Replace("\n", string.Empty);
         }
 
         // Reads a contact sent by another program and stores it. This is the body the old fixed UDP

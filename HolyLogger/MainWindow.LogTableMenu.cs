@@ -272,9 +272,9 @@ namespace HolyLogger
                 // A SPOT IS ABOUT NOW. Telling the world a station is on a frequency is only true while
                 // it still is; an hour later it is noise on everybody's screen, and the operator who
                 // sent it looks careless. So an old contact cannot be spotted from the log at all.
-                if (!IsFreshEnoughToSpot(qso))
+                if (!QsoText.IsFreshEnoughToSpot(qso))
                 {
-                    double? age = MinutesSinceQso(qso);
+                    double? age = QsoText.MinutesSinceQso(qso);
                     string howOld = age.HasValue
                         ? (age.Value < 120
                             ? Math.Round(age.Value) + " minutes ago"
@@ -285,7 +285,7 @@ namespace HolyLogger
                     HolyMessageBox.ShowError(
                         (qso.DXCall ?? "This station") + " was worked " + howOld + ".\n\n" +
                         "A spot says a station is on frequency NOW, so only a contact from the last " +
-                        SpotFreshnessMinutes + " minutes can be spotted from the log.\n\n" +
+                        QsoText.SpotFreshnessMinutes + " minutes can be spotted from the log.\n\n" +
                         "If you can hear it now, use Spot and give the frequency you hear it on.",
                         "Too old to spot", this);
                     return;
@@ -321,7 +321,7 @@ namespace HolyLogger
             var copyItem = new MenuItem { Header = "Copy QSO Info", Style = itemStyle, Icon = MakeMenuGlyph("", blue) };
             copyItem.Click += (s, e) =>
             {
-                try { Clipboard.SetText(BuildQsoClipboardText(qso)); } catch (System.Exception swallowed) { Log.Swallow(swallowed); }
+                try { Clipboard.SetText(QsoText.BuildQsoClipboardText(qso)); } catch (System.Exception swallowed) { Log.Swallow(swallowed); }
             };
             menu.Items.Add(copyItem);
 
@@ -538,8 +538,7 @@ namespace HolyLogger
             }
         }
 
-
-        private async void DeleteSelectedQsos(List<QSO> picked)
+private async void DeleteSelectedQsos(List<QSO> picked)
         {
             if (picked == null || picked.Count == 0) return;
 
@@ -689,59 +688,6 @@ namespace HolyLogger
             if (string.IsNullOrWhiteSpace(call))
                 return;
             try { Process.Start("https://www.qrz.com/db/" + call); } catch (System.Exception swallowed) { Log.Swallow(swallowed); }
-        }
-
-        // Builds an aligned, label-friendly text block of the full QSO record for the clipboard.
-        private static string BuildQsoClipboardText(QSO qso)
-        {
-            if (qso == null) return string.Empty;
-
-            var sb = new StringBuilder();
-            void Add(string label, string value)
-            {
-                if (!string.IsNullOrWhiteSpace(value))
-                    sb.AppendLine(label.PadRight(11) + ": " + value.Trim());
-            }
-
-            string freq = (qso.Freq ?? string.Empty).Trim();
-            if (!string.IsNullOrWhiteSpace(freq)) freq += " MHz";
-
-            Add("Callsign", qso.DXCall);
-            Add("Name", qso.Name);
-            Add("Country", qso.Country);
-            Add("CQ Zone", qso.CQZone);
-            Add("ITU Zone", qso.ITUZone);
-            Add("Date", FormatQsoDate(qso.Date));
-            Add("Time", string.IsNullOrWhiteSpace(qso.Time) ? null : FormatQsoTime(qso.Time) + " UTC");
-            Add("Band", qso.Band);
-            Add("Frequency", freq);
-            Add("Mode", qso.Mode);
-            Add("RST Sent", qso.RST_SENT);
-            Add("RST Rcvd", qso.RST_RCVD);
-            Add("DX Locator", qso.DXLocator);
-            Add("Exchange", qso.SRX);
-            Add("My Call", qso.MyCall);
-            Add("Operator", qso.Operator);
-            Add("My Locator", qso.MyLocator);
-            Add("Comment", qso.Comment);
-
-            return sb.ToString().TrimEnd();
-        }
-
-        private static string FormatQsoDate(string raw)
-        {
-            string d = (raw ?? string.Empty).Trim();
-            if (d.Length == 8 && d.All(char.IsDigit))
-                return d.Substring(0, 4) + "-" + d.Substring(4, 2) + "-" + d.Substring(6, 2);
-            return d;
-        }
-
-        private static string FormatQsoTime(string raw)
-        {
-            string t = (raw ?? string.Empty).Trim();
-            if ((t.Length == 6 || t.Length == 4) && t.All(char.IsDigit))
-                return t.Substring(0, 2) + ":" + t.Substring(2, 2);
-            return t;
         }
 
         // ONE WINDOW AT A TIME, and it belongs to this one. Opening a second for the same row would

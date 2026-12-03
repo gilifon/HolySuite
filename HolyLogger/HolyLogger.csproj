@@ -769,6 +769,11 @@
       <SubType>Code</SubType>
     </Compile>
     <Compile Include="CallsignIndex.cs" />
+    <Compile Include="TypingRules.cs" />
+    <Compile Include="QsoText.cs" />
+    <Compile Include="EqslUpload.cs" />
+    <Compile Include="UdpMessages.cs" />
+    <Compile Include="VoiceRadio.cs" />
     <Compile Include="RadioName.cs" />
     <Compile Include="CwRadio.cs" />
     <Compile Include="QsoTableConverters.cs" />

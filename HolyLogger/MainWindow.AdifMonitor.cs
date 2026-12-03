@@ -259,7 +259,7 @@ namespace HolyLogger
                     string text = Encoding.UTF8.GetString(buffer, 0, end);
                     foreach (string piece in SplitOnEor(text))
                     {
-                        string record = ExtractAdifRecord(piece + "<eor>");
+                        string record = UdpMessages.ExtractAdifRecord(piece + "<eor>");
                         if (record != null) records.Add(record);
                     }
                     newPosition = position + end;

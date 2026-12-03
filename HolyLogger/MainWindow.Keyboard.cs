@@ -263,35 +263,6 @@ namespace HolyLogger
             }
         }
 
-        // True only when every character belongs to the Latin script (or is a common digit,
-        // space or punctuation symbol). Standard ASCII plus the Latin accented ranges are
-        // allowed — so names like "José" or "Müller" pass — while non-Latin scripts such as
-        // Hebrew, Cyrillic, Greek, Arabic and CJK are rejected.
-        private static bool IsEnglishOnly(string text)
-        {
-            if (string.IsNullOrEmpty(text)) return true;
-            foreach (char c in text)
-            {
-                if (!IsAllowedLatinChar(c))
-                    return false;
-            }
-            return true;
-        }
-
-        private static bool IsAllowedLatinChar(char c)
-        {
-            // Printable ASCII: English letters, digits and common punctuation (U+0020..U+007E).
-            if (c >= ' ' && c <= '~') return true;
-            // Latin-1 Supplement: accented Western letters (U+00A0..U+00FF).
-            if (c >= ' ' && c <= 'ÿ') return true;
-            // Latin Extended-A and Extended-B (U+0100..U+024F).
-            if (c >= 'Ā' && c <= 'ɏ') return true;
-            // Latin Extended Additional (U+1E00..U+1EFF, e.g. Vietnamese letters).
-            if (c >= 'Ḁ' && c <= 'ỿ') return true;
-            // Everything else - Hebrew, Cyrillic, Greek, Arabic, CJK, etc. - is rejected.
-            return false;
-        }
-
         // Throttles the "wrong keyboard language" beep so a held-down key (auto-repeat) or fast
         // mashing does not machine-gun the sound; a deliberate keystroke still beeps each time.
         private DateTime _lastNonEnglishBeepUtc = DateTime.MinValue;
@@ -302,7 +273,7 @@ namespace HolyLogger
         private void GlobalTextBox_EnglishOnly_PreviewTextInput(object sender, TextCompositionEventArgs e)
         {
             if (SupportMailWindow.TakesAnyLanguage(sender as TextBox)) return;
-            if (!IsEnglishOnly(e.Text))
+            if (!TypingRules.IsEnglishOnly(e.Text))
             {
                 e.Handled = true;
                 BeepRefusedKey();
@@ -350,7 +321,7 @@ namespace HolyLogger
             if (e.DataObject.GetDataPresent(DataFormats.UnicodeText) || e.DataObject.GetDataPresent(DataFormats.Text))
             {
                 string text = (e.DataObject.GetData(DataFormats.UnicodeText) ?? e.DataObject.GetData(DataFormats.Text)) as string;
-                if (!SupportMailWindow.TakesAnyLanguage(sender as TextBox) && !IsEnglishOnly((text ?? string.Empty).Replace("\t", "").Replace("\r", "").Replace("\n", "")))
+                if (!SupportMailWindow.TakesAnyLanguage(sender as TextBox) && !TypingRules.IsEnglishOnly((text ?? string.Empty).Replace("\t", "").Replace("\r", "").Replace("\n", "")))
                 {
                     e.CancelCommand();
                     return;
@@ -359,7 +330,7 @@ namespace HolyLogger
                 var box = sender as TextBox;
                 if (box != null && !box.AcceptsReturn && text != null && text.IndexOfAny(new[] { '\t', '\r', '\n' }) >= 0)
                 {
-                    e.DataObject = new DataObject(DataFormats.UnicodeText, OneLine(text));
+                    e.DataObject = new DataObject(DataFormats.UnicodeText, TypingRules.OneLine(text));
                 }
             }
             else
@@ -367,20 +338,6 @@ namespace HolyLogger
                 // Non-text payload (e.g. an image) - disallow.
                 e.CancelCommand();
             }
-        }
-
-        // Pasted text as a single line: every run of breaks, tabs and spaces becomes one space.
-        private static string OneLine(string text)
-        {
-            var said = new StringBuilder();
-            bool gap = false;
-            foreach (char c in text ?? string.Empty)
-            {
-                if (c == '\t' || c == '\r' || c == '\n' || c == ' ') { gap = said.Length > 0; continue; }
-                if (gap) { said.Append(' '); gap = false; }
-                said.Append(c);
-            }
-            return said.ToString();
         }
     }
 }
