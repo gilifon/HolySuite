@@ -164,6 +164,9 @@ namespace HolyLogger
             // In the folder's own colour (his request, 2026-12-01), as its tab in CW Macros.
             var tag = _folderText.Parent as Border;
             if (tag != null) tag.Background = MacroFolders.ActiveBrush;
+
+            // A longer set name needs more bar - measure the floor again (see LockMinimumWidth).
+            if (IsLoaded) LockMinimumWidth();
         }
 
         // Puts a speed ON the radio - the wheel over the readout, and nothing else. Set after the
@@ -3809,6 +3812,11 @@ namespace HolyLogger
             right.Children.Add(BuildSpeedReadout());
             right.Children.Add(gearBtn);
             right.Children.Add(closeBtn);
+
+            // THE FLOOR FOLLOWS THE BAR (his screen, 2026-12-03): it was measured once as the window
+            // opened, before the radio answered - BK-IN then appeared, and at the narrowest width it
+            // covered "CW Keyer". Whenever these grow or shrink, the floor is measured again.
+            right.SizeChanged += (s, e) => { if (e.WidthChanged) LockMinimumWidth(); };
 
             _titleText = new TextBlock
             {
