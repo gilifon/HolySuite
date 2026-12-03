@@ -1155,15 +1155,7 @@ namespace HolyLogger
 
             var result = e.Result as AdifImportResult ?? new AdifImportResult();
 
-            if (Qsos != null)
-            {
-                Qsos.CollectionChanged -= Qsos_CollectionChanged;
-            }
-
-            Qsos = result.RefreshedQsos ?? new ObservableCollection<QSO>();
-            Qsos.CollectionChanged += Qsos_CollectionChanged;
-            DataContext = Qsos;
-            LastQSO = Qsos.FirstOrDefault();
+            ShowLogOnScreen(result.RefreshedQsos);
             ApplyDefaultLogSort();
 
             // Replacing the whole collection does NOT raise CollectionChanged, so the cluster

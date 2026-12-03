@@ -770,15 +770,13 @@ namespace HolyLogger
             TP_Time.Value = DateTime.UtcNow;
             Log.Step("ctor: mode, RST, activity list, size, date");
 
-            Qsos = dal.GetQSOsForLog(dal.ActiveLogId);
+            var logAtStart = dal.GetQSOsForLog(dal.ActiveLogId);
             Log.Step("ctor: LOG READ from the database");
             StartCountryDatabasesInBackground();
-            Qsos.CollectionChanged += Qsos_CollectionChanged;
-            DataContext = Qsos;
+            ShowLogOnScreen(logAtStart);
             UpdateActiveLogTitle();
             UpdateLotwMenuCount();
             UpdateQrzMenuCount();
-            LastQSO = Qsos.FirstOrDefault();
             ApplyDefaultLogSort();
             Log.Step("ctor: log sorted + bound to the table");
 
@@ -1239,7 +1237,11 @@ namespace HolyLogger
 
                 if (changed > 0)
                 {
-                    Qsos = dal.GetQSOsForLog(dal.ActiveLogId);
+                    // Through the one door, like every other reload. This line used to set Qsos and
+                    // nothing else, so the table went on showing the OLD list - the frequencies as
+                    // they were before the correction - and every QSO logged afterwards went into a
+                    // list that was not on screen, until the program was restarted.
+                    ShowLogOnScreen(dal.GetQSOsForLog(dal.ActiveLogId));
                     HolyMessageBox.ShowSuccess(
                         $"{changed} QSO(s) corrected.\n\n" +
                         "The list of changes is on your Desktop:\nholylogger_frequency_changes.txt",
@@ -3148,15 +3150,12 @@ namespace HolyLogger
                 Properties.Settings.Default.ActiveLogId = logId;
                 Properties.Settings.Default.Save();
 
-                if (Qsos != null) Qsos.CollectionChanged -= Qsos_CollectionChanged;
                 var swRead = System.Diagnostics.Stopwatch.StartNew();
-                Qsos = dal.GetQSOsForLog(logId);
+                var logToOpen = dal.GetQSOsForLog(logId);
                 swRead.Stop();
                 msRead = swRead.ElapsedMilliseconds;
-                Qsos.CollectionChanged += Qsos_CollectionChanged;
-                DataContext = Qsos;
-                RestoreDataContext();
-                LastQSO = Qsos.FirstOrDefault();
+                // The Log Workshop is not told: it is closed further down, with Statistics.
+                ShowLogOnScreen(logToOpen, tellLogWorkshop: false);
 
                 ClearBtn_Click(null, null);       // reset the entry form for the newly active log
 
@@ -8770,20 +8769,10 @@ namespace HolyLogger
             }
 
             // RELOADED, not added back one by one. A plain Add leaves them at the end, unsorted and
-            // probably off-screen, which reads as "nothing came back". The same three steps every other
-            // reload path here takes: Qsos is a plain field and the grid binds to the DataContext, so
-            // assigning Qsos alone changes nothing on screen.
+            // probably off-screen, which reads as "nothing came back".
             try
             {
-                if (dal != null)
-                {
-                    Qsos = dal.GetQSOsForLog(dal.ActiveLogId);
-                    Qsos.CollectionChanged += Qsos_CollectionChanged;
-                    FilteredQsos = null;
-                    _foreignFilterRows = null;
-                    DataContext = Qsos;
-                    LastQSO = Qsos.FirstOrDefault();
-                }
+                if (dal != null) ShowLogOnScreen(dal.GetQSOsForLog(dal.ActiveLogId));
             }
             catch (Exception ex) { Log.Warn("Reloading the log after Undo failed: " + ex.Message); }
 
@@ -13760,6 +13749,45 @@ namespace HolyLogger
         // session or its own login page. The stored username/password only decide whether the service is
         // configured yet -- if not, we offer to jump straight to its settings section.
 
+        // ── THE ONE WAY A LOG IS PUT ON SCREEN ───────────────────────────────────────────────────
+        //
+        // Every place that shows a freshly read list of QSOs comes through here: the start of the
+        // program, opening another log, after an import, after Undo, after Remove Duplicates, after
+        // the frequency repair, and ReloadActiveLogQsos below.
+        //
+        // THERE USED TO BE SEVEN COPIES OF THIS, AND NO TWO WERE THE SAME. One forgot the Log
+        // Workshop, three forgot the callsign filter, one forgot the table itself. Each was a fault
+        // waiting for the day somebody came in by that door. So the steps that must ALWAYS happen
+        // together live here, and what differs from place to place (counts, sorting, messages)
+        // stays with the caller.
+        //
+        // The steps, and why each one is needed:
+        //  - The old list stops reporting to this window. It is about to be thrown away, and a
+        //    handler left on it would keep it - and every QSO in it - in memory.
+        //  - Qsos is a plain FIELD and the table binds to the window's DataContext, so setting Qsos
+        //    alone changes nothing on screen. Both are set, always.
+        //  - The callsign filter is dropped: its list holds the OLD QSO objects, and leaving it in
+        //    place would keep showing them.
+        //  - An open Log Workshop holds the previous list too, and is pointed at the new one.
+        //
+        // DO NOT write "Qsos = ..." anywhere else. HolyLogger.Tests has a test that fails if you do.
+        private void ShowLogOnScreen(ObservableCollection<QSO> fresh, bool tellLogWorkshop = true)
+        {
+            if (Qsos != null) Qsos.CollectionChanged -= Qsos_CollectionChanged;
+
+            Qsos = fresh ?? new ObservableCollection<QSO>();
+            Qsos.CollectionChanged += Qsos_CollectionChanged;
+
+            FilteredQsos = null;
+            _foreignFilterRows = null;
+
+            DataContext = Qsos;
+            LastQSO = Qsos.FirstOrDefault();
+
+            if (tellLogWorkshop && searchWindow != null && searchWindow.IsLoaded)
+                searchWindow.ReplaceSource(Qsos);
+        }
+
         // Re-loads the active log's QSOs from the database.
         //
         // Needed after something writes to the QSOs behind the grid's back - the LoTW confirmation
@@ -13772,26 +13800,7 @@ namespace HolyLogger
             {
                 if (dal == null) return;
 
-                // Qsos is a plain FIELD, and the grid binds to the window's DataContext - so assigning
-                // Qsos on its own changes nothing on screen. The three existing reload paths all follow
-                // the load with the CollectionChanged hook and DataContext assignment below; leaving
-                // those out was why the LoTW ticks only appeared after a restart.
-                Qsos = dal.GetQSOsForLog(dal.ActiveLogId);
-                Qsos.CollectionChanged += Qsos_CollectionChanged;
-
-                // Drop any active callsign filter: its FilteredQsos holds the OLD QSO objects, and
-                // leaving it in place would keep showing them.
-                FilteredQsos = null;
-                _foreignFilterRows = null;
-
-                DataContext = Qsos;
-                LastQSO = Qsos.FirstOrDefault();
-
-                // An open Search window holds the PREVIOUS collection, whose objects never received the
-                // confirmation marks (the marking updated the database, not the in-memory QSOs). Point
-                // it at the freshly-loaded collection so it updates without being reopened.
-                if (searchWindow != null && searchWindow.IsLoaded)
-                    searchWindow.ReplaceSource(Qsos);
+                ShowLogOnScreen(dal.GetQSOsForLog(dal.ActiveLogId));
 
                 // AND THE FIGURES ALONG THE FOOT OF THE WINDOW. This method is called when the log has
                 // CHANGED underneath the grid, and the QSO / squares / countries counts are made from
@@ -20924,10 +20933,21 @@ namespace HolyLogger
             }
 
             // Reload the grid from the (now smaller) ACTIVE log.
-            Qsos.Clear();
-            foreach (var item in dal.GetQSOsForLog(dal.ActiveLogId))
-                Qsos.Add(item);
+            //
+            // AS ONE NEW LIST, not by emptying the old one and adding the QSOs back one at a time.
+            // Every Add told this window "a QSO was logged", and each time it counted the LoTW and
+            // QRZ queues in the database and asked the cluster to repaint - once for every QSO in the
+            // log, to end up where one count at the end gets to.
+            ShowLogOnScreen(dal.GetQSOsForLog(dal.ActiveLogId));
+            ApplyDefaultLogSort();
+            RebuildWorkedCountriesAndRefreshCluster();
+            if (clusterVisibleSpots != null)
+                RefreshClusterVisibleSpots();
             UpdateNumOfQSOs();
+            UpdateLotwMenuCount();
+            UpdateQrzMenuCount();
+            UpdateClublogMenuCount();
+            UpdateEqslQueueIndicator();
 
             string trouble = couldNotRemove > 0
                 ? $"\n\n{couldNotRemove:N0} could NOT be removed and are still in the log. "

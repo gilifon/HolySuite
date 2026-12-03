@@ -36,6 +36,9 @@ Write-Host "Building the tests..."
 & $msbuild (Join-Path $root "HolyLogger.Tests\HolyLogger.Tests.csproj") @common "/p:HolyBin=$bin" "/p:IntermediateOutputPath=$tobj\\"
 if ($LASTEXITCODE -ne 0) { Write-Host "The tests did not build."; exit 2 }
 
+# Where the program's source is, for the tests that check how it is written (SourceRuleTests.cs).
+$env:HOLY_SRC = Join-Path $root "HolyLogger"
+
 Write-Host "Running the tests..."
 Write-Host ""
 if ($Only) { & (Join-Path $bin "HolyLogger.Tests.exe") $Only } else { & (Join-Path $bin "HolyLogger.Tests.exe") }
