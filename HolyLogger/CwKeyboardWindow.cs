@@ -1803,7 +1803,9 @@ namespace HolyLogger
         // thing. Drawn rather than fetched - five shapes, and no licence to carry.
         private static UIElement BuildStraightKeyIcon()
         {
-            return BuildStraightKeyIcon(false, new Thickness(10, 0, 0, 0));
+            // 2 from the keep-on-top arrow, not 10 (his request, 2026-12-03): the key and the name beside it
+            // move left with it, so the name is not cut off by the Gen / Run / S&P switch.
+            return BuildStraightKeyIcon(false, new Thickness(2, 0, 0, 0));
         }
 
         // THE SAME KEY IN TWO PLACES: this window's title bar and the lite keyer on the main window's
@@ -3544,7 +3546,11 @@ namespace HolyLogger
             panel.Children.Add(_esmSpBtn);
 
             RefreshEsmChoice();
-            return GroupFrame(panel);
+            // 6 to the next frame, not 12 (his request, 2026-12-03): this frame sits further right, which also
+            // leaves the "CW Keyer" name more room.
+            var frame = (FrameworkElement)GroupFrame(panel);
+            frame.Margin = new Thickness(0, 0, 6, 0);
+            return frame;
         }
 
         // TWO QUESTIONS, TWO FRAMES. Five words in a row on one bar read as five separate switches;
