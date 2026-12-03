@@ -769,6 +769,7 @@
       <SubType>Code</SubType>
     </Compile>
     <Compile Include="CallsignIndex.cs" />
+    <Compile Include="QsoTableConverters.cs" />
     <Compile Include="SolarDataService.cs" />
     <Compile Include="MainWindow.Activity.cs">
       <DependentUpon>MainWindow.xaml</DependentUpon>
