@@ -125,6 +125,7 @@ namespace HolyLogger
             root.Children.Add(buttons);
 
             Content = root;
+            LinkMacroSetTicks();
 
             // Never taller than the screen it opens on: past that the list scrolls.
             Loaded += (s, e) =>
@@ -247,6 +248,38 @@ namespace HolyLogger
             _inputs[field.Key] = input;
             AddHint(grid, field);
             return grid;
+        }
+
+        // MACROS (his request, 2026-12-03): "Start with" offers only the ticked sets, and one set always stays
+        // ticked - a contest with none could send no macro at all.
+        private void LinkMacroSetTicks()
+        {
+            if (!_inputs.TryGetValue(ContestMacroSets.StartKey, out FrameworkElement fe) || !(fe is ComboBox start)) return;
+            var ticks = _inputs.Where(kv => kv.Key.StartsWith(ContestMacroSets.TickPrefix, StringComparison.Ordinal))
+                               .Select(kv => kv.Value).OfType<CheckBox>().ToList();
+            if (ticks.Count == 0) return;
+
+            Action sync = () =>
+            {
+                foreach (var item in start.Items.OfType<ComboBoxItem>())
+                {
+                    _inputs.TryGetValue(ContestMacroSets.TickPrefix + item.Tag, out FrameworkElement t);
+                    item.IsEnabled = !(t is CheckBox cb) || cb.IsChecked == true;
+                }
+                if (start.SelectedItem is ComboBoxItem sel && !sel.IsEnabled)
+                    start.SelectedItem = start.Items.OfType<ComboBoxItem>().FirstOrDefault(i => i.IsEnabled);
+            };
+            foreach (var tick in ticks)
+            {
+                var box = tick;
+                box.Checked += (s, e) => sync();
+                box.Unchecked += (s, e) =>
+                {
+                    if (!ticks.Any(t => t.IsChecked == true)) { box.IsChecked = true; return; }
+                    sync();
+                };
+            }
+            sync();
         }
 
         // The field's short line under its box, when it has one.

@@ -213,6 +213,20 @@ namespace HolyLogger.Contests
             return false;
         }
 
+        // Every contest's saved values, changed in place and saved once - e.g. a macro set renamed.
+        internal static void UpdateAll(Func<Dictionary<string, string>, bool> change)
+        {
+            if (change == null) return;
+            var all = ReadAll();
+            bool any = false;
+            foreach (var vals in all.Values)
+                if (vals != null && change(vals)) any = true;
+            if (!any) return;
+            Properties.Settings.Default.ContestSettingsStore = JsonConvert.SerializeObject(all);
+            try { Properties.Settings.Default.Save(); }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+        }
+
         // READING A SETTING. contestId null = the active contest.
         public static string Get(string key, string contestId = null)
         {
@@ -231,6 +245,114 @@ namespace HolyLogger.Contests
 
 namespace HolyLogger.Contests
 {
+    // MACRO SETS PER CONTEST (his request, 2026-12-03). Contest Settings > Macros: which CW macro sets may be
+    // used while this contest's log is open, and the one made active when it opens. A contest never saved
+    // with this choice uses them all, as before. While the log is open, a key whose macro switches to a set
+    // that is not ticked is greyed out and will not send (MainWindow.DescribeCwMacroProblem), and the set
+    // lists on the title bar and the keyer's bar show only the ticked ones. When the contest log closes,
+    // the set that was active before it comes back (MainWindow.ApplyContestMacroSets / RestoreMacroSetAfterContest).
+    public static class ContestMacroSets
+    {
+        public const string Group = "Macros";
+        public const string SetsKey = "MACRO-SETS";          // the ticked set names, a JSON list
+        public const string StartKey = "MACRO-START";        // the set made active when the log opens
+        public const string TickPrefix = "MACRO-SET:";       // one tick box per set in the window; never saved as such
+        // The set active before the first contest log with a choice was opened - kept in the same store,
+        // under a name no contest has, so it lives through a restart.
+        private const string BeforeId = "__macro-set-before-contest";
+        private const string BeforeKey = "SET";
+
+        // The ticked names for this contest, or null when every set may be used.
+        public static List<string> Chosen(string contestId)
+        {
+            if (!ContestSettingsStore.TryGetSaved(contestId, SetsKey, out string json) || string.IsNullOrWhiteSpace(json)) return null;
+            try
+            {
+                var list = JsonConvert.DeserializeObject<List<string>>(json);
+                return list != null && list.Count > 0 ? list : null;
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); return null; }
+        }
+
+        private static bool Same(string a, string b) =>
+            string.Equals((a ?? string.Empty).Trim(), (b ?? string.Empty).Trim(), StringComparison.OrdinalIgnoreCase);
+
+        // May this set be used now? Always yes outside a contest log, and for a contest with no choice saved.
+        public static bool IsAllowed(string setName)
+        {
+            var c = ContestService.Active;
+            if (c == null || string.IsNullOrWhiteSpace(setName)) return true;
+            var chosen = Chosen(c.Id);
+            return chosen == null || chosen.Any(n => Same(n, setName));
+        }
+
+        // The saved start set, or "" when none.
+        public static string Start(string contestId) =>
+            ContestSettingsStore.TryGetSaved(contestId, StartKey, out string v) ? (v ?? string.Empty).Trim() : string.Empty;
+
+        // The set to make active when this contest's log opens: the start set when it is still there and
+        // ticked, else the first ticked set that is still there. Null when the contest has no choice.
+        public static string StartSetFor(string contestId, IList<string> existing)
+        {
+            var chosen = Chosen(contestId);
+            if (chosen == null || existing == null) return null;
+            string start = Start(contestId);
+            string found = existing.FirstOrDefault(n => Same(n, start) && chosen.Any(c => Same(c, n)));
+            return found ?? existing.FirstOrDefault(n => chosen.Any(c => Same(c, n)));
+        }
+
+        public static string Before
+        {
+            get => ContestSettingsStore.TryGetSaved(BeforeId, BeforeKey, out string v) && !string.IsNullOrWhiteSpace(v) ? v.Trim() : null;
+            set => ContestSettingsStore.Save(BeforeId, new Dictionary<string, string> { { BeforeKey, value ?? string.Empty } });
+        }
+
+        // The window's tick boxes (TickPrefix + name) into the one saved list, the boxes themselves taken out.
+        public static void FoldTicks(IDictionary<string, string> values)
+        {
+            if (values == null) return;
+            var ticks = values.Keys.Where(k => k.StartsWith(TickPrefix, StringComparison.OrdinalIgnoreCase)).ToList();
+            if (ticks.Count == 0) return;
+            var names = new List<string>();
+            foreach (var k in ticks)
+            {
+                if (string.Equals(values[k], "true", StringComparison.OrdinalIgnoreCase)) names.Add(k.Substring(TickPrefix.Length));
+                values.Remove(k);
+            }
+            values[SetsKey] = JsonConvert.SerializeObject(names);
+        }
+
+        // A SET RENAMED IN CW MACROS keeps its tick and its place as start set in every contest, and as the
+        // set to come back to.
+        public static void Rename(IDictionary<string, string> oldToNew)
+        {
+            if (oldToNew == null || oldToNew.Count == 0) return;
+            Func<string, string> map = n =>
+            {
+                foreach (var kv in oldToNew) if (Same(kv.Key, n)) return kv.Value;
+                return n;
+            };
+            ContestSettingsStore.UpdateAll(vals =>
+            {
+                bool changed = false;
+                if (vals.TryGetValue(SetsKey, out string json) && !string.IsNullOrWhiteSpace(json))
+                {
+                    try
+                    {
+                        var list = JsonConvert.DeserializeObject<List<string>>(json) ?? new List<string>();
+                        var now = list.Select(map).ToList();
+                        if (!now.SequenceEqual(list)) { vals[SetsKey] = JsonConvert.SerializeObject(now); changed = true; }
+                    }
+                    catch (Exception swallowed) { Log.Swallow(swallowed); }
+                }
+                foreach (var key in new[] { StartKey, BeforeKey })
+                    if (vals.TryGetValue(key, out string name) && !string.IsNullOrWhiteSpace(name) && map(name) != name)
+                    { vals[key] = map(name); changed = true; }
+                return changed;
+            });
+        }
+    }
+
     // THE AUTOMATIC UPLOADS, as they stand NOW: the open contest log's Logging Service choices when it
     // has them, Options when not (a regular log, a contest whose settings were never saved, or saved
     // before these choices existed). Only the on/off switch is decided here - a service still needs its

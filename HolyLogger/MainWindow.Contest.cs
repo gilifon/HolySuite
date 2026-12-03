@@ -50,6 +50,8 @@ namespace HolyLogger
         // logged into as a contest, whichever of the three still remembers one.
         private void ApplyContestModeForActiveLog()
         {
+            bool startup = !_contestMacroSetsSeen;   // the first log of this run: its macro set stays as he left it
+            _contestMacroSetsSeen = true;
             string eventType = null;
             try { eventType = dal.GetLogEventType(dal.ActiveLogId); } catch (System.Exception swallowed) { Log.Swallow(swallowed); }
 
@@ -72,11 +74,73 @@ namespace HolyLogger
                 PrepareStationForContest(contest);
                 ResetRstForMode();   // an RTTY/CW-only contest reports 599 whatever the mode box says
                 UpdateDup();
+                ApplyContestMacroSets(contest, onlyIfNotAllowed: startup);
             }
             else if (AnyContestRemembered())
             {
                 ExitContest();
             }
+        }
+
+        // -- MACRO SETS PER CONTEST (his request, 2026-12-03) - see Contests.ContestMacroSets --------------------
+        //
+        // A contest log opens: its start set becomes active, and the set active before is remembered so it comes
+        // back when a regular log is opened again. onlyIfNotAllowed: leave the active set alone when the contest
+        // may use it - at start-up (it comes back as he left it) and after its settings are changed. Every key
+        // is redrawn either way, since which of them may send has changed.
+        private bool _contestMacroSetsSeen;
+
+        private void ApplyContestMacroSets(Contests.Contest c, bool onlyIfNotAllowed)
+        {
+            try
+            {
+                var book = MacroFolders.Load();
+                string start = c == null ? null
+                    : Contests.ContestMacroSets.StartSetFor(c.Id, book.Folders.Select(f => f.Name).ToList());
+                if (start != null)
+                {
+                    if (Contests.ContestMacroSets.Before == null) Contests.ContestMacroSets.Before = book.Active;
+                    bool keep = onlyIfNotAllowed && Contests.ContestMacroSets.IsAllowed(book.Active);
+                    if (!keep && !string.Equals(start, book.Active, StringComparison.OrdinalIgnoreCase))
+                    {
+                        ActivateMacroFolder(start);
+                        return;   // it redraws every key itself
+                    }
+                }
+            }
+            catch (Exception ex) { Log.Swallow(ex); }
+            RefreshMacroKeys();
+        }
+
+        // Back to a regular log: the set that was active before the contest, if it is still there.
+        private void RestoreMacroSetAfterContest()
+        {
+            try
+            {
+                string before = Contests.ContestMacroSets.Before;
+                if (before != null)
+                {
+                    Contests.ContestMacroSets.Before = null;
+                    var book = MacroFolders.Load();
+                    if (book.Find(before) != null && !string.Equals(before, book.Active, StringComparison.OrdinalIgnoreCase))
+                    {
+                        ActivateMacroFolder(before);
+                        return;
+                    }
+                }
+            }
+            catch (Exception ex) { Log.Swallow(ex); }
+            RefreshMacroKeys();
+        }
+
+        private void RefreshMacroKeys()
+        {
+            try
+            {
+                UpdateMessageButtonLabels();
+                if (cwKeyboard != null) { cwKeyboard.ReloadButtonTexts(); cwKeyboard.RefreshFolderName(); }
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
         }
 
         // =====================================================================================
@@ -652,7 +716,10 @@ namespace HolyLogger
                 // Then the contest's own settings, as when the log was made. Changed for the log that is
                 // open now: its windows follow at once (the uploads read the settings as they go).
                 if (ShowContestSettings(contest, owner, logId, newLog: false) && dal != null && dal.ActiveLogId == logId)
+                {
                     ApplyContestWindows(contest);
+                    ApplyContestMacroSets(contest, onlyIfNotAllowed: true);
+                }
             }
             catch (Exception ex) { Log.Swallow(ex); }
         }
@@ -832,9 +899,32 @@ namespace HolyLogger
                     { Contests.ContestSettingsCatalog.RadioCommands, w => OpenContestRadioSetup(w, c) }
                 };
 
+                // MACROS (his request, 2026-12-03): a tick per CW macro set there is now, then the one the
+                // log starts with. Never chosen for this contest: all ticked, starting with the active set.
+                var macroBook = MacroFolders.Load();
+                var ticked = Contests.ContestMacroSets.Chosen(c.Id);
+                var startItems = new List<KeyValuePair<string, string>>();
+                foreach (var f in macroBook.Folders)
+                {
+                    string key = Contests.ContestMacroSets.TickPrefix + f.Name;
+                    fields.Add(new Contests.ContestSettingField(key, f.Name, Contests.ContestSettingInput.CheckBox, "true",
+                        group: Contests.ContestMacroSets.Group, column: 1));
+                    current[key] = ticked == null || ticked.Any(n => string.Equals(n.Trim(), f.Name, StringComparison.OrdinalIgnoreCase))
+                        ? "true" : "false";
+                    startItems.Add(new KeyValuePair<string, string>(f.Name, f.Name));
+                }
+                fields.Add(new Contests.ContestSettingField(Contests.ContestMacroSets.StartKey, "Start with",
+                    Contests.ContestSettingInput.Choice, macroBook.Active,
+                    hint: "Only the ticked macro sets can be used in this contest.",
+                    group: Contests.ContestMacroSets.Group, column: 1));
+                choiceItems[Contests.ContestMacroSets.StartKey] = startItems;
+                current[Contests.ContestMacroSets.StartKey] =
+                    Contests.ContestMacroSets.StartSetFor(c.Id, macroBook.Folders.Select(f => f.Name).ToList()) ?? macroBook.Active;
+
                 var win = new ContestSettingsWindow(c, fields, current, savedBefore, choiceItems, actions) { Owner = owner ?? this };
                 win.ShowDialog();
                 if (win.Values == null) return false;   // Skip: nothing changes
+                Contests.ContestMacroSets.FoldTicks(win.Values);
                 Contests.ContestSettingsStore.Save(c.Id, win.Values);
 
                 if (logId > 0 && win.Values.TryGetValue(copyKey, out string chosen))
@@ -861,6 +951,7 @@ namespace HolyLogger
             UpdateDup();
             BackToSsbAfterContest();
             ResetRstForMode();   // the contest's 599 rule no longer applies
+            RestoreMacroSetAfterContest();
         }
 
         // BACK TO SSB. A contest log can put the radio in FM (Sukkot, ApplyContestMode), and nothing

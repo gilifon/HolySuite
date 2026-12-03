@@ -2070,6 +2070,7 @@ namespace HolyLogger
                 foreach (string key in new List<string>(f.Values.Keys))
                     f.Values[key] = MacroFolders.RenameMarks(f.Values[key], map);
             Log.Warn("CW macro sets renamed, their {MACROSET:} macros changed with them: " + string.Join(", ", map.Keys) + " -> " + string.Join(", ", map.Values));
+            Contests.ContestMacroSets.Rename(map);   // and each contest's ticks follow the new names
         }
 
         // The boxes into the shown folder's snapshot; the settings back to the active folder.
@@ -2717,6 +2718,8 @@ namespace HolyLogger
             {
                 string name = f.Name;
                 bool active = string.Equals(name, book.Active, StringComparison.OrdinalIgnoreCase);
+                // In a contest log, only the sets it uses (Contest Settings > Macros, his request 2026-12-03).
+                if (!active && !Contests.ContestMacroSets.IsAllowed(name)) continue;
                 var item = new MenuItem
                 {
                     // The tick in the name, as on the tabs in CW Macros (a checked MenuItem hides its icon).

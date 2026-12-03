@@ -2781,6 +2781,11 @@ namespace HolyLogger
 
             // Something has to be here for ToolTipOpening to fire at all; the real one is built there.
             button.ToolTip = BuildButtonTooltip(index);
+
+            // GREYED OUT when it switches to a macro set this contest does not use (Contest Settings > Macros,
+            // his request 2026-12-03); the tooltip says why.
+            button.IsEnabled = switchesTo == null || Contests.ContestMacroSets.IsAllowed(switchesTo);
+            ToolTipService.SetShowOnDisabled(button, true);
         }
 
         // Grey enough to sit under the name without competing with it, dark enough to be read on the

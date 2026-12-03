@@ -4974,6 +4974,10 @@ namespace HolyLogger
             if (folder != null && MacroFolders.Load().Find(folder) == null)
                 return "there is no macro set called \"" + folder + "\"";
 
+            // A set this contest does not use (Contest Settings > Macros, his request 2026-12-03).
+            if (folder != null && !Contests.ContestMacroSets.IsAllowed(folder))
+                return "this contest does not use the macro set \"" + folder + "\"";
+
             return null;
         }
 
@@ -7622,6 +7626,12 @@ namespace HolyLogger
             button.Style = isRtty ? rttyStyle : isCw ? cwStyle : ssbStyle;
             if (isCw && !isRtty) UpdateVoiceMessageButtonHighlight(button, messageNumber);
             ApplyMsgButtonTip(button, messageNumber);
+
+            // GREYED OUT when it switches to a macro set this contest does not use (Contest Settings > Macros,
+            // his request 2026-12-03); its tooltip still says why.
+            string setTo = isCw && !isRtty ? MacroFolders.FolderIn(GetCwMessageText(messageNumber)) : null;
+            button.IsEnabled = setTo == null || Contests.ContestMacroSets.IsAllowed(setTo);
+            ToolTipService.SetShowOnDisabled(button, true);
         }
 
         // -- THE CQ BUTTON AND ITS QUESTION ------------------------------------------------------
