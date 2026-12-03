@@ -6162,7 +6162,7 @@ namespace HolyLogger
         private string HandKeyTrouble(out bool inOptions)
         {
             inOptions = true;
-            const string usbToo = "On many radios their own USB port can do it - no cable needed.";
+            string usbToo = UsbKeyingHint();   // the radio on CAT: can it key over its own USB cable?
 
             if (!string.Equals(Properties.Settings.Default.CwVia, "PORT", StringComparison.OrdinalIgnoreCase))
                 return "This key sends CW only by a COM port.\n" + usbToo
