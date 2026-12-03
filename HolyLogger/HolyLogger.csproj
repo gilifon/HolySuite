@@ -393,6 +393,7 @@
     <Compile Include="Log.cs" />
     <Compile Include="ConfirmationColumnGroup.cs" />
     <Compile Include="GridColumnLayout.cs" />
+    <Compile Include="EmptyGridScroll.cs" />
     <Compile Include="GridCopy.cs" />
     <Compile Include="Reports.cs" />
     <Compile Include="RowMenuParts.cs" />

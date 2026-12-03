@@ -815,6 +815,7 @@ namespace HolyLogger
 
             // Ctrl+C: tell every template column what it stands for, or the copy is headings only.
             GridCopy.Enable(QSODataGrid);
+            EmptyGridScroll.Attach(QSODataGrid);   // the sideways scroll bar also with no QSOs yet
 
             // Say so whenever the program writes a report, wherever in the program it happens.
             Reports.Written += OnReportWritten;

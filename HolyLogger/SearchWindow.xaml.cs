@@ -1445,6 +1445,7 @@ namespace HolyLogger
         {
             // Ctrl+C: tell every template column what it stands for, or the copy is headings only.
             GridCopy.Enable(ResultsGrid);
+            EmptyGridScroll.Attach(ResultsGrid);   // the sideways scroll bar also with nothing found
 
             // Prefix holds 6 characters, suffix 10 - measured rather than guessed in pixels, so the
             // boxes stay right if the theme font or size ever changes.
