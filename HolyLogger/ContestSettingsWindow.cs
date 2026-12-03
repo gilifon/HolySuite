@@ -100,9 +100,14 @@ namespace HolyLogger
                 columns.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
                 lists[i] = new StackPanel { VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(i == 0 ? 0 : 14, 0, 0, 0) };
                 Grid.SetIsSharedSizeScope(lists[i], true);
-                Grid.SetColumn(lists[i], i);
-                columns.Children.Add(lists[i]);
             }
+            // SKIP AND SAVE AT THE FOOT OF THE RIGHT COLUMN (his screen, 2026-12-03), in the room left under its
+            // last frame, level with the left column's last frame - not on a row of their own below both.
+            var rightSide = new DockPanel { LastChildFill = true };
+            Grid.SetColumn(lists[0], 0);
+            Grid.SetColumn(rightSide, 1);
+            columns.Children.Add(lists[0]);
+            columns.Children.Add(rightSide);
             for (int col = 0; col < 2; col++)
             {
                 StackPanel group = null;
@@ -147,7 +152,8 @@ namespace HolyLogger
             {
                 Orientation = Orientation.Horizontal,
                 HorizontalAlignment = HorizontalAlignment.Right,
-                Margin = new Thickness(0, 12, 0, 0)
+                VerticalAlignment = VerticalAlignment.Bottom,
+                Margin = new Thickness(0, 12, 0, 6)   // its foot level with the left column's last frame (6 under each)
             };
             var skip = new Button { Content = "Skip", MinWidth = 90, Height = 34, FontSize = 16, Margin = new Thickness(0, 0, 10, 0), IsCancel = true };
             skip.Click += (s, e) => { Values = null; Close(); };
@@ -155,7 +161,9 @@ namespace HolyLogger
             save.Click += (s, e) => { Values = Collect(); Close(); };
             buttons.Children.Add(skip);
             buttons.Children.Add(save);
-            root.Children.Add(buttons);
+            DockPanel.SetDock(buttons, Dock.Bottom);
+            rightSide.Children.Add(buttons);
+            rightSide.Children.Add(lists[1]);
 
             Content = root;
             LinkMacroSetTicks();
