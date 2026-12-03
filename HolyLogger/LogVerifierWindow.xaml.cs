@@ -951,7 +951,7 @@ namespace HolyLogger
         // comment says somewhere that it is talking about one.
         private static string ProgramInComment(string piece, string wholeComment)
         {
-            string program = MainWindow.ProgramOf(piece);
+            string program = ActivityReference.ProgramOf(piece);
             if (program != "POTA") return program;
             string all = (wholeComment ?? string.Empty).ToUpperInvariant();
             return all.Contains("POTA") || all.Contains("PARK") ? program : null;

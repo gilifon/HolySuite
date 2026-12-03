@@ -187,7 +187,7 @@ namespace HolyLogger
             SendEsmMessage(EsmTuMessage);
 
             if (problem != null) return;            // refused: nothing sent, so nothing logged
-            if (cw && CwMacroLogsQso(tu)) return;   // the text logged it itself
+            if (cw && CwMacroMarks.CwMacroLogsQso(tu)) return;   // the text logged it itself
 
             LogQsoFromCwMacro();
         }

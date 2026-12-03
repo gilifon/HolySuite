@@ -56,7 +56,7 @@ namespace HolyLogger
                 .Replace("#", SentSerialForMacro())
                 .Replace("$", SentExchangeForMacro())
                 .Replace("{ZONE}", MyZoneForMacro())
-                .Replace("{SENTRSTCUT}", CutNumbers(SentRstForMacro()))
+                .Replace("{SENTRSTCUT}", CwMacroMarks.CutNumbers(SentRstForMacro()))
                 .Replace("{SENTRST}", SentRstForMacro())
                 .Replace("{GRIDSQUARE}", HisGridForMacro())
                 .Replace("{GRID}", MyGridForMacro())
@@ -108,20 +108,6 @@ namespace HolyLogger
                 at = m.Index + m.Length;
             }
             sent(text.Substring(at));
-        }
-
-        // Whether this text asks for the QSO to be logged. Read off the STORED text, before the
-        // expansion above has taken the mark out of it.
-        internal static bool CwMacroLogsQso(string text)
-        {
-            return !string.IsNullOrEmpty(text) && text.IndexOf("{LOG}", StringComparison.Ordinal) >= 0;
-        }
-
-        // Whether this text asks for the entry form to be cleared. Read off the STORED text, like
-        // {LOG} above, before the expansion has taken the mark out of it.
-        internal static bool CwMacroWipesForm(string text)
-        {
-            return !string.IsNullOrEmpty(text) && text.IndexOf("{WIPE}", StringComparison.Ordinal) >= 0;
         }
 
         // The Add button, reached from a message. Everything Add does it still does - the checks, the
@@ -204,7 +190,7 @@ namespace HolyLogger
                 .Replace("{CALL}", his)
                 .Replace("{EXCH}", exchange)
                 .Replace("{ZONE}", zone)
-                .Replace("{SENTRSTCUT}", rst.StartsWith("[") ? rst : CutNumbers(rst))
+                .Replace("{SENTRSTCUT}", rst.StartsWith("[") ? rst : CwMacroMarks.CutNumbers(rst))
                 .Replace("{SENTRST}", rst)
                 .Replace("{GRIDSQUARE}", hisGrid)
                 .Replace("{GRID}", myGrid)
@@ -325,34 +311,34 @@ namespace HolyLogger
         {
             if (string.IsNullOrEmpty(text)) return null;
 
-            if (UsesCwMacro(text, "*", "{MYCALL}") && MyCallForMacro().Length == 0)
+            if (CwMacroMarks.UsesCwMacro(text, "*", "{MYCALL}") && MyCallForMacro().Length == 0)
                 return "your own callsign is empty";
 
-            if (UsesCwMacro(text, "!", "{CALL}") && HisCallForMacro().Length == 0)
+            if (CwMacroMarks.UsesCwMacro(text, "!", "{CALL}") && HisCallForMacro().Length == 0)
                 return "there is no callsign in the entry form";
 
-            if (UsesCwMacro(text, "#") && SentSerialForMacro().Length == 0)
+            if (CwMacroMarks.UsesCwMacro(text, "#") && SentSerialForMacro().Length == 0)
                 return "there is no serial number to send - turn contest mode on";
 
-            if (UsesCwMacro(text, "$", "{EXCH}") && SentExchangeForMacro().Length == 0)
+            if (CwMacroMarks.UsesCwMacro(text, "$", "{EXCH}") && SentExchangeForMacro().Length == 0)
                 return "there is no sent exchange - turn contest mode on";
 
-            if (UsesCwMacro(text, "{ZONE}") && MyZoneForMacro().Length == 0)
+            if (CwMacroMarks.UsesCwMacro(text, "{ZONE}") && MyZoneForMacro().Length == 0)
                 return "your Station Callsign has no CQ zone in the country file";
 
-            if (UsesCwMacro(text, "{SENTRST}", "{SENTRSTCUT}") && SentRstForMacro().Length == 0)
+            if (CwMacroMarks.UsesCwMacro(text, "{SENTRST}", "{SENTRSTCUT}") && SentRstForMacro().Length == 0)
                 return "the RST you are sending is empty";
 
-            if (UsesCwMacro(text, "{GRID}") && MyGridForMacro().Length == 0)
+            if (CwMacroMarks.UsesCwMacro(text, "{GRID}") && MyGridForMacro().Length == 0)
                 return "your My Locator is empty";
 
-            if (UsesCwMacro(text, "{GRIDSQUARE}") && HisGridForMacro().Length == 0)
+            if (CwMacroMarks.UsesCwMacro(text, "{GRIDSQUARE}") && HisGridForMacro().Length == 0)
                 return "there is no DX Locator in the entry form";
 
-            if (UsesCwMacro(text, "{NAME}") && HisNameForMacro().Length == 0)
+            if (CwMacroMarks.UsesCwMacro(text, "{NAME}") && HisNameForMacro().Length == 0)
                 return "there is no Name in the entry form";
 
-            if (UsesCwMacro(text, "{LASTCALL}") && LastCallForMacro().Length == 0)
+            if (CwMacroMarks.UsesCwMacro(text, "{LASTCALL}") && LastCallForMacro().Length == 0)
                 return "no QSO has been logged yet";
 
             // {MACROSET:name} for a folder that is not there - said by name, before anything goes out.
@@ -365,15 +351,6 @@ namespace HolyLogger
                 return "this contest does not use the macro set \"" + folder + "\"";
 
             return null;
-        }
-
-        private static bool UsesCwMacro(string text, params string[] marks)
-        {
-            foreach (string mark in marks)
-            {
-                if (text.IndexOf(mark, StringComparison.Ordinal) >= 0) return true;
-            }
-            return false;
         }
     }
 }

@@ -376,8 +376,8 @@ namespace HolyLogger
             recordsWithNoCallsign = 0;
             try
             {
-                var callRx = AdifFieldRegex("station_callsign");
-                var opRx = AdifFieldRegex("operator");
+                var callRx = AdifText.AdifFieldRegex("station_callsign");
+                var opRx = AdifText.AdifFieldRegex("operator");
 
                 // ONE RECORD AT A TIME, NOT ONE LINE AT A TIME. <eor> ends a record, and a record may
                 // be spread over many lines or several may share one - so the file is walked in the
@@ -396,8 +396,8 @@ namespace HolyLogger
                         for (int i = 0; i < pieces.Length; i++)
                         {
                             string piece = pieces[i];
-                            CollectAdifFieldValues(callRx, piece, callCounts);
-                            CollectAdifFieldValues(opRx, piece, opCounts);
+                            AdifText.CollectAdifFieldValues(callRx, piece, callCounts);
+                            AdifText.CollectAdifFieldValues(opRx, piece, opCounts);
                             // Asked of the text of THIS record. The counts above cannot answer it: a
                             // callsign already seen adds no new entry to them.
                             if (!callSeenInRecord && (callRx.IsMatch(piece) || opRx.IsMatch(piece)))
@@ -416,29 +416,9 @@ namespace HolyLogger
             }
             catch (Exception swallowed) { Log.Swallow(swallowed); }
 
-            stationCallsigns = MostFrequentFirst(callCounts);
-            operators = MostFrequentFirst(opCounts);
+            stationCallsigns = AdifText.MostFrequentFirst(callCounts);
+            operators = AdifText.MostFrequentFirst(opCounts);
         }
-
-        private static System.Text.RegularExpressions.Regex AdifFieldRegex(string field) =>
-            new System.Text.RegularExpressions.Regex("<" + field + ":\\d+(?::[^>]*)?>([^<\\r\\n]*)",
-                System.Text.RegularExpressions.RegexOptions.IgnoreCase);
-
-        private static void CollectAdifFieldValues(System.Text.RegularExpressions.Regex rx, string text,
-                                                   System.Collections.Generic.Dictionary<string, int> counts)
-        {
-            foreach (System.Text.RegularExpressions.Match m in rx.Matches(text))
-            {
-                string v = m.Groups[1].Value.Trim();
-                if (v.Length == 0) continue;
-                counts.TryGetValue(v, out int c);
-                counts[v] = c + 1;
-            }
-        }
-
-        private static System.Collections.Generic.List<string> MostFrequentFirst(
-            System.Collections.Generic.Dictionary<string, int> counts) =>
-            counts.OrderByDescending(kv => kv.Value).Select(kv => kv.Key).ToList();
 
         // THE SAME QUESTION, FOR THE IMPORTS THAT NEVER SEE THE IDENTITY WINDOW.
         //

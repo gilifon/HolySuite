@@ -517,8 +517,8 @@ namespace HolyLogger
             }
 
             string cwText = ExpandCwMacros(storedText);
-            bool logsQso = CwMacroLogsQso(storedText);
-            bool wipesForm = CwMacroWipesForm(storedText);
+            bool logsQso = CwMacroMarks.CwMacroLogsQso(storedText);
+            bool wipesForm = CwMacroMarks.CwMacroWipesForm(storedText);
             string folder = MacroFolders.FolderIn(storedText);
 
             if (string.IsNullOrWhiteSpace(cwText))
@@ -592,7 +592,7 @@ namespace HolyLogger
 
             // Too long for one command: the first piece now, the rest after it (StartMsgPieces).
             StopMsgPieces();
-            List<string> pieces = SplitLongCwText(rigType, cwText);
+            List<string> pieces = CwRadio.SplitLongCwText(rigType, cwText);
             string command = pieces != null ? CwRadio.BuildCwChunkCommand(rigType, pieces[0])
                                             : CwRadio.BuildCwSendCommand(rigType, cwText);
 
@@ -648,45 +648,13 @@ namespace HolyLogger
         private System.Windows.Threading.DispatcherTimer _msgPiecesTimer;
         private static readonly TimeSpan MsgPiecesLead = TimeSpan.FromSeconds(0.6);   // the keyer's Lead
 
-        // Null when the text fits in one command; otherwise the pieces, in order.
-        private static List<string> SplitLongCwText(string rigType, string text)
-        {
-            string safe = new string((text ?? string.Empty).ToUpper().Where(c => c >= ' ' && c <= 'Z').ToArray());
-            int oneCommand = CwRadio.KeyedByKyCommand(rigType) ? CwRadio.KyTextLimit
-                           : CwRadio.IcomCwAddress(rigType) != null ? CwRadio.IcomCwTextLimit - 1   // the 00 byte counts
-                           : int.MaxValue;
-            if (safe.Length <= oneCommand) return null;
-
-            int size = CwRadio.CwChunkSizeFor(rigType);
-            var pieces = new List<string>();
-            int pos = 0;
-            while (pos < safe.Length)
-            {
-                int take = Math.Min(size, safe.Length - pos);
-                if (take == size && pos + take < safe.Length)
-                {
-                    int lastSpace = safe.LastIndexOf(' ', pos + take - 1, take);
-                    if (lastSpace > pos) take = lastSpace - pos + 1;
-                }
-                pieces.Add(safe.Substring(pos, take));
-                pos += take;
-            }
-            return pieces;
-        }
-
-        private static TimeSpan CwKeyingTime(string text, double wpm)
-        {
-            if (wpm < 5) wpm = 5;
-            return TimeSpan.FromSeconds(CwSendMonitorWindow.ComputeTotalUnits(text) * 1.2 / wpm);
-        }
-
         // The first piece has just gone out; the rest follow on a short tick.
         private void StartMsgPieces(string rigType, List<string> pieces)
         {
             _msgPieces.Clear();
             for (int i = 1; i < pieces.Count; i++) _msgPieces.Enqueue(pieces[i]);
             _msgPiecesRig = rigType;
-            _msgPiecesBusyUntil = DateTime.UtcNow + CwKeyingTime(pieces[0], CwWpmNow());
+            _msgPiecesBusyUntil = DateTime.UtcNow + CwRadio.CwKeyingTime(pieces[0], CwWpmNow());
             if (_msgPieces.Count == 0) return;
 
             if (_msgPiecesTimer == null)
@@ -717,7 +685,7 @@ namespace HolyLogger
                 }
 
                 DateTime from = _msgPiecesBusyUntil > now ? _msgPiecesBusyUntil : now;
-                _msgPiecesBusyUntil = from + CwKeyingTime(piece, CwWpmNow());
+                _msgPiecesBusyUntil = from + CwRadio.CwKeyingTime(piece, CwWpmNow());
             }
             catch (Exception swallowed) { Log.Swallow(swallowed); StopMsgPieces(); }
         }

@@ -123,11 +123,11 @@ namespace HolyLogger
 
             foreach (string field in fields)
             {
-                ContestFieldUi(field, out string label, out double width);
+                ContestFields.ContestFieldUi(field, out string label, out double width);
                 TextBox box = AddContestCell(label, width, tab++, ContestRxPanel);
                 box.Text = _contestRxBoxes.Count == 0 && TB_Exchange != null ? TB_Exchange.Text : string.Empty;
                 box.TextChanged += ContestRxBox_TextChanged;
-                if (IsSerialField(field)) AllowDigitsOnly(box);
+                if (ContestFields.IsSerialField(field)) AllowDigitsOnly(box);
                 GuardContestField(box, field, contest);
                 if (string.Equals(field, "GRID", StringComparison.OrdinalIgnoreCase))
                 {
@@ -143,7 +143,7 @@ namespace HolyLogger
             if (contest.CommentFields != null)
                 foreach (string field in contest.CommentFields)
                 {
-                    ContestFieldUi(field, out string label, out double width);
+                    ContestFields.ContestFieldUi(field, out string label, out double width);
                     TextBox box = AddContestCell(label, width, tab++, ContestRxPanel);
                     box.Tag = (field ?? string.Empty).ToUpperInvariant();
                     // As wide as its label, both starting at the same left edge (his layout).
@@ -178,7 +178,7 @@ namespace HolyLogger
                     .Where(f => !IsRstField(f)).ToList();
                 foreach (string sf in sentFields)
                 {
-                    ContestFieldUi(sf, out string slabel, out double swidth);
+                    ContestFields.ContestFieldUi(sf, out string slabel, out double swidth);
                     TextBox sbox = AddContestCell(slabel, swidth, null, ContestTxPanel);
                     sbox.IsTabStop = false;                 // auto-filled, but editable; skipped by Tab
                     if (string.Equals(sf, "GRID", StringComparison.OrdinalIgnoreCase))
@@ -196,7 +196,7 @@ namespace HolyLogger
                     sbox.Text = GetSendFieldValue(sf, myCall);   // set before wiring, so it isn't "an edit"
                     string fieldKey = (sf ?? string.Empty).ToUpperInvariant();
                     sbox.TextChanged += (s, e2) => SaveSendFieldEdit(fieldKey, sbox.Text);
-                    if (IsSerialField(fieldKey)) AllowDigitsOnly(sbox);
+                    if (ContestFields.IsSerialField(fieldKey)) AllowDigitsOnly(sbox);
                     GuardContestField(sbox, fieldKey, contest);
                     if (fieldKey == "SERIAL") _contestSendSerialBox = sbox;
                     _contestSendBoxes.Add(sbox);
@@ -714,68 +714,10 @@ namespace HolyLogger
             return true;
         }
 
-        // A RECEIVED UTC IS A TIME, HHMM. He typed "SDFG" into it and it was taken. Now only digits go
-        // in, at most four, and only ones that can still make a real time: hour 00-23, minute 00-59.
-        // Each keystroke (and a paste) is checked against what the box WOULD hold, so a half-typed
-        // time like "1" or "23" is fine but "24" or "236" is refused on the spot.
-        private static bool IsPartialUtcTime(string t)
-        {
-            if (t.Length > 4) return false;
-            foreach (char c in t) if (c < '0' || c > '9') return false;
-            if (t.Length >= 1 && t[0] > '2') return false;
-            if (t.Length >= 2 && (t[0] - '0') * 10 + (t[1] - '0') > 23) return false;
-            if (t.Length >= 3 && t[2] > '5') return false;
-            return true;
-        }
-
-        // EVERY CONTEST BOX REFUSES RUBBISH (his request, 2026-12-02: "SDFG" in the UTC box, "SDAF" in
-        // CQ Zone). Each field gets the characters its value is made of, and where the value has a fixed
-        // form, only text that can still become that form. Each keystroke and each paste is checked
-        // against what the box WOULD hold, so a half-typed value is fine but a wrong one never gets in.
-        // Only rules that are certain from the contests' own definitions; GRID and HOLYLAND_AREA keep
-        // their own checks, SERIAL keeps AllowDigitsOnly.
-        private static readonly string[] Continents = { "AF", "AN", "AS", "EU", "NA", "OC", "SA" };
-
-        private static Func<string, bool> ContestFieldRule(string field, Contests.Contest contest)
-        {
-            string f = (field ?? string.Empty).Trim().ToUpperInvariant();
-            Func<string, bool> digits = t => t.All(c => c >= '0' && c <= '9');
-            Func<string, bool> lettersDigits = t => t.All(c => (c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z'));
-            Func<int, int, Func<string, bool>> number = (maxLen, max) => t =>
-                t.Length <= maxLen && digits(t)
-                && (t.Length == 0 || int.Parse(t, System.Globalization.CultureInfo.InvariantCulture) <= max);
-            // IARU HF: HQ stations send their society (ARRL, DARC...) where the others send a zone, and
-            // the box cannot tell which is coming - so there a zone box takes letters too.
-            bool hqContest = contest?.Exchange != null
-                && contest.Exchange.Keys.Any(k => k.EndsWith("_HQ", StringComparison.OrdinalIgnoreCase));
-
-            switch (f)
-            {
-                case "UTC_TIME":  return IsPartialUtcTime;                       // HHMM, 0000-2359
-                case "CQ_ZONE":   return number(2, 40);
-                case "ITU_ZONE":  return hqContest ? lettersDigits : number(2, 90);
-                case "AGE":       return number(2, 99);                          // "00" = not told
-                case "CHECK":     return number(2, 99);                          // last 2 digits of a year
-                case "RST": case "RS": return t => t.Length <= 3 && digits(t);
-                case "PRECEDENCE": return t => t.Length <= 1 && t.All(c => "ABMQSU".IndexOf(c) >= 0);
-                case "CONTINENT": return t => t.Length <= 2 && Continents.Any(x => x.StartsWith(t, StringComparison.Ordinal));
-                case "NAME":      return t => t.All(c => (c >= 'A' && c <= 'Z') || c == '-');
-                case "AGE_GROUP": return t => t.All(c => (c >= 'A' && c <= 'Z') || c == ' ');   // OM / YL / YOUTH / YOUTH YL
-                case "CALLSIGN":  return t => t.All(c => (c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') || c == '/');
-                case "IOTA_REF":
-                case "POTA_REF":  return t => t.All(c => (c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') || c == '-');
-                case "SOTA_REF":  return t => t.All(c => (c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') || c == '-' || c == '/');
-                case "GRID":
-                case "HOLYLAND_AREA":
-                case "SERIAL":    return null;                                   // checked elsewhere
-                default:          return lettersDigits;   // states, provinces, districts, sections, classes, power, member numbers
-            }
-        }
-
         private static void GuardContestField(TextBox box, string field, Contests.Contest contest)
         {
             if (box == null) return;
-            Func<string, bool> rule = ContestFieldRule(field, contest);
+            Func<string, bool> rule = ContestFields.ContestFieldRule(field, contest);
             if (rule == null) return;
             string f = (field ?? string.Empty).Trim().ToUpperInvariant();
             if (f == "UTC_TIME") box.MaxLength = 4;
@@ -802,9 +744,6 @@ namespace HolyLogger
                 if (!rule(after(pasted))) e.CancelCommand();
             });
         }
-
-        private static bool IsSerialField(string field)
-            => string.Equals((field ?? string.Empty).Trim(), "SERIAL", StringComparison.OrdinalIgnoreCase);
 
         // A SERIAL IS A NUMBER. Nothing else can be sent or received in that cell, and a contest log
         // carrying "FIX IT" where a serial belongs is a QSO the adjudicator throws out - so the letters
@@ -833,39 +772,6 @@ namespace HolyLogger
                 if (pasted.Length > 0 && pasted.All(char.IsDigit)) return;   // clean paste -> let it through
                 e.CancelCommand();
             });
-        }
-
-        // Friendly label + box width for a contest exchange field name.
-        private static void ContestFieldUi(string field, out string label, out double width)
-        {
-            switch ((field ?? string.Empty).ToUpperInvariant())
-            {
-                case "SERIAL": label = "Serial"; width = 60; break;
-                case "CQ_ZONE": label = "CQ Zone"; width = 52; break;
-                case "ITU_ZONE": label = "ITU"; width = 48; break;
-                case "CONTINENT": label = "Cont"; width = 52; break;
-                case "HOLYLAND_AREA": label = "Holyland Square"; width = 100; break;
-                case "STATE": case "STATE_PROVINCE": case "PROVINCE": label = "State/Prov"; width = 72; break;
-                case "NAME": label = "Name"; width = 90; break;
-                case "AGE": label = "Age"; width = 44; break;
-                case "POWER": label = "Power"; width = 52; break;
-                case "ARRL_SECTION": case "FIELD_DAY_SECTION": label = "Section"; width = 60; break;
-                case "IOTA_REF": label = "IOTA"; width = 64; break;
-                case "PRECEDENCE": label = "Prec"; width = 44; break;
-                case "CHECK": label = "Check"; width = 48; break;
-                case "MEMBER_NR": label = "Member#"; width = 64; break;
-                case "CALLSIGN": label = "Call"; width = 90; break;
-                case "FIELD_DAY_CLASS": label = "Class"; width = 56; break;
-                case "GRID": label = "Grid Locator"; width = 100; break;   // as wide as its label
-                case "DXCC": label = "DXCC"; width = 56; break;
-                case "STATE_PROVINCE_DXCC": label = "St/Pr/DX"; width = 72; break;
-                case "STATE_OR_SERIAL": label = "St/Ser"; width = 64; break;
-                case "UTC_TIME": label = "UTC"; width = 56; break;
-                case "IARU_HQ_ABBREVIATION": label = "Zone/HQ"; width = 64; break;
-                case "AGE_GROUP": label = "Age"; width = 48; break;
-                case "DX": label = "Power"; width = 56; break;
-                default: label = field; width = 70; break;
-            }
         }
 
         // Right-click either contest frame to pick its colour in place. The frames are palette

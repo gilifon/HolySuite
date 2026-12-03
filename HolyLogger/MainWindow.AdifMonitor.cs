@@ -247,7 +247,7 @@ namespace HolyLogger
                         got += n;
                     }
 
-                    int end = LastEorEnd(buffer, got);
+                    int end = AdifText.LastEorEnd(buffer, got);
                     if (end < 0)
                     {
                         // No complete record yet. Only if a whole chunk holds no <eor> at all is it
@@ -257,7 +257,7 @@ namespace HolyLogger
                     }
 
                     string text = Encoding.UTF8.GetString(buffer, 0, end);
-                    foreach (string piece in SplitOnEor(text))
+                    foreach (string piece in AdifText.SplitOnEor(text))
                     {
                         string record = UdpMessages.ExtractAdifRecord(piece + "<eor>");
                         if (record != null) records.Add(record);
@@ -270,33 +270,6 @@ namespace HolyLogger
             {
                 Log.Swallow(swallowed);
                 return false;
-            }
-        }
-
-        // The byte just after the last "<eor>" (any case) in the buffer, or -1 when there is none.
-        private static int LastEorEnd(byte[] buffer, int count)
-        {
-            for (int i = count - 5; i >= 0; i--)
-            {
-                if (buffer[i] == (byte)'<'
-                    && (buffer[i + 1] | 0x20) == (byte)'e'
-                    && (buffer[i + 2] | 0x20) == (byte)'o'
-                    && (buffer[i + 3] | 0x20) == (byte)'r'
-                    && buffer[i + 4] == (byte)'>')
-                    return i + 5;
-            }
-            return -1;
-        }
-
-        private static IEnumerable<string> SplitOnEor(string text)
-        {
-            int start = 0;
-            while (start < text.Length)
-            {
-                int eor = text.IndexOf("<eor>", start, StringComparison.OrdinalIgnoreCase);
-                if (eor < 0) yield break;
-                yield return text.Substring(start, eor - start);
-                start = eor + 5;
             }
         }
     }

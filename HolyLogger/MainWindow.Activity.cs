@@ -16,12 +16,6 @@ namespace HolyLogger
     // has no end, so only the four the standard names are allowed to take up screen space.
     public partial class MainWindow
     {
-        // What each program's reference has to look like, straight out of the ADIF data types.
-        // Anchored and upper-case only: every box on the row is CharacterCasing="Upper".
-        private static readonly Regex IotaPattern = new Regex(@"^(AF|AN|AS|EU|NA|OC|SA)-\d{3}$", RegexOptions.Compiled);
-        private static readonly Regex SotaPattern = new Regex(@"^[A-Z0-9]{1,8}/[A-Z]{2}-\d{3}$", RegexOptions.Compiled);
-        private static readonly Regex PotaPattern = new Regex(@"^[A-Z0-9]{1,4}-\d{4,5}(@[A-Z0-9\-]{1,6})?$", RegexOptions.Compiled);
-        private static readonly Regex WwffPattern = new Regex(@"^[A-Z0-9]{1,4}FF-\d{4}$", RegexOptions.Compiled);
 
         // The pale red a box wears while what is in it is not a valid reference. Not the theme's Danger
         // brush: that one is for text, and behind 16pt characters it is far too dark to read through.
@@ -51,37 +45,6 @@ namespace HolyLogger
             yield return TB_SotaRef;
             yield return TB_PotaRef;
             yield return TB_WwffRef;
-        }
-
-        public static bool IsValidIota(string s) { return IotaPattern.IsMatch((s ?? "").Trim()); }
-        public static bool IsValidSota(string s) { return SotaPattern.IsMatch((s ?? "").Trim()); }
-        public static bool IsValidWwff(string s) { return WwffPattern.IsMatch((s ?? "").Trim()); }
-
-        // POTA is the one that can hold a LIST: "K-0001,US-4578" is one QSO inside two parks, which the
-        // standard allows and which really happens where parks overlap. Every item has to be a park.
-        public static bool IsValidPota(string s)
-        {
-            string t = (s ?? "").Trim();
-            if (t.Length == 0) return false;
-            foreach (string part in t.Split(','))
-            {
-                if (!PotaPattern.IsMatch(part.Trim())) return false;
-            }
-            return true;
-        }
-
-        // Which program a lone reference belongs to, or null when it is not a reference at all. The
-        // four formats cannot be confused with each other, which is what lets the Verify Log tool offer
-        // to move a reference out of a comment without having to ask the operator which program it is.
-        public static string ProgramOf(string reference)
-        {
-            string t = (reference ?? "").Trim().ToUpperInvariant();
-            if (t.Length == 0) return null;
-            if (IsValidIota(t)) return "IOTA";
-            if (IsValidSota(t)) return "SOTA";
-            if (IsValidWwff(t)) return "WWFF";
-            if (IsValidPota(t)) return "POTA";
-            return null;
         }
 
         // Live checking as the operator types: a box holding something that is not a reference goes
@@ -132,7 +95,7 @@ namespace HolyLogger
             if (have.Length > 0 && !string.Equals(have, ex, StringComparison.OrdinalIgnoreCase)) return;
             // A near miss is corrected; anything else goes as typed, and the WWFF box's own check
             // (pale red, and the "how to fix" question at Add) speaks for it.
-            string park = IsValidWwff(ex) ? ex : GuessWwff(ex);
+            string park = ActivityReference.IsValidWwff(ex) ? ex : ActivityReference.GuessWwff(ex);
             TB_WwffRef.Text = park ?? ex;
             // F1 can be pressed with the cursor still in Exchange, so the live copy must not answer
             // this emptying by emptying the WWFF box as well.
@@ -157,7 +120,7 @@ namespace HolyLogger
                 WwffDirectory.Park park = ok && text.Length > 0 ? WwffDirectory.Find(text) : null;
                 bool unknown = ok && text.Length > 0 && WwffDirectory.IsKnown(text) == false;
                 box.ToolTip = park != null ? park.Ref + " - " + park.Name
-                    : unknown ? ParkNotListedTip(text)
+                    : unknown ? ActivityReference.ParkNotListedTip(text)
                     : WwffBoxTip;
                 if (unknown) { box.Background = UnknownParkBrush; return; }
             }
@@ -170,10 +133,10 @@ namespace HolyLogger
 
         private bool IsValidActivityBox(TextBox box, string text)
         {
-            if (box == TB_Iota) return IsValidIota(text);
-            if (box == TB_SotaRef) return IsValidSota(text);
-            if (box == TB_PotaRef) return IsValidPota(text);
-            if (box == TB_WwffRef) return IsValidWwff(text);
+            if (box == TB_Iota) return ActivityReference.IsValidIota(text);
+            if (box == TB_SotaRef) return ActivityReference.IsValidSota(text);
+            if (box == TB_PotaRef) return ActivityReference.IsValidPota(text);
+            if (box == TB_WwffRef) return ActivityReference.IsValidWwff(text);
             return true;
         }
 
@@ -182,45 +145,17 @@ namespace HolyLogger
         private List<string> ActivityComplaints()
         {
             var bad = new List<string>();
-            if (!string.IsNullOrWhiteSpace(TB_Iota.Text) && !IsValidIota(TB_Iota.Text))
+            if (!string.IsNullOrWhiteSpace(TB_Iota.Text) && !ActivityReference.IsValidIota(TB_Iota.Text))
                 bad.Add("IOTA \"" + TB_Iota.Text.Trim() + "\" - an island reference looks like EU-005: two letters for the continent, then three digits.");
-            if (!string.IsNullOrWhiteSpace(TB_SotaRef.Text) && !IsValidSota(TB_SotaRef.Text))
+            if (!string.IsNullOrWhiteSpace(TB_SotaRef.Text) && !ActivityReference.IsValidSota(TB_SotaRef.Text))
                 bad.Add("SOTA \"" + TB_SotaRef.Text.Trim() + "\" - a summit reference looks like W2/WE-003.");
-            if (!string.IsNullOrWhiteSpace(TB_PotaRef.Text) && !IsValidPota(TB_PotaRef.Text))
+            if (!string.IsNullOrWhiteSpace(TB_PotaRef.Text) && !ActivityReference.IsValidPota(TB_PotaRef.Text))
                 bad.Add("POTA \"" + TB_PotaRef.Text.Trim() + "\" - a park reference looks like K-0001. Two parks at once are written K-0001,US-4578.");
-            if (!string.IsNullOrWhiteSpace(TB_WwffRef.Text) && !IsValidWwff(TB_WwffRef.Text))
-                bad.Add(WwffHowToFix("WWFF", TB_WwffRef.Text));
-            if (IsWwffActivity && !string.IsNullOrWhiteSpace(TB_ActivitySigInfo.Text) && !IsValidWwff(TB_ActivitySigInfo.Text))
-                bad.Add(WwffHowToFix("My Fauna", TB_ActivitySigInfo.Text));
+            if (!string.IsNullOrWhiteSpace(TB_WwffRef.Text) && !ActivityReference.IsValidWwff(TB_WwffRef.Text))
+                bad.Add(ActivityReference.WwffHowToFix("WWFF", TB_WwffRef.Text));
+            if (IsWwffActivity && !string.IsNullOrWhiteSpace(TB_ActivitySigInfo.Text) && !ActivityReference.IsValidWwff(TB_ActivitySigInfo.Text))
+                bad.Add(ActivityReference.WwffHowToFix("My Fauna", TB_ActivitySigInfo.Text));
             return bad;
-        }
-
-        // HOW TO FIX A WWFF PARK, not just "wrong". Says how one is written, and when the mistake is a
-        // usual one - no dash, the zeros left out, one F, a space - gives the number it was surely
-        // meant to be: "4XFF16" -> 4XFF-0016.
-        private static string WwffHowToFix(string boxName, string typed)
-        {
-            string t = (typed ?? "").Trim();
-            string text = boxName + " \"" + t + "\" is not a park number."
-                + Environment.NewLine + "Write it as: country, FF, a dash, four digits - 4XFF-0016.";
-            string guess = GuessWwff(t);
-            // A statement, not "did you mean ...?": the dialog ends with its own yes/no question, and a
-            // second question above it would leave "Yes" answering the wrong one.
-            if (guess != null) text += Environment.NewLine + "It is probably " + guess + ".";
-            return text;
-        }
-
-        private static readonly Regex WwffLoosePattern =
-            new Regex(@"^([A-Z0-9]{1,4}?)F{1,2}[\s\-_/.]*(\d{1,4})$", RegexOptions.Compiled);
-
-        // The park a mistyped reference was meant to be, or null when there is no safe guess.
-        public static string GuessWwff(string typed)
-        {
-            string t = (typed ?? "").Trim().ToUpperInvariant();
-            Match m = WwffLoosePattern.Match(t);
-            if (!m.Success) return null;
-            string guess = m.Groups[1].Value + "FF-" + m.Groups[2].Value.PadLeft(4, '0');
-            return IsValidWwff(guess) && guess != t ? guess : null;
         }
 
         // Called just before a QSO is saved. Returns false only when the operator chooses to go back and
@@ -337,8 +272,6 @@ namespace HolyLogger
         // ── MY CASTLE: the same, for Activity = COTA ("My Castle", LastMyCastleRef). It is saved the way
         // the box always was for a program that is not WWFF - SIG = COTA, SIG_INFO = the number.
         private string myCastleRef = (Properties.Settings.Default.LastMyCastleRef ?? "").Trim();
-        private static readonly Regex CastlePattern = new Regex(@"^[A-Z0-9]{1,4}-\d{5}$", RegexOptions.Compiled);
-        public static bool IsValidCastle(string s) { return CastlePattern.IsMatch((s ?? "").Trim()); }
 
         // Which of the two "my reference" layouts the row is showing: "WWFF", "COTA" or null.
         private string myModeShown;
@@ -435,11 +368,11 @@ namespace HolyLogger
             string text = (TB_ActivitySigInfo.Text ?? "").Trim();
             // EMPTY IS RED TOO: an activation without my park is not an activation - the WWFF log needs
             // it on every QSO - so the empty box says "type me" until it is filled.
-            bool bad = IsWwffActivity && (text.Length == 0 || !IsValidWwff(text));
+            bool bad = IsWwffActivity && (text.Length == 0 || !ActivityReference.IsValidWwff(text));
             if (IsWwffActivity)
             {
                 // The red box explains itself on hover, with the corrected number when there is one.
-                string guess = bad && text.Length > 0 ? GuessWwff(text) : null;
+                string guess = bad && text.Length > 0 ? ActivityReference.GuessWwff(text) : null;
                 TB_ActivitySigInfo.ToolTip = !bad
                     ? "Your own WWFF park, e.g. 4XFF-0016"
                     : text.Length == 0
@@ -454,7 +387,7 @@ namespace HolyLogger
                 // its name on hover, orange when it is not on the WCA list (a typo, or a castle added
                 // since this release's list).
                 WcaDirectory.EnsureLoaded(this, ApplyMyWwffColour);
-                if (text.Length == 0 || !IsValidCastle(text))
+                if (text.Length == 0 || !ActivityReference.IsValidCastle(text))
                 {
                     TB_ActivitySigInfo.ToolTip = text.Length == 0
                         ? "Type your own castle here, e.g. DL-00001"
@@ -478,7 +411,7 @@ namespace HolyLogger
                 if (park != null) TB_ActivitySigInfo.ToolTip = "Your park: " + park.Ref + " - " + park.Name;
                 else if (WwffDirectory.IsKnown(text) == false)
                 {
-                    TB_ActivitySigInfo.ToolTip = ParkNotListedTip(text);
+                    TB_ActivitySigInfo.ToolTip = ActivityReference.ParkNotListedTip(text);
                     TB_ActivitySigInfo.Background = UnknownParkBrush;
                     return;
                 }
@@ -1003,7 +936,7 @@ namespace HolyLogger
             // blue, not the box's pale red (tried, and he did not like it) - and lighter than the
             // #7FBFFF highlight, so the row Up/Down is on still stands out.
             bool whole = castles ? WcaDirectory.IsKnown(typed) == true
-                                 : IsValidWwff(typed) && WwffDirectory.IsKnown(typed) != false;
+                                 : ActivityReference.IsValidWwff(typed) && WwffDirectory.IsKnown(typed) != false;
             parkFrame.Background = whole ? Brushes.White : ParkListTypingBrush;
             parkList.SelectedIndex = 0;
             parkList.ScrollIntoView(parkList.SelectedItem);
@@ -1121,11 +1054,6 @@ namespace HolyLogger
         // like GIFF-1001 for GIFF-0101. Orange, not red: the list is refreshed monthly, and a park
         // added last week may truly exist; the tooltip says which list it was checked against.
         private static readonly Brush UnknownParkBrush = new SolidColorBrush(Color.FromRgb(0xFF, 0xCC, 0x80));
-
-        private static string ParkNotListedTip(string reference)
-        {
-            return reference + " is not on the WWFF park list. Check the number.";
-        }
 
         private void RefreshWwffColours()
         {
@@ -1329,7 +1257,7 @@ namespace HolyLogger
                     string status = row[iStatus].Trim();
                     if (status != "active" && status != "national") continue;
                     string reference = row[iRef].Trim().ToUpperInvariant();
-                    if (!MainWindow.IsValidWwff(reference)) continue;
+                    if (!ActivityReference.IsValidWwff(reference)) continue;
                     string loc = iLoc >= 0 && iLoc < row.Count ? row[iLoc].Trim() : "";
                     if (loc == "-") loc = "";
                     list.Add(new Park

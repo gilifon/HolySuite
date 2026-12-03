@@ -103,41 +103,6 @@ namespace HolyLogger
             catch (Exception swallowed) { Log.Swallow(swallowed); return string.Empty; }
         }
 
-        // The two files this import leaves on the Desktop:
-        //
-        //   holylogger_import_report_<when>.txt   - what happened, in words: every record that did not
-        //                                           make it, named, with the reason.
-        //   holylogger_rejected_qsos_<when>.adi   - those same records, verbatim, as an ADIF file the
-        //                                           operator can correct in any editor and import again.
-        //
-        // The pair is the point: the first says what is wrong, the second is the thing to fix. Import
-        // matches a re-imported record against what is already in the log, so bringing the corrected
-        // file back adds the missing contacts without duplicating anything.
-        // An ADIF date (yyyyMMdd) as the day the operator reads everywhere else in this program.
-        // Anything that is not a date is passed through rather than guessed at.
-        private static string FormatAdifDate(string adif)
-        {
-            string s = (adif ?? string.Empty).Trim();
-            if (s.Length < 8) return s.Length == 0 ? "—" : s;
-            DateTime d;
-            return DateTime.TryParseExact(s.Substring(0, 8), "yyyyMMdd",
-                       System.Globalization.CultureInfo.InvariantCulture,
-                       System.Globalization.DateTimeStyles.None, out d)
-                   ? d.ToString("dd-MM-yyyy")
-                   : s;
-        }
-
-        // Centres a value in a fixed-width report column. The summary's two number columns sit under
-        // headings much wider than the numbers ("NUMBER OF CASES" over a 7), and a right-justified
-        // column of small numbers hugs the far edge of its heading instead of sitting beneath it.
-        private static string Centred(string s, int width)
-        {
-            if (s == null) s = "";
-            if (s.Length >= width) return s;
-            int left = (width - s.Length) / 2;
-            return new string(' ', left) + s + new string(' ', width - s.Length - left);
-        }
-
         // HOW WIDE THE END-OF-IMPORT BOX IS.
         //
         // These two messages are the longest in the program - counts, a paragraph about what happens
@@ -163,43 +128,11 @@ namespace HolyLogger
         // corrections stay complete and are what the operator acts on; only the naming stops.
         private const int MaxReportRows = 10000;
 
-        // One cell of a report table: padded to its column, cut with an ellipsis when it will not fit.
-        // Cutting matters more than showing every letter - one long value would otherwise push every
-        // column after it out of line for that row alone, and a table that stops lining up is not one.
-        // The Log Fixer's report has its own copy: these two files are read side by side and are meant
-        // to look alike, but neither should have to reach into the other for a helper this small.
-        private static string Pad(string text, int width)
-        {
-            string s = string.IsNullOrWhiteSpace(text) ? string.Empty : text.Trim();
-            if (s.Length >= width) return s.Substring(0, Math.Max(1, width - 2)) + "… ";
-            return s.PadRight(width);
-        }
-
         // The rule that separates one section of a report from the next. The Log Fixer's report draws
         // the same line at the same width - the two files land in the same folder and are read one
         // after the other, and a reader should not have to notice which one they are holding.
         private const string ImportReportRule =
             "────────────────────────────────────────────────────────────────────";
-
-        // A line of the summary: what it is, how many, and what to do about it.
-        private static string SummaryRow(string label, int count, string tail)
-        {
-            return "  " + label.PadRight(27) + count.ToString("N0").PadLeft(9)
-                 + (string.IsNullOrEmpty(tail) ? string.Empty : "   " + tail);
-        }
-
-        // "12.4 MB" / "873 KB" - the size the operator sees in Explorer, for the file the report names.
-        private static string FileSizeText(string path)
-        {
-            try
-            {
-                long b = new System.IO.FileInfo(path).Length;
-                if (b >= 1024L * 1024L) return (b / (1024.0 * 1024.0)).ToString("N1") + " MB";
-                if (b >= 1024L) return (b / 1024.0).ToString("N0") + " KB";
-                return b.ToString("N0") + " bytes";
-            }
-            catch (Exception swallowed) { Log.Swallow(swallowed); return null; }
-        }
 
         // What the operator answered when the import asked where the file should go, in his own words
         // rather than the enum's.
@@ -290,7 +223,7 @@ namespace HolyLogger
                     {
                         sb.AppendLine((first ? "File               : " : "                     ")
                                       + System.IO.Path.GetFileName(f));
-                        string size = FileSizeText(f);
+                        string size = ReportText.FileSizeText(f);
                         sb.AppendLine("                     " + f
                                       + (string.IsNullOrEmpty(size) ? string.Empty : "   (" + size + ")"));
                         first = false;
@@ -320,15 +253,15 @@ namespace HolyLogger
                                           : "WHAT BECAME OF EVERY RECORD IN THE FILE");
                     sb.AppendLine(ImportReportRule);
                     sb.AppendLine();
-                    sb.AppendLine(SummaryRow(stopped ? "Records read before Stop" : "Records read from the file",
+                    sb.AppendLine(ReportText.SummaryRow(stopped ? "Records read before Stop" : "Records read from the file",
                                              recordsRead, null));
                     sb.AppendLine("  " + new string('-', 36));
-                    sb.AppendLine(SummaryRow("Added to the new log", imported, null));
+                    sb.AppendLine(ReportText.SummaryRow("Added to the new log", imported, null));
                     if (dropped > 0)
-                        sb.AppendLine(SummaryRow("Repeated inside the file", dropped, "not stored — listed below"));
+                        sb.AppendLine(ReportText.SummaryRow("Repeated inside the file", dropped, "not stored — listed below"));
                     if (completed > 0)
-                        sb.AppendLine(SummaryRow("Already added by this import", completed, "nothing was added twice"));
-                    sb.AppendLine(SummaryRow("Could not be stored", rejects.Count,
+                        sb.AppendLine(ReportText.SummaryRow("Already added by this import", completed, "nothing was added twice"));
+                    sb.AppendLine(ReportText.SummaryRow("Could not be stored", rejects.Count,
                                              rejects.Count > 0 ? "listed below, and handed back as an ADIF"
                                                                : "nothing was turned away"));
                     // A STOPPED RUN IS ALLOWED NOT TO ADD UP. Records read and then abandoned are the
@@ -336,7 +269,7 @@ namespace HolyLogger
                     // about them would be crying wolf on the one line that has to keep its meaning.
                     int unaccounted = recordsRead - imported - dropped - completed - rejects.Count;
                     if (unaccounted != 0)
-                        sb.AppendLine(SummaryRow(stopped ? "Read, then abandoned" : "Not accounted for", unaccounted,
+                        sb.AppendLine(ReportText.SummaryRow(stopped ? "Read, then abandoned" : "Not accounted for", unaccounted,
                                                  stopped ? "you stopped the import before these were saved"
                                                          : "please report this - the figures above should add up"));
                     sb.AppendLine();
@@ -353,7 +286,7 @@ namespace HolyLogger
                     }
                     else
                     {
-                        sb.AppendLine(SummaryRow("Now in this log", totalInLog, null));
+                        sb.AppendLine(ReportText.SummaryRow("Now in this log", totalInLog, null));
                     }
                     sb.AppendLine();
                 }
@@ -377,37 +310,37 @@ namespace HolyLogger
                                           : "WHAT BECAME OF EVERY RECORD IN THE FILE");
                     sb.AppendLine(ImportReportRule);
                     sb.AppendLine();
-                    sb.AppendLine(SummaryRow(stopped ? "Records read before Stop" : "Records read from the file",
+                    sb.AppendLine(ReportText.SummaryRow(stopped ? "Records read before Stop" : "Records read from the file",
                                              recordsRead, null));
                     sb.AppendLine("  " + new string('-', 36));
-                    sb.AppendLine(SummaryRow("Added to the log", imported, null));
+                    sb.AppendLine(ReportText.SummaryRow("Added to the log", imported, null));
 
                     // Replace does not match against the log: the QSOs in it are the ones being thrown
                     // away, so these two lines are always zero there and are not printed at all.
                     if (!replacing)
                     {
                         int changed = mergeFilled == null ? 0 : mergeFilled.Count;
-                        sb.AppendLine(SummaryRow("Already in your log", completed,
+                        sb.AppendLine(ReportText.SummaryRow("Already in your log", completed,
                                                  completed > 0 ? "nothing added twice" : null));
                         if (completed > 0)
-                            sb.AppendLine(SummaryRow("   of those, filled in", changed,
+                            sb.AppendLine(ReportText.SummaryRow("   of those, filled in", changed,
                                                      changed > 0 ? "empty fields filled from the file — listed below"
                                                                  : "nothing was written; they were complete already"));
                         if (ambiguous > 0)
-                            sb.AppendLine(SummaryRow("Matched two QSOs at once", ambiguous,
+                            sb.AppendLine(ReportText.SummaryRow("Matched two QSOs at once", ambiguous,
                                                      "left alone — listed below"));
                     }
 
                     if (dropped > 0)
-                        sb.AppendLine(SummaryRow("Repeated inside the file", dropped, "not stored — listed below"));
+                        sb.AppendLine(ReportText.SummaryRow("Repeated inside the file", dropped, "not stored — listed below"));
 
-                    sb.AppendLine(SummaryRow("Could not be stored", rejects.Count,
+                    sb.AppendLine(ReportText.SummaryRow("Could not be stored", rejects.Count,
                                              rejects.Count > 0 ? "listed below, and handed back as an ADIF"
                                                                : "nothing was turned away"));
 
                     int unaccounted = recordsRead - imported - dropped - completed - ambiguous - rejects.Count;
                     if (unaccounted != 0)
-                        sb.AppendLine(SummaryRow(stopped ? "Read, then abandoned" : "Not accounted for", unaccounted,
+                        sb.AppendLine(ReportText.SummaryRow(stopped ? "Read, then abandoned" : "Not accounted for", unaccounted,
                                                  stopped ? "you stopped the import before these were saved"
                                                          : "please report this - the figures above should add up"));
                     sb.AppendLine();
@@ -415,9 +348,9 @@ namespace HolyLogger
                     // BOTH ENDS OF THE LOG. One number is a fact; two are a change, which is what an
                     // import is.
                     if (heldBefore >= 0)
-                        sb.AppendLine(SummaryRow("This log held before", heldBefore, null));
+                        sb.AppendLine(ReportText.SummaryRow("This log held before", heldBefore, null));
                     if (replacing && replacedQsos > 0)
-                        sb.AppendLine(SummaryRow("Removed by the replace", replacedQsos,
+                        sb.AppendLine(ReportText.SummaryRow("Removed by the replace", replacedQsos,
                                                  "the QSOs it held before — your backup ADIF has them"));
                     if (stopped)
                     {
@@ -427,7 +360,7 @@ namespace HolyLogger
                         else
                             sb.AppendLine("  Nothing above is in your log. It was all put back.");
                     }
-                    sb.AppendLine(SummaryRow("This log holds now", totalInLog, null));
+                    sb.AppendLine(ReportText.SummaryRow("This log holds now", totalInLog, null));
                     sb.AppendLine();
                 }
 
@@ -446,12 +379,12 @@ namespace HolyLogger
                     sb.AppendLine("Correct them there and import that file — anything already in your log");
                     sb.AppendLine("is recognised, so nothing will be duplicated.");
                     sb.AppendLine();
-                    sb.AppendLine("  " + Pad("Date", 12) + Pad("Time", 7) + Pad("Callsign", 14)
-                                  + Pad("Band", 7) + Pad("Mode", 7) + Pad("Why it was not stored", 34)
+                    sb.AppendLine("  " + ReportText.Pad("Date", 12) + ReportText.Pad("Time", 7) + ReportText.Pad("Callsign", 14)
+                                  + ReportText.Pad("Band", 7) + ReportText.Pad("Mode", 7) + ReportText.Pad("Why it was not stored", 34)
                                   + "Where in the file");
-                    sb.AppendLine("  " + Pad(new string('-', 10), 12) + Pad(new string('-', 5), 7)
-                                  + Pad(new string('-', 12), 14) + Pad(new string('-', 5), 7)
-                                  + Pad(new string('-', 5), 7) + Pad(new string('-', 32), 34)
+                    sb.AppendLine("  " + ReportText.Pad(new string('-', 10), 12) + ReportText.Pad(new string('-', 5), 7)
+                                  + ReportText.Pad(new string('-', 12), 14) + ReportText.Pad(new string('-', 5), 7)
+                                  + ReportText.Pad(new string('-', 5), 7) + ReportText.Pad(new string('-', 32), 34)
                                   + new string('-', 30));
 
                     foreach (var r in rejects)
@@ -459,10 +392,10 @@ namespace HolyLogger
                         string where = r.Number > 0
                             ? $"{r.FileName}, record {r.Number:N0}"
                             : r.FileName;
-                        sb.AppendLine(("  " + Pad(FormatAdifDate(r.Date), 12) + Pad(r.Time, 7)
-                                       + Pad(string.IsNullOrWhiteSpace(r.Call) ? "—" : r.Call, 14)
-                                       + Pad(r.Band, 7) + Pad(r.Mode, 7)
-                                       + Pad(r.Reason, 34) + where).TrimEnd());
+                        sb.AppendLine(("  " + ReportText.Pad(AdifText.FormatAdifDate(r.Date), 12) + ReportText.Pad(r.Time, 7)
+                                       + ReportText.Pad(string.IsNullOrWhiteSpace(r.Call) ? "—" : r.Call, 14)
+                                       + ReportText.Pad(r.Band, 7) + ReportText.Pad(r.Mode, 7)
+                                       + ReportText.Pad(r.Reason, 34) + where).TrimEnd());
                     }
                     sb.AppendLine();
                 }
@@ -491,11 +424,11 @@ namespace HolyLogger
                     sb.AppendLine("again — whatever is already in the log is recognised, so nothing else will");
                     sb.AppendLine("be duplicated.");
                     sb.AppendLine();
-                    sb.AppendLine("  " + Pad("Date", 12) + Pad("Time", 7) + Pad("Callsign", 14)
-                                  + Pad("Band", 7) + Pad("Mode", 7) + "Station");
-                    sb.AppendLine("  " + Pad(new string('-', 10), 12) + Pad(new string('-', 5), 7)
-                                  + Pad(new string('-', 12), 14) + Pad(new string('-', 5), 7)
-                                  + Pad(new string('-', 5), 7) + new string('-', 12));
+                    sb.AppendLine("  " + ReportText.Pad("Date", 12) + ReportText.Pad("Time", 7) + ReportText.Pad("Callsign", 14)
+                                  + ReportText.Pad("Band", 7) + ReportText.Pad("Mode", 7) + "Station");
+                    sb.AppendLine("  " + ReportText.Pad(new string('-', 10), 12) + ReportText.Pad(new string('-', 5), 7)
+                                  + ReportText.Pad(new string('-', 12), 14) + ReportText.Pad(new string('-', 5), 7)
+                                  + ReportText.Pad(new string('-', 5), 7) + new string('-', 12));
 
                     int shownDupes = 0;
                     foreach (var q in droppedDuplicates)
@@ -506,9 +439,9 @@ namespace HolyLogger
                             break;
                         }
                         shownDupes++;
-                        sb.AppendLine(("  " + Pad(FormatAdifDate(q.Date), 12) + Pad(q.Time, 7)
-                                       + Pad(string.IsNullOrWhiteSpace(q.DXCall) ? "—" : q.DXCall, 14)
-                                       + Pad(q.Band, 7) + Pad(q.Mode, 7) + (q.MyCall ?? string.Empty)).TrimEnd());
+                        sb.AppendLine(("  " + ReportText.Pad(AdifText.FormatAdifDate(q.Date), 12) + ReportText.Pad(q.Time, 7)
+                                       + ReportText.Pad(string.IsNullOrWhiteSpace(q.DXCall) ? "—" : q.DXCall, 14)
+                                       + ReportText.Pad(q.Band, 7) + ReportText.Pad(q.Mode, 7) + (q.MyCall ?? string.Empty)).TrimEnd());
                     }
 
                     // The parser keeps at most 10,000 of them - they are whole QSOs and it has already
@@ -531,14 +464,14 @@ namespace HolyLogger
                     sb.AppendLine();
                     // No Date or Time columns: the parser keeps neither for a filled field, and a column
                     // of nothing but dashes is worse than no column.
-                    sb.AppendLine("  " + Pad("Callsign", 14) + Pad("Field", 20) + Pad("Value", 20)
+                    sb.AppendLine("  " + ReportText.Pad("Callsign", 14) + ReportText.Pad("Field", 20) + ReportText.Pad("Value", 20)
                                   + "Taken from");
-                    sb.AppendLine("  " + Pad(new string('-', 12), 14) + Pad(new string('-', 18), 20)
-                                  + Pad(new string('-', 18), 20) + new string('-', 30));
+                    sb.AppendLine("  " + ReportText.Pad(new string('-', 12), 14) + ReportText.Pad(new string('-', 18), 20)
+                                  + ReportText.Pad(new string('-', 18), 20) + new string('-', 30));
 
                     foreach (var f in filled)
-                        sb.AppendLine(("  " + Pad(string.IsNullOrWhiteSpace(f.Call) ? "—" : f.Call, 14)
-                                       + Pad(f.Field, 20) + Pad(f.Value, 20) + f.From).TrimEnd());
+                        sb.AppendLine(("  " + ReportText.Pad(string.IsNullOrWhiteSpace(f.Call) ? "—" : f.Call, 14)
+                                       + ReportText.Pad(f.Field, 20) + ReportText.Pad(f.Value, 20) + f.From).TrimEnd());
                     sb.AppendLine();
                 }
 
@@ -580,11 +513,11 @@ namespace HolyLogger
                         // fields is three lines - which is longer, and is the shape that sorts, greps and
                         // pastes into a spreadsheet. The alternative, a contact line with its fields
                         // indented underneath, cannot do any of those.
-                        sb.AppendLine("  " + Pad("Date", 12) + Pad("Time", 7) + Pad("Callsign", 14)
-                                      + Pad("Band", 7) + Pad("Mode", 7) + Pad("Field", 16) + "Written");
-                        sb.AppendLine("  " + Pad(new string('-', 10), 12) + Pad(new string('-', 5), 7)
-                                      + Pad(new string('-', 12), 14) + Pad(new string('-', 5), 7)
-                                      + Pad(new string('-', 5), 7) + Pad(new string('-', 14), 16)
+                        sb.AppendLine("  " + ReportText.Pad("Date", 12) + ReportText.Pad("Time", 7) + ReportText.Pad("Callsign", 14)
+                                      + ReportText.Pad("Band", 7) + ReportText.Pad("Mode", 7) + ReportText.Pad("Field", 16) + "Written");
+                        sb.AppendLine("  " + ReportText.Pad(new string('-', 10), 12) + ReportText.Pad(new string('-', 5), 7)
+                                      + ReportText.Pad(new string('-', 12), 14) + ReportText.Pad(new string('-', 5), 7)
+                                      + ReportText.Pad(new string('-', 5), 7) + ReportText.Pad(new string('-', 14), 16)
                                       + new string('-', 30));
 
                         int shown = 0;
@@ -597,10 +530,10 @@ namespace HolyLogger
                             }
                             shown++;
                             foreach (var f in m.Fields)
-                                sb.AppendLine(("  " + Pad(FormatAdifDate(m.Date), 12) + Pad(m.Time, 7)
-                                               + Pad(string.IsNullOrWhiteSpace(m.Call) ? "—" : m.Call, 14)
-                                               + Pad(m.Band, 7) + Pad(m.Mode, 7)
-                                               + Pad(f.Key, 16) + f.Value).TrimEnd());
+                                sb.AppendLine(("  " + ReportText.Pad(AdifText.FormatAdifDate(m.Date), 12) + ReportText.Pad(m.Time, 7)
+                                               + ReportText.Pad(string.IsNullOrWhiteSpace(m.Call) ? "—" : m.Call, 14)
+                                               + ReportText.Pad(m.Band, 7) + ReportText.Pad(m.Mode, 7)
+                                               + ReportText.Pad(f.Key, 16) + f.Value).TrimEnd());
                         }
                         sb.AppendLine();
                     }
@@ -622,10 +555,10 @@ namespace HolyLogger
                     sb.AppendLine("\"Duplicate contact\" if you want to deal with them.");
                     sb.AppendLine();
 
-                    sb.AppendLine("  " + Pad("Date", 12) + Pad("Time", 7) + Pad("Callsign", 14)
-                                  + Pad("Band", 7) + "Mode");
-                    sb.AppendLine("  " + Pad(new string('-', 10), 12) + Pad(new string('-', 5), 7)
-                                  + Pad(new string('-', 12), 14) + Pad(new string('-', 5), 7)
+                    sb.AppendLine("  " + ReportText.Pad("Date", 12) + ReportText.Pad("Time", 7) + ReportText.Pad("Callsign", 14)
+                                  + ReportText.Pad("Band", 7) + "Mode");
+                    sb.AppendLine("  " + ReportText.Pad(new string('-', 10), 12) + ReportText.Pad(new string('-', 5), 7)
+                                  + ReportText.Pad(new string('-', 12), 14) + ReportText.Pad(new string('-', 5), 7)
                                   + new string('-', 5));
 
                     int shown = 0;
@@ -637,9 +570,9 @@ namespace HolyLogger
                             break;
                         }
                         shown++;
-                        sb.AppendLine(("  " + Pad(FormatAdifDate(m.Date), 12) + Pad(m.Time, 7)
-                                       + Pad(string.IsNullOrWhiteSpace(m.Call) ? "—" : m.Call, 14)
-                                       + Pad(m.Band, 7) + m.Mode).TrimEnd());
+                        sb.AppendLine(("  " + ReportText.Pad(AdifText.FormatAdifDate(m.Date), 12) + ReportText.Pad(m.Time, 7)
+                                       + ReportText.Pad(string.IsNullOrWhiteSpace(m.Call) ? "—" : m.Call, 14)
+                                       + ReportText.Pad(m.Band, 7) + m.Mode).TrimEnd());
                     }
                     sb.AppendLine();
                 }

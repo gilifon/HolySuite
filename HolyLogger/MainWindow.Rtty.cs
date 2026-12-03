@@ -165,8 +165,8 @@ namespace HolyLogger
             }
 
             string text = (ExpandCwMacros(stored) ?? string.Empty).Trim();
-            bool logsQso = CwMacroLogsQso(stored);
-            bool wipesForm = CwMacroWipesForm(stored);
+            bool logsQso = CwMacroMarks.CwMacroLogsQso(stored);
+            bool wipesForm = CwMacroMarks.CwMacroWipesForm(stored);
             if (text.Length > 0)
             {
                 string why = SendRtty(text);

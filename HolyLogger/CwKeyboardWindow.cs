@@ -2924,8 +2924,8 @@ namespace HolyLogger
                 }
             }
 
-            bool logsQso = _logQso != null && MainWindow.CwMacroLogsQso(stored);
-            bool wipesForm = _wipeForm != null && MainWindow.CwMacroWipesForm(stored);
+            bool logsQso = _logQso != null && CwMacroMarks.CwMacroLogsQso(stored);
+            bool wipesForm = _wipeForm != null && CwMacroMarks.CwMacroWipesForm(stored);
 
             // {MACROSET:name}: made active AFTER this text is on its way - queued behind this press, so the
             // buttons are redrawn from the new folder once this one has finished with them.
@@ -3494,7 +3494,7 @@ namespace HolyLogger
 
             string semicolon = (f5 + " " + f2).Trim();
             string apostrophe = f3;
-            if (!MainWindow.CwMacroLogsQso(apostrophe)) apostrophe = (apostrophe + " {LOG}").Trim();
+            if (!CwMacroMarks.CwMacroLogsQso(apostrophe)) apostrophe = (apostrophe + " {LOG}").Trim();
             return new[] { semicolon, apostrophe };
         }
 

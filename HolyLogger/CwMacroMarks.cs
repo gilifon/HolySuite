@@ -1,0 +1,115 @@
+﻿using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Collections.ObjectModel;
+using System.ComponentModel;
+using Microsoft.Win32;
+using System.Collections.Specialized;
+using System.Threading;
+using System.Net;
+using System.Xml.Linq;
+using System.Net.Http;
+using System.Threading.Tasks;
+using DXCCManager;
+using HolyParser;
+using System.Diagnostics;
+using System.Net.Cache;
+using System.Globalization;
+using Blue.Windows;
+using System.Windows.Media.Imaging;
+using System.Runtime.InteropServices;
+using System.Windows.Threading;
+using System.Windows.Documents;
+using System.Net.NetworkInformation;
+using System.Windows.Media;
+using System.Net.Sockets;
+using System.Net.WebSockets;
+using System.Windows.Controls.Primitives;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
+using System.Text.RegularExpressions;
+using System.Data.SQLite;
+
+namespace HolyLogger
+{
+    // Small questions about a CW macro text: does it log the QSO, does it clear the form, does it hold one
+    // of the given marks - and the cut numbers of a report (9 sent as N).
+    internal static class CwMacroMarks
+    {
+        // Whether this text asks for the QSO to be logged. Read off the STORED text, before the
+        // expansion above has taken the mark out of it.
+        internal static bool CwMacroLogsQso(string text)
+        {
+            return !string.IsNullOrEmpty(text) && text.IndexOf("{LOG}", StringComparison.Ordinal) >= 0;
+        }
+
+        // Whether this text asks for the entry form to be cleared. Read off the STORED text, like
+        // {LOG} above, before the expansion has taken the mark out of it.
+        internal static bool CwMacroWipesForm(string text)
+        {
+            return !string.IsNullOrEmpty(text) && text.IndexOf("{WIPE}", StringComparison.Ordinal) >= 0;
+        }
+
+        internal static bool UsesCwMacro(string text, params string[] marks)
+        {
+            foreach (string mark in marks)
+            {
+                if (text.IndexOf(mark, StringComparison.Ordinal) >= 0) return true;
+            }
+            return false;
+        }
+
+        // THE MACROS. The same four N1MM leans on hardest, written the way N1MM writes them so a
+        // message copied across from there works as it stands:
+        //
+        //   *  {MYCALL}    your own callsign
+        //   !  {CALL}      the callsign in the entry form
+        //   #              the serial number you are sending for this QSO
+        //   $  {EXCH}      the rest of your sent exchange
+        //   {ZONE}         your own CQ zone
+        //   {SENTRST}      the RST you are sending
+        //   {GRID}         your own square      {GRIDSQUARE}  his square
+        //   {NAME}         his name             {LASTCALL}    the last callsign logged
+        //   {LOG}          logs the QSO, the same as pressing Add
+        //   {WIPE}         clears the entry form, the same as pressing Clear
+        //
+        // Both spellings of each, because N1MM's own list gives some of them only one way round:
+        // * and {MYCALL} are both N1MM's, ! and # are N1MM's with no long form, and {EXCH} is
+        // N1MM's with no short form. The $ is ours, so a man need not type {EXCH} in full.
+        //
+        // {LOG} IS N1MM'S TOO - "Logs the current contact. Same as the Log It button in the Entry
+        // Window" - and it does here what it does there. It keys NOTHING: it is taken out of the
+        // text before a character reaches the radio, so TU {LOG} sends TU and logs the contact.
+        //
+        // WHEN. N1MM runs a macro as the message goes out, not when the keying finishes (that is
+        // what its {END} is for), and this follows it: the contact is logged as the button is
+        // pressed, while the TU is still on its way. That is the point of it in a contest - the
+        // form is clear and the next callsign can be typed into it without waiting for the radio.
+        // Nothing on air is affected: the callsign and the exchange were put into the text before
+        // any of this, so emptying the form cannot change what is being keyed.
+        //
+        // A text that is nothing BUT {LOG} is allowed, and logs without transmitting.
+        //
+        // {CALL} IS NOT QUITE N1MM'S {CALL}. Over there it sends "the previous or uncorrected call"
+        // - the call as it stood before you fixed it, for the "sorry, I had you wrong" message.
+        // HolyLogger keeps no such thing: there is one callsign in the entry form and that is what
+        // {CALL} sends. It is the same in every case except the one N1MM built it for.
+        //
+        // The last two are read off the contest SEND frame, which only exists while a contest is
+        // selected. Outside one there is no serial and no exchange - and rather than key a gap where
+        // a number should have been, the send is refused and says why (see DescribeCwMacroProblem).
+        //
+        // {SENTRSTCUT} - N1MM's macro of the same name: the RST sent with 9 as N, so 599 goes out as
+        // 5NN, the way CW operators send it (his request, 2026-11-23). Only 9: an RST has no 0, and
+        // N for 9 is the one cut every operator reads.
+        internal static string CutNumbers(string rst)
+        {
+            return (rst ?? string.Empty).Replace('9', 'N');
+        }
+    }
+}

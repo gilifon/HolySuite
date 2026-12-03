@@ -245,12 +245,12 @@ namespace HolyLogger
             string choice = Contests.ContestSettingsStore.Get(Contests.ContestSettingsCatalog.RadioMode, c.Id).Trim().ToUpperInvariant();
             if (choice == Contests.ContestSettingsCatalog.ModeLeave) target = null;
             else if (choice.Length > 0 && choice != Contests.ContestSettingsCatalog.ModeAuto)
-                target = ContestModeMatches(choice, now) ? null : choice;
+                target = ContestFields.ContestModeMatches(choice, now) ? null : choice;
             else
             {
-                var modes = ContestModeList(c);
+                var modes = ContestFields.ContestModeList(c);
                 if (modes.Count > 0 && !(c.Modes ?? new List<string>()).Any(m => string.Equals((m ?? "").Trim(), "ALL", StringComparison.OrdinalIgnoreCase))
-                    && !modes.Any(m => ContestModeMatches(m, now)))
+                    && !modes.Any(m => ContestFields.ContestModeMatches(m, now)))
                     target = modes.Count == 1 ? modes[0]
                            : modes.Contains("SSB") ? "SSB"
                            : modes.Contains("CW") ? "CW"
@@ -310,24 +310,6 @@ namespace HolyLogger
             ContentRendered += whenShown;
         }
 
-        // The modes the contest is worked in ("All" - POTA, SOTA - means the usual four).
-        private static List<string> ContestModeList(Contests.Contest c)
-        {
-            var modes = (c?.Modes ?? new List<string>()).Select(m => (m ?? string.Empty).Trim().ToUpperInvariant())
-                                                       .Where(m => m.Length > 0 && m != "MIXED").Distinct().ToList();
-            if (modes.Contains("ALL")) modes = new List<string> { "SSB", "CW", "FM", "RTTY" };
-            return modes;
-        }
-
-        // Radio Setup's Mode list: the contest's modes, SSB first when it has it, then "Leave as is".
-        private static List<KeyValuePair<string, string>> ContestModeChoices(Contests.Contest c)
-        {
-            var modes = ContestModeList(c).OrderBy(m => m == "SSB" ? 0 : 1).ToList();
-            var list = modes.Select(m => new KeyValuePair<string, string>(m, m)).ToList();
-            list.Add(new KeyValuePair<string, string>(Contests.ContestSettingsCatalog.ModeLeave, "Leave as is"));
-            return list;
-        }
-
         // Radio Setup's Band list: "Leave as is", then each of the contest's bands that the band plan
         // (Options > Radio Control Panel) has a frequency for, shown with that frequency.
         private static List<KeyValuePair<string, string>> ContestBandChoices(Contests.Contest c)
@@ -373,16 +355,6 @@ namespace HolyLogger
             }
             catch (Exception swallowed) { Log.Swallow(swallowed); }
             return (CB_Mode?.Text ?? string.Empty).Trim().ToUpperInvariant();
-        }
-
-        private static bool ContestModeMatches(string contestMode, string now)
-        {
-            now = (now ?? string.Empty).Trim().ToUpperInvariant();
-            if (now.Length == 0) return false;
-            if (contestMode == "DIGITAL")
-                return now != "SSB" && now != "CW" && now != "FM" && now != "AM";
-            if (contestMode == "SSB") return now == "SSB" || now == "USB" || now == "LSB";
-            return contestMode == now;
         }
 
         // -- THE LOG TABLE PER CONTEST (his design, 2026-12-03) - see Contests.ContestLogTable -------------------
@@ -952,7 +924,7 @@ namespace HolyLogger
                 var choiceItems = new Dictionary<string, IList<KeyValuePair<string, string>>>
                 {
                     { copyKey, copyItems },
-                    { Contests.ContestSettingsCatalog.RadioMode, ContestModeChoices(c) },
+                    { Contests.ContestSettingsCatalog.RadioMode, ContestFields.ContestModeChoices(c) },
                     { Contests.ContestSettingsCatalog.RadioBand, ContestBandChoices(c) }
                 };
                 // Never saved: a one-band contest starts on its band, a contest with SSB on SSB (his rule).
@@ -962,7 +934,7 @@ namespace HolyLogger
                         ? bandChoices[1].Key : Contests.ContestSettingsCatalog.ModeLeave;
                 if (!Contests.ContestSettingsStore.TryGetSaved(c.Id, Contests.ContestSettingsCatalog.RadioMode, out string savedMode)
                     || savedMode == Contests.ContestSettingsCatalog.ModeAuto)
-                    current[Contests.ContestSettingsCatalog.RadioMode] = ContestModeChoices(c)[0].Key;
+                    current[Contests.ContestSettingsCatalog.RadioMode] = ContestFields.ContestModeChoices(c)[0].Key;
 
                 // RADIO SETUP: the on/off tick as it works now, then the radios' commands, and this
                 // contest's ticks, one press away.
@@ -1139,13 +1111,10 @@ namespace HolyLogger
         private long _contestScoreSeenVersion = -1;
         private long _contestScoreSeenLog = -1;
 
-        private static bool ContestHasScore(Contests.Contest c)
-            => c != null && string.Equals(c.Score, "DISTANCE_SUM", StringComparison.OrdinalIgnoreCase);
-
         private void LayoutContestScore(Contests.Contest contest)
         {
             if (ContestScoreFrame == null || ContestSendBand == null) return;
-            if (!ContestHasScore(contest))
+            if (!ContestFields.ContestHasScore(contest))
             {
                 ContestSendBand.Width = ContestBandFullWidth;
                 ContestScoreFrame.Visibility = Visibility.Collapsed;
@@ -1183,7 +1152,7 @@ namespace HolyLogger
 
         private void RefreshContestScore(bool onlyIfChanged = false)
         {
-            if (ContestScoreText == null || !ContestHasScore(Contests.ContestService.Active)) return;
+            if (ContestScoreText == null || !ContestFields.ContestHasScore(Contests.ContestService.Active)) return;
             long version = DataAccess.ContentVersion;
             long logId = dal != null ? dal.ActiveLogId : 0;
             if (onlyIfChanged && version == _contestScoreSeenVersion && logId == _contestScoreSeenLog) return;

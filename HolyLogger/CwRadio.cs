@@ -744,5 +744,37 @@ namespace HolyLogger
             }
             catch (Exception swallowed) { Log.Swallow(swallowed); return false; }
         }
+
+        // Null when the text fits in one command; otherwise the pieces, in order.
+        internal static List<string> SplitLongCwText(string rigType, string text)
+        {
+            string safe = new string((text ?? string.Empty).ToUpper().Where(c => c >= ' ' && c <= 'Z').ToArray());
+            int oneCommand = CwRadio.KeyedByKyCommand(rigType) ? CwRadio.KyTextLimit
+                           : CwRadio.IcomCwAddress(rigType) != null ? CwRadio.IcomCwTextLimit - 1   // the 00 byte counts
+                           : int.MaxValue;
+            if (safe.Length <= oneCommand) return null;
+
+            int size = CwRadio.CwChunkSizeFor(rigType);
+            var pieces = new List<string>();
+            int pos = 0;
+            while (pos < safe.Length)
+            {
+                int take = Math.Min(size, safe.Length - pos);
+                if (take == size && pos + take < safe.Length)
+                {
+                    int lastSpace = safe.LastIndexOf(' ', pos + take - 1, take);
+                    if (lastSpace > pos) take = lastSpace - pos + 1;
+                }
+                pieces.Add(safe.Substring(pos, take));
+                pos += take;
+            }
+            return pieces;
+        }
+
+        internal static TimeSpan CwKeyingTime(string text, double wpm)
+        {
+            if (wpm < 5) wpm = 5;
+            return TimeSpan.FromSeconds(CwSendMonitorWindow.ComputeTotalUnits(text) * 1.2 / wpm);
+        }
     }
 }
