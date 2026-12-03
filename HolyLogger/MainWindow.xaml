@@ -29,6 +29,7 @@
 
     <Window.Resources>
         <local:QsoDateDisplayConverter x:Key="QsoDateDisplayConverter"/>
+        <local:QsoShortDateDisplayConverter x:Key="QsoShortDateDisplayConverter"/>
         <local:QsoTimeDisplayConverter x:Key="QsoTimeDisplayConverter"/>
         <local:BoolToFontWeightConverter x:Key="BoolToFontWeightConverter"/>
         <local:BandColorConverter x:Key="BandColorConverter"/>
@@ -2524,13 +2525,13 @@
                 <DataGridTemplateColumn Header="Frequency" IsReadOnly="True" CanUserSort="False" Width="Auto"
                                        CellStyle="{StaticResource PlainRowBgCell}">
                     <!-- Header content stays the string "Frequency" (column order/width persistence keys on
-                         it); the template just appends a small bold "MHz". -->
+                         it). TWO LINES, "Frequency" over a bold "MHz" (his request, 2026-12-03), as the RST heads
+                         (14, line 13), so the column is only as wide as its numbers. -->
                     <DataGridTemplateColumn.HeaderTemplate>
                         <DataTemplate>
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="{Binding}" VerticalAlignment="Bottom"/>
-                                <TextBlock Text="MHz" FontSize="10" FontWeight="Bold" VerticalAlignment="Bottom" Margin="2,0,0,0"/>
-                            </StackPanel>
+                            <TextBlock FontSize="14" LineHeight="13" LineStackingStrategy="BlockLineHeight"
+                                       Margin="0,-3,0,-3" TextAlignment="Center"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center"><Run Text="Frequency"/><LineBreak/><Run Text="MHz" FontWeight="Bold"/></TextBlock>
                         </DataTemplate>
                     </DataGridTemplateColumn.HeaderTemplate>
                     <DataGridTemplateColumn.CellTemplate>
@@ -2543,7 +2544,7 @@
                 <DataGridTemplateColumn Header="Date" IsReadOnly="True" SortMemberPath="Date" Width="Auto">
                     <DataGridTemplateColumn.CellTemplate>
                         <DataTemplate>
-                            <TextBlock Text="{Binding Date, Converter={StaticResource QsoDateDisplayConverter}}"  HorizontalAlignment="Center" Padding="5,0,5,0" />
+                            <TextBlock Text="{Binding Date, Converter={StaticResource QsoShortDateDisplayConverter}}"  HorizontalAlignment="Center" Padding="5,0,5,0" />
                         </DataTemplate>
                     </DataGridTemplateColumn.CellTemplate>
                 </DataGridTemplateColumn>

@@ -11507,10 +11507,12 @@ namespace HolyLogger
 
                 // THE RST COLUMNS FIT THEIR 599 (2026-12-03): their heads are now "RST" over R / S, two short
                 // lines, and a width saved from the old one-line "RST-R" would keep them as wide as before.
+                // The same for Date, now shown with a two-digit year (QsoShortDateDisplayConverter), and for
+                // Frequency, its head now "Frequency" over "MHz".
                 foreach (var col in QSODataGrid.Columns)
                 {
                     string head = GridColumnLayout.BaseHeader(col);
-                    if (head == "RST-R" || head == "RST-S") col.Width = DataGridLength.Auto;
+                    if (head == "RST-R" || head == "RST-S" || head == "Date" || head == "Frequency") col.Width = DataGridLength.Auto;
                 }
             }
             catch (System.Exception swallowed) { Log.Swallow(swallowed); }
@@ -21153,6 +21155,27 @@ namespace HolyLogger
                     // chosen - recording, listening, renaming and the PC / radio switch are all there.
                     OpenAudioMessagesWindow(messageNumber);
             }
+        }
+    }
+
+    // THE LOG TABLE'S DATE WITH A TWO-DIGIT YEAR (his request, 2026-12-03): 03-12-26, to narrow the column.
+    // DISPLAY ONLY, and only in the main log table. The QSO keeps yyyyMMdd; export, uploads and Ctrl+C (the
+    // column's ClipboardContentBinding is the raw Date) are untouched; and QsoDateDisplayConverter, which the
+    // QSO editor and the Log Workshop also use to READ BACK an edited date, keeps the full year.
+    public class QsoShortDateDisplayConverter : System.Windows.Data.IValueConverter
+    {
+        public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
+        {
+            string raw = value as string;
+            if (!string.IsNullOrWhiteSpace(raw) && raw.Length == 8 && DateTime.TryParseExact(raw, "yyyyMMdd", CultureInfo.InvariantCulture, DateTimeStyles.None, out DateTime dt))
+                return dt.ToString("dd-MM-yy", CultureInfo.InvariantCulture);
+            return value;
+        }
+
+        // Never edited: the log table is read-only.
+        public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
+        {
+            return System.Windows.Data.Binding.DoNothing;
         }
     }
 
