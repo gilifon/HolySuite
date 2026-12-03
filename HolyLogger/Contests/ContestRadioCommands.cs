@@ -352,6 +352,20 @@ namespace HolyLogger.Contests
                                 },
                                 OffOn("Transmit", "Speech processor", "PR0;", "PR1;")) },
 
+            // TS-2000 / TS-2000X: Instruction Manual B62-1221-50, "21 APPENDIX" PC commands (Kenwood
+            // Europe's support page). No AGC here: its GT is a time-constant number (001-020), not
+            // fast/slow. BC 1 = auto, 2 = manual. PA/RA act on the main transceiver.
+            new MakerRadio { Names = new[] { "TS-2000" }, Source = "from Kenwood's manual",
+                Commands = Join(OffOn("Preamp", "Preamp", "PA0;", "PA1;"), OffOn("Attenuator", "Attenuator", "RA00;", "RA01;"),
+                                new[]
+                                {
+                                    ("Noise", "Noise blanker off", "NB0;"), ("Noise", "Noise blanker on", "NB1;"),
+                                    ("Noise", "Noise reduction off", "NR0;"), ("Noise", "Noise reduction 1 on", "NR1;"), ("Noise", "Noise reduction 2 on", "NR2;"),
+                                    ("Noise", "Auto notch off", "NT0;"), ("Noise", "Auto notch on", "NT1;"),
+                                    ("Noise", "Beat cancel off", "BC0;"), ("Noise", "Beat cancel auto on", "BC1;"), ("Noise", "Beat cancel manual on", "BC2;"),
+                                },
+                                OffOn("Transmit", "Speech processor", "PR0;", "PR1;")) },
+
             // ── ELECRAFT ── K3 / K3S / KX3 / KX2: "K3S-K3-KX3-KX2 Programmer's Reference G5".
             // Preamp 2 (KXV3B) left out: it needs an option and a per-band menu setting.
             new MakerRadio { Names = new[] { "Elecraft K3", "Elecraft KX3", "Elecraft KX2" }, Source = "from Elecraft's manual",
