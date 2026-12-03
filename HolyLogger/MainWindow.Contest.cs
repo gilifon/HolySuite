@@ -907,12 +907,12 @@ namespace HolyLogger
                 var ticked = Contests.ContestMacroSets.Chosen(c.Id);
                 fields.Add(new Contests.ContestSettingField(Contests.ContestMacroSets.SetsKey, "Macro sets",
                     Contests.ContestSettingInput.CheckList, "", choices: setNames,
+                    hint: "Only the ticked macro sets can be used in this contest.",
                     group: Contests.ContestMacroSets.Group, column: 1));
                 current[Contests.ContestMacroSets.SetsKey] = JsonConvert.SerializeObject(ticked ?? setNames);
                 var startItems = setNames.Select(n => new KeyValuePair<string, string>(n, n)).ToList();
                 fields.Add(new Contests.ContestSettingField(Contests.ContestMacroSets.StartKey, "Start with",
                     Contests.ContestSettingInput.Choice, macroBook.Active,
-                    hint: "Only the ticked macro sets can be used in this contest.",
                     group: Contests.ContestMacroSets.Group, column: 1));
                 choiceItems[Contests.ContestMacroSets.StartKey] = startItems;
                 current[Contests.ContestMacroSets.StartKey] =

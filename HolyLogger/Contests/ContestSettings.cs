@@ -70,6 +70,9 @@ namespace HolyLogger.Contests
         public static readonly string[] WindowKeys =
             { WinCluster, WinRadioPanel, WinCwKeyer, WinCwDecoder, WinRttyDecoder, WinMap, WinMatrix };
 
+        // Groups of tick boxes laid out in TWO COLUMNS in the window, to save room (his request, 2026-12-03).
+        public static readonly HashSet<string> TwoColumnGroups = new HashSet<string> { WindowsGroup };
+
         // LOGGING SERVICE (his request, 2026-12-02): while this contest's log is open, these decide the
         // automatic uploads instead of Options (ContestUploads). The first time, they start as Options has them.
         public const string ServiceGroup = "Logging Service";
@@ -128,7 +131,7 @@ namespace HolyLogger.Contests
             // ticked in Radio Commands go to the radio when the log opens; unticked, none do (their
             // ticks are kept).
             new ContestSettingField(RadioCommands, "Special radio commands", ContestSettingInput.Button, "Choose…",
-                hint: "When ticked, the chosen commands go to the radio when the log opens.",
+                hint: "When ticked, send chosen command to radio",
                 group: RadioGroup, column: 1, checkKey: RadioSetup),
         };
 

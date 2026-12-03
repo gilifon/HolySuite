@@ -26,6 +26,11 @@ namespace HolyLogger
         // A CheckList shows this many rows; more than that and it scrolls (his request, 2026-12-03).
         private const int CheckListRows = 5;
         private const double CheckListRowHeight = 28;
+        // ONE WIDTH FOR EVERY DROP-DOWN IN THE LEFT COLUMN (his request, 2026-12-03): wide enough for the
+        // longest of the fixed choices (LoTW's "Do not upload" ...). A list of the operator's own names (his
+        // logs) gets the same width: it opens as wide as its longest name, and a long chosen one shows in
+        // full when the mouse rests on it.
+        private double _compactChoiceWidth = 140;
 
         public Dictionary<string, string> Values { get; private set; }
 
@@ -39,6 +44,11 @@ namespace HolyLogger
             fields = (fields ?? new List<ContestSettingField>())
                 .Where(f => f.Input != ContestSettingInput.Button || _actions.ContainsKey(f.Key)).ToList();
             _fields = new List<ContestSettingField>(fields ?? new List<ContestSettingField>());
+            double fixedWidest = 0;
+            foreach (var f in _fields)
+                if (f.Column != 1 && f.Input == ContestSettingInput.Choice && !_choiceItems.ContainsKey(f.Key))
+                    foreach (var c in f.Choices) fixedWidest = Math.Max(fixedWidest, TextWidth(c));
+            if (fixedWidest > 0) _compactChoiceWidth = Math.Min(InputWidth, Math.Max(100, Math.Ceiling(fixedWidest) + 40));
             current = current ?? new Dictionary<string, string>();
 
             Title = "Contest Settings";
@@ -104,6 +114,18 @@ namespace HolyLogger
                         frame.Margin = new Thickness(0, 0, 0, 6);
                         lists[col].Children.Add(frame);
                     }
+                    // A two-column group's tick boxes are laid out together, once its last one is reached.
+                    if (f.Group != null && ContestSettingsCatalog.TwoColumnGroups.Contains(f.Group) && f.Input == ContestSettingInput.CheckBox)
+                    {
+                        if (group.Tag == null)
+                        {
+                            var ticks = _fields.Where(x => x.Group == f.Group && x.Input == ContestSettingInput.CheckBox
+                                                           && (x.Column == 1 ? 1 : 0) == col).ToList();
+                            group.Children.Add(BuildTwoColumnTicks(ticks, current));
+                            group.Tag = "two columns";
+                        }
+                        continue;
+                    }
                     group.Children.Add(BuildRow(f, current));
                 }
             }
@@ -151,8 +173,11 @@ namespace HolyLogger
         private FrameworkElement BuildRow(ContestSettingField field, IDictionary<string, string> current)
         {
             var grid = new Grid();
+            // THE LEFT COLUMN'S BOXES ONLY AS WIDE AS WHAT THEY HOLD (his request, 2026-12-03): its frames were
+            // as wide as a 220 box when "Do not upload" needs half that. The right column keeps its width.
+            bool compact = field.Column != 1;
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto, SharedSizeGroup = "Label" });
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(InputWidth) });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = compact ? GridLength.Auto : new GridLength(InputWidth) });
             grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
             current.TryGetValue(field.Key, out string val);
@@ -252,7 +277,27 @@ namespace HolyLogger
                     input.Margin = new Thickness(0, 3, 0, 3);
                     Grid.SetColumn(input, 1);
                     grid.Children.Add(input);
-                    AddHint(grid, field);
+                    // ITS EXPLANATION UNDER ITS NAME, in the room beside the list (his request, 2026-12-03), not
+                    // under the box below it. Kept to the name column's width so it does not widen it.
+                    if (!string.IsNullOrWhiteSpace(field.Hint))
+                    {
+                        grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+                        Grid.SetRowSpan(input, 2);
+                        var note = new TextBlock
+                        {
+                            Text = field.Hint,
+                            FontSize = 16,
+                            TextWrapping = TextWrapping.Wrap,
+                            MaxWidth = 170,
+                            HorizontalAlignment = HorizontalAlignment.Left,
+                            // Centred in the room between its name and the row below (his request).
+                            VerticalAlignment = VerticalAlignment.Center,
+                            Foreground = ThemeManager.Brush("MutedTextBrush"),
+                            Margin = new Thickness(0, 3, 10, 0)   // measured: even gaps to both names' text
+                        };
+                        Grid.SetRow(note, 1);
+                        grid.Children.Add(note);
+                    }
                     return grid;
 
                 case ContestSettingInput.CheckBox:
@@ -277,10 +322,20 @@ namespace HolyLogger
                         if (kv.Key == val) combo.SelectedItem = item;
                     }
                     if (combo.SelectedItem == null && combo.Items.Count > 0) combo.SelectedIndex = 0;
+                    if (compact)
+                    {
+                        combo.Width = _compactChoiceWidth;
+                        combo.HorizontalAlignment = HorizontalAlignment.Left;
+                        // The chosen text in full on the box itself, for a name too long to show.
+                        System.Action tipNow = () => combo.ToolTip = (combo.SelectedItem as ComboBoxItem)?.Content;
+                        combo.SelectionChanged += (s, e) => tipNow();
+                        tipNow();
+                    }
                     input = combo;
                     break;
                 default:   // Text, Number
                     var tb = new TextBox { FontSize = 16, Height = 30, Text = val, VerticalContentAlignment = VerticalAlignment.Center };
+                    if (compact) tb.Width = InputWidth;
                     // Digits, and one decimal point (a frequency like 1840.5 kHz).
                     if (field.Input == ContestSettingInput.Number)
                         tb.PreviewTextInput += (s, e) =>
@@ -297,6 +352,60 @@ namespace HolyLogger
             _inputs[field.Key] = input;
             AddHint(grid, field);
             return grid;
+        }
+
+        // TICK BOXES IN TWO COLUMNS (his request, 2026-12-03): down the first column, then the second, each its
+        // name then its box, as the one-column rows have them.
+        private FrameworkElement BuildTwoColumnTicks(IList<ContestSettingField> ticks, IDictionary<string, string> current)
+        {
+            // THE TWO HALVES OF THE FRAME ARE EQUAL (his request, 2026-12-03): the second column's names stand off
+            // the frame's middle by as much as the first column's stand off its left edge - the frame's 8 padding
+            // and this group's 4 margin, from the edge of a 2-wide line (half of it on each side of the middle).
+            const double offTheMiddle = 1 + 8 + 4;
+            var halves = new Grid();
+            halves.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            halves.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            int rows = (ticks.Count + 1) / 2;
+            var sides = new Grid[2];
+            for (int h = 0; h < 2; h++)
+            {
+                sides[h] = new Grid { Margin = new Thickness(h == 0 ? 0 : offTheMiddle, 0, 0, 0) };
+                sides[h].ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                sides[h].ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                for (int r = 0; r < rows; r++) sides[h].RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                Grid.SetColumn(sides[h], h);
+                halves.Children.Add(sides[h]);
+            }
+
+            for (int i = 0; i < ticks.Count; i++)
+            {
+                var field = ticks[i];
+                int row = i % rows;
+                var side = sides[i < rows ? 0 : 1];
+                current.TryGetValue(field.Key, out string val);
+                val = val ?? field.Default ?? string.Empty;
+
+                var label = new TextBlock
+                {
+                    Text = field.Label,
+                    FontSize = 16,
+                    Margin = new Thickness(0, 4, 10, 4),
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Foreground = ThemeManager.Brush("TextBrush")
+                };
+                var box = new CheckBox
+                {
+                    IsChecked = string.Equals(val, "true", StringComparison.OrdinalIgnoreCase),
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Margin = new Thickness(0, 3, 0, 3)
+                };
+                Grid.SetRow(label, row);
+                Grid.SetRow(box, row); Grid.SetColumn(box, 1);
+                side.Children.Add(label);
+                side.Children.Add(box);
+                _inputs[field.Key] = box;
+            }
+            return halves;
         }
 
         // MACROS (his request, 2026-12-03): "Start with" offers only the ticked sets, and one set always stays
@@ -341,6 +450,16 @@ namespace HolyLogger
             catch (Exception swallowed) { Log.Swallow(swallowed); return null; }
         }
 
+        // A text's width at the window's 16 size, for sizing a box to what it holds.
+        private static double TextWidth(string text)
+        {
+            var ft = new System.Windows.Media.FormattedText(text ?? string.Empty,
+                System.Globalization.CultureInfo.CurrentCulture, FlowDirection.LeftToRight,
+                new System.Windows.Media.Typeface(SystemFonts.MessageFontFamily, FontStyles.Normal, FontWeights.Normal, FontStretches.Normal),
+                16, System.Windows.Media.Brushes.Black, 1.0);
+            return ft.WidthIncludingTrailingWhitespace;
+        }
+
         // The field's short line under its box, when it has one.
         private static void AddHint(Grid grid, ContestSettingField field)
         {
@@ -351,6 +470,7 @@ namespace HolyLogger
                 Text = field.Hint,
                 FontSize = 16,
                 TextWrapping = TextWrapping.Wrap,
+                MaxWidth = InputWidth,
                 Foreground = ThemeManager.Brush("MutedTextBrush"),
                 Margin = new Thickness(0, 0, 0, 4)
             };
