@@ -87,13 +87,14 @@ namespace HolyLogger.Contests
     // ── THE COMMAND LIBRARY (his request, 2026-12-03) ─────────────────────────────────────────────
     // "Most HolyLogger users will not be able to write a CAT command": Add Command offers ready-made
     // commands for the radio instead. Stage 1 reads them out of the radio's own OmniRig file - the very
-    // commands OmniRig itself sends - so every radio OmniRig knows gets them at once. Stage 2 (owed) adds
-    // commands from the makers' manuals, radio by radio; never a guessed one.
+    // commands OmniRig itself sends - so every radio OmniRig knows gets them at once. Stage 2 adds
+    // commands from the makers' manuals, radio by radio (MakerRadios below); never a guessed one.
     public class LibraryCommand
     {
         public string Name { get; set; }       // what the operator picks, e.g. "Split off"
         public string Command { get; set; }    // as typed in the window: "FE FE 98 E0 0F 00 FD" or "RT0;"
         public string Source { get; set; }     // where it comes from, said beside it
+        public string Group { get; set; }      // the sub-list it sits in: "Preamp", "AGC"…
     }
 
     public static class RadioCommandLibrary
@@ -125,11 +126,115 @@ namespace HolyLogger.Contests
                     if (!keys.TryGetValue("Command", out string raw)) continue;
                     string cmd = FromOmniRig(raw);
                     if (cmd == null) continue;
-                    list.Add(new LibraryCommand { Name = label, Command = cmd, Source = "from OmniRig" });
+                    list.Add(new LibraryCommand { Name = label, Command = cmd, Source = "from OmniRig", Group = "Split, VFO, RIT" });
                 }
             }
             catch (Exception swallowed) { Log.Swallow(swallowed); }
+            list.AddRange(FromMakerManual(name));
             return list;
+        }
+
+        // ── STAGE 2: COMMANDS FROM THE MAKER'S OWN MANUAL ───────────────────────────────────────────
+        // Things OmniRig cannot set (preamp, attenuator, AGC, filter, noise blanker…), copied byte for
+        // byte from the maker's CI-V / CAT reference - never guessed. Each radio says where its list
+        // came from and whether a command was tried on a real radio. A family covers its OmniRig files
+        // ("IC-7610", "IC-7610-DATA", "IC-7610-DATA-FIL1": same radio, same address).
+        private class MakerRadio
+        {
+            public string Family;        // OmniRig name, and the start of its variants' names
+            public string Prefix;        // the bytes before the command, e.g. "FE FE 98 E0"
+            public string Suffix;        // the bytes after it, e.g. "FD"
+            public string Source;        // said beside each command in the list
+            public (string Group, string Name, string Body)[] Commands;
+        }
+
+        private static readonly MakerRadio[] MakerRadios =
+        {
+            // IC-7610: Icom "IC-7610 CI-V Reference Guide" (Radio Manuals folder), command table p. 2-4
+            // and "Operating mode" p. 10. Address 98h, the radio's default and OmniRig's.
+            //   11 xx      attenuator, xx = dB in BCD (00 = off, 03 … 45 in 3 dB steps)
+            //   16 02 xx   preamp (00 off, 01 P.AMP1, 02 P.AMP2)
+            //   16 12 xx   AGC (01 FAST, 02 MID, 03 SLOW)
+            //   16 22 xx   noise blanker, 16 40 noise reduction, 16 41 auto notch,
+            //   16 4E DIGI-SEL, 16 65 IP Plus, 16 44 speech compressor (00 off, 01 on)
+            //   16 47 xx   break-in (00 off, 01 semi, 02 full)
+            //   06 mm ff   mode + filter (mm 00 LSB, 01 USB, 03 CW; ff 01-03 = FIL1-3)
+            // Added 2026-12-03, none yet tried on a radio.
+            new MakerRadio
+            {
+                Family = "IC-7610", Prefix = "FE FE 98 E0", Suffix = "FD",
+                Source = "from Icom's manual, not yet checked",
+                Commands = new[]
+                {
+                    ("Preamp", "Preamp off", "16 02 00"),
+                    ("Preamp", "Preamp 1 on", "16 02 01"),
+                    ("Preamp", "Preamp 2 on", "16 02 02"),
+                    ("Attenuator", "Attenuator off", "11 00"),
+                    ("Attenuator", "Attenuator 3 dB", "11 03"),
+                    ("Attenuator", "Attenuator 6 dB", "11 06"),
+                    ("Attenuator", "Attenuator 9 dB", "11 09"),
+                    ("Attenuator", "Attenuator 12 dB", "11 12"),
+                    ("Attenuator", "Attenuator 15 dB", "11 15"),
+                    ("Attenuator", "Attenuator 18 dB", "11 18"),
+                    ("Attenuator", "Attenuator 21 dB", "11 21"),
+                    ("Attenuator", "Attenuator 24 dB", "11 24"),
+                    ("Attenuator", "Attenuator 27 dB", "11 27"),
+                    ("Attenuator", "Attenuator 30 dB", "11 30"),
+                    ("Attenuator", "Attenuator 33 dB", "11 33"),
+                    ("Attenuator", "Attenuator 36 dB", "11 36"),
+                    ("Attenuator", "Attenuator 39 dB", "11 39"),
+                    ("Attenuator", "Attenuator 42 dB", "11 42"),
+                    ("Attenuator", "Attenuator 45 dB", "11 45"),
+                    ("AGC", "AGC fast", "16 12 01"),
+                    ("AGC", "AGC mid", "16 12 02"),
+                    ("AGC", "AGC slow", "16 12 03"),
+                    ("Filter", "LSB filter 1", "06 00 01"),
+                    ("Filter", "LSB filter 2", "06 00 02"),
+                    ("Filter", "LSB filter 3", "06 00 03"),
+                    ("Filter", "USB filter 1", "06 01 01"),
+                    ("Filter", "USB filter 2", "06 01 02"),
+                    ("Filter", "USB filter 3", "06 01 03"),
+                    ("Filter", "CW filter 1", "06 03 01"),
+                    ("Filter", "CW filter 2", "06 03 02"),
+                    ("Filter", "CW filter 3", "06 03 03"),
+                    ("Noise", "Noise blanker off", "16 22 00"),
+                    ("Noise", "Noise blanker on", "16 22 01"),
+                    ("Noise", "Noise reduction off", "16 40 00"),
+                    ("Noise", "Noise reduction on", "16 40 01"),
+                    ("Noise", "Auto notch off", "16 41 00"),
+                    ("Noise", "Auto notch on", "16 41 01"),
+                    ("Receiver", "DIGI-SEL off", "16 4E 00"),
+                    ("Receiver", "DIGI-SEL on", "16 4E 01"),
+                    ("Receiver", "IP+ off", "16 65 00"),
+                    ("Receiver", "IP+ on", "16 65 01"),
+                    ("Transmit", "Speech compressor off", "16 44 00"),
+                    ("Transmit", "Speech compressor on", "16 44 01"),
+                    ("Transmit", "Break-in off", "16 47 00"),
+                    ("Transmit", "Semi break-in", "16 47 01"),
+                    ("Transmit", "Full break-in", "16 47 02"),
+                },
+            },
+        };
+
+        // How many radio models have maker commands - for the record, and for the "how many" question.
+        public static int MakerRadioCount => MakerRadios.Length;
+
+        private static IEnumerable<LibraryCommand> FromMakerManual(string radio)
+        {
+            foreach (var m in MakerRadios)
+            {
+                bool match = string.Equals(radio, m.Family, StringComparison.OrdinalIgnoreCase)
+                             || radio.StartsWith(m.Family + "-", StringComparison.OrdinalIgnoreCase);
+                if (!match) continue;
+                foreach (var (group, label, body) in m.Commands)
+                    yield return new LibraryCommand
+                    {
+                        Name = label,
+                        Command = m.Prefix + " " + body + " " + m.Suffix,
+                        Source = m.Source,
+                        Group = group
+                    };
+            }
         }
 
         // OmniRig writes a text command in brackets - "(RT0;)" - and bytes as hex with dots between

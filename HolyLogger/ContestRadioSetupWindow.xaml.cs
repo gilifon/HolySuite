@@ -209,7 +209,10 @@ namespace HolyLogger
                 tick.IsChecked = _send.Contains(ContestRadioCommands.SelectionKey(ShownRadio, RadioCommandSet.OwnKey(o.Name)));
                 var del = new Button
                 {
-                    Content = "✕", FontSize = 14, Width = 28, Height = 28, Margin = new Thickness(0, 0, 0, 6),
+                    // A word, not an icon (his point, 2026-12-03: the small ✕ showed as ":" and did not
+                    // say "delete").
+                    Content = "Delete", FontSize = 16, Height = 28, Padding = new Thickness(10, 0, 10, 0),
+                    Margin = new Thickness(8, 0, 0, 6),
                     VerticalAlignment = VerticalAlignment.Top, ToolTip = "Delete this command"
                 };
 
@@ -252,18 +255,36 @@ namespace HolyLogger
                                          Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
             var have = new HashSet<string>((_shown.Own ?? new List<RadioOwnCommand>()).Select(o => (o.Name ?? "").Trim()),
                                            StringComparer.OrdinalIgnoreCase);
-            foreach (var lib in RadioCommandLibrary.For(ShownRadio))
+            // One sub-list per subject (Preamp, Attenuator, AGC…): the maker commands make the list too
+            // long to show flat. The sub-list's name says where its commands come from.
+            foreach (var g in RadioCommandLibrary.For(ShownRadio).GroupBy(l => l.Group ?? ""))
             {
-                var l = lib;
-                var item = new MenuItem
+                ItemsControl parent = menu;
+                if (g.Key.Length > 0)
                 {
-                    Header = l.Name + "   (" + l.Source + ")",
-                    FontSize = 16,
-                    IsEnabled = !have.Contains(l.Name),
-                    ToolTip = l.Command
-                };
-                item.Click += (s, a) => AddOwn(l.Name, l.Command, tick: true);
-                menu.Items.Add(item);
+                    var sources = g.Select(l => l.Source).Distinct().ToList();
+                    var sub = new MenuItem
+                    {
+                        Header = g.Key + (sources.Count == 1 ? "   (" + sources[0] + ")" : ""),
+                        FontSize = 16
+                    };
+                    menu.Items.Add(sub);
+                    parent = sub;
+                }
+                foreach (var lib in g)
+                {
+                    var l = lib;
+                    bool sourceOnParent = parent != menu && g.Select(x => x.Source).Distinct().Count() == 1;
+                    var item = new MenuItem
+                    {
+                        Header = sourceOnParent ? l.Name : l.Name + "   (" + l.Source + ")",
+                        FontSize = 16,
+                        IsEnabled = !have.Contains(l.Name),
+                        ToolTip = l.Command
+                    };
+                    item.Click += (s, a) => AddOwn(l.Name, l.Command, tick: true);
+                    parent.Items.Add(item);
+                }
             }
             if (menu.Items.Count > 0) menu.Items.Add(new Separator());
             var mine = new MenuItem { Header = "Type my own command…", FontSize = 16 };
