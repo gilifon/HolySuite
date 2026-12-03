@@ -1668,6 +1668,7 @@ namespace HolyLogger
 
             double khz = 0;
             string mode = null;
+            string ssbSide = null;   // "U" / "L": which sideband the radio's SSB is on, for the SSB button
             bool? transmitting = null;
             bool canSplit = false;
             bool? splitOn = null;
@@ -1683,6 +1684,9 @@ namespace HolyLogger
                     if (khz > 0) lastRealRigKhz = khz;
                     else khz = lastRealRigKhz;   // not polled yet: keep the last real reading
                     mode = GetNormalizedRigMode();
+                    var rigMode = Rig.Mode;
+                    if (rigMode == (OmniRig.RigParamX)PM_SSB_U) ssbSide = "U";
+                    else if (rigMode == (OmniRig.RigParamX)PM_SSB_L) ssbSide = "L";
 
                     // GetNormalizedRigMode collapses both of OmniRig's digital slots into "DIGI" -
                     // right for the main GUI's Mode box, which has no RTTY entry of its own, but wrong
@@ -1798,6 +1802,7 @@ namespace HolyLogger
             // buttons light, RTTY in its yellow beside SSB in its blue.
             radioPanel.RttyOverSsb = online && rttyDecodeWindow != null && RttyByAfsk()
                                      && string.Equals(mode, "SSB", StringComparison.OrdinalIgnoreCase);
+            radioPanel.SsbSide = online ? ssbSide : null;
             try { radioPanel.ShowRigState(online, khz, mode, transmitting); radioPanel.ShowSplit(online, canSplit, splitOn, splitOffsetKhz); }
             catch (Exception swallowed) { Log.Swallow(swallowed); }
         }

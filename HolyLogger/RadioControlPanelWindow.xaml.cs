@@ -485,10 +485,36 @@ namespace HolyLogger
 
         private ToggleButton MakeModeButton(string mode, Style style)
         {
-            var button = new ToggleButton { Style = style, Content = mode, Tag = mode };
+            object content = mode;
+            if (mode == "SSB")
+            {
+                // U or L, small, top left - the same place as the memory number on a band button: which
+                // sideband the radio's SSB is on (his request). Clicking SSB while on SSB swaps the two.
+                _ssbSideText = new TextBlock
+                {
+                    FontSize = 12,
+                    FontWeight = FontWeights.Bold,
+                    LineHeight = 12,
+                    LineStackingStrategy = LineStackingStrategy.BlockLineHeight,
+                    HorizontalAlignment = HorizontalAlignment.Left,
+                    VerticalAlignment = VerticalAlignment.Top,
+                    Margin = new Thickness(-3, 3, 0, 0),
+                    IsHitTestVisible = false
+                };
+                var grid = new Grid { Width = 54 };
+                grid.Children.Add(new TextBlock { Text = mode, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center });
+                grid.Children.Add(_ssbSideText);
+                content = grid;
+            }
+            var button = new ToggleButton { Style = style, Content = content, Tag = mode };
             button.Click += ModeButton_Click;
             return button;
         }
+
+        private TextBlock _ssbSideText;
+
+        /// <summary>Set by the main window: "U" or "L" while the radio is on USB or LSB, otherwise null.</summary>
+        internal string SsbSide { get; set; }
 
         // ---- what the radio is doing -------------------------------------------------------
 
@@ -517,6 +543,12 @@ namespace HolyLogger
             {
                 _mode = mode.ToUpperInvariant();
                 if (IsHfMode(_mode)) _lastHfMode = _mode;
+            }
+
+            if (_ssbSideText != null)
+            {
+                string side = rigOnline ? (SsbSide ?? string.Empty) : string.Empty;
+                if (_ssbSideText.Text != side) _ssbSideText.Text = side;
             }
 
             Resources["PanelLitBrush"] = BrushForMode(_mode);
@@ -941,6 +973,22 @@ namespace HolyLogger
             string mode = (string)button.Tag;
 
             button.IsChecked = _rigOnline && string.Equals(mode, _mode, StringComparison.OrdinalIgnoreCase);
+
+            // SSB PRESSED WHILE THE RADIO IS ALREADY ON SSB SWAPS USB AND LSB (his request), on the same
+            // frequency. Not while AFSK RTTY is on (the radio is on LSB then): that press means "leave
+            // RTTY for SSB", as before.
+            string swapTo = null;
+            if (_rigOnline && mode == "SSB" && !RttyOverSsb
+                && string.Equals(_mode, "SSB", StringComparison.OrdinalIgnoreCase))
+            {
+                if (SsbSide == "U") swapTo = "LSB";
+                else if (SsbSide == "L") swapTo = "USB";
+            }
+            if (swapTo != null)
+            {
+                if (_rigKhz > 0) _main.TuneRadioToKhz(_rigKhz, swapTo);
+                return;
+            }
 
             // A new mode on the main band leaves the other band behind in the old one, so split goes
             // OFF first, the same as for a band button (his request).
