@@ -6129,9 +6129,22 @@ namespace HolyLogger
         // False - and nothing is keyed - outside CW, or when the port is not there.
         private bool HandKeyDown()
         {
-            if (!CwByPort || !IsCwModeActive()) return false;
+            // A PRESS THAT CANNOT KEY SAYS WHY (his request, 2026-12-03): with CW via CAT the key did
+            // nothing at all and he could not tell why. Shown once the press is over - a window opened
+            // inside the mouse press would take its mouse-up.
+            string why = HandKeyTrouble(out bool inOptions);
+            if (why != null)
+            {
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    if (inOptions) OfferUploadServiceOptions(why, "CW key", o => o.GeneralItem);
+                    else HolyMessageBox.ShowWarning(why, "CW key", this, fitLongestLine: true);
+                }));
+                return false;
+            }
             var keyer = PortKeyer();
             if (keyer == null) return false;
+            CheckRadioUsbKeying();     // the radio's own USB port: is the radio set to key from it?
 
             // Break-in has to be on for the key to transmit, as with any sending from here.
             if (IsCatLive()) AskIcomBreakInBeforeCw(NormalizeRigType(Rig != null ? Rig.RigType : null));
@@ -6141,6 +6154,43 @@ namespace HolyLogger
         private void HandKeyUp()
         {
             if (portCwKeyer != null) portCwKeyer.HandUp();
+        }
+
+        // The first reason the key icon cannot key, in plain words; null when it can. inOptions: the
+        // fix is in Options > General, so the message gets an Open Options button. A text already going
+        // out is not a trouble - the press is refused quietly then, as before.
+        private string HandKeyTrouble(out bool inOptions)
+        {
+            inOptions = true;
+            const string usbToo = "On many radios their own USB port can do it - no cable needed.";
+
+            if (!string.Equals(Properties.Settings.Default.CwVia, "PORT", StringComparison.OrdinalIgnoreCase))
+                return "This key sends CW only by a COM port.\n" + usbToo
+                       + "\n\nPress Open Options and, under CW via, choose \"Key from\".";
+
+            if (string.IsNullOrWhiteSpace(Properties.Settings.Default.CwKeyPort))
+                return "No keying port is chosen.\n" + usbToo
+                       + "\n\nPress Open Options and choose the port beside \"Key from\".";
+
+            if (PortKeyer() == null)
+            {
+                string why = PortKeyerTrouble()
+                    .Replace(" Choose the port in Options > General.", string.Empty)
+                    .Replace(" Choose it in Options > General.", string.Empty);
+                if (why.EndsWith("is being used by another program.", StringComparison.Ordinal))
+                {
+                    inOptions = false;
+                    return why + "\nClose that program and try again.";
+                }
+                return why + "\n\nPress Open Options and choose the keying port.";
+            }
+
+            if (!IsCwModeActive())
+            {
+                inOptions = false;
+                return NotInCwText().Replace(" and press Test again.", ".");
+            }
+            return null;
         }
 
         // -- THE "CW VIA" TEST BUTTON (his request, 2026-11-26) -----------------------------------
@@ -6433,6 +6483,7 @@ namespace HolyLogger
         {
             var keyer = PortKeyer();
             if (keyer == null) return false;
+            CheckRadioUsbKeying();     // the radio's own USB port: is the radio set to key from it?
 
             // The radio still has to be in break-in to transmit on the key, just as with CAT - asked
             // over CAT when there is CAT to ask with.
@@ -6485,6 +6536,8 @@ namespace HolyLogger
         {
             ClosePortKeyer();
             portCwKeyerTrouble = null;
+            ForgetUsbKeyingChecks();
+            CheckRadioUsbKeying();     // a port just picked may be the radio's own USB port
 
             // A CHANGE IN OPTIONS IS NOT THE RADIO GOING INTO CW. The keyer window opens by itself on the
             // edge into "CW and able to send" (see UpdateVoiceMessageAvailabilityState), and choosing a

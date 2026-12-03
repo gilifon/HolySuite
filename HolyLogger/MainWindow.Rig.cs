@@ -2280,5 +2280,207 @@ namespace HolyLogger
         }
 
 
+        // ── THE RADIO'S OWN USB PORT AS THE CW KEY (his request, 2026-12-03) ──────────────────────────
+        //
+        // "Key from" may be the radio's own USB port - the IC-7610 shows Windows two virtual COM ports,
+        // A and B, on the one USB cable, so no keying cable is needed. But the radio keys from that port
+        // only when its menu says so, and HIS RULE: when HolyLogger relies on a radio setting, the program
+        // checks it by CAT and offers to set it; where it cannot, it says so - never silence.
+        //
+        // WHICH RADIO A PORT BELONGS TO is read from Windows: Icom writes the model, the serial and the
+        // port's letter into the USB chip, and Windows keeps it as the device's instance name -
+        // USB\VID_10C4&PID_EA60\IC-7610_13001194_B on his PC (COM9 = A, his CAT; COM10 = B).
+        //
+        // EACH RADIO FROM THE MAKER'S OWN DOCUMENT (copies in his Radio Manuals folder):
+        //   IC-7610  CI-V Reference Guide, p. 7: 1A 05 00 96 Connectors > USB SEND/Keying > USB Keying (CW)
+        //            (00=OFF, 01=USB1(A) DTR, 02=USB1(A) RTS, 03=USB1(B) DTR, 04=USB1(B) RTS), "You cannot
+        //            select the same setting for USB SEND" - which is 1A 05 00 95, the same five values.
+        //            Advanced Manual p. 80: MENU > SET > Connectors > USB SEND/Keying.
+        // Other radios are added one by one, each from its own manual.
+        sealed class UsbKeyingRadio
+        {
+            public string Key;        // VoiceModelKey's start for it, and the model in the port's name, dashes out
+            public string Name;       // as people write it
+            public string Item;       // the CW keying item after 1A 05
+            public string SendItem;   // USB SEND, which the keying may not share
+            public string Path;       // where it is in the radio's menu
+            public string[] Values;
+        }
+
+        static readonly UsbKeyingRadio[] UsbKeyingRadios =
+        {
+            new UsbKeyingRadio { Key = "IC7610", Name = "IC-7610", Item = "00 96", SendItem = "00 95",
+                Path = "SET > Connectors > USB SEND/Keying > USB Keying (CW)",
+                Values = new[] { "OFF", "USB1 (A) DTR", "USB1 (A) RTS", "USB1 (B) DTR", "USB1 (B) RTS" } },
+        };
+
+        // port|line already settled this run - right, set, or answered "Not now" / told why not. Emptied
+        // when Options changes "CW via", the port or the line.
+        readonly HashSet<string> _usbKeyingSettled = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        bool _usbKeyingChecking;
+
+        internal void ForgetUsbKeyingChecks()
+        {
+            _usbKeyingSettled.Clear();
+        }
+
+        // "COM10" -> ("IC-7610", 'B') when the port is a radio's own USB port, else false.
+        static bool RadioUsbPortOf(string port, out string model, out char side)
+        {
+            model = null; side = ' ';
+            try
+            {
+                var name = new System.Text.RegularExpressions.Regex(@"^(IC-[0-9A-Z]+)_[0-9A-Z]+_([AB])$",
+                                                                    System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+                using (var usb = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Enum\USB"))
+                {
+                    if (usb == null) return false;
+                    foreach (string device in usb.GetSubKeyNames())
+                        using (var deviceKey = usb.OpenSubKey(device))
+                        {
+                            if (deviceKey == null) continue;
+                            foreach (string instance in deviceKey.GetSubKeyNames())
+                            {
+                                var m = name.Match(instance);
+                                if (!m.Success) continue;
+                                using (var parameters = deviceKey.OpenSubKey(instance + @"\Device Parameters"))
+                                {
+                                    string p = parameters == null ? null : parameters.GetValue("PortName") as string;
+                                    if (!string.Equals(p, port, StringComparison.OrdinalIgnoreCase)) continue;
+                                    model = m.Groups[1].Value.ToUpperInvariant();
+                                    side = char.ToUpperInvariant(m.Groups[2].Value[0]);
+                                    return true;
+                                }
+                            }
+                        }
+                }
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+            return false;
+        }
+
+        // Called as CW is about to go out by the port (Msg, keyer, the key icon, Test) and when Options
+        // picks a port. Never holds the sending up: the radio is asked on the side, and anything to say
+        // comes a moment later.
+        internal async void CheckRadioUsbKeying()
+        {
+            if (_usbKeyingChecking) return;
+            string port = (Properties.Settings.Default.CwKeyPort ?? string.Empty).Trim();
+            bool rts = string.Equals(Properties.Settings.Default.CwKeyLine, "RTS", StringComparison.OrdinalIgnoreCase);
+            if (!CwByPort || port.Length == 0) return;
+            string settledKey = port + "|" + (rts ? "RTS" : "DTR");
+            if (_usbKeyingSettled.Contains(settledKey)) return;
+
+            _usbKeyingChecking = true;
+            try
+            {
+                if (!RadioUsbPortOf(port, out string model, out char side))
+                {
+                    _usbKeyingSettled.Add(settledKey);      // a keying cable of its own - nothing in a radio to set
+                    return;
+                }
+
+                string line = rts ? "RTS" : "DTR";
+                string key = model.Replace("-", string.Empty);
+                var radio = UsbKeyingRadios.FirstOrDefault(r => key.StartsWith(r.Key, StringComparison.Ordinal));
+                if (radio == null)
+                {
+                    _usbKeyingSettled.Add(settledKey);
+                    Log.Warn("USB keying: " + port + " is the " + model + "'s own USB port; no documented command to read its keying setting");
+                    HolyMessageBox.ShowWarning("HolyLogger cannot check your " + model + "'s USB keying from here.\n"
+                        + "In the radio's menu, set CW keying to " + port + "'s " + line + ".", "CW key", ActiveOwner(), fitLongestLine: true);
+                    return;
+                }
+
+                int wanted = (side == 'A' ? 1 : 3) + (rts ? 1 : 0);
+                string menu = radio.Path + " = " + radio.Values[wanted];
+
+                if (!Properties.Settings.Default.EnableOmniRigCAT || Rig == null)
+                {
+                    _usbKeyingSettled.Add(settledKey);
+                    HolyMessageBox.ShowWarning("HolyLogger cannot check your " + radio.Name + ": CAT is off.\n"
+                        + "In the radio's menu, set:\n" + menu, "CW key", ActiveOwner(), fitLongestLine: true);
+                    return;
+                }
+                if (!IsCatLive()) return;                    // not answering yet - asked again on the next send
+
+                string rigType = NormalizeRigType(Rig.RigType);
+                if (!VoiceModelKey(rigType).StartsWith(radio.Key, StringComparison.Ordinal))
+                {
+                    _usbKeyingSettled.Add(settledKey);
+                    HolyMessageBox.ShowWarning("HolyLogger cannot check your " + radio.Name + ": CAT talks to " + rigType + ".\n"
+                        + "In the " + radio.Name + "'s menu, set:\n" + menu, "CW key", ActiveOwner(), fitLongestLine: true);
+                    return;
+                }
+
+                string address = GetIcomCivAddress(rigType);
+                if (address == null) { Log.Warn("USB keying: no CI-V address for " + rigType); return; }
+                bool? echo = IcomEchoesCommands(rigType);
+
+                int now = await ReadUsbKeyingItem(radio.Item, address, echo);
+                Log.Warn("USB keying: " + radio.Name + " " + radio.Path + " = " + UsbKeyingName(radio, now) + ", wanted " + radio.Values[wanted]);
+                if (now < 0) return;                         // no answer - asked again on the next send
+                if (now == wanted) { _usbKeyingSettled.Add(settledKey); return; }
+
+                // USB SEND HOLDS THAT LINE: the radio refuses the same line twice.
+                int send = await ReadUsbKeyingItem(radio.SendItem, address, echo);
+                if (send == wanted)
+                {
+                    _usbKeyingSettled.Add(settledKey);
+                    string other = rts ? "DTR" : "RTS";
+                    OfferUploadServiceOptions("Your " + radio.Name + " already uses " + port + "'s " + line + " to go to transmit (USB SEND),\n"
+                        + "so CW cannot use it too.\n\nPress Open Options and choose " + other + " beside \"Key from\".",
+                        "CW key", o => o.GeneralItem);
+                    return;
+                }
+
+                bool yes = HolyMessageBox.ShowConfirm("Your " + radio.Name + " is not set to take CW from " + port + ".\n"
+                        + "Now:      " + radio.Values.ElementAtOrDefault(now) + "\n"
+                        + "Needed:  " + radio.Values[wanted] + "\n\nSet it now?",
+                    "CW key", HolyMsgType.Warning, ActiveOwner(), yesText: "Set it", noText: "Not now",
+                    yesBackground: "#2E7D32", yesForeground: "#FFFFFF", yesBorder: "#1B5E20", fitLongestLine: true);
+                _usbKeyingSettled.Add(settledKey);
+                if (!yes) return;
+
+                bool took = SendToRig(Rig, "FE FE " + address + " E0 1A 05 " + radio.Item + " " + wanted.ToString("00") + " FD", 0)
+                            && await ReadUsbKeyingItem(radio.Item, address, echo) == wanted;
+                Log.Warn("USB keying: " + radio.Name + " set to " + radio.Values[wanted] + " - " + (took ? "the radio took it" : "THE RADIO DID NOT TAKE IT"));
+                if (took)
+                    HolyMessageBox.ShowSuccess("Done. Your " + radio.Name + " now takes CW from " + port + ".", "CW key", ActiveOwner(), fitLongestLine: true);
+                else
+                    HolyMessageBox.ShowWarning("Your " + radio.Name + " did not take the change.\nIn the radio's menu, set:\n" + menu,
+                        "CW key", ActiveOwner(), fitLongestLine: true);
+            }
+            catch (Exception ex) { Log.Swallow(ex); }
+            finally { _usbKeyingChecking = false; }
+        }
+
+        static string UsbKeyingName(UsbKeyingRadio radio, int v)
+        {
+            return v < 0 ? "(no answer)" : v < radio.Values.Length ? radio.Values[v] : "(" + v + ")";
+        }
+
+        // Icom 1A 05 <item>: the answer FE FE E0 <radio> 1A 05 <item> <value> FD, after the echo when the
+        // radio echoes - the same reading as the Audio Messages' radio-input check.
+        async Task<int> ReadUsbKeyingItem(string item, string address, bool? echo)
+        {
+            string cmd = "1A 05 " + item;
+            int asked = cmd.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries).Length + 5;
+            int b = await AskRig(Rig, "FE FE " + address + " E0 " + cmd + " FD", (echo == false ? 0 : asked) + asked + 1, string.Empty, IcomValueAfter(cmd));
+            return b < 0 ? b : (b >> 4) * 10 + (b & 0x0F);
+        }
+
+        // The window he is looking at - Options while he picks the port there, else the main window.
+        Window ActiveOwner()
+        {
+            try
+            {
+                var active = Application.Current.Windows.OfType<Window>().FirstOrDefault(w => w.IsActive && w.IsVisible);
+                if (active != null) return active;
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+            return this;
+        }
+
     }
 }
