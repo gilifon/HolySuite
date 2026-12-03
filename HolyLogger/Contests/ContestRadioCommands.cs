@@ -339,6 +339,19 @@ namespace HolyLogger.Contests
                                 },
                                 OffOn("Transmit", "Speech processor", "PR0;", "PR1;")) },
 
+            // TS-480HX / TS-480SAT: "PC Control Command Reference for the TS-480HX/SAT" (2003/11/28,
+            // Kenwood Europe's support page). GT 000 off / 001 fast / 002 slow (not in FM). No notch command.
+            new MakerRadio { Names = new[] { "TS-480" }, Source = "from Kenwood's manual",
+                Commands = Join(OffOn("Preamp", "Preamp", "PA0;", "PA1;"), OffOn("Attenuator", "Attenuator", "RA00;", "RA01;"),
+                                new[]
+                                {
+                                    ("AGC", "AGC off", "GT000;"), ("AGC", "AGC fast", "GT001;"), ("AGC", "AGC slow", "GT002;"),
+                                    ("Noise", "Noise blanker off", "NB0;"), ("Noise", "Noise blanker on", "NB1;"),
+                                    ("Noise", "Noise reduction off", "NR0;"), ("Noise", "Noise reduction 1 on", "NR1;"), ("Noise", "Noise reduction 2 on", "NR2;"),
+                                    ("Noise", "Beat cancel off", "BC0;"), ("Noise", "Beat cancel 1 on", "BC1;"), ("Noise", "Beat cancel 2 on", "BC2;"),
+                                },
+                                OffOn("Transmit", "Speech processor", "PR0;", "PR1;")) },
+
             // ── ELECRAFT ── K3 / K3S / KX3 / KX2: "K3S-K3-KX3-KX2 Programmer's Reference G5".
             // Preamp 2 (KXV3B) left out: it needs an option and a per-band menu setting.
             new MakerRadio { Names = new[] { "Elecraft K3", "Elecraft KX3", "Elecraft KX2" }, Source = "from Elecraft's manual",
