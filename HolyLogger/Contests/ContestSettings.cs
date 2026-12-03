@@ -90,6 +90,11 @@ namespace HolyLogger.Contests
         public const string CopyGroup = "Copy QSO";
         public const string CopyTarget = "COPY-TARGET-LOG";
 
+        // CW DECODER TEXT (his request, 2026-12-03): ticked, while this contest's log is open every row of the
+        // CW decoder goes into a text file named after the contest (CwDecodeWindow, "the text to a file").
+        public const string CwDecoderGroup = "CW Decoder";
+        public const string SaveCwText = "SAVE-CW-DECODER-TEXT";
+
         // RADIO SETUP (his request, 2026-12-03, moved here from Options > General): the commands opening
         // this contest's log sends the radio on CAT (MainWindow.ApplyContestRadioSetup). The commands are
         // the radio's - the six FM ones and his own - kept once (ContestRadioCommands); WHICH of them this
@@ -126,6 +131,7 @@ namespace HolyLogger.Contests
             new ContestSettingField(UpLotwOnExit, "LoTW, when HolyLogger closes", ContestSettingInput.Choice, LotwOnExitChoices[0],
                 choices: LotwOnExitChoices, group: ServiceGroup),
             new ContestSettingField(CopyTarget, "Copy new QSOs into", ContestSettingInput.Choice, "0", group: CopyGroup),
+            new ContestSettingField(SaveCwText, "Save CW decoder text", ContestSettingInput.CheckBox, "false", group: CwDecoderGroup),
             new ContestSettingField(RadioBand, "Band", ContestSettingInput.Choice, ModeLeave, group: RadioGroup, column: 1),
             new ContestSettingField(RadioMode, "Mode", ContestSettingInput.Choice, ModeAuto, group: RadioGroup, column: 1),
             // The on/off tick sits to the left of the button (his call, 2026-12-03): ticked, the commands
@@ -398,5 +404,36 @@ namespace HolyLogger.Contests
             ContestSettingsCatalog.UpEqsl, ContestSettingsCatalog.UpQrz,
             ContestSettingsCatalog.UpClublog, ContestSettingsCatalog.UpLotwOnExit
         };
+    }
+    // THE LOG TABLE PER CONTEST (his design, 2026-12-03): which columns of the log table show while this
+    // contest's log is open, and in what order. Chosen in Contest Settings > Log Table (ContestLogTableWindow):
+    // HolyLogger's whole table on top with a tick per column, and below it only the ticked ones, dragged into
+    // place. Kept as a JSON list of the column names (their header text, as GridColumnLayout files them), left
+    // to right. Never chosen = the regular table, as the operator arranged it for every log.
+    // MainWindow.ApplyContestLogTable puts it on the table; a regular log gets its own layout back.
+    public static class ContestLogTable
+    {
+        public const string Group = "Log Table";
+        public const string Key = "LOG-TABLE";
+
+        public static List<string> Chosen(string contestId)
+        {
+            if (!ContestSettingsStore.TryGetSaved(contestId, Key, out string json)) return null;
+            return Parse(json);
+        }
+
+        public static List<string> Parse(string json)
+        {
+            if (string.IsNullOrWhiteSpace(json)) return null;
+            try
+            {
+                var list = JsonConvert.DeserializeObject<List<string>>(json);
+                return list != null && list.Count > 0 ? list : null;
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); return null; }
+        }
+
+        public static string ToValue(IEnumerable<string> columns) =>
+            columns == null ? string.Empty : JsonConvert.SerializeObject(columns.ToList());
     }
 }

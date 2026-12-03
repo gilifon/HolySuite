@@ -11475,6 +11475,9 @@ namespace HolyLogger
             if (_applyingLogColumnLayout || !_logColumnLayoutApplied || QSODataGrid == null) return;
             try
             {
+                // A contest's own table is on (ApplyContestLogTable): the regular layout stays as it was,
+                // and a drag moves the column in the contest's order instead.
+                if (_contestLogTableOn) { SaveContestLogTableOrder(); return; }
                 Properties.Settings.Default.LogColumnLayout = GridColumnLayout.Capture(QSODataGrid);
                 SettingsFlush.RequestSave();
             }

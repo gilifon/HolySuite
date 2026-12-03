@@ -75,6 +75,7 @@ namespace HolyLogger
                 ResetRstForMode();   // an RTTY/CW-only contest reports 599 whatever the mode box says
                 UpdateDup();
                 ApplyContestMacroSets(contest, onlyIfNotAllowed: startup);
+                ApplyContestLogTable(contest);
             }
             else if (AnyContestRemembered())
             {
@@ -382,6 +383,74 @@ namespace HolyLogger
                 return now != "SSB" && now != "CW" && now != "FM" && now != "AM";
             if (contestMode == "SSB") return now == "SSB" || now == "USB" || now == "LSB";
             return contestMode == now;
+        }
+
+        // -- THE LOG TABLE PER CONTEST (his design, 2026-12-03) - see Contests.ContestLogTable -------------------
+        //
+        // A contest with its own table: only its columns show, in its order. The regular layout is saved first
+        // and is not touched while the contest's is on - a drag in the table then changes the CONTEST's order
+        // (SaveLogColumnLayout). A regular log, or a contest without a choice, gets the regular layout back.
+        private bool _contestLogTableOn;
+
+        private void ApplyContestLogTable(Contests.Contest c)
+        {
+            var chosen = c == null ? null : Contests.ContestLogTable.Chosen(c.Id);
+            var shown = chosen == null || QSODataGrid == null ? new List<DataGridColumn>()
+                : chosen.Select(k => QSODataGrid.Columns.FirstOrDefault(col => GridColumnLayout.BaseHeader(col) == k))
+                        .Where(col => col != null && !IsIdColumn(col)).Distinct().ToList();
+            if (shown.Count == 0) { RestoreLogTable(); return; }
+            try
+            {
+                if (!_contestLogTableOn) SaveLogColumnLayout();   // the regular layout, to come back to
+                _contestLogTableOn = true;
+                _applyingLogColumnLayout = true;
+                var order = shown.Concat(QSODataGrid.Columns.Except(shown).OrderBy(col => col.DisplayIndex)).ToList();
+                for (int i = 0; i < order.Count; i++) order[i].DisplayIndex = i;
+                foreach (var col in QSODataGrid.Columns)
+                    if (!IsIdColumn(col)) col.Visibility = shown.Contains(col) ? Visibility.Visible : Visibility.Collapsed;
+            }
+            catch (Exception ex) { Log.Swallow(ex); }
+            finally { _applyingLogColumnLayout = false; }
+        }
+
+        private void RestoreLogTable()
+        {
+            if (!_contestLogTableOn || QSODataGrid == null) return;
+            _contestLogTableOn = false;
+            try
+            {
+                foreach (var col in QSODataGrid.Columns)
+                    if (!IsIdColumn(col)) col.Visibility = Visibility.Visible;
+            }
+            catch (Exception ex) { Log.Swallow(ex); }
+            ApplyLogColumnLayout();
+        }
+
+        private static bool IsIdColumn(DataGridColumn col) => GridColumnLayout.BaseHeader(col) == "Id";
+
+        // While a contest's own table is on, a column dragged in the log table moves it in the contest's order.
+        private void SaveContestLogTableOrder()
+        {
+            var c = Contests.ContestService.Active;
+            if (c == null || QSODataGrid == null) return;
+            var keys = QSODataGrid.Columns.Where(col => col.Visibility == Visibility.Visible && !IsIdColumn(col))
+                                          .OrderBy(col => col.DisplayIndex)
+                                          .Select(col => GridColumnLayout.BaseHeader(col)).ToList();
+            if (keys.Count > 0)
+                Contests.ContestSettingsStore.Save(c.Id, new Dictionary<string, string> { { Contests.ContestLogTable.Key, Contests.ContestLogTable.ToValue(keys) } });
+        }
+
+        // Contest Settings > Log Table > Choose…: the two tables. What he picks is saved with the rest on Save.
+        private void OpenContestLogTable(Window owner, Contests.Contest c)
+        {
+            var settings = owner as ContestSettingsWindow;
+            string pending = settings?.Pending(Contests.ContestLogTable.Key);
+            var chosen = pending != null ? Contests.ContestLogTable.Parse(pending) : Contests.ContestLogTable.Chosen(c.Id);
+            var rows = QSODataGrid == null ? new List<object>()
+                : QSODataGrid.Items.Cast<object>().Where(i => i != System.Windows.Data.CollectionView.NewItemPlaceholder).Take(40).ToList();
+            var win = new ContestLogTableWindow(c, QSODataGrid, rows, chosen) { Owner = owner ?? this };
+            if (win.ShowDialog() == true && win.Result != null && settings != null)
+                settings.SetPending(Contests.ContestLogTable.Key, Contests.ContestLogTable.ToValue(win.Result));
         }
 
         // 3. A contest whose Radio Setup has "Radio commands" ticked sends the radio on CAT the commands
@@ -719,6 +788,7 @@ namespace HolyLogger
                 {
                     ApplyContestWindows(contest);
                     ApplyContestMacroSets(contest, onlyIfNotAllowed: true);
+                    ApplyContestLogTable(contest);
                 }
             }
             catch (Exception ex) { Log.Swallow(ex); }
@@ -899,8 +969,12 @@ namespace HolyLogger
                 current[Contests.ContestSettingsCatalog.RadioSetup] = ContestRadioSetupOn(c) ? "true" : "false";
                 var actions = new Dictionary<string, Action<Window>>
                 {
-                    { Contests.ContestSettingsCatalog.RadioCommands, w => OpenContestRadioSetup(w, c) }
+                    { Contests.ContestSettingsCatalog.RadioCommands, w => OpenContestRadioSetup(w, c) },
+                    { Contests.ContestLogTable.Key, w => OpenContestLogTable(w, c) }
                 };
+                // LOG TABLE (his design, 2026-12-03): which columns this contest's log shows, and where.
+                fields.Add(new Contests.ContestSettingField(Contests.ContestLogTable.Key, "Columns",
+                    Contests.ContestSettingInput.Button, "Choose…", group: Contests.ContestLogTable.Group));
 
                 // MACROS (his request, 2026-12-03): a scrolling list with a tick per CW macro set there is now,
                 // then the one the log starts with. Never chosen for this contest: all ticked, starting with the
@@ -951,6 +1025,7 @@ namespace HolyLogger
             BackToSsbAfterContest();
             ResetRstForMode();   // the contest's 599 rule no longer applies
             RestoreMacroSetAfterContest();
+            RestoreLogTable();
         }
 
         // BACK TO SSB. A contest log can put the radio in FM (Sukkot, ApplyContestMode), and nothing

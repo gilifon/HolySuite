@@ -34,6 +34,12 @@ namespace HolyLogger
 
         public Dictionary<string, string> Values { get; private set; }
 
+        // VALUES A BUTTON'S OWN WINDOW CHOSE (Log Table, 2026-12-03): held here and saved with the rest on
+        // Save, dropped on Skip - so that window's OK is not a save behind the operator's back.
+        private readonly Dictionary<string, string> _pending = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        internal string Pending(string key) { return _pending.TryGetValue(key, out string v) ? v : null; }
+        internal void SetPending(string key, string value) { _pending[key] = value ?? string.Empty; }
+
         public ContestSettingsWindow(Contest contest, IList<ContestSettingField> fields,
             IDictionary<string, string> current, bool savedBefore,
             IDictionary<string, IList<KeyValuePair<string, string>>> choiceItems = null,
@@ -482,6 +488,7 @@ namespace HolyLogger
         private Dictionary<string, string> Collect()
         {
             var d = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var kv in _pending) d[kv.Key] = kv.Value;   // what a button's own window chose
             foreach (var kv in _inputs)
             {
                 switch (kv.Value)

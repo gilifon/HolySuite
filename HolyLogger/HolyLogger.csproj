@@ -233,6 +233,7 @@
     <Compile Include="Contests\ContestHeaderStore.cs" />
     <Compile Include="Contests\ContestSettings.cs" />
     <Compile Include="Contests\RulesCheck.cs" />
+    <Compile Include="ContestLogTableWindow.cs" />
     <Compile Include="ContestSettingsWindow.cs" />
     <Compile Include="ContestRulesCheckWindow.cs" />
     <Compile Include="Contests\ContestModels.cs" />
