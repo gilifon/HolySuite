@@ -84,6 +84,97 @@ namespace HolyLogger.Contests
         private static string Squash(string s) => new string((s ?? "").Where(ch => !char.IsWhiteSpace(ch)).ToArray());
     }
 
+    // ── THE COMMAND LIBRARY (his request, 2026-12-03) ─────────────────────────────────────────────
+    // "Most HolyLogger users will not be able to write a CAT command": Add Command offers ready-made
+    // commands for the radio instead. Stage 1 reads them out of the radio's own OmniRig file - the very
+    // commands OmniRig itself sends - so every radio OmniRig knows gets them at once. Stage 2 (owed) adds
+    // commands from the makers' manuals, radio by radio; never a guessed one.
+    public class LibraryCommand
+    {
+        public string Name { get; set; }       // what the operator picks, e.g. "Split off"
+        public string Command { get; set; }    // as typed in the window: "FE FE 98 E0 0F 00 FD" or "RT0;"
+        public string Source { get; set; }     // where it comes from, said beside it
+    }
+
+    public static class RadioCommandLibrary
+    {
+        // The OmniRig settings worth setting when a contest log opens, with plain names. Only fixed
+        // commands - a section that takes a value (a frequency, an offset) is not offered.
+        private static readonly (string Section, string Name)[] OmniRigOffered =
+        {
+            ("pmSplitOff", "Split off"), ("pmSplitOn", "Split on"),
+            ("pmVfoA", "VFO A"), ("pmVfoB", "VFO B"), ("pmVfoEqual", "VFO A = B"),
+            ("pmRitOff", "RIT off"), ("pmRit0", "Clear RIT"), ("pmXitOff", "XIT off"),
+        };
+
+        public static List<LibraryCommand> For(string radio)
+        {
+            var list = new List<LibraryCommand>();
+            string name = (radio ?? "").Trim();
+            if (name.Length == 0) return list;
+            try
+            {
+                string folder = ContestRadioCommands.OmniRigRigsFolder();
+                string file = folder == null ? null : Path.Combine(folder, name + ".ini");
+                if (file == null || !File.Exists(file)) return list;
+                var sections = ReadIni(file);
+                foreach (var (section, label) in OmniRigOffered)
+                {
+                    if (!sections.TryGetValue(section, out var keys)) continue;
+                    if (keys.ContainsKey("Value")) continue;   // takes a value: not a fixed command
+                    if (!keys.TryGetValue("Command", out string raw)) continue;
+                    string cmd = FromOmniRig(raw);
+                    if (cmd == null) continue;
+                    list.Add(new LibraryCommand { Name = label, Command = cmd, Source = "from OmniRig" });
+                }
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+            return list;
+        }
+
+        // OmniRig writes a text command in brackets - "(RT0;)" - and bytes as hex with dots between
+        // groups - "FEFE98E0.0F00.FD". The window writes them "RT0;" and "FE FE 98 E0 0F 00 FD".
+        private static string FromOmniRig(string raw)
+        {
+            string s = (raw ?? "").Trim();
+            if (s.Length == 0) return null;
+            if (s.StartsWith("(") && s.EndsWith(")"))
+            {
+                string text = s.Substring(1, s.Length - 2);
+                return text.Length > 0 && text.All(ch => char.IsLetterOrDigit(ch) || ch == ';' || ch == ' ') ? text : null;
+            }
+            string hex = s.Replace(".", "").Replace(" ", "");
+            if (hex.Length == 0 || hex.Length % 2 != 0 || !hex.All(Uri.IsHexDigit)) return null;
+            var bytes = new List<string>();
+            for (int i = 0; i < hex.Length; i += 2) bytes.Add(hex.Substring(i, 2).ToUpperInvariant());
+            return string.Join(" ", bytes);
+        }
+
+        // [section] -> key -> value. A section written twice (some files have [pmRit0] twice): the
+        // first one counts. Lines starting with ';' are comments ("not supported").
+        private static Dictionary<string, Dictionary<string, string>> ReadIni(string file)
+        {
+            var all = new Dictionary<string, Dictionary<string, string>>(StringComparer.OrdinalIgnoreCase);
+            Dictionary<string, string> cur = null;
+            foreach (string line in File.ReadAllLines(file))
+            {
+                string t = line.Trim();
+                if (t.Length == 0 || t.StartsWith(";")) continue;
+                if (t.StartsWith("[") && t.EndsWith("]"))
+                {
+                    string sec = t.Substring(1, t.Length - 2);
+                    if (all.ContainsKey(sec)) { cur = null; continue; }
+                    cur = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                    all[sec] = cur;
+                    continue;
+                }
+                int eq = t.IndexOf('=');
+                if (cur != null && eq > 0) cur[t.Substring(0, eq).Trim()] = t.Substring(eq + 1).Trim();
+            }
+            return all;
+        }
+    }
+
     // One of the operator's own commands: his name for it, and the command (same form as the six).
     public class RadioOwnCommand
     {

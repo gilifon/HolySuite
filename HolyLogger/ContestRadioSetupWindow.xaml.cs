@@ -31,6 +31,7 @@ namespace HolyLogger
         private readonly Contest _contest;
         private readonly HashSet<string> _send;
         private bool _loadingTicks;
+        private readonly bool _vhf;   // a 2m/70cm contest: the six FM commands are shown
 
         // Offered in the Radio box: for a 2m/70cm contest, radios that work on 2m and/or 70cm
         // (ContestRadioCommands.VhfUhfRadios); for any other contest, every radio OmniRig has a file for.
@@ -48,6 +49,11 @@ namespace HolyLogger
             InitializeComponent();
             Owner = owner;
             _sendNow = sendNow;
+            _vhf = vhfOnly;
+            // The six are FM things (FM wide, simplex, tone...): hidden for any other contest, where they
+            // mean nothing (his call, 2026-12-03). Its commands come from Add Command.
+            if (!vhfOnly)
+                foreach (UIElement el in CommandsPanel.Children) el.Visibility = Visibility.Collapsed;
             if (contest != null)
             {
                 Title = "Special Radio Commands — " + contest.Name;
@@ -235,16 +241,51 @@ namespace HolyLogger
             }
         }
 
+        // ADD COMMAND OFFERS A LIST (his request, 2026-12-03: "most users will not be able to write a
+        // command"): the ready-made commands for the radio shown (RadioCommandLibrary), then "Type my
+        // own command…" for the experts. A picked one comes in with its name and command filled in and
+        // its Send tick on. One already added is shown greyed.
         private void BtnAddCommand_Click(object sender, RoutedEventArgs e)
         {
             if (_shown == null) return;
+            var menu = new ContextMenu { PlacementTarget = BtnAddCommand,
+                                         Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
+            var have = new HashSet<string>((_shown.Own ?? new List<RadioOwnCommand>()).Select(o => (o.Name ?? "").Trim()),
+                                           StringComparer.OrdinalIgnoreCase);
+            foreach (var lib in RadioCommandLibrary.For(ShownRadio))
+            {
+                var l = lib;
+                var item = new MenuItem
+                {
+                    Header = l.Name + "   (" + l.Source + ")",
+                    FontSize = 16,
+                    IsEnabled = !have.Contains(l.Name),
+                    ToolTip = l.Command
+                };
+                item.Click += (s, a) => AddOwn(l.Name, l.Command, tick: true);
+                menu.Items.Add(item);
+            }
+            if (menu.Items.Count > 0) menu.Items.Add(new Separator());
+            var mine = new MenuItem { Header = "Type my own command…", FontSize = 16 };
+            mine.Click += (s, a) => AddOwn("", "", tick: false);
+            menu.Items.Add(mine);
+            menu.IsOpen = true;
+        }
+
+        private void AddOwn(string name, string command, bool tick)
+        {
+            if (_shown == null) return;
             if (_shown.Own == null) _shown.Own = new List<RadioOwnCommand>();
-            _shown.Own.Add(new RadioOwnCommand());
+            _shown.Own.Add(new RadioOwnCommand { Name = name, Command = command });
+            if (tick) _send.Add(ContestRadioCommands.SelectionKey(ShownRadio, RadioCommandSet.OwnKey(name)));
             BuildOwnRows();
-            // Straight into the new name box.
-            var last = OwnPanel.Children.OfType<Grid>().LastOrDefault();
-            var box = last?.Children.OfType<TextBox>().FirstOrDefault();
-            if (box != null) Dispatcher.BeginInvoke(new Action(() => box.Focus()), System.Windows.Threading.DispatcherPriority.Input);
+            // A command of his own: straight into its name box.
+            if (name.Length == 0)
+            {
+                var last = OwnPanel.Children.OfType<Grid>().LastOrDefault();
+                var box = last?.Children.OfType<TextBox>().FirstOrDefault();
+                if (box != null) Dispatcher.BeginInvoke(new Action(() => box.Focus()), System.Windows.Threading.DispatcherPriority.Input);
+            }
         }
 
         // His name for a command: letters, digits, space and - _ . ( ) / + - not '|', which the ticks use.
@@ -357,7 +398,8 @@ namespace HolyLogger
                 _sets.Add(_shown);
             }
             CommandsPanel.DataContext = _shown;
-            TB_RadioNote.Text = !isNew ? ""
+            TB_RadioNote.Text = !_vhf ? "Press Add Command to pick from this radio's commands."
+                : !isNew ? ""
                 : fromList ? "Filled in from HolyLogger's own list for this radio. Check them with Send now."
                 : "No commands kept for this radio yet. Type them here; empty ones are not sent.";
             LoadTicksAndOwn();
