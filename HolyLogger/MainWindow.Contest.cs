@@ -1604,9 +1604,32 @@ namespace HolyLogger
             {
                 TextBox first = emptyReceived.Concat(emptySent).First();
                 try { first.Focus(); } catch (Exception swallowed) { Log.Swallow(swallowed); }
+                return false;
             }
-            return logItAnyway;
+
+            // AND THE COPY-TARGET LOG? (his request, 2026-12-03). A QSO saved with part of its exchange
+            // missing may be one he does not want in his other log too, so when this log copies its
+            // QSOs, he is asked. Only asked here, after "Log it anyway" - a full QSO is copied as always.
+            try
+            {
+                long? target = dal.GetCopyTargetLogId(dal.ActiveLogId);
+                // Never asked about a contest log: QSOs are never copied into one (CopyQsoToTargetIfConfigured).
+                if (target.HasValue && target.Value > 0 && target.Value != dal.ActiveLogId
+                    && string.IsNullOrWhiteSpace(dal.GetLogEventType(target.Value)))
+                {
+                    string targetName = (dal.GetLogName(target.Value) ?? string.Empty).Trim();
+                    bool copyToo = HolyMessageBox.ShowConfirm(
+                        "Copy this QSO to the log **" + (targetName.Length > 0 ? targetName : "it copies to") + "** too?",
+                        "Copy to the other log", HolyMsgType.Info, this, 0, "Copy it too", "Only this log");
+                    _skipCopyForThisAdd = !copyToo;
+                }
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+            return true;
         }
+
+        // Set by the question above for the one Add that asked it; AddBtn_Click clears it each time.
+        private bool _skipCopyForThisAdd;
 
         internal bool ContestNotesOkBeforeSave()
         {

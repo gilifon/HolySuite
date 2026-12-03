@@ -2224,6 +2224,7 @@ namespace HolyLogger
             // again unless something names itself.
             string requestedBy = _addRequestedBy ?? "the Add button";
             _addRequestedBy = null;
+            _skipCopyForThisAdd = false;   // only the empty-exchange question below can set it
 
             // Work that runs only after the callsign box is empty again - see the end of this method.
             var afterTyping = new List<Action>();
@@ -2359,7 +2360,9 @@ namespace HolyLogger
                     if (LastQSO != null) qso.id = LastQSO.id;
 
                     // Copy-to-log: mirror this QSO into the active log's copy-target, if configured.
-                    CopyLoggedQsoToTargetLog(LastQSO);
+                    // Not when he said "Only this log" for a QSO saved with an empty exchange box.
+                    if (!_skipCopyForThisAdd) CopyLoggedQsoToTargetLog(LastQSO);
+                    else Log.Warn("QSO " + (qso.DXCall ?? "?") + " not copied to the copy-target log: he chose Only this log (empty exchange box)");
                     SaveLap("copy to log");
 
                     // Tell the other programs, on every broadcast line the operator ticked in the UDP
