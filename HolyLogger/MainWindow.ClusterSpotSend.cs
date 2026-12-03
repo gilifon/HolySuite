@@ -113,7 +113,7 @@ namespace HolyLogger
 
                     await ExpectClusterLineAsync(
                         reader,
-                        line => IsSpotConfirmationLine(line, spotterCallsign, dxCallsign, frequency),
+                        line => SpotText.IsSpotConfirmationLine(line, spotterCallsign, dxCallsign, frequency),
                         new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
                         {
                             { "command error", "The cluster rejected the spot command." },
@@ -127,7 +127,7 @@ namespace HolyLogger
             }
             catch (Exception ex)
             {
-                throw new InvalidOperationException(ex.Message + BuildSpotDevelopmentDetails(spotCommand, clusterLines), ex);
+                throw new InvalidOperationException(ex.Message + SpotText.BuildSpotDevelopmentDetails(spotCommand, clusterLines), ex);
             }
         }
 

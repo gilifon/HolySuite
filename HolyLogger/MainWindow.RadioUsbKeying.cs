@@ -242,7 +242,7 @@ namespace HolyLogger
         async Task<int> KenwoodIdOf(string rigType)
         {
             if (_kenwoodIds.TryGetValue(rigType ?? string.Empty, out int known)) return known;
-            int id = await AskRig(Rig, "ID;", 0, ";", AsciiNumberAfter("ID"));
+            int id = await AskRig(Rig, "ID;", 0, ";", RadioAnswers.AsciiNumberAfter("ID"));
             if (id >= 0) _kenwoodIds[rigType] = id;
             return id;
         }
@@ -292,7 +292,7 @@ namespace HolyLogger
                 {
                     string cmd = "1A 05 " + (item ?? radio.Item);
                     int asked = cmd.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries).Length + 5;
-                    var raw = IcomValueAfter(cmd);
+                    var raw = RadioAnswers.IcomValueAfter(cmd);
                     s.Read = "FE FE " + address + " E0 " + cmd + " FD";
                     s.Length = (echo == false ? 0 : asked) + asked + 1;
                     s.End = string.Empty;
@@ -305,7 +305,7 @@ namespace HolyLogger
                 {
                     string ask = radio.Ask.TrimEnd(';');
                     s.Read = radio.Ask; s.Length = 0; s.End = ";";
-                    s.Parse = AsciiNumberAfter(ask);
+                    s.Parse = RadioAnswers.AsciiNumberAfter(ask);
                     s.Write = v => ask + v + ";";
                     s.Wanted = rts ? radio.Rts : radio.Dtr;
                     break;

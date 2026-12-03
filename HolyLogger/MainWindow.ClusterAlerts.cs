@@ -172,10 +172,10 @@ namespace HolyLogger
                 ? (clusterPreLiveScaleBandFilterMode ?? "PreSelected")
                 : (Properties.Settings.Default.ClusterBandFilterMode ?? "PreSelected");
             if (string.Equals(mode, "All", StringComparison.OrdinalIgnoreCase)) return true;
-            string band = NormalizeClusterBandKey(item.BandText);
+            string band = ClusterBands.NormalizeClusterBandKey(item.BandText);
             if (string.Equals(mode, "Active", StringComparison.OrdinalIgnoreCase))
             {
-                string active = NormalizeClusterBandKey(TB_Band != null ? TB_Band.Text : string.Empty);
+                string active = ClusterBands.NormalizeClusterBandKey(TB_Band != null ? TB_Band.Text : string.Empty);
                 return !string.IsNullOrWhiteSpace(active) && string.Equals(active, band, StringComparison.OrdinalIgnoreCase);
             }
             return GetEnabledClusterBands().Contains(band);
@@ -241,10 +241,10 @@ namespace HolyLogger
                 ? (clusterPreLiveScaleBandFilterMode ?? "PreSelected")
                 : (Properties.Settings.Default.ClusterBandFilterMode ?? "PreSelected");
             if (string.Equals(mode, "All", StringComparison.OrdinalIgnoreCase)) return true;
-            string band = NormalizeClusterBandKey(item.BandText);
+            string band = ClusterBands.NormalizeClusterBandKey(item.BandText);
             if (string.Equals(mode, "Active", StringComparison.OrdinalIgnoreCase))
             {
-                string active = NormalizeClusterBandKey(TB_Band != null ? TB_Band.Text : string.Empty);
+                string active = ClusterBands.NormalizeClusterBandKey(TB_Band != null ? TB_Band.Text : string.Empty);
                 return !string.IsNullOrWhiteSpace(active) && string.Equals(active, band, StringComparison.OrdinalIgnoreCase);
             }
             return GetEnabledClusterBands().Contains(band);

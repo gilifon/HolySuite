@@ -80,7 +80,7 @@ namespace HolyLogger
         internal static string GetBandColor(string band)
         {
             var colors = GetBandColors();
-            string key = NormalizeClusterBandKey(band);
+            string key = ClusterBands.NormalizeClusterBandKey(band);
             if (!string.IsNullOrEmpty(key) && colors.TryGetValue(key, out string c)) return c;
             return "#FF6600";
         }

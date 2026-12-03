@@ -289,7 +289,7 @@ namespace HolyLogger
 
                 if (RadioName.VoiceModelKey(NormalizeRigType(rig.RigType)).StartsWith("TS590", StringComparison.Ordinal))
                 {
-                    int id = await AskRig(rig, "ID;", 0, ";", AsciiNumberAfter("ID"));
+                    int id = await AskRig(rig, "ID;", 0, ";", RadioAnswers.AsciiNumberAfter("ID"));
                     if (id == 21) { result.Radio = "TS-590S"; result.Settings = KenwoodBeepMix("068", "Menu 68, External AF output beep mix"); }
                     else if (id == 23) { result.Radio = "TS-590SG"; result.Settings = KenwoodBeepMix("075", "Menu 75, Mixing beep tones for ACC2/USB audio output"); }
                     else result.Why = "The radio did not say whether it is a TS-590S or a TS-590SG, so nothing will be sent.";
@@ -304,7 +304,7 @@ namespace HolyLogger
                 // file of its own for it and a file made for another Kenwood could carry the name.
                 if (RadioName.VoiceModelKey(NormalizeRigType(rig.RigType)).StartsWith("TS890", StringComparison.Ordinal))
                 {
-                    int id = await AskRig(rig, "ID;", 0, ";", AsciiNumberAfter("ID"));
+                    int id = await AskRig(rig, "ID;", 0, ";", RadioAnswers.AsciiNumberAfter("ID"));
                     if (id == 24)
                     {
                         result.Radio = "TS-890S";
@@ -319,7 +319,7 @@ namespace HolyLogger
                                 Ask = "EX00711;",
                                 AskLength = 0,
                                 AskEnd = ";",
-                                ValueIn = AsciiNumberAfter("EX00711 "),
+                                ValueIn = RadioAnswers.AsciiNumberAfter("EX00711 "),
                             },
                         };
                     }
@@ -365,25 +365,10 @@ namespace HolyLogger
                     Ask = "FE FE " + address + " E0 1A 05 " + item + " FD",
                     AskLength = (echo == false ? 0 : 9) + 10,
                     AskEnd = string.Empty,
-                    ValueIn = IcomValueOf(item),
+                    ValueIn = RadioAnswers.IcomValueOf(item),
                 });
             }
             return plan;
-        }
-
-        // The answer FE FE E0 <radio> 1A 05 i1 i2 dd FD - E0 in the TO place tells it from the echo.
-        static Func<byte[], int> IcomValueOf(string item)
-        {
-            string[] two = item.Split(' ');
-            byte i1 = Convert.ToByte(two[0], 16), i2 = Convert.ToByte(two[1], 16);
-            return b =>
-            {
-                for (int i = 0; i + 9 < b.Length; i++)
-                    if (b[i] == 0xFE && b[i + 1] == 0xFE && b[i + 2] == 0xE0 && b[i + 4] == 0x1A && b[i + 5] == 0x05
-                        && b[i + 6] == i1 && b[i + 7] == i2 && b[i + 9] == 0xFD)
-                        return b[i + 8];
-                return -1;
-            };
         }
 
         static System.Collections.Generic.List<PcSoundSetting> KenwoodBeepMix(string menu, string name)
@@ -399,20 +384,8 @@ namespace HolyLogger
                     Ask = "EX" + menu + "0000;",
                     AskLength = 0,
                     AskEnd = ";",
-                    ValueIn = AsciiNumberAfter("EX" + menu + "0000"),
+                    ValueIn = RadioAnswers.AsciiNumberAfter("EX" + menu + "0000"),
                 },
-            };
-        }
-
-        // The number written after `prefix` and before ";" in a Kenwood answer, or -1.
-        static Func<byte[], int> AsciiNumberAfter(string prefix)
-        {
-            var pattern = new System.Text.RegularExpressions.Regex(System.Text.RegularExpressions.Regex.Escape(prefix) + @"(\d+);");
-            return b =>
-            {
-                var m = pattern.Match(System.Text.Encoding.ASCII.GetString(b));
-                int value;
-                return m.Success && int.TryParse(m.Groups[1].Value, out value) ? value : -1;
             };
         }
 
@@ -539,7 +512,7 @@ namespace HolyLogger
                 if (mode != PM_CW_U && mode != PM_CW_L) return;
 
                 // Kenwood and Yaesu: their own words, answered in text ending ";" (see AsciiFilterFamily).
-                _asciiFilterFamily = AsciiFilterFamily(rigType);
+                _asciiFilterFamily = RadioAnswers.AsciiFilterFamily(rigType);
                 if (_asciiFilterFamily != null)
                 {
                     if (_cwPitchToRadio) { SendCwPitchAscii(_asciiFilterFamily); return; }
@@ -580,18 +553,6 @@ namespace HolyLogger
         static readonly int[] FtdxCwWidth = { 0, 50, 100, 150, 200, 250, 300, 350, 400, 450, 500, 600, 800, 1200, 1400, 1700, 2000, 2400, 3000 };
         static readonly int[] Ft991CwWidth = { 0, 50, 100, 150, 200, 250, 300, 350, 400, 450, 500, 800, 1200, 1400, 1700, 2000, 2400, 3000 };
         volatile string _asciiFilterFamily;
-
-        // TS590 / TS890 / TS990 / FTDX / FT991, or null for a radio whose guide was not read for this.
-        static string AsciiFilterFamily(string rigType)
-        {
-            string n = System.Text.RegularExpressions.Regex.Replace(rigType ?? string.Empty, "[^A-Za-z0-9]", string.Empty).ToUpperInvariant();
-            if (n.StartsWith("TS590")) return "TS590";
-            if (n.StartsWith("TS890")) return "TS890";
-            if (n.StartsWith("TS990")) return "TS990";
-            if (n.StartsWith("FTDX10")) return "FTDX";      // FTDX10 and FTDX101 alike
-            if (n.StartsWith("FT991") || n.StartsWith("FT891")) return "FT991";
-            return null;
-        }
 
         // His pitch to the radio, as SendCwPitchToRadio does for the Icoms.
         void SendCwPitchAscii(string family)
@@ -644,14 +605,14 @@ namespace HolyLogger
                 if (b[i] != 0xFE || b[i + 1] != 0xFE || b[i + 2] != 0xE0) continue;
                 if (b[i + 4] == 0x1A && b[i + 5] == 0x03 && b[i + 7] == 0xFD)
                 {
-                    int d = Bcd(b[i + 6]);
+                    int d = RadioAnswers.Bcd(b[i + 6]);
                     int hz = d < 0 ? 0 : d <= 9 ? (d + 1) * 50 : d <= 40 ? 600 + (d - 10) * 100 : 0;
                     if (hz > 0) Dispatcher.BeginInvoke(new Action(() => { if (cwDecodeWindow != null) cwDecodeWindow.RadioFilter(hz); }));
                     return;
                 }
                 if (i + 8 < b.Length && b[i + 4] == 0x14 && b[i + 5] == 0x09 && b[i + 8] == 0xFD)
                 {
-                    int hi = Bcd(b[i + 6]), lo = Bcd(b[i + 7]);
+                    int hi = RadioAnswers.Bcd(b[i + 6]), lo = RadioAnswers.Bcd(b[i + 7]);
                     int level = hi < 0 || lo < 0 ? -1 : hi * 100 + lo;
                     if (level < 0 || level > 255) return;
                     int pitch = (int)(Math.Round((300 + level * 600 / 255.0) / 5) * 5);
@@ -659,13 +620,6 @@ namespace HolyLogger
                     return;
                 }
             }
-        }
-
-        // Two decimal digits in one byte, or -1 when it is not that.
-        static int Bcd(byte value)
-        {
-            int high = value >> 4, low = value & 0x0F;
-            return high > 9 || low > 9 ? -1 : high * 10 + low;
         }
 
         /// <summary>The radio's dial in Hz, for the filter waterfall's ruler; 0 when there is no radio.</summary>

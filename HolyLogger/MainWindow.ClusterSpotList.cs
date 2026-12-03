@@ -69,7 +69,7 @@ namespace HolyLogger
                     .Where(s => !(IsClusterBandEnabled(s.BandText) && IsClusterModeEnabled(s.Mode) &&
                                   IsClusterSpotSourceEnabled(s.SpotSource) &&
                                   (!lotwOnly || s.IsLotwUser)))
-                    .GroupBy(s => (s.DXCallsign ?? string.Empty).Trim().ToUpperInvariant() + "|" + NormalizeClusterBandKey(s.BandText))
+                    .GroupBy(s => (s.DXCallsign ?? string.Empty).Trim().ToUpperInvariant() + "|" + ClusterBands.NormalizeClusterBandKey(s.BandText))
                     .Select(g => g.OrderByDescending(x => x.UnixTime).First())
                     .OrderByDescending(s => s.UnixTime)
                     .ToList();   // NO CAP (user, 2026-10-25): every alert is seen; the strip scrolls instead
@@ -97,7 +97,7 @@ namespace HolyLogger
                 // A watched call is exempt from THAT second pass: it must not be dropped because someone
                 // else was spotted on the same frequency a minute later.
                 collapsed = ordered
-                    .GroupBy(s => (s.DXCallsign ?? string.Empty).Trim().ToUpperInvariant() + "|" + NormalizeClusterBandKey(s.BandText))
+                    .GroupBy(s => (s.DXCallsign ?? string.Empty).Trim().ToUpperInvariant() + "|" + ClusterBands.NormalizeClusterBandKey(s.BandText))
                     .Select(g => g.First())
                     .GroupBy(s => s.IsAlertCallsign
                         ? "_W" + s.SpotKey                                            // watch list -> always its own group
@@ -266,7 +266,7 @@ namespace HolyLogger
                             Freq = freqMhz > 0 ? freqMhz.ToString("0.###", CultureInfo.InvariantCulture) : (spot.FreqText ?? string.Empty),
                             Mode = spot.Mode ?? string.Empty,
                             Color = GetBandColor(spot.BandText ?? string.Empty),
-                            Band = NormalizeClusterBandKey(spot.BandText),
+                            Band = ClusterBands.NormalizeClusterBandKey(spot.BandText),
                             IsOnFrequency = spot.IsOnFrequency
                         });
                     }

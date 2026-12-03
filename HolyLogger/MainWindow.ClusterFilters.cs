@@ -204,42 +204,6 @@ namespace HolyLogger
             Properties.Settings.Default.Save();
         }
 
-        private static string NormalizeClusterBandKey(string bandText)
-        {
-            string b = (bandText ?? string.Empty).Trim().ToUpperInvariant();
-            if (string.IsNullOrWhiteSpace(b))
-                return string.Empty;
-
-            // 2m IS the cluster's VHF band, and must be said so BEFORE the plain "<digits>M" rule
-            // below turns it into "2" - a key no colour and no band checkbox has. That left the Radio
-            // Control Panel's 2m button wearing the fallback orange while the cluster showed the same
-            // band green (#5EFFA0), and a spot whose band arrived as "2m" matched no band filter at
-            // all. 6m and 4m stay as they are: 6 is a cluster band of its own, and 4m is not a cluster
-            // band at all (the panel paints it white, like 8m).
-            if (b == "2M")
-                return "VHF";
-
-            if (Regex.IsMatch(b, "^\\d+M$"))
-                return b.Substring(0, b.Length - 1);
-
-            if (Regex.IsMatch(b, "^\\d+$"))
-                return b;
-
-            if (b == "VHF" || b == "UHF" || b == "SHF")
-                return b;
-
-            if (b == "2M" || b == "4M" || b == "6M")
-                return b.Substring(0, b.Length - 1);
-
-            if (b == "70CM")
-                return "UHF";
-
-            if (b.EndsWith("CM", StringComparison.Ordinal))
-                return "SHF";
-
-            return b;
-        }
-
         // The label next to the Active Band button: the current band (green when Active mode is selected,
         // gray otherwise), or a red "out of band" when the radio frequency is outside every ham band — so
         // an empty Active-band table is always self-explanatory instead of looking like a bug.
@@ -281,7 +245,7 @@ namespace HolyLogger
 
         private string FormatClusterBandDisplay(string bandText)
         {
-            string normalized = NormalizeClusterBandKey(bandText);
+            string normalized = ClusterBands.NormalizeClusterBandKey(bandText);
             if (string.IsNullOrWhiteSpace(normalized))
             {
                 return string.Empty;
@@ -292,14 +256,14 @@ namespace HolyLogger
 
         private bool IsClusterBandEnabled(string bandText)
         {
-            string normalized = NormalizeClusterBandKey(bandText);
+            string normalized = ClusterBands.NormalizeClusterBandKey(bandText);
             if (string.IsNullOrWhiteSpace(normalized))
                 return true;
 
             // While the mouse is hovering a band checkbox, momentarily show ONLY that band's spots,
             // overriding whatever filter mode/selection is normally in effect.
             if (!string.IsNullOrEmpty(_clusterHoverBandOverride))
-                return string.Equals(NormalizeClusterBandKey(_clusterHoverBandOverride), normalized, StringComparison.OrdinalIgnoreCase);
+                return string.Equals(ClusterBands.NormalizeClusterBandKey(_clusterHoverBandOverride), normalized, StringComparison.OrdinalIgnoreCase);
 
             string mode = Properties.Settings.Default.ClusterBandFilterMode ?? "PreSelected";
 
@@ -308,12 +272,12 @@ namespace HolyLogger
 
             if (string.Equals(mode, "Active", StringComparison.OrdinalIgnoreCase))
             {
-                string active = NormalizeClusterBandKey(TB_Band != null ? TB_Band.Text : string.Empty);
+                string active = ClusterBands.NormalizeClusterBandKey(TB_Band != null ? TB_Band.Text : string.Empty);
                 // Out of band under Live Scale: keep showing the NEAREST band's spots (so the list can
                 // park at that band's edge) instead of emptying.
                 if (string.IsNullOrWhiteSpace(active) && clusterLiveScaleOn
                     && TryClusterNearestBandEdge(ClusterVfoMhz(), out _, out string edgeBand))
-                    active = NormalizeClusterBandKey(edgeBand);
+                    active = ClusterBands.NormalizeClusterBandKey(edgeBand);
                 return !string.IsNullOrWhiteSpace(active) && string.Equals(active, normalized, StringComparison.OrdinalIgnoreCase);
             }
 
@@ -402,22 +366,6 @@ namespace HolyLogger
             return enabled.Contains(normalized);
         }
 
-        // ---- Spot Source ------------------------------------------------------------------
-        // HolyCluster feeds four collectors into one stream: the DX-cluster telnet servers plus the
-        // POTA, SOTA and WWFF web sites. Only the last three are tagged in the feed (a "type" of
-        // "pota"/"sota"/"wwff"); an untagged spot came off telnet. The operator picks which of the
-        // four he wants to see, and at least one is always on - see ClusterSettingsWindow.
-
-        internal static readonly string[] ClusterSpotSourceOptions = { "telnet", "pota", "sota", "wwff" };
-
-        // Anything the feed sends that is not one of the three tags is treated as a telnet spot,
-        // so an unknown future tag still shows up rather than vanishing.
-        private static string NormalizeClusterSpotSource(string typeText)
-        {
-            string t = (typeText ?? string.Empty).Trim().ToLowerInvariant();
-            return (t == "pota" || t == "sota" || t == "wwff") ? t : "telnet";
-        }
-
         private string _enabledSpotSourcesRaw;
         private HashSet<string> _enabledSpotSourcesCache;
 
@@ -430,12 +378,12 @@ namespace HolyLogger
             var set = new HashSet<string>(
                 raw.Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries)
                    .Select(v => v.Trim().ToLowerInvariant())
-                   .Where(v => ClusterSpotSourceOptions.Contains(v)),
+                   .Where(v => ClusterBands.ClusterSpotSourceOptions.Contains(v)),
                 StringComparer.OrdinalIgnoreCase);
 
             // An empty or corrupt setting would hide every spot, so it falls back to all four.
             if (set.Count == 0)
-                set = new HashSet<string>(ClusterSpotSourceOptions, StringComparer.OrdinalIgnoreCase);
+                set = new HashSet<string>(ClusterBands.ClusterSpotSourceOptions, StringComparer.OrdinalIgnoreCase);
 
             _enabledSpotSourcesRaw = raw;
             _enabledSpotSourcesCache = set;
@@ -450,10 +398,10 @@ namespace HolyLogger
                 (enabled ?? Enumerable.Empty<string>()).Select(v => (v ?? string.Empty).Trim().ToLowerInvariant()),
                 StringComparer.OrdinalIgnoreCase);
             if (set.Count == 0)
-                set = new HashSet<string>(ClusterSpotSourceOptions, StringComparer.OrdinalIgnoreCase);
+                set = new HashSet<string>(ClusterBands.ClusterSpotSourceOptions, StringComparer.OrdinalIgnoreCase);
 
             Properties.Settings.Default.ClusterSpotSources =
-                string.Join(",", ClusterSpotSourceOptions.Where(o => set.Contains(o)));
+                string.Join(",", ClusterBands.ClusterSpotSourceOptions.Where(o => set.Contains(o)));
             Properties.Settings.Default.Save();
 
             // The whole 1500-spot buffer is re-filtered, so the table reacts to the click at once
@@ -463,7 +411,7 @@ namespace HolyLogger
 
         private bool IsClusterSpotSourceEnabled(string spotSource)
         {
-            return GetEnabledClusterSpotSources().Contains(NormalizeClusterSpotSource(spotSource));
+            return GetEnabledClusterSpotSources().Contains(ClusterBands.NormalizeClusterSpotSource(spotSource));
         }
     }
 }

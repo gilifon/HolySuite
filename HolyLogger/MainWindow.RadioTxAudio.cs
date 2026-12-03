@@ -108,43 +108,6 @@ namespace HolyLogger
             public string IcomCmd = "1A 05";   // the command its menu items sit under (IC-7200: 1A 03)
         }
 
-        // The value in an Icom answer FE FE E0 <radio> <cmd and item bytes> <value> FD - E0 in the TO place
-        // tells it from the echo. For any command form, not only 1A 05 <two bytes>.
-        static Func<byte[], int> IcomValueAfter(string cmdAndItem)
-        {
-            string[] parts = cmdAndItem.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
-            var want = new byte[parts.Length];
-            for (int k = 0; k < parts.Length; k++) want[k] = Convert.ToByte(parts[k], 16);
-            return b =>
-            {
-                for (int i = 0; i + 5 + want.Length < b.Length; i++)
-                {
-                    if (b[i] != 0xFE || b[i + 1] != 0xFE || b[i + 2] != 0xE0) continue;
-                    bool same = true;
-                    for (int k = 0; k < want.Length && same; k++) same = b[i + 4 + k] == want[k];
-                    if (same && b[i + 5 + want.Length] == 0xFD) return b[i + 4 + want.Length];
-                }
-                return -1;
-            };
-        }
-
-        // Kenwood MS answers, spelled out for the log and the messages.
-        static string Ts890Ms(int v)
-        {
-            string[] front = { "OFF", "Microphone" }, rear = { "OFF", "ACC 2", "USB Audio", "LAN" };
-            int f = v / 10, r = v % 10;
-            return "front " + (f < front.Length ? front[f] : f.ToString()) + ", rear " + (r < rear.Length ? rear[r] : r.ToString());
-        }
-
-        static string Ts990Ms(int v)
-        {
-            string[] names = { "Microphone", "ACC2", "USB Audio", "Optical" };
-            var on = new System.Collections.Generic.List<string>();
-            string d = v.ToString("0000");
-            for (int i = 0; i < 4; i++) if (d[i] == '1') on.Add(names[i]);
-            return on.Count == 0 ? "(none)" : string.Join(" + ", on);
-        }
-
         static readonly string[] IcomModInputs = { "MIC", "ACC", "MIC,ACC", "USB", "MIC,USB", "LAN" };
 
         // Order matters where one name starts another: IC7300MK2 before IC7300, FTDX101 before FTDX10.
@@ -183,10 +146,10 @@ namespace HolyLogger
                 Values = new[] { "MIC", "USB", "LINE-IN", "ACC", "MIC,USB", "MIC,LINE-IN", "MIC,ACC", "MIC,USB,ACC", "MIC,LINE-IN,ACC", "LAN" },
                 Good = new[] { 1, 4, 7 }, SetTo = "MIC,USB (or USB)", UsbOnly = 1 } } },
             new TxAudioRadio { Key = "TS", Name = "TS-890S", KenwoodId = 24, Items = new[] { new TxAudioItem {
-                Path = "Transmit audio for SEND/PTT (MS)", Ask = "MS0;", Digits = 2, Describe = Ts890Ms,
+                Path = "Transmit audio for SEND/PTT (MS)", Ask = "MS0;", Digits = 2, Describe = RadioAnswers.Ts890Ms,
                 Good = new[] { 2, 12 }, SetTo = "microphone + USB Audio (or USB Audio)", UsbOnly = 2 } } },
             new TxAudioRadio { Key = "TS", Name = "TS-990S", KenwoodId = 22, Items = new[] { new TxAudioItem {
-                Path = "Transmit audio for SEND/PTT (MS)", Ask = "MS0;", Digits = 4, Describe = Ts990Ms,
+                Path = "Transmit audio for SEND/PTT (MS)", Ask = "MS0;", Digits = 4, Describe = RadioAnswers.Ts990Ms,
                 Good = new[] { 10, 1010 }, SetTo = "microphone + USB Audio (or USB Audio)", UsbOnly = 10 } } },
             new TxAudioRadio { Key = "TS", Name = "TS-590S", KenwoodId = 21, KeyCommand = "TX1;", Items = new[] { new TxAudioItem {
                 Path = "MENU 63 DATA modulation line", Ask = "EX0630000;",
@@ -274,7 +237,7 @@ namespace HolyLogger
         {
             if (RadioName.VoiceModelKey(rigType).StartsWith("TS", StringComparison.Ordinal) && !_kenwoodIds.ContainsKey(rigType))
             {
-                int id = await AskRig(Rig, "ID;", 0, ";", AsciiNumberAfter("ID"));
+                int id = await AskRig(Rig, "ID;", 0, ";", RadioAnswers.AsciiNumberAfter("ID"));
                 Log.Warn(VoiceMsgTag + "radio input: " + rigType + " answered ID " + (id < 0 ? "(no answer)" : id.ToString("000")));
                 if (id < 0) return null;          // asked again on the next press
                 _kenwoodIds[rigType] = id;
@@ -287,14 +250,14 @@ namespace HolyLogger
 
         async System.Threading.Tasks.Task<int> ReadTxAudioItem(TxAudioRadio radio, TxAudioItem item, string address, bool? echo)
         {
-            if (!radio.Icom) return await AskRig(Rig, item.Ask, 0, ";", AsciiNumberAfter(item.Ask.TrimEnd(';')));
+            if (!radio.Icom) return await AskRig(Rig, item.Ask, 0, ";", RadioAnswers.AsciiNumberAfter(item.Ask.TrimEnd(';')));
 
             // ICOM'S DATA IS BCD: the value 10 (IC-7851 "MIC/USB") comes as the byte 0x10, not 0x0A - and is
             // written the same way ("10" in the command is the byte 0x10). Decoded here, so the number is the
             // one in the maker's table on the way in as on the way out.
             string cmd = radio.IcomCmd + " " + item.Ask;
             int asked = cmd.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries).Length + 5;   // FE FE to E0 cmd FD
-            int b = await AskRig(Rig, "FE FE " + address + " E0 " + cmd + " FD", (echo == false ? 0 : asked) + asked + 1, string.Empty, IcomValueAfter(cmd));
+            int b = await AskRig(Rig, "FE FE " + address + " E0 " + cmd + " FD", (echo == false ? 0 : asked) + asked + 1, string.Empty, RadioAnswers.IcomValueAfter(cmd));
             return b < 0 ? b : (b >> 4) * 10 + (b & 0x0F);
         }
 

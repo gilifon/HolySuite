@@ -845,6 +845,9 @@
       <SubType>Code</SubType>
     </Compile>
     <Compile Include="CallsignIndex.cs" />
+    <Compile Include="RadioAnswers.cs" />
+    <Compile Include="ClusterBands.cs" />
+    <Compile Include="SpotText.cs" />
     <Compile Include="ContestFields.cs" />
     <Compile Include="ReportText.cs" />
     <Compile Include="AdifText.cs" />

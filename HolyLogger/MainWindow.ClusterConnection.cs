@@ -319,7 +319,7 @@ namespace HolyLogger
                     // collectors ("pota"/"sota"/"wwff"); an ordinary DX-cluster spot carries no
                     // "type" at all, so no tag means telnet. Kept as one of the four lowercase
                     // names the Spot Source settings frame stores.
-                    string spotSource = NormalizeClusterSpotSource((string)spotToken["type"]);
+                    string spotSource = ClusterBands.NormalizeClusterSpotSource((string)spotToken["type"]);
                     string dxLocator = ExtractClusterSpotLocator(spotToken, comment);
 
                     double? dxLat = null;

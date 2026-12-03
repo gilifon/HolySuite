@@ -126,13 +126,13 @@ namespace HolyLogger
                     return true;
                 }
 
-                string command = ReadIniCommand(path, "pmCW_U");
+                string command = RadioAnswers.ReadIniCommand(path, "pmCW_U");
                 if (command == null)
                 {
                     return true;
                 }
 
-                int mode = CivModeByte(command);
+                int mode = RadioAnswers.CivModeByte(command);
                 if (mode < 0)
                 {
                     return true;   // not a CI-V set-mode command, so leave CW_U alone
@@ -146,82 +146,6 @@ namespace HolyLogger
                          + "\": " + e.GetType().Name + ": " + e.Message);
                 return true;
             }
-        }
-
-        // The first Command= line of a section, e.g. "FEFE94E0.06.07.FD" under [pmCW_U].
-        private static string ReadIniCommand(string path, string section)
-        {
-            bool inSection = false;
-
-            foreach (string raw in File.ReadLines(path))
-            {
-                string line = raw.Trim();
-                if (line.Length == 0 || line.StartsWith(";"))
-                {
-                    continue;
-                }
-
-                if (line.StartsWith("["))
-                {
-                    if (inSection)
-                    {
-                        return null;   // the section ended without a Command= line
-                    }
-
-                    inSection = string.Equals(line.Trim('[', ']').Trim(), section,
-                                              StringComparison.OrdinalIgnoreCase);
-                    continue;
-                }
-
-                if (inSection && line.StartsWith("Command", StringComparison.OrdinalIgnoreCase))
-                {
-                    int equals = line.IndexOf('=');
-                    if (equals > 0)
-                    {
-                        return line.Substring(equals + 1).Trim();
-                    }
-                }
-            }
-
-            return null;
-        }
-
-        // FEFE <to> <from> <command> ... FD, written in the .ini with dots wherever the author felt
-        // like one: "FEFE94E0.06.07.FD", "FEFE76E0.0603.FD" and "FEFE94E0.2600.07.FD" are all the
-        // same bytes once the dots are gone. Command 06 is "set mode" and the mode byte follows it;
-        // command 26 is "set mode, VFO and filter" and a VFO byte comes first. Returns -1 for
-        // anything else, including the (MD7;) style ASCII commands of the other makers.
-        private static int CivModeByte(string command)
-        {
-            string hex = (command ?? string.Empty).Replace(".", string.Empty)
-                                                  .Replace(" ", string.Empty)
-                                                  .Trim()
-                                                  .ToUpperInvariant();
-
-            foreach (char c in hex)
-            {
-                if (!Uri.IsHexDigit(c))
-                {
-                    return -1;
-                }
-            }
-
-            if (hex.Length < 12 || !hex.StartsWith("FEFE"))
-            {
-                return -1;
-            }
-
-            string civCommand = hex.Substring(8, 2);
-            int modeAt = civCommand == "06" ? 10
-                       : civCommand == "26" ? 12
-                       : -1;
-
-            if (modeAt < 0 || hex.Length < modeAt + 2)
-            {
-                return -1;
-            }
-
-            return Convert.ToInt32(hex.Substring(modeAt, 2), 16);
         }
     }
 }

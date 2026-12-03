@@ -410,67 +410,6 @@ namespace HolyLogger
             await connectTask;
         }
 
-        private static string BuildSpotDevelopmentDetails(string spotCommand, IList<string> clusterLines)
-        {
-            StringBuilder builder = new StringBuilder();
-            builder.AppendLine();
-            builder.AppendLine();
-            builder.AppendLine("Development details:");
-            builder.Append("Sent command: ");
-            builder.AppendLine(string.IsNullOrWhiteSpace(spotCommand) ? "(not sent)" : spotCommand);
-            builder.AppendLine("Cluster reply:");
-
-            if (clusterLines == null || clusterLines.Count == 0)
-            {
-                builder.AppendLine("(no lines received)");
-            }
-            else
-            {
-                foreach (string line in clusterLines.Skip(Math.Max(0, clusterLines.Count - 12)))
-                {
-                    builder.AppendLine(line);
-                }
-            }
-
-            return builder.ToString();
-        }
-
-        private static bool IsSpotConfirmationLine(string line, string spotterCallsign, string dxCallsign, double expectedFrequencyKhz)
-        {
-            if (string.IsNullOrWhiteSpace(line))
-            {
-                return false;
-            }
-
-            Match match = Regex.Match(
-                line,
-                @"DX de\s*(?<spotter>[A-Z0-9/\-]+):\s*(?<freq>[0-9]+(?:\.[0-9]+)?)\s*(?<dx>[A-Z0-9/\-]+)",
-                RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-
-            if (!match.Success)
-            {
-                return false;
-            }
-
-            if (!string.Equals(match.Groups["spotter"].Value, spotterCallsign, StringComparison.OrdinalIgnoreCase))
-            {
-                return false;
-            }
-
-            if (!string.Equals(match.Groups["dx"].Value, dxCallsign, StringComparison.OrdinalIgnoreCase))
-            {
-                return false;
-            }
-
-            double confirmedFrequencyKhz;
-            if (!double.TryParse(match.Groups["freq"].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out confirmedFrequencyKhz))
-            {
-                return true;
-            }
-
-            return Math.Abs(confirmedFrequencyKhz - expectedFrequencyKhz) <= 1.0;
-        }
-
         private static async Task<string> ReadLineWithTimeoutAsync(StreamReader reader, int timeoutMs)
         {
             Task<string> readTask = reader.ReadLineAsync();
