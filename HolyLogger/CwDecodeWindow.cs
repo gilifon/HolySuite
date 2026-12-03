@@ -294,6 +294,8 @@ namespace HolyLogger
                 if (decoder != null) decoder.ForgetTheOperator();
             };
 
+            _text.RowFinished += (shown, row) => OnRowFinished(false, shown, row);
+
             var frame = Paper(_text.Box);
             _mainFrame = frame;
 
@@ -304,6 +306,7 @@ namespace HolyLogger
             _timeNetFrame.Visibility = Visibility.Collapsed;
 
             _mix = new CwMixText();
+            _mix.RowFinished += (shown, row) => OnRowFinished(true, shown, row);
             _mix.CallsignChosen += call =>
             {
                 var handler = CallsignChosen;
@@ -485,7 +488,13 @@ namespace HolyLogger
                 Orientation = Orientation.Horizontal,
                 VerticalAlignment = VerticalAlignment.Center
             };
+            // SAVE THE TEXT TO A FILE (his request, 2026-12-03) - see "the text to a file" below.
+            var saveBtn = BarButton("Save text", string.Empty);
+            saveBtn.Height = 28;
+            saveBtn.Margin = new Thickness(0, 0, 4, 0);
+            clearPanel.Children.Add(saveBtn);
             clearPanel.Children.Add(clearBtn);
+            _saver = new DecoderTextSaver(this, false, saveBtn, FlushRows);
 
             _speedText = new TextBlock
             {
@@ -2069,8 +2078,33 @@ namespace HolyLogger
             }));
         }
 
+        // ---- the text to a file ----
+        //
+        // SAVING THE ROWS (his request, 2026-12-03) - DecoderTextSaver does the work, for this window and the RTTY
+        // one alike. A row is handed out once it is final: in Hybrid a few seconds after it ends, when the AI has
+        // corrected it (CwMixText.FinishRows); in Plain the moment it ends. Clear, stopping and closing the window
+        // hand out the row still open, so nothing on the screen is lost.
+        DecoderTextSaver _saver;
+
+        void OnRowFinished(bool fromHybrid, DateTime shownUtc, string row)
+        {
+            if (fromHybrid != (Showing == Reader.Mix)) return;   // only the box on the screen is saved
+            if (_saver != null) _saver.Write(shownUtc, row);
+        }
+
+        // The rows not handed out yet - the open one too.
+        void FlushRows()
+        {
+            try
+            {
+                if (Showing == Reader.Mix) _mix.FinishRows(true);
+                else _text.FinishOpenRow();
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+        }
         void OnClosing(object sender, System.ComponentModel.CancelEventArgs e)
         {
+            if (_saver != null) _saver.Close();
             _recorder.Failed -= OnRecorderFailed;
             _recorder.Samples -= OnSamples;
             InputDeviceChanged -= OnInputDeviceChanged;
@@ -2078,6 +2112,190 @@ namespace HolyLogger
             StopListening();
             try { _recorder.Dispose(); }
             catch (Exception swallowed) { Log.Swallow(swallowed); }
+        }
+    }
+
+    // SAVING A DECODER'S ROWS TO A TEXT FILE (his request, 2026-12-03), for the CW and the RTTY decoder alike.
+    // Each row is one line: the UTC moment it appeared, a Tab, the row's text. Two ways in:
+    //   THE "Save text" KEY on the window's bar, any time, any mode: he names the file and the rows go into it
+    //   (added at its end if it is there already) until he presses the key again.
+    //   A CONTEST: Contest Settings has a "Save CW decoder text" box (CW contests) and a "Save RTTY decoder text"
+    //   box (RTTY contests), each with its file shown under it and a Change... key. Ticked, while that contest's
+    //   log is open the rows go into that file by themselves. Looked at once a second, so it follows the log
+    //   being opened or closed. If he stops it by hand it stays stopped until that contest's log closes.
+    internal sealed class DecoderTextSaver
+    {
+        public const string FolderName = "Decoder Text";
+        static readonly Brush SavingBrush = MakeSavingBrush();
+        static Brush MakeSavingBrush() { var b = new SolidColorBrush(Color.FromRgb(0x9C, 0xE0, 0x9C)); b.Freeze(); return b; }
+
+        readonly Window _owner;
+        readonly bool _rtty;
+        readonly Action _flush;            // the window hands out its rows not written yet
+        readonly Button _key;
+        readonly DispatcherTimer _timer;
+        string _chosenFile;                // the file he named with the key, or null
+        string _contestFile;               // the contest's file while the contest saves, or null
+        string _contestStopped;            // the contest file he stopped by hand: not started again by itself
+
+        public DecoderTextSaver(Window owner, bool rtty, Button key, Action flush)
+        {
+            _owner = owner; _rtty = rtty; _key = key; _flush = flush;
+            _key.Click += (s, e) => OnKey();
+            _timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+            _timer.Tick += (s, e) => CheckContest();
+            _timer.Start();
+            CheckContest();
+            ShowState();
+        }
+
+        string SavingTo { get { return _chosenFile ?? _contestFile; } }
+
+        public void Write(DateTime shownUtc, string row)
+        {
+            string file = SavingTo;
+            if (file == null || string.IsNullOrEmpty(row)) return;
+            try
+            {
+                string folder = System.IO.Path.GetDirectoryName(file);
+                if (!string.IsNullOrEmpty(folder)) System.IO.Directory.CreateDirectory(folder);
+                System.IO.File.AppendAllText(file,
+                    shownUtc.ToString("yyyy-MM-dd HH:mm:ss.fff", System.Globalization.CultureInfo.InvariantCulture)
+                    + "\t" + row + "\r\n", new UTF8Encoding(false));
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+        }
+
+        /// <summary>The window is closing: the open row goes to the file, and the clock stops.</summary>
+        public void Close()
+        {
+            _timer.Stop();
+            if (SavingTo != null) Flush();
+        }
+
+        void Flush()
+        {
+            try { _flush(); }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+        }
+
+        void OnKey()
+        {
+            if (SavingTo != null)
+            {
+                Flush();
+                _chosenFile = null;
+                if (_contestFile != null) { _contestStopped = _contestFile; _contestFile = null; }
+                ShowState();
+                return;
+            }
+
+            var contest = Contests.ContestService.Active;
+            string name = contest != null
+                ? SafeFileName(contest.Name ?? contest.Id)
+                : (_rtty ? "RTTY " : "CW ") + DateTime.UtcNow.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+            var dialog = new Microsoft.Win32.SaveFileDialog
+            {
+                Title = _rtty ? "Save the RTTY decoder text to" : "Save the CW decoder text to",
+                Filter = "Text files (*.txt)|*.txt",
+                DefaultExt = ".txt",
+                AddExtension = true,
+                OverwritePrompt = false,   // an old file is added to, never wiped
+                InitialDirectory = Folder(),
+                FileName = name
+            };
+            if (dialog.ShowDialog(_owner) != true) return;
+            _chosenFile = dialog.FileName;
+            ShowState();
+        }
+
+        void CheckContest()
+        {
+            string want = null;
+            try
+            {
+                var contest = Contests.ContestService.Active;
+                if (contest != null && Applies(contest, _rtty)
+                    && Contests.ContestSettingsStore.GetBool(_rtty ? Contests.ContestSettingsCatalog.SaveRttyText
+                                                                   : Contests.ContestSettingsCatalog.SaveCwText, contest.Id))
+                    want = ContestFile(contest, _rtty);
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+
+            if (want == null) _contestStopped = null;   // that contest is over: next time it starts by itself again
+            else if (string.Equals(want, _contestStopped, StringComparison.OrdinalIgnoreCase)) want = null;
+            if (string.Equals(want, _contestFile, StringComparison.OrdinalIgnoreCase)) return;
+
+            if (_chosenFile == null && _contestFile != null) Flush();   // the rows so far belong to the old file
+            _contestFile = want;
+            ShowState();
+        }
+
+        void ShowState()
+        {
+            string file = SavingTo;
+            if (file == null)
+            {
+                _key.Content = "Save text";
+                _key.ClearValue(Control.BackgroundProperty);
+                _key.ToolTip = "Save each row of this text to a file, with the time it appeared.";
+            }
+            else
+            {
+                _key.Content = "Stop saving";
+                _key.Background = SavingBrush;
+                _key.ToolTip = "Saving to " + file + "\nClick to stop.";
+            }
+        }
+
+        // ---- the contest's file ----
+
+        /// <summary>Does this decoder belong to the contest - CW for a CW contest, RTTY for an RTTY one.</summary>
+        public static bool Applies(Contests.Contest contest, bool rtty)
+        {
+            return rtty ? Contests.ContestSettingsCatalog.HasRtty(contest) : Contests.ContestSettingsCatalog.HasCw(contest);
+        }
+
+        /// <summary>The contest's file: the one chosen in Contest Settings, or the one it is given.</summary>
+        public static string ContestFile(Contests.Contest contest, bool rtty)
+        {
+            string chosen = Contests.ContestSettingsStore.Get(
+                rtty ? Contests.ContestSettingsCatalog.RttyTextFile : Contests.ContestSettingsCatalog.CwTextFile, contest.Id);
+            return string.IsNullOrWhiteSpace(chosen) ? DefaultFile(contest, rtty) : chosen.Trim();
+        }
+
+        // The contest's name - with CW or RTTY after it when the contest has both, so the two are not one file.
+        public static string DefaultFile(Contests.Contest contest, bool rtty)
+        {
+            string name = SafeFileName(contest == null ? null : (contest.Name ?? contest.Id));
+            if (contest != null && Contests.ContestSettingsCatalog.HasCw(contest) && Contests.ContestSettingsCatalog.HasRtty(contest))
+                name += rtty ? " RTTY" : " CW";
+            return System.IO.Path.Combine(Folder(), name + ".txt");
+        }
+
+        // Beside the database, where the program keeps its other files; Documents if that is unknown.
+        public static string Folder()
+        {
+            string folder = null;
+            try
+            {
+                string data = DataAccess.GetInstance()?.DataFolder;
+                if (!string.IsNullOrWhiteSpace(data)) folder = System.IO.Path.Combine(data, FolderName);
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+            if (folder == null)
+                folder = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "HolyLogger " + FolderName);
+            try { System.IO.Directory.CreateDirectory(folder); }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+            return folder;
+        }
+
+        public static string SafeFileName(string name)
+        {
+            var sb = new StringBuilder();
+            foreach (char c in (name ?? string.Empty).Trim())
+                sb.Append(Array.IndexOf(System.IO.Path.GetInvalidFileNameChars(), c) >= 0 ? '-' : c);
+            return sb.Length > 0 ? sb.ToString() : "Decoder text";
         }
     }
 

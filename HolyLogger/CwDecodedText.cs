@@ -137,6 +137,7 @@ namespace HolyLogger
                 if (c == '\r') continue;
                 if (c == '\n') { BreakLineNow(); continue; }
                 if (c == ' ' && _atLineStart) continue;
+                if (_atLineStart) _rowStartedUtc = DateTime.UtcNow;
                 var last = _paragraph.Inlines.LastInline as Run;
                 if (last != null && ReferenceEquals(last.Foreground, SentInk)) last.Text += c;
                 else _paragraph.Inlines.Add(new Run(c.ToString()) { Foreground = SentInk });
@@ -161,6 +162,7 @@ namespace HolyLogger
 
         void TurnHasChanged()
         {
+            TellRowEnded();
             _paragraph.Inlines.Add(new LineBreak());
             _atLineStart = true;
             var told = TurnChanged;
@@ -168,6 +170,35 @@ namespace HolyLogger
         }
 
         public RichTextBox Box { get { return _box; } }
+
+        // ROWS TO A TEXT FILE (his request, 2026-12-03): each row as it ends - a new line, Clear, or the window
+        // asking for the open one - goes out with the UTC moment its first letter was shown. The window writes it.
+        public event Action<DateTime, string> RowFinished;
+        DateTime _rowStartedUtc = DateTime.MinValue;
+
+        /// <summary>Hands out the row being written now (the window closing, saving stopped). It is not
+        /// handed out again when it ends.</summary>
+        public void FinishOpenRow() { TellRowEnded(); }
+
+        void TellRowEnded()
+        {
+            DateTime started = _rowStartedUtc;
+            _rowStartedUtc = DateTime.MinValue;
+            var told = RowFinished;
+            if (told == null || started == DateTime.MinValue) return;
+
+            var parts = new System.Collections.Generic.List<string>();
+            for (Inline i = _paragraph.Inlines.LastInline; i != null && !(i is LineBreak); i = i.PreviousInline)
+            {
+                var run = i as Run;
+                if (run != null) parts.Add(run.Text);
+            }
+            parts.Reverse();
+            string row = string.Concat(parts).Trim();
+            if (row.Length == 0) return;
+            try { told(started, row); }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+        }
 
         public CwDecodedText(RichTextBox box)
         {
@@ -184,6 +215,7 @@ namespace HolyLogger
 
         public void Clear()
         {
+            TellRowEnded();   // what is on the screen goes to the file before it is wiped
             _paragraph.Inlines.Clear();
             QrzLookup.ForgetAll();
             _word = null;
@@ -279,6 +311,7 @@ namespace HolyLogger
                     _handedOverAt = DateTime.MinValue;
                 }
 
+                if (_atLineStart) _rowStartedUtc = DateTime.UtcNow;
                 _atLineStart = false;
 
                 if (_word == null)
@@ -373,6 +406,7 @@ namespace HolyLogger
         {
             if (_atLineStart) return;
 
+            TellRowEnded();
             _paragraph.Inlines.Add(new LineBreak());
             _atLineStart = true;
             _handedOverAt = DateTime.MinValue;

@@ -71,6 +71,85 @@ namespace HolyLogger
             public LineBreak Break;                  // a new transmission: Text is " " (a word gap), Run is empty
             public double GapSeconds, GapEnd;        // on the network's word gap: the silence before GapEnd, its next letter
             public bool Sent;                        // our own sending (AddSent) - never judged, replaced or greyed
+            public bool RowSaved;                    // on a line break: the row before it was handed to RowFinished
+        }
+
+        // ROWS TO A TEXT FILE (his request, 2026-12-03): each row, once it is final, goes out with the moment its
+        // first letter was heard - the window writes it to the file. A row is final when the network has read past
+        // its line break: everything before the last settled letter is never touched again (Covered starts after
+        // it). If the network falls behind, a row is taken anyway once RowGiveUpSeconds of newer sound have come.
+        const double RowGiveUpSeconds = 30;
+
+        /// <summary>A finished row: the UTC moment its first letter was heard, and its text as shown.</summary>
+        public event Action<DateTime, string> RowFinished;
+
+        // The readers' clock (seconds) against the wall clock, taken at Plain's latest letter: Plain prints a letter
+        // the moment it is heard, so this turns a letter's time into the moment it appeared.
+        double _clockT = double.NaN;
+        DateTime _clockUtc;
+
+        DateTime WallClock(double t)
+        {
+            if (double.IsNaN(_clockT) || double.IsNaN(t)) return DateTime.UtcNow;
+            return _clockUtc.AddSeconds(t - _clockT);
+        }
+
+        /// <summary>Hands out every row that is final. everything: also the rows not final yet and the open one
+        /// (the window closing, Clear, saving stopped).</summary>
+        public void FinishRows(bool everything)
+        {
+            var told = RowFinished;
+            if (told == null || _entries.Count == 0) return;
+
+            // Where the last row handed out ended.
+            int start = 0;
+            for (int k = _entries.Count - 1; k >= 0; k--)
+                if (_entries[k].Break != null && _entries[k].RowSaved) { start = k + 1; break; }
+
+            // Nothing before the last settled letter changes any more.
+            int settled = -1;
+            double newest = double.NaN;
+            for (int k = _entries.Count - 1; k >= start; k--)
+            {
+                if (double.IsNaN(_entries[k].T)) continue;
+                if (double.IsNaN(newest)) newest = _entries[k].T;
+                if (_entries[k].Settled) { settled = k; break; }
+            }
+
+            int rowStart = start;
+            double rowLastT = double.NaN;
+            for (int k = start; k < _entries.Count; k++)
+            {
+                Entry e = _entries[k];
+                if (!double.IsNaN(e.T)) rowLastT = e.T;
+                if (e.Break == null) continue;
+
+                bool final = everything || k < settled
+                             || (!double.IsNaN(rowLastT) && !double.IsNaN(newest) && newest - rowLastT >= RowGiveUpSeconds);
+                if (!final) return;
+                TellRow(told, rowStart, k);
+                e.RowSaved = true;
+                rowStart = k + 1;
+            }
+            if (everything) TellRow(told, rowStart, _entries.Count);
+        }
+
+        // The row from..to (to not included), as the screen shows it: grey letters hidden if he hides them.
+        void TellRow(Action<DateTime, string> told, int from, int to)
+        {
+            var sb = new System.Text.StringBuilder();
+            double first = double.NaN;
+            for (int k = from; k < to; k++)
+            {
+                string shown = _entries[k].Run.Text;
+                if (string.IsNullOrEmpty(shown)) continue;
+                if (double.IsNaN(first) && !double.IsNaN(_entries[k].T)) first = _entries[k].T;
+                sb.Append(shown);
+            }
+            string row = sb.ToString().Trim();
+            if (row.Length == 0) return;
+            try { told(WallClock(first), row); }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
         }
 
         // OUR OWN SENDING IN THE ROWS (his request, 2026-11-23): the letters drawn under our cyan marks, with their
@@ -181,6 +260,7 @@ namespace HolyLogger
 
         public void Clear()
         {
+            FinishRows(true);   // what is on the screen goes to the file before it is wiped
             _paragraph.Inlines.Clear();
             _entries.Clear();
             _netWaiting.Clear();
@@ -219,12 +299,14 @@ namespace HolyLogger
                 if (note > 0) _lastNote = note;
                 if (wpm > 0) _lastWpm = wpm;
                 _newLetter = true;
+                if (!double.IsNaN(t)) { _clockT = t; _clockUtc = DateTime.UtcNow; }
             }
             var e = new Entry { Text = text, T = space ? double.NaN : t, Run = new Run(text) };
             _paragraph.Inlines.Add(e.Run);
             _entries.Add(e);
             if (_entries.Count > MostLetters)
             {
+                FinishRows(false);   // rows about to be cut off the top are handed out first
                 var gone = new List<string>();
                 for (int i = 0; i < 500; i++)
                 {
@@ -239,6 +321,7 @@ namespace HolyLogger
             }
             _changed = true;
             if (space) JudgeWords();          // Plain has just closed a word
+            FinishRows(false);
         }
 
         bool NewTransmission(double t, double note, double wpm)
@@ -435,6 +518,7 @@ namespace HolyLogger
 
             JudgeWords();
             if (_hide) ApplyHide();
+            FinishRows(false);
         }
 
         const double LongSilence = 2.0;          // seconds: a pause between overs, not between words

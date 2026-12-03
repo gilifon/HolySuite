@@ -972,10 +972,6 @@ namespace HolyLogger
                     { Contests.ContestSettingsCatalog.RadioCommands, w => OpenContestRadioSetup(w, c) },
                     { Contests.ContestLogTable.Key, w => OpenContestLogTable(w, c) }
                 };
-                // LOG TABLE (his design, 2026-12-03): which columns this contest's log shows, and where.
-                fields.Add(new Contests.ContestSettingField(Contests.ContestLogTable.Key, "Customize Log Table",
-                    Contests.ContestSettingInput.Button, "Customize", group: Contests.ContestLogTable.Group));
-
                 // MACROS (his request, 2026-12-03): a scrolling list with a tick per CW macro set there is now,
                 // then the one the log starts with. Never chosen for this contest: all ticked, starting with the
                 // active set.
@@ -994,6 +990,11 @@ namespace HolyLogger
                 choiceItems[Contests.ContestMacroSets.StartKey] = startItems;
                 current[Contests.ContestMacroSets.StartKey] =
                     Contests.ContestMacroSets.StartSetFor(c.Id, macroBook.Folders.Select(f => f.Name).ToList()) ?? macroBook.Active;
+
+                // LOG TABLE (his design, 2026-12-03): which columns this contest's log shows, and where. In the right
+                // column under Macros (his placing, 2026-12-03), so the left column is not made longer.
+                fields.Add(new Contests.ContestSettingField(Contests.ContestLogTable.Key, "Customize Log Table",
+                    Contests.ContestSettingInput.Button, "Customize", group: Contests.ContestLogTable.Group, column: 1));
 
                 var win = new ContestSettingsWindow(c, fields, current, savedBefore, choiceItems, actions) { Owner = owner ?? this };
                 win.ShowDialog();

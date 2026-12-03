@@ -373,6 +373,7 @@ namespace HolyLogger
                 Foreground = PaperInk
             };
             var decoded = new CwDecodedText(box) { LineEndsAsSent = true };
+            decoded.RowFinished += (shown, row) => { if (_saver != null) _saver.Write(shown, row); };
             CwStripes.Apply(box.Document);
             decoded.CallsignChosen += call =>
             {
@@ -435,6 +436,12 @@ namespace HolyLogger
             var keys = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
             keys.Children.Add(_revBtn);
             keys.Children.Add(clearBtn);
+
+            // SAVE THE TEXT TO A FILE (his request, 2026-12-03): each row with the time it appeared - see
+            // DecoderTextSaver. A row is handed out as its line ends; the open one on Clear, stop and close.
+            var saveBtn = BarButton("Save text", string.Empty);
+            keys.Children.Add(saveBtn);
+            _saver = new DecoderTextSaver(this, true, saveBtn, () => { if (_text != null) _text.FinishOpenRow(); });
 
             _readout = new TextBlock
             {
@@ -1040,8 +1047,11 @@ namespace HolyLogger
             }));
         }
 
+        DecoderTextSaver _saver;
+
         void OnClosing(object sender, System.ComponentModel.CancelEventArgs e)
         {
+            if (_saver != null) _saver.Close();
             _recorder.Failed -= OnRecorderFailed;
             _recorder.Samples -= OnSamples;
             CwDecodeWindow.InputDeviceChanged -= OnInputDeviceChanged;

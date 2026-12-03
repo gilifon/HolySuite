@@ -14,6 +14,7 @@ namespace HolyLogger
     public class ContestSettingsWindow : Window
     {
         private readonly List<ContestSettingField> _fields;
+        private readonly Contest _contest;
         private readonly Dictionary<string, FrameworkElement> _inputs = new Dictionary<string, FrameworkElement>();
         // Choice lists made when the window opens (value, shown text) - e.g. the logs Copy QSO can go to.
         private readonly IDictionary<string, IList<KeyValuePair<string, string>>> _choiceItems;
@@ -45,6 +46,7 @@ namespace HolyLogger
             IDictionary<string, IList<KeyValuePair<string, string>>> choiceItems = null,
             IDictionary<string, Action<Window>> actions = null)
         {
+            _contest = contest;
             _choiceItems = choiceItems ?? new Dictionary<string, IList<KeyValuePair<string, string>>>();
             _actions = actions ?? new Dictionary<string, Action<Window>>();
             fields = (fields ?? new List<ContestSettingField>())
@@ -82,8 +84,9 @@ namespace HolyLogger
                     : "Set these for this contest. They will be offered again the next time you open a log for it.",
                 FontSize = 16,
                 Foreground = ThemeManager.Brush("MutedTextBrush"),
-                TextWrapping = TextWrapping.Wrap,
-                MaxWidth = 520,
+                // ON ONE ROW (his request, 2026-12-03): the window is wide enough, and a second row only pushed
+                // everything down.
+                TextWrapping = TextWrapping.NoWrap,
                 HorizontalAlignment = HorizontalAlignment.Left,
                 Margin = new Thickness(0, 4, 0, 8)
             });
@@ -124,6 +127,7 @@ namespace HolyLogger
                             : CwMacroEditorWindow.SetFrame(f.Group, group);
                         frame.Margin = new Thickness(0, 0, 0, 6);
                         lists[col].Children.Add(frame);
+                        if (!string.IsNullOrEmpty(f.Group)) _frames[f.Group] = frame;
                     }
                     // A two-column group's tick boxes are laid out together, once its last one is reached.
                     if (f.Group != null && ContestSettingsCatalog.TwoColumnGroups.Contains(f.Group) && f.Input == ContestSettingInput.CheckBox)
@@ -167,6 +171,7 @@ namespace HolyLogger
 
             Content = root;
             LinkMacroSetTicks();
+            Loaded += (s, e) => LineUpFrames(columns);
 
             // Never taller than the screen it opens on: past that the list scrolls.
             Loaded += (s, e) =>
@@ -249,6 +254,62 @@ namespace HolyLogger
                     grid.Children.Add(place);
                     AddHint(grid, field);
                     return grid;
+
+                case ContestSettingInput.File:
+                    // THE FILE IN FULL (his request, 2026-12-03: "how will the user find it later?"), and Change...
+                    // to pick another name or place. Never chosen = the contest's name in the Decoder Text folder.
+                    bool rtty = field.Key == ContestSettingsCatalog.RttyTextFile;
+                    var path = new TextBox
+                    {
+                        Text = string.IsNullOrWhiteSpace(val) ? DecoderTextSaver.DefaultFile(_contest, rtty) : val,
+                        IsReadOnly = true,
+                        FontSize = 16,
+                        TextWrapping = TextWrapping.Wrap,
+                        VerticalContentAlignment = VerticalAlignment.Center,
+                        Margin = new Thickness(0, 3, 0, 3)
+                    };
+                    var change = new Button
+                    {
+                        Content = "Change…",
+                        FontSize = 16,
+                        Height = 32,
+                        Padding = new Thickness(12, 0, 12, 0),
+                        Margin = new Thickness(8, 0, 0, 0),
+                        VerticalAlignment = VerticalAlignment.Top
+                    };
+                    change.Click += (s, e) =>
+                    {
+                        try
+                        {
+                            string now = path.Text ?? string.Empty;
+                            var dialog = new Microsoft.Win32.SaveFileDialog
+                            {
+                                Title = rtty ? "Save the RTTY decoder text to" : "Save the CW decoder text to",
+                                Filter = "Text files (*.txt)|*.txt",
+                                DefaultExt = ".txt",
+                                AddExtension = true,
+                                OverwritePrompt = false,   // an old file is added to, never wiped
+                                InitialDirectory = System.IO.Path.GetDirectoryName(now),
+                                FileName = System.IO.Path.GetFileName(now)
+                            };
+                            if (dialog.ShowDialog(this) == true) path.Text = dialog.FileName;
+                        }
+                        catch (Exception ex) { Log.Swallow(ex); }
+                    };
+                    // NOT ONE PIXEL WIDER THAN THE COLUMN ALREADY IS (his rule, 2026-12-03: the left column was made
+                    // narrow on purpose). "File" and Change... on one line, the path under them across the whole
+                    // frame, wrapping in it.
+                    grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                    grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                    change.Margin = new Thickness(0, 3, 0, 3);
+                    change.HorizontalAlignment = HorizontalAlignment.Left;
+                    Grid.SetColumn(change, 1);
+                    Grid.SetRow(path, 1);
+                    Grid.SetColumnSpan(path, 3);
+                    grid.Children.Add(path);
+                    grid.Children.Add(change);
+                    _inputs[field.Key] = path;   // saved as the path it shows
+                    return new TakesNoWidth { Child = grid };
 
                 case ContestSettingInput.CheckList:
                     // A TICK PER CHOICE IN A LIST THAT SCROLLS past CheckListRows (his request, 2026-12-03: one
@@ -366,6 +427,76 @@ namespace HolyLogger
             _inputs[field.Key] = input;
             AddHint(grid, field);
             return grid;
+        }
+
+        // THE LEFT FRAMES LINED UP WITH THE RIGHT ONES (his request, 2026-12-03), once the window has its size:
+        //   Copy QSO's lower edge level with Macros' lower edge, the room this takes shared evenly above and below
+        //   Logging Service, so it sits in the middle between Windows to open and Copy QSO;
+        //   then the CW Decoder's (or RTTY Decoder's) upper edge level with Log Table's.
+        // A frame is only ever moved down, never up into the one above it. A contest without one of these frames
+        // keeps the plain order.
+        private readonly Dictionary<string, FrameworkElement> _frames = new Dictionary<string, FrameworkElement>();
+
+        private void LineUpFrames(FrameworkElement columns)
+        {
+            try
+            {
+                FrameworkElement service, copy, macros, table, decoder;
+                _frames.TryGetValue(ContestSettingsCatalog.ServiceGroup, out service);
+                _frames.TryGetValue(ContestSettingsCatalog.CopyGroup, out copy);
+                _frames.TryGetValue(ContestMacroSets.Group, out macros);
+                _frames.TryGetValue(ContestLogTable.Group, out table);
+                if (!_frames.TryGetValue(ContestSettingsCatalog.CwDecoderGroup, out decoder))
+                    _frames.TryGetValue(ContestSettingsCatalog.RttyDecoderGroup, out decoder);
+
+                Func<FrameworkElement, double> top = fe => fe.TranslatePoint(new Point(0, 0), columns).Y;
+                Func<FrameworkElement, double> bottom = fe => top(fe) + fe.ActualHeight;
+                Action<FrameworkElement, double> lower = (fe, by) =>
+                {
+                    if (by <= 0.5) return;
+                    var m = fe.Margin;
+                    fe.Margin = new Thickness(m.Left, m.Top + by, m.Right, m.Bottom);
+                };
+
+                if (copy != null && macros != null)
+                {
+                    double by = bottom(macros) - bottom(copy);
+                    if (service != null) { lower(service, by / 2); lower(copy, by - by / 2); }
+                    else lower(copy, by);
+                    columns.UpdateLayout();
+                }
+                if (decoder != null && table != null)
+                {
+                    lower(decoder, top(table) - top(decoder));
+                    columns.UpdateLayout();
+                }
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+        }
+
+        // A ROW THAT ASKS FOR NO WIDTH: it is laid out across whatever width the frame has from its other rows,
+        // and only its height counts. Measured again at that width once it is known, so wrapped text is not cut.
+        private sealed class TakesNoWidth : Decorator
+        {
+            private double _width = 200;
+
+            protected override Size MeasureOverride(Size constraint)
+            {
+                if (Child == null) return new Size();
+                Child.Measure(new Size(_width, double.PositiveInfinity));
+                return new Size(0, Child.DesiredSize.Height);
+            }
+
+            protected override Size ArrangeOverride(Size arrangeSize)
+            {
+                if (Math.Abs(arrangeSize.Width - _width) > 0.5)
+                {
+                    _width = arrangeSize.Width;
+                    InvalidateMeasure();
+                }
+                if (Child != null) Child.Arrange(new Rect(arrangeSize));
+                return arrangeSize;
+            }
         }
 
         // TICK BOXES IN TWO COLUMNS (his request, 2026-12-03): down the first column, then the second, each its

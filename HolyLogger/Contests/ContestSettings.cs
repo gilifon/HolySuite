@@ -17,7 +17,9 @@ namespace HolyLogger.Contests
 
     // Button: no value of its own - opens a window given by the caller (see ContestSettingsWindow's actions).
     // CheckList: a tick per item of Choices in a list that scrolls; the value is a JSON list of the ticked ones.
-    public enum ContestSettingInput { Text, Number, Choice, CheckBox, Button, CheckList }
+    // File: a file's full name shown in full, with a Change... key to pick another; the value is the path, empty =
+    // the window's own suggestion (see ContestSettingsWindow).
+    public enum ContestSettingInput { Text, Number, Choice, CheckBox, Button, CheckList, File }
 
     public sealed class ContestSettingField
     {
@@ -90,10 +92,28 @@ namespace HolyLogger.Contests
         public const string CopyGroup = "Copy QSO";
         public const string CopyTarget = "COPY-TARGET-LOG";
 
-        // CW DECODER TEXT (his request, 2026-12-03): ticked, while this contest's log is open every row of the
-        // CW decoder goes into a text file named after the contest (CwDecodeWindow, "the text to a file").
-        public const string CwDecoderGroup = "CW Decoder";
+        // DECODER TEXT (his request, 2026-12-03): ticked, while this contest's log is open every row of the CW (or
+        // RTTY) decoder goes into a text file (DecoderTextSaver, in CwDecodeWindow.cs). The file is shown under the
+        // box so he can find it later, with Change... to pick another; never chosen = the contest's name in the
+        // Decoder Text folder. CW for a CW contest, RTTY for an RTTY one, both when it has both (his rule).
+        public const string CwDecoderGroup = "Record QSOs traffic";   // his name for the frame, 2026-12-03
         public const string SaveCwText = "SAVE-CW-DECODER-TEXT";
+        public const string CwTextFile = "CW-DECODER-TEXT-FILE";
+        public const string RttyDecoderGroup = "RTTY Decoder";
+        public const string SaveRttyText = "SAVE-RTTY-DECODER-TEXT";
+        public const string RttyTextFile = "RTTY-DECODER-TEXT-FILE";
+
+        // Which modes a contest has, from contests.json ("All" and "Mixed" have every mode; "Digital" takes in RTTY).
+        public static bool HasCw(Contest c) => HasMode(c, "CW", "All", "Mixed");
+        public static bool HasRtty(Contest c) => HasMode(c, "RTTY", "Digital", "All", "Mixed");
+        static bool HasMode(Contest c, params string[] any)
+        {
+            if (c?.Modes == null) return false;
+            foreach (string m in c.Modes)
+                foreach (string a in any)
+                    if (string.Equals((m ?? string.Empty).Trim(), a, StringComparison.OrdinalIgnoreCase)) return true;
+            return false;
+        }
 
         // RADIO SETUP (his request, 2026-12-03, moved here from Options > General): the commands opening
         // this contest's log sends the radio on CAT (MainWindow.ApplyContestRadioSetup). The commands are
@@ -131,7 +151,10 @@ namespace HolyLogger.Contests
             new ContestSettingField(UpLotwOnExit, "LoTW, when HolyLogger closes", ContestSettingInput.Choice, LotwOnExitChoices[0],
                 choices: LotwOnExitChoices, group: ServiceGroup),
             new ContestSettingField(CopyTarget, "Copy new QSOs into", ContestSettingInput.Choice, "0", group: CopyGroup),
-            new ContestSettingField(SaveCwText, "Save CW decoder text", ContestSettingInput.CheckBox, "false", group: CwDecoderGroup),
+            new ContestSettingField(SaveCwText, "Save CW decoder text", ContestSettingInput.CheckBox, "false", group: CwDecoderGroup, appliesTo: HasCw),
+            new ContestSettingField(CwTextFile, "File", ContestSettingInput.File, "", group: CwDecoderGroup, appliesTo: HasCw),
+            new ContestSettingField(SaveRttyText, "Save RTTY decoder text", ContestSettingInput.CheckBox, "false", group: RttyDecoderGroup, appliesTo: HasRtty),
+            new ContestSettingField(RttyTextFile, "File", ContestSettingInput.File, "", group: RttyDecoderGroup, appliesTo: HasRtty),
             new ContestSettingField(RadioBand, "Band", ContestSettingInput.Choice, ModeLeave, group: RadioGroup, column: 1),
             new ContestSettingField(RadioMode, "Mode", ContestSettingInput.Choice, ModeAuto, group: RadioGroup, column: 1),
             // The on/off tick sits to the left of the button (his call, 2026-12-03): ticked, the commands
