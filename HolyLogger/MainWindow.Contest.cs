@@ -899,20 +899,17 @@ namespace HolyLogger
                     { Contests.ContestSettingsCatalog.RadioCommands, w => OpenContestRadioSetup(w, c) }
                 };
 
-                // MACROS (his request, 2026-12-03): a tick per CW macro set there is now, then the one the
-                // log starts with. Never chosen for this contest: all ticked, starting with the active set.
+                // MACROS (his request, 2026-12-03): a scrolling list with a tick per CW macro set there is now,
+                // then the one the log starts with. Never chosen for this contest: all ticked, starting with the
+                // active set.
                 var macroBook = MacroFolders.Load();
+                var setNames = macroBook.Folders.Select(f => f.Name).ToList();
                 var ticked = Contests.ContestMacroSets.Chosen(c.Id);
-                var startItems = new List<KeyValuePair<string, string>>();
-                foreach (var f in macroBook.Folders)
-                {
-                    string key = Contests.ContestMacroSets.TickPrefix + f.Name;
-                    fields.Add(new Contests.ContestSettingField(key, f.Name, Contests.ContestSettingInput.CheckBox, "true",
-                        group: Contests.ContestMacroSets.Group, column: 1));
-                    current[key] = ticked == null || ticked.Any(n => string.Equals(n.Trim(), f.Name, StringComparison.OrdinalIgnoreCase))
-                        ? "true" : "false";
-                    startItems.Add(new KeyValuePair<string, string>(f.Name, f.Name));
-                }
+                fields.Add(new Contests.ContestSettingField(Contests.ContestMacroSets.SetsKey, "Macro sets",
+                    Contests.ContestSettingInput.CheckList, "", choices: setNames,
+                    group: Contests.ContestMacroSets.Group, column: 1));
+                current[Contests.ContestMacroSets.SetsKey] = JsonConvert.SerializeObject(ticked ?? setNames);
+                var startItems = setNames.Select(n => new KeyValuePair<string, string>(n, n)).ToList();
                 fields.Add(new Contests.ContestSettingField(Contests.ContestMacroSets.StartKey, "Start with",
                     Contests.ContestSettingInput.Choice, macroBook.Active,
                     hint: "Only the ticked macro sets can be used in this contest.",
@@ -924,7 +921,6 @@ namespace HolyLogger
                 var win = new ContestSettingsWindow(c, fields, current, savedBefore, choiceItems, actions) { Owner = owner ?? this };
                 win.ShowDialog();
                 if (win.Values == null) return false;   // Skip: nothing changes
-                Contests.ContestMacroSets.FoldTicks(win.Values);
                 Contests.ContestSettingsStore.Save(c.Id, win.Values);
 
                 if (logId > 0 && win.Values.TryGetValue(copyKey, out string chosen))

@@ -16,7 +16,8 @@ namespace HolyLogger.Contests
     // GetInt for the active contest. Nothing else needs to change.
 
     // Button: no value of its own - opens a window given by the caller (see ContestSettingsWindow's actions).
-    public enum ContestSettingInput { Text, Number, Choice, CheckBox, Button }
+    // CheckList: a tick per item of Choices in a list that scrolls; the value is a JSON list of the ticked ones.
+    public enum ContestSettingInput { Text, Number, Choice, CheckBox, Button, CheckList }
 
     public sealed class ContestSettingField
     {
@@ -256,7 +257,6 @@ namespace HolyLogger.Contests
         public const string Group = "Macros";
         public const string SetsKey = "MACRO-SETS";          // the ticked set names, a JSON list
         public const string StartKey = "MACRO-START";        // the set made active when the log opens
-        public const string TickPrefix = "MACRO-SET:";       // one tick box per set in the window; never saved as such
         // The set active before the first contest log with a choice was opened - kept in the same store,
         // under a name no contest has, so it lives through a restart.
         private const string BeforeId = "__macro-set-before-contest";
@@ -305,21 +305,6 @@ namespace HolyLogger.Contests
         {
             get => ContestSettingsStore.TryGetSaved(BeforeId, BeforeKey, out string v) && !string.IsNullOrWhiteSpace(v) ? v.Trim() : null;
             set => ContestSettingsStore.Save(BeforeId, new Dictionary<string, string> { { BeforeKey, value ?? string.Empty } });
-        }
-
-        // The window's tick boxes (TickPrefix + name) into the one saved list, the boxes themselves taken out.
-        public static void FoldTicks(IDictionary<string, string> values)
-        {
-            if (values == null) return;
-            var ticks = values.Keys.Where(k => k.StartsWith(TickPrefix, StringComparison.OrdinalIgnoreCase)).ToList();
-            if (ticks.Count == 0) return;
-            var names = new List<string>();
-            foreach (var k in ticks)
-            {
-                if (string.Equals(values[k], "true", StringComparison.OrdinalIgnoreCase)) names.Add(k.Substring(TickPrefix.Length));
-                values.Remove(k);
-            }
-            values[SetsKey] = JsonConvert.SerializeObject(names);
         }
 
         // A SET RENAMED IN CW MACROS keeps its tick and its place as start set in every contest, and as the

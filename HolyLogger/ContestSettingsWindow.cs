@@ -21,6 +21,11 @@ namespace HolyLogger
         // radios' command window. A Button with no action here is not shown.
         private readonly IDictionary<string, Action<Window>> _actions;
         private const double InputWidth = 220;
+        // CheckList fields: their tick boxes, each one's Tag the choice it stands for.
+        private readonly Dictionary<string, List<CheckBox>> _checkLists = new Dictionary<string, List<CheckBox>>();
+        // A CheckList shows this many rows; more than that and it scrolls (his request, 2026-12-03).
+        private const int CheckListRows = 5;
+        private const double CheckListRowHeight = 28;
 
         public Dictionary<string, string> Values { get; private set; }
 
@@ -206,6 +211,50 @@ namespace HolyLogger
                     AddHint(grid, field);
                     return grid;
 
+                case ContestSettingInput.CheckList:
+                    // A TICK PER CHOICE IN A LIST THAT SCROLLS past CheckListRows (his request, 2026-12-03: one
+                    // day there may be many macro sets). The value is a JSON list of the ticked choices; empty
+                    // means all of them.
+                    var tickedNow = ParseList(val);
+                    var rows = new StackPanel();
+                    var boxes = new List<CheckBox>();
+                    foreach (var choice in field.Choices)
+                    {
+                        var box = new CheckBox
+                        {
+                            Content = choice,
+                            Tag = choice,
+                            FontSize = 16,
+                            Height = CheckListRowHeight,
+                            VerticalContentAlignment = VerticalAlignment.Center,
+                            Margin = new Thickness(6, 0, 6, 0),
+                            IsChecked = tickedNow == null
+                                        || tickedNow.Any(t => string.Equals(t.Trim(), choice, StringComparison.OrdinalIgnoreCase))
+                        };
+                        boxes.Add(box);
+                        rows.Children.Add(box);
+                    }
+                    _checkLists[field.Key] = boxes;
+                    label.VerticalAlignment = VerticalAlignment.Top;
+                    input = new Border
+                    {
+                        BorderThickness = new Thickness(1),
+                        BorderBrush = ThemeManager.Brush("MutedTextBrush"),
+                        Child = new ScrollViewer
+                        {
+                            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+                            MaxHeight = CheckListRows * CheckListRowHeight + 4,
+                            Padding = new Thickness(0, 2, 0, 2),
+                            Content = rows
+                        }
+                    };
+                    input.Margin = new Thickness(0, 3, 0, 3);
+                    Grid.SetColumn(input, 1);
+                    grid.Children.Add(input);
+                    AddHint(grid, field);
+                    return grid;
+
                 case ContestSettingInput.CheckBox:
                     input = new CheckBox
                     {
@@ -255,16 +304,14 @@ namespace HolyLogger
         private void LinkMacroSetTicks()
         {
             if (!_inputs.TryGetValue(ContestMacroSets.StartKey, out FrameworkElement fe) || !(fe is ComboBox start)) return;
-            var ticks = _inputs.Where(kv => kv.Key.StartsWith(ContestMacroSets.TickPrefix, StringComparison.Ordinal))
-                               .Select(kv => kv.Value).OfType<CheckBox>().ToList();
-            if (ticks.Count == 0) return;
+            if (!_checkLists.TryGetValue(ContestMacroSets.SetsKey, out List<CheckBox> ticks) || ticks.Count == 0) return;
 
             Action sync = () =>
             {
                 foreach (var item in start.Items.OfType<ComboBoxItem>())
                 {
-                    _inputs.TryGetValue(ContestMacroSets.TickPrefix + item.Tag, out FrameworkElement t);
-                    item.IsEnabled = !(t is CheckBox cb) || cb.IsChecked == true;
+                    var t = ticks.FirstOrDefault(b => string.Equals(b.Tag as string, item.Tag as string, StringComparison.OrdinalIgnoreCase));
+                    item.IsEnabled = t == null || t.IsChecked == true;
                 }
                 if (start.SelectedItem is ComboBoxItem sel && !sel.IsEnabled)
                     start.SelectedItem = start.Items.OfType<ComboBoxItem>().FirstOrDefault(i => i.IsEnabled);
@@ -280,6 +327,18 @@ namespace HolyLogger
                 };
             }
             sync();
+        }
+
+        // A CheckList's value: the ticked names, or null when it holds none (= all ticked).
+        private static List<string> ParseList(string json)
+        {
+            if (string.IsNullOrWhiteSpace(json)) return null;
+            try
+            {
+                var list = Newtonsoft.Json.JsonConvert.DeserializeObject<List<string>>(json);
+                return list != null && list.Count > 0 ? list : null;
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); return null; }
         }
 
         // The field's short line under its box, when it has one.
@@ -312,6 +371,9 @@ namespace HolyLogger
                     case TextBox tb: d[kv.Key] = (tb.Text ?? string.Empty).Trim(); break;
                 }
             }
+            foreach (var kv in _checkLists)
+                d[kv.Key] = Newtonsoft.Json.JsonConvert.SerializeObject(
+                    kv.Value.Where(b => b.IsChecked == true).Select(b => b.Tag as string).ToList());
             return d;
         }
     }
