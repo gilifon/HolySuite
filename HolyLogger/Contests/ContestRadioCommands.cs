@@ -30,11 +30,41 @@ namespace HolyLogger.Contests
         // undoes Simplex - so it is switched off before the shift is cleared.
         [JsonProperty("no_auto_repeater")] public string NoAutoRepeater { get; set; } = "";
 
+        // THE OPERATOR'S OWN COMMANDS for this radio (his request, 2026-12-03): any command he names
+        // himself - "Preamp on", "Wide filter" - for any contest, HF too. Sent after the six above.
+        [JsonProperty("own")] public List<RadioOwnCommand> Own { get; set; } = new List<RadioOwnCommand>();
+
+        // The keys a contest's ticks are kept under (ContestRadioCommands.SelectionKey). Stable: never shown.
+        public const string KeyVfo = "VFO", KeyFmWide = "FM-WIDE", KeyNoAutoRepeater = "NO-AUTO-REPEATER",
+                            KeySimplex = "SIMPLEX", KeyNoTone = "NO-TONE", KeyNoTsql = "NO-TSQL";
+        public const string OwnPrefix = "OWN:";
+        public static string OwnKey(string name) => OwnPrefix + (name ?? "").Trim().ToUpperInvariant();
+
         [JsonIgnore]
         public bool IsEmpty => string.IsNullOrWhiteSpace(Radio) && string.IsNullOrWhiteSpace(Vfo)
                                && string.IsNullOrWhiteSpace(Simplex) && string.IsNullOrWhiteSpace(NoTone)
                                && string.IsNullOrWhiteSpace(NoTsql) && string.IsNullOrWhiteSpace(FmWide)
-                               && string.IsNullOrWhiteSpace(NoAutoRepeater);
+                               && string.IsNullOrWhiteSpace(NoAutoRepeater) && !HasOwn;
+
+        [JsonIgnore]
+        public bool HasOwn => Own != null && Own.Any(o => !string.IsNullOrWhiteSpace(o?.Command));
+
+        // The commands a contest has ticked, in the order they go out: the six in their fixed order
+        // (No TSQL dropped when it is No Tone's very command and that is going too), then his own.
+        public List<string> CommandsToSend(Func<string, bool> picked)
+        {
+            var list = new List<string>();
+            if (picked == null) return list;
+            foreach (var kv in new[] { (KeyVfo, Vfo), (KeyFmWide, FmWide), (KeyNoAutoRepeater, NoAutoRepeater),
+                                       (KeySimplex, Simplex), (KeyNoTone, NoTone) })
+                if (picked(kv.Item1) && !string.IsNullOrWhiteSpace(kv.Item2)) list.Add(kv.Item2.Trim());
+            if (picked(KeyNoTsql) && !string.IsNullOrWhiteSpace(NoTsql)
+                && !(picked(KeyNoTone) && SameCommand(NoTsql, NoTone)))
+                list.Add(NoTsql.Trim());
+            foreach (var o in Own ?? new List<RadioOwnCommand>())
+                if (o != null && !string.IsNullOrWhiteSpace(o.Command) && picked(OwnKey(o.Name))) list.Add(o.Command.Trim());
+            return list;
+        }
 
         // The commands to send, in order, with the empty ones left out and No TSQL dropped when it is the
         // same command as No Tone. Auto Repeater off comes before Simplex, or it would shift the radio
@@ -52,6 +82,13 @@ namespace HolyLogger.Contests
             => string.Equals(Squash(a), Squash(b), StringComparison.OrdinalIgnoreCase);
 
         private static string Squash(string s) => new string((s ?? "").Where(ch => !char.IsWhiteSpace(ch)).ToArray());
+    }
+
+    // One of the operator's own commands: his name for it, and the command (same form as the six).
+    public class RadioOwnCommand
+    {
+        [JsonProperty("name")] public string Name { get; set; } = "";
+        [JsonProperty("command")] public string Command { get; set; } = "";
     }
 
     // What the file holds: the contest the commands are for, and the radios' commands.
@@ -646,11 +683,48 @@ namespace HolyLogger.Contests
                     LastRadio = string.IsNullOrWhiteSpace(lastRadio) ? null : lastRadio.Trim(),
                     // A row with a name and no commands is not worth keeping: it only shadows the
                     // commands HolyLogger ships for that radio the next time the window opens.
-                    Radios = sets.Where(s => s != null && !s.IsEmpty && s.CommandsToSend().Count > 0).ToList()
+                    Radios = sets.Where(s => s != null && !s.IsEmpty && (s.CommandsToSend().Count > 0 || s.HasOwn)).ToList()
                 };
                 File.WriteAllText(FilePath, JsonConvert.SerializeObject(setup, Formatting.Indented));
             }
             catch (Exception swallowed) { Log.Swallow(swallowed); }
+        }
+
+        // ── WHICH COMMANDS EACH CONTEST SENDS (his request, 2026-12-03) ──────────────────────────────
+        // Kept with the contest's settings (ContestSettingsStore, key SelectionSetting), one line per
+        // ticked command: "RADIO|KEY" - per radio, since each radio has its own commands.
+        public const string SelectionSetting = "RADIO-SEND";
+
+        public static string SelectionKey(string radio, string key)
+            => (radio ?? "").Trim().ToUpperInvariant() + "|" + (key ?? "").Trim().ToUpperInvariant();
+
+        public static bool TryLoadSelection(string contestId, out HashSet<string> selection)
+        {
+            selection = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (!ContestSettingsStore.TryGetSaved(contestId, SelectionSetting, out string v)) return false;
+            foreach (string line in (v ?? "").Split('\n'))
+                if (line.Trim().Length > 0) selection.Add(line.Trim());
+            return true;
+        }
+
+        public static void SaveSelection(string contestId, IEnumerable<string> selection)
+        {
+            if (string.IsNullOrWhiteSpace(contestId)) return;
+            ContestSettingsStore.Save(contestId, new Dictionary<string, string>
+            {
+                { SelectionSetting, string.Join("\n", (selection ?? Enumerable.Empty<string>()).OrderBy(s => s)) }
+            });
+        }
+
+        // Whether the contest sends this command of this radio. Never ticked for this contest: a
+        // 2m/70cm contest sends the six as it always did (Sukkot), any other contest nothing.
+        public static Func<string, bool> PickedFor(Contest c, string radio)
+        {
+            if (c == null) return k => false;
+            if (TryLoadSelection(c.Id, out var sel)) return k => sel.Contains(SelectionKey(radio, k));
+            if (VhfUhfContests().Contains(c))
+                return k => !(k ?? "").StartsWith(RadioCommandSet.OwnPrefix, StringComparison.OrdinalIgnoreCase);
+            return k => false;
         }
 
         // The commands for the radio OmniRig says is connected, or null when there are none.

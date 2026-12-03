@@ -320,10 +320,10 @@ namespace HolyLogger
             return contestMode == now;
         }
 
-        // 3. A contest whose Contest Settings tick "Set the radio for FM simplex" puts the radio on CAT in
-        // VFO mode, simplex, no tone and no TSQL. OmniRig has no way to say any of that for every radio,
-        // so these are the radio's own commands, one set per radio model (Radio Commands, opened from
-        // Contest Settings). Any other contest leaves the radio alone.
+        // 3. A contest whose Radio Setup has "Radio commands" ticked sends the radio on CAT the commands
+        // ticked for it in Radio Commands (the Choose… button beside that tick): VFO, simplex, no tone... and the operator's own. OmniRig has no
+        // way to say any of that for every radio, so these are the radio's own CAT commands, one set per
+        // radio model. Any other contest leaves the radio alone.
         //
         // SENT ONCE, when both are true: the log is open AND a radio is on CAT. Whichever comes second
         // sends it - opening the log with the radio already on, or switching the radio on (or picking
@@ -344,28 +344,49 @@ namespace HolyLogger
             if (key == _contestRadioSetupDoneFor) return;
             _contestRadioSetupDoneFor = key;
 
-            List<string> commands = Contests.ContestRadioCommands.FindFor(setup, rigType)?.CommandsToSend();
+            // Only the commands ticked for this contest (Radio Commands, opened from its Contest Settings).
+            // The six FM ones go now, before the band and mode are set (the radio leaves memory mode
+            // first). His own go a moment later, after the band move: a radio keeps things like the
+            // preamp per band, so one sent before the move would be lost on the new band.
+            var set = Contests.ContestRadioCommands.FindFor(setup, rigType);
+            var picked = Contests.ContestRadioCommands.PickedFor(c, rigType);
+            Func<string, bool> isOwn = k => k.StartsWith(Contests.RadioCommandSet.OwnPrefix, StringComparison.OrdinalIgnoreCase);
+            List<string> first = set?.CommandsToSend(k => !isOwn(k) && picked(k)) ?? new List<string>();
+            List<string> later = set?.CommandsToSend(k => isOwn(k) && picked(k)) ?? new List<string>();
+
             string radio = string.IsNullOrEmpty(rigType) ? "radio on CAT" : rigType;
             string problem = null;
-            if (commands == null || commands.Count == 0)
-                problem = "HolyLogger has no commands to set the " + radio + " to VFO, simplex and no tone for the "
-                        + c.Name + ".\n\nYou can add them in the Log Manager: right-click the log, Edit Contest Settings, then Radio Commands.";
-            else if (!SendRadioSetupCommands(rigType, commands))
-                problem = "HolyLogger could not send the " + c.Name + " setup to the " + radio + ".";
+            if (first.Count == 0 && later.Count == 0)
+                problem = "No special radio commands are ticked for the " + radio + " in the " + c.Name + ".\n\n"
+                        + "Tick them in the Log Manager: right-click the log, Edit Contest Settings, then Choose… beside Special radio commands.";
+            else if (first.Count > 0 && !SendRadioSetupCommands(rigType, first))
+                problem = "HolyLogger could not send the " + c.Name + " commands to the " + radio + ".";
+            ShowRadioSetupProblem(problem);
 
-            // Shown after the log has finished opening, not in the middle of it.
-            if (problem != null)
-                Dispatcher.BeginInvoke(new Action(() =>
-                    HolyMessageBox.Show(problem, "Contest Radio Setup", HolyMsgType.Info, this)),
-                    DispatcherPriority.Background);
+            if (later.Count > 0)
+                System.Threading.Tasks.Task.Delay(1500).ContinueWith(t => Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    if (!IsCatLive() || !string.Equals(NormalizeRigType(Rig.RigType), rigType, StringComparison.OrdinalIgnoreCase)) return;
+                    if (!SendRadioSetupCommands(rigType, later))
+                        ShowRadioSetupProblem("HolyLogger could not send your own " + c.Name + " commands to the " + radio + ".");
+                })));
         }
 
-        // Whether opening this contest's log sets the radio: its Contest Settings' tick once saved; before
-        // that, the old rule - on for the one contest the Options window had picked (Sukkot by default).
+        // Shown after the log has finished opening, not in the middle of it.
+        private void ShowRadioSetupProblem(string problem)
+        {
+            if (problem == null) return;
+            Dispatcher.BeginInvoke(new Action(() =>
+                HolyMessageBox.Show(problem, "Special Radio Commands", HolyMsgType.Info, this)),
+                DispatcherPriority.Background);
+        }
+
+        // Whether opening this contest's log sends radio commands at all: the tick beside the Radio
+        // Commands button (his call, 2026-12-03) once saved; before that, the old rule - on for the one
+        // contest the Options window had picked (Sukkot by default).
         private static bool ContestRadioSetupOn(Contests.Contest c)
         {
-            if (c == null || !Contests.ContestSettingsCatalog.For(c).Any(f => f.Key == Contests.ContestSettingsCatalog.RadioSetup))
-                return false;
+            if (c == null) return false;
             if (Contests.ContestSettingsStore.TryGetSaved(c.Id, Contests.ContestSettingsCatalog.RadioSetup, out string v)
                 && !string.IsNullOrWhiteSpace(v))
                 return string.Equals(v, "true", StringComparison.OrdinalIgnoreCase);
@@ -388,27 +409,27 @@ namespace HolyLogger
             return allSent;
         }
 
-        // The "Send now" button in Radio Commands: sends one radio's row, to try it out.
-        // Only to that radio - the row's commands mean nothing to another model.
-        private string SendContestRadioSetupNow(Contests.RadioCommandSet set)
+        // The "Send now" button in Radio Commands: sends the shown radio's TICKED commands, to try them
+        // out. Only to that radio - its commands mean nothing to another model.
+        private string SendContestRadioSetupNow(Contests.RadioCommandSet set, List<string> commands)
         {
             if (!IsCatLive()) return "No radio is on CAT now.";
             string rigType = NormalizeRigType(Rig.RigType);
             if (!string.Equals(rigType, (set.Radio ?? "").Trim(), StringComparison.OrdinalIgnoreCase))
                 return "The radio on CAT now is the " + rigType + ", not the " + (set.Radio ?? "").Trim() + ".";
-            List<string> commands = set.CommandsToSend();
-            if (commands.Count == 0) return "This radio has no commands yet.";
+            if (commands == null || commands.Count == 0) return "No command is ticked.";
             return SendRadioSetupCommands(rigType, commands)
                 ? "Sent to the " + rigType + "."
                 : "Could not send the commands to the " + rigType + ".";
         }
 
-        // Opened from Contest Settings > Radio Setup > Radio Commands (was Options > General until 2026-12-03).
-        internal void OpenContestRadioSetup(Window owner)
+        // Opened from Contest Settings > Radio Setup > Radio Commands (was Options > General until
+        // 2026-12-03), for that contest: its ticks say which commands the contest sends.
+        internal void OpenContestRadioSetup(Window owner, Contests.Contest contest)
         {
             // The radio on CAT now, so the window opens on it and Send now can be pressed at once.
             string onCat = IsCatLive() ? NormalizeRigType(Rig.RigType) : null;
-            new ContestRadioSetupWindow(owner ?? this, new[] { Rig1, Rig2 }, SendContestRadioSetupNow, onCat).ShowDialog();
+            new ContestRadioSetupWindow(owner ?? this, contest, new[] { Rig1, Rig2 }, SendContestRadioSetupNow, onCat).ShowDialog();
         }
 
         // 5. Contest channels. Most radios on the Sukkot channels (2m / 70cm FM) have no CAT, so the
@@ -803,11 +824,12 @@ namespace HolyLogger
                     || savedMode == Contests.ContestSettingsCatalog.ModeAuto)
                     current[Contests.ContestSettingsCatalog.RadioMode] = ContestModeChoices(c)[0].Key;
 
-                // RADIO SETUP: on or off as it works now, then the radios' commands one press away.
+                // RADIO SETUP: the on/off tick as it works now, then the radios' commands, and this
+                // contest's ticks, one press away.
                 current[Contests.ContestSettingsCatalog.RadioSetup] = ContestRadioSetupOn(c) ? "true" : "false";
                 var actions = new Dictionary<string, Action<Window>>
                 {
-                    { Contests.ContestSettingsCatalog.RadioCommands, w => OpenContestRadioSetup(w) }
+                    { Contests.ContestSettingsCatalog.RadioCommands, w => OpenContestRadioSetup(w, c) }
                 };
 
                 var win = new ContestSettingsWindow(c, fields, current, savedBefore, choiceItems, actions) { Owner = owner ?? this };

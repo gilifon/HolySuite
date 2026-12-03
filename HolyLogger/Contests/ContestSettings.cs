@@ -29,13 +29,16 @@ namespace HolyLogger.Contests
         public Func<Contest, bool> AppliesTo { get; }     // null = every contest
         public string Group { get; }                      // heading shown above the first field of a group
         public int Column { get; }                        // 0 = left column of the window, 1 = right
+        // Button only: a tick box shown to the LEFT of the button, saved under this key ("true"/"false").
+        public string CheckKey { get; }
 
         public ContestSettingField(string key, string label, ContestSettingInput input,
             string defaultValue = "", IEnumerable<string> choices = null, string hint = null,
-            Func<Contest, bool> appliesTo = null, string group = null, int column = 0)
+            Func<Contest, bool> appliesTo = null, string group = null, int column = 0, string checkKey = null)
         {
             Group = group;
             Column = column;
+            CheckKey = checkKey;
             Key = key;
             Label = label;
             Input = input;
@@ -83,12 +86,12 @@ namespace HolyLogger.Contests
         public const string CopyGroup = "Copy QSO";
         public const string CopyTarget = "COPY-TARGET-LOG";
 
-        // RADIO SETUP (his request, 2026-12-03, moved here from Options > General): whether opening this
-        // contest's log sends the radio on CAT its commands for VFO, FM wide, simplex, no tone and no TSQL
-        // (MainWindow.ApplyContestRadioSetup). The commands are the radio's, the same for every contest,
-        // so they are kept once (ContestRadioCommands) and the button only opens them. Offered for 2m/70cm
-        // contests only: every radio in that list is a VHF/UHF FM radio. Never saved for a contest = on
-        // for the one contest the old Options window had picked (Sukkot), off for the rest.
+        // RADIO SETUP (his request, 2026-12-03, moved here from Options > General): the commands opening
+        // this contest's log sends the radio on CAT (MainWindow.ApplyContestRadioSetup). The commands are
+        // the radio's - the six FM ones and his own - kept once (ContestRadioCommands); WHICH of them this
+        // contest sends is ticked in Radio Commands, opened from here. For every contest. Never ticked for
+        // a contest = the old rule: the six for the one contest the old Options window had picked (Sukkot).
+        // RadioSetup: the on/off tick beside the Radio Commands button (CheckKey).
         // BAND and MODE (his request, 2026-12-03), for every contest: the band the radio goes to when the
         // log opens - picked from the contest's own bands, never typed ("he may mistype it") - and the
         // mode. The frequency is the band's own in Options > Radio Control Panel (the band plan), for
@@ -102,8 +105,6 @@ namespace HolyLogger.Contests
         public const string ModeLeave = "LEAVE";
         public const string RadioSetup = "RADIO-SETUP";
         public const string RadioCommands = "RADIO-COMMANDS";
-
-        private static bool IsVhfUhf(Contest c) => ContestRadioCommands.VhfUhfContests().Contains(c);
 
         public static readonly IReadOnlyList<ContestSettingField> Fields = new List<ContestSettingField>
         {
@@ -122,10 +123,12 @@ namespace HolyLogger.Contests
             new ContestSettingField(CopyTarget, "Copy new QSOs into", ContestSettingInput.Choice, "0", group: CopyGroup),
             new ContestSettingField(RadioBand, "Band", ContestSettingInput.Choice, ModeLeave, group: RadioGroup, column: 1),
             new ContestSettingField(RadioMode, "Mode", ContestSettingInput.Choice, ModeAuto, group: RadioGroup, column: 1),
-            new ContestSettingField(RadioSetup, "Set the radio for FM simplex", ContestSettingInput.CheckBox, "false",
-                hint: "VFO, FM wide, simplex, no tone - sent when the log opens.", appliesTo: IsVhfUhf, group: RadioGroup, column: 1),
-            new ContestSettingField(RadioCommands, "Each radio's commands", ContestSettingInput.Button, "Radio Commands…",
-                appliesTo: IsVhfUhf, group: RadioGroup, column: 1),
+            // The on/off tick sits to the left of the button (his call, 2026-12-03): ticked, the commands
+            // ticked in Radio Commands go to the radio when the log opens; unticked, none do (their
+            // ticks are kept).
+            new ContestSettingField(RadioCommands, "Special radio commands", ContestSettingInput.Button, "Choose…",
+                hint: "When ticked, the chosen commands go to the radio when the log opens.",
+                group: RadioGroup, column: 1, checkKey: RadioSetup),
         };
 
         // The settings this contest uses (an empty list means the window is not shown at all).

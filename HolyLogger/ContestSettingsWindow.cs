@@ -177,13 +177,32 @@ namespace HolyLogger
                         HorizontalAlignment = HorizontalAlignment.Left,
                         Margin = new Thickness(0, 3, 0, 3)
                     };
+                    // A tick box to the RIGHT of the button (his call, 2026-12-03: swapped), saved under
+                    // the field's CheckKey.
+                    FrameworkElement place = btn;
+                    if (!string.IsNullOrEmpty(field.CheckKey))
+                    {
+                        current.TryGetValue(field.CheckKey, out string on);
+                        var check = new CheckBox
+                        {
+                            IsChecked = string.Equals(on, "true", StringComparison.OrdinalIgnoreCase),
+                            VerticalAlignment = VerticalAlignment.Center,
+                            Margin = new Thickness(10, 0, 0, 0)
+                        };
+                        _inputs[field.CheckKey] = check;
+                        var pair = new StackPanel { Orientation = Orientation.Horizontal };
+                        pair.Children.Add(btn);
+                        pair.Children.Add(check);
+                        place = pair;
+                    }
                     btn.Click += (s, e) =>
                     {
                         try { _actions[field.Key](this); }
                         catch (Exception ex) { Log.Swallow(ex); }
                     };
-                    Grid.SetColumn(btn, 1);
-                    grid.Children.Add(btn);
+                    Grid.SetColumn(place, 1);
+                    grid.Children.Add(place);
+                    AddHint(grid, field);
                     return grid;
 
                 case ContestSettingInput.CheckBox:
@@ -226,23 +245,26 @@ namespace HolyLogger
             Grid.SetColumn(input, 1);
             grid.Children.Add(input);
             _inputs[field.Key] = input;
-
-            if (!string.IsNullOrWhiteSpace(field.Hint))
-            {
-                grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-                var hint = new TextBlock
-                {
-                    Text = field.Hint,
-                    FontSize = 16,
-                    TextWrapping = TextWrapping.Wrap,
-                    Foreground = ThemeManager.Brush("MutedTextBrush"),
-                    Margin = new Thickness(0, 0, 0, 4)
-                };
-                Grid.SetRow(hint, 1);
-                Grid.SetColumn(hint, 1);
-                grid.Children.Add(hint);
-            }
+            AddHint(grid, field);
             return grid;
+        }
+
+        // The field's short line under its box, when it has one.
+        private static void AddHint(Grid grid, ContestSettingField field)
+        {
+            if (string.IsNullOrWhiteSpace(field.Hint)) return;
+            grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            var hint = new TextBlock
+            {
+                Text = field.Hint,
+                FontSize = 16,
+                TextWrapping = TextWrapping.Wrap,
+                Foreground = ThemeManager.Brush("MutedTextBrush"),
+                Margin = new Thickness(0, 0, 0, 4)
+            };
+            Grid.SetRow(hint, 1);
+            Grid.SetColumn(hint, 1);
+            grid.Children.Add(hint);
         }
 
         private Dictionary<string, string> Collect()

@@ -23,26 +23,59 @@ namespace HolyLogger
     public partial class ContestRadioSetupWindow : Window
     {
         private readonly ObservableCollection<RadioCommandSet> _sets = new ObservableCollection<RadioCommandSet>();
-        private readonly Func<RadioCommandSet, string> _sendNow;
+        private readonly Func<RadioCommandSet, List<string>, string> _sendNow;
         private readonly string _contestId;   // kept as it was in the file (see above)
 
-        // Offered in the Radio box: radios that work on 2m and/or 70cm (ContestRadioCommands.VhfUhfRadios)
-        // AND have a file in OmniRig right now, read fresh each time the window opens. The ones set up as
-        // RIG1/RIG2 come first. The box is editable, so a file renamed in OmniRig can still be typed.
+        // THE CONTEST the window was opened for, and its ticks: "RADIO|KEY" for every command it sends
+        // (ContestRadioCommands.SelectionKey). Saved for that contest when the window closes.
+        private readonly Contest _contest;
+        private readonly HashSet<string> _send;
+        private bool _loadingTicks;
+
+        // Offered in the Radio box: for a 2m/70cm contest, radios that work on 2m and/or 70cm
+        // (ContestRadioCommands.VhfUhfRadios); for any other contest, every radio OmniRig has a file for.
+        // Read fresh each time the window opens. The ones set up as RIG1/RIG2 come first.
         public List<string> RigNames { get; }
 
-        public ContestRadioSetupWindow(Window owner, IEnumerable<string> omniRigRigs, Func<RadioCommandSet, string> sendNow,
-                                       string radioOnCat = null)
+        public ContestRadioSetupWindow(Window owner, Contest contest, IEnumerable<string> omniRigRigs,
+                                       Func<RadioCommandSet, List<string>, string> sendNow, string radioOnCat = null)
         {
+            _contest = contest;
+            bool vhfOnly = contest != null && ContestRadioCommands.VhfUhfContests().Contains(contest);
             var omniRigFiles = ContestRadioCommands.OmniRigRigFiles();
             NotInOmniRigBrushConverter.OmniRigFiles = omniRigFiles;
-            RigNames = BuildRigNames(omniRigRigs, omniRigFiles);
+            RigNames = BuildRigNames(omniRigRigs, omniRigFiles, vhfOnly);
             InitializeComponent();
             Owner = owner;
             _sendNow = sendNow;
+            if (contest != null)
+            {
+                Title = "Special Radio Commands — " + contest.Name;
+                RunHintContest.Text = "Tick the commands the " + contest.Name + " sends to the radio on CAT when its log opens.";
+            }
 
             var setup = ContestRadioCommands.Load();
             _contestId = setup.ContestId;
+
+            // This contest's ticks; never saved: the six for a 2m/70cm contest (as Sukkot always sent
+            // them), nothing for any other - the same rule the sending uses (PickedFor).
+            HashSet<string> saved;
+            _send = contest != null && ContestRadioCommands.TryLoadSelection(contest.Id, out saved)
+                ? saved : null;
+            if (_send == null)
+            {
+                _send = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                if (vhfOnly)
+                    foreach (var s in setup.Radios.Concat(ContestRadioCommands.VhfUhfRadios
+                                 .Select(ContestRadioCommands.DefaultFor).Where(d => d != null)))
+                        foreach (string k in FixedKeys)
+                            _send.Add(ContestRadioCommands.SelectionKey(s.Radio, k));
+            }
+            foreach (var cb in SendTicks)
+            {
+                cb.Checked += (s, e) => TickChanged((CheckBox)s);
+                cb.Unchecked += (s, e) => TickChanged((CheckBox)s);
+            }
 
             foreach (var s in setup.Radios) _sets.Add(s);
 
@@ -57,7 +90,16 @@ namespace HolyLogger
             string onCat = (radioOnCat ?? "").Trim();
             bool onCatListed = onCat.Length > 0 && (RadioBox.ItemsSource as IEnumerable<string> ?? Enumerable.Empty<string>())
                                    .Contains(onCat, StringComparer.OrdinalIgnoreCase);
-            string first = onCatListed ? onCat : (setup.LastRadio ?? "").Trim();
+            // The last radio only when it belongs to THIS contest's list or has commands. Since HF contests
+            // offer every OmniRig radio (2026-12-03), the last one can be a radio from another contest's
+            // list: the Sukkot window then opened on an empty IC-5100A instead of his ID-5100A (his
+            // report, 2026-12-03 - "this is a bug").
+            string last = (setup.LastRadio ?? "").Trim();
+            bool lastFits = last.Length > 0
+                            && (RigNames.Contains(last, StringComparer.OrdinalIgnoreCase)
+                                || _sets.Any(s => string.Equals((s.Radio ?? "").Trim(), last, StringComparison.OrdinalIgnoreCase)
+                                                  && (s.CommandsToSend().Count > 0 || s.HasOwn)));
+            string first = onCatListed ? onCat : lastFits ? last : string.Empty;
             if (first.Length == 0)
                 first = _sets.Select(s => (s.Radio ?? "").Trim()).FirstOrDefault(n => n.Length > 0)
                         ?? RigNames.FirstOrDefault() ?? string.Empty;
@@ -99,6 +141,116 @@ namespace HolyLogger
             Closing += Window_Closing;
         }
 
+        // ── THE SEND TICKS (his request, 2026-12-03) ─────────────────────────────────────────────────
+        private static readonly string[] FixedKeys =
+        {
+            RadioCommandSet.KeyVfo, RadioCommandSet.KeyFmWide, RadioCommandSet.KeyNoAutoRepeater,
+            RadioCommandSet.KeySimplex, RadioCommandSet.KeyNoTone, RadioCommandSet.KeyNoTsql
+        };
+
+        private IEnumerable<CheckBox> SendTicks => new[] { CB_SendVfo, CB_SendFmWide, CB_SendNoAutoRepeater,
+                                                           CB_SendSimplex, CB_SendNoTone, CB_SendNoTsql };
+
+        private string ShownRadio => (_shown?.Radio ?? "").Trim();
+
+        private void TickChanged(CheckBox cb)
+        {
+            if (_loadingTicks || _shown == null) return;
+            string key = ContestRadioCommands.SelectionKey(ShownRadio, cb.Tag as string);
+            if (cb.IsChecked == true) _send.Add(key); else _send.Remove(key);
+        }
+
+        // The ticks and his own commands, for the radio now shown.
+        private void LoadTicksAndOwn()
+        {
+            _loadingTicks = true;
+            foreach (var cb in SendTicks)
+            {
+                cb.IsEnabled = _shown != null;
+                cb.IsChecked = _shown != null && _send.Contains(ContestRadioCommands.SelectionKey(ShownRadio, cb.Tag as string));
+            }
+            _loadingTicks = false;
+            BuildOwnRows();
+        }
+
+        // One row per own command: name, command, Send tick, delete. The tick is kept under the name, so
+        // renaming the command carries its tick to the new name.
+        private void BuildOwnRows()
+        {
+            OwnPanel.Children.Clear();
+            BtnAddCommand.IsEnabled = _shown != null;
+            if (_shown == null) return;
+            if (_shown.Own == null) _shown.Own = new List<RadioOwnCommand>();
+            foreach (var own in _shown.Own.ToList())
+            {
+                var o = own;
+                var row = new Grid();
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto, SharedSizeGroup = "CmdName" });
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto, SharedSizeGroup = "CmdSend" });
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto, SharedSizeGroup = "CmdDel" });
+
+                var name = new TextBox
+                {
+                    Text = o.Name ?? "", FontSize = 16, Height = 28, Margin = new Thickness(0, 0, 12, 6),
+                    VerticalContentAlignment = VerticalAlignment.Center, MinWidth = 150,
+                    ToolTip = "Your name for this command"
+                };
+                LimitTyping(name, IsOwnNameChar);
+                var cmd = new TextBox { Text = o.Command ?? "", Style = (Style)FindResource("CommandBox") };
+                LimitTyping(cmd, IsCommandChar);
+                var tick = new CheckBox { Style = (Style)FindResource("SendTick") };
+                tick.IsChecked = _send.Contains(ContestRadioCommands.SelectionKey(ShownRadio, RadioCommandSet.OwnKey(o.Name)));
+                var del = new Button
+                {
+                    Content = "✕", FontSize = 14, Width = 28, Height = 28, Margin = new Thickness(0, 0, 0, 6),
+                    VerticalAlignment = VerticalAlignment.Top, ToolTip = "Delete this command"
+                };
+
+                name.TextChanged += (s, e) =>
+                {
+                    string oldKey = ContestRadioCommands.SelectionKey(ShownRadio, RadioCommandSet.OwnKey(o.Name));
+                    bool was = _send.Remove(oldKey);
+                    o.Name = name.Text;
+                    if (was) _send.Add(ContestRadioCommands.SelectionKey(ShownRadio, RadioCommandSet.OwnKey(o.Name)));
+                };
+                cmd.TextChanged += (s, e) => o.Command = cmd.Text;
+                RoutedEventHandler onTick = (s, e) =>
+                {
+                    string key = ContestRadioCommands.SelectionKey(ShownRadio, RadioCommandSet.OwnKey(o.Name));
+                    if (tick.IsChecked == true) _send.Add(key); else _send.Remove(key);
+                };
+                tick.Checked += onTick;
+                tick.Unchecked += onTick;
+                del.Click += (s, e) =>
+                {
+                    _send.Remove(ContestRadioCommands.SelectionKey(ShownRadio, RadioCommandSet.OwnKey(o.Name)));
+                    _shown.Own.Remove(o);
+                    BuildOwnRows();
+                };
+
+                Grid.SetColumn(cmd, 1); Grid.SetColumn(tick, 2); Grid.SetColumn(del, 3);
+                row.Children.Add(name); row.Children.Add(cmd); row.Children.Add(tick); row.Children.Add(del);
+                OwnPanel.Children.Add(row);
+            }
+        }
+
+        private void BtnAddCommand_Click(object sender, RoutedEventArgs e)
+        {
+            if (_shown == null) return;
+            if (_shown.Own == null) _shown.Own = new List<RadioOwnCommand>();
+            _shown.Own.Add(new RadioOwnCommand());
+            BuildOwnRows();
+            // Straight into the new name box.
+            var last = OwnPanel.Children.OfType<Grid>().LastOrDefault();
+            var box = last?.Children.OfType<TextBox>().FirstOrDefault();
+            if (box != null) Dispatcher.BeginInvoke(new Action(() => box.Focus()), System.Windows.Threading.DispatcherPriority.Input);
+        }
+
+        // His name for a command: letters, digits, space and - _ . ( ) / + - not '|', which the ticks use.
+        private static bool IsOwnNameChar(char c)
+            => char.IsLetterOrDigit(c) || c == ' ' || c == '-' || c == '_' || c == '.' || c == '(' || c == ')' || c == '/' || c == '+';
+
         // The commands shown at the moment; created for a radio that has none yet. An untouched one is
         // dropped on save (Save leaves out the empty sets), so picking a radio costs nothing.
         private RadioCommandSet _shown;
@@ -110,7 +262,7 @@ namespace HolyLogger
         private bool HasCommands(string name)
         {
             var s = _sets.FirstOrDefault(x => string.Equals((x.Radio ?? "").Trim(), name, StringComparison.OrdinalIgnoreCase));
-            if (s != null) return s.CommandsToSend().Count > 0;
+            if (s != null) return s.CommandsToSend().Count > 0 || s.HasOwn;
             return ContestRadioCommands.DefaultFor(name) != null;
         }
 
@@ -191,7 +343,7 @@ namespace HolyLogger
             if (_shown != null && string.Equals((_shown.Radio ?? "").Trim(), name, StringComparison.OrdinalIgnoreCase))
                 return;
 
-            if (name.Length == 0) { _shown = null; CommandsPanel.DataContext = null; TB_RadioNote.Text = ""; return; }
+            if (name.Length == 0) { _shown = null; CommandsPanel.DataContext = null; TB_RadioNote.Text = ""; LoadTicksAndOwn(); return; }
 
             _shown = _sets.FirstOrDefault(s => string.Equals((s.Radio ?? "").Trim(), name, StringComparison.OrdinalIgnoreCase));
             bool isNew = _shown == null;
@@ -208,6 +360,7 @@ namespace HolyLogger
             TB_RadioNote.Text = !isNew ? ""
                 : fromList ? "Filled in from HolyLogger's own list for this radio. Check them with Send now."
                 : "No commands kept for this radio yet. Type them here; empty ones are not sent.";
+            LoadTicksAndOwn();
         }
 
         // Hex bytes for Icom, plain text ending in ';' for the others.
@@ -269,16 +422,18 @@ namespace HolyLogger
             return null;
         }
 
-        private static List<string> BuildRigNames(IEnumerable<string> omniRigRigs, HashSet<string> omniRigFiles)
+        private static List<string> BuildRigNames(IEnumerable<string> omniRigRigs, HashSet<string> omniRigFiles, bool vhfOnly)
         {
             // No OmniRig folder found: nothing to check against, so the whole list is offered.
-            var vhfUhf = ContestRadioCommands.VhfUhfRadios
-                             .Where(n => omniRigFiles == null || omniRigFiles.Contains(n)).ToList();
+            // Not a 2m/70cm contest: every radio OmniRig has a file for (an HF contest's radio is any radio).
+            var offered = vhfOnly || omniRigFiles == null
+                ? ContestRadioCommands.VhfUhfRadios.Where(n => omniRigFiles == null || omniRigFiles.Contains(n)).ToList()
+                : omniRigFiles.OrderBy(n => n, StringComparer.CurrentCultureIgnoreCase).ToList();
             var names = new List<string>();
             foreach (string r in omniRigRigs ?? Enumerable.Empty<string>())
-                if (!string.IsNullOrWhiteSpace(r) && vhfUhf.Contains(r.Trim(), StringComparer.OrdinalIgnoreCase))
+                if (!string.IsNullOrWhiteSpace(r) && offered.Contains(r.Trim(), StringComparer.OrdinalIgnoreCase))
                     names.Add(r.Trim());
-            names.AddRange(vhfUhf);
+            names.AddRange(offered);
             return names.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         }
 
@@ -286,13 +441,16 @@ namespace HolyLogger
         {
             if (_shown == null) return;
             string name = string.IsNullOrWhiteSpace(_shown.Radio) ? "this radio" : "the " + _shown.Radio.Trim();
-            if (!HolyMessageBox.ShowConfirm("Delete the commands for " + name + "?", "Radio Commands",
+            if (!HolyMessageBox.ShowConfirm("Delete the commands for " + name + "?", "Special Radio Commands",
                                             HolyMsgType.Warning, this))
                 return;
             _sets.Remove(_shown);
+            string prefix = ContestRadioCommands.SelectionKey(_shown.Radio, "");
+            _send.RemoveWhere(k => k.StartsWith(prefix, StringComparison.OrdinalIgnoreCase));
             _shown = null;
             CommandsPanel.DataContext = null;
             TB_RadioNote.Text = string.Empty;
+            LoadTicksAndOwn();
             FillRadioBox();          // the radio loses its star
             RadioBox.SelectedItem = null;
         }
@@ -304,15 +462,22 @@ namespace HolyLogger
             var s = _shown;
             if (s == null) return;
             if (!CheckCommands(new[] { s })) return;
-            string result = _sendNow?.Invoke(s);
+            // The ticked ones, as the contest will send them.
+            string radio = ShownRadio;
+            var ticked = s.CommandsToSend(k => _send.Contains(ContestRadioCommands.SelectionKey(radio, k)));
+            string result = _sendNow?.Invoke(s, ticked);
             if (!string.IsNullOrEmpty(result))
-                HolyMessageBox.Show(result, "Radio Commands", HolyMsgType.Info, this);
+                HolyMessageBox.Show(result, "Special Radio Commands", HolyMsgType.Info, this);
         }
 
         private void Window_Closing(object sender, CancelEventArgs e)
         {
             if (!CheckCommands(_sets)) { e.Cancel = true; return; }
+            // Own commands left with neither name nor command are dropped, and so are their ticks.
+            foreach (var s in _sets)
+                s.Own?.RemoveAll(o => o == null || (string.IsNullOrWhiteSpace(o.Name) && string.IsNullOrWhiteSpace(o.Command)));
             ContestRadioCommands.Save(_contestId, _shown?.Radio, _sets);
+            if (_contest != null) ContestRadioCommands.SaveSelection(_contest.Id, _send);
         }
 
         // Stops a byte typed with one digit ("07 0 FD") from being sent as text.
@@ -330,7 +495,27 @@ namespace HolyLogger
                     SelectInBox((s.Radio ?? "").Trim());
                     HolyMessageBox.ShowError("The " + label + " command for " + radio + " is not right.\n\n"
                                              + "Each byte needs two digits, with a space between: FE FE 8C E0 07 00 FD",
-                                             "Radio Commands", this);
+                                             "Special Radio Commands", this);
+                    return false;
+                }
+
+                // His own: each needs a name, one name once per radio, and a command written right.
+                var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var o in s.Own ?? new List<RadioOwnCommand>())
+                {
+                    if (o == null) continue;
+                    string n = (o.Name ?? "").Trim(), c = (o.Command ?? "").Trim();
+                    if (n.Length == 0 && c.Length == 0) continue;
+                    string problem = n.Length == 0 ? "A command of yours has no name. Give it one."
+                                   : !seen.Add(n) ? "Two of your commands are both called \"" + n + "\". Give one another name."
+                                   : c.Length == 0 ? "Your command \"" + n + "\" is empty. Type the command, or delete it."
+                                   : !ContestRadioCommands.LooksValid(c)
+                                       ? "Your command \"" + n + "\" is not right.\n\nEach byte needs two digits, with a space between: FE FE 8C E0 07 00 FD"
+                                   : null;
+                    if (problem == null) continue;
+                    ShowRadio((s.Radio ?? "").Trim());
+                    SelectInBox((s.Radio ?? "").Trim());
+                    HolyMessageBox.ShowError(problem, "Special Radio Commands", this);
                     return false;
                 }
             }
