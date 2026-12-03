@@ -1,0 +1,487 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta http-equiv='X-UA-Compatible' content='IE=edge'/>
+<meta charset='utf-8'/>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  html, body { width:100%; height:100%; overflow:hidden; background:#000000; }
+  svg#polar-svg { width:100%; height:100%; display:block; }
+  #proj-btn {
+    position:absolute; top:0; right:0; z-index:1000;
+    background:#9FCBF5; border:1px solid #4B76A0;
+    border-radius:10px; padding:0 6px; cursor:pointer;
+    height:24px; display:flex; align-items:center; justify-content:center;
+    font-size:11px; font-weight:700; font-family:sans-serif; color:#333;
+  }
+  #proj-btn:hover { background:#8CBDF0; }
+  #az-only {
+    position:absolute; top:-1px; left:-1px; z-index:1000;
+    font-size:14px; font-weight:700; color:#e0f0ff;
+    background:rgba(0,0,0,0.55); border-radius:0; padding:2px 6px;
+    font-family:sans-serif;
+  }
+  #distance-stack {
+    position:absolute; right:0; bottom:0; z-index:1000;
+    display:flex; flex-direction:column; align-items:flex-end;
+  }
+  #dx-center-btn {
+    background:#9FCBF5; border:1px solid #4B76A0;
+    border-radius:10px; padding:0 6px; cursor:pointer;
+    display:flex; align-items:center; justify-content:center;
+    color:#333; height:24px; margin-bottom:2px;
+    font-family:sans-serif; font-size:11px; font-weight:700;
+  }
+  #dx-center-btn:hover { background:#8CBDF0; }
+  #dx-center-btn .dx-label { margin-right:4px; }
+  #dx-center-btn svg { width:16px; height:16px; }
+  #distance-box {
+    background:rgba(255,255,255,0.9); border:1px solid #aaa;
+    border-radius:0; padding:3px 7px;
+    font-size:13px; font-weight:700; font-family:sans-serif; color:#333;
+    white-space:nowrap;
+  }
+  #bottom-ctrl {
+    position:absolute; bottom:0; left:0; z-index:1000;
+    display:flex; align-items:flex-end;
+  }
+  #radius-stack {
+    display:flex; flex-direction:column; align-items:flex-start;
+  }
+  #radius-ctrl {
+    background:rgba(255,255,255,0.88); border:1px solid #aaa;
+    border-radius:0;
+    padding:2px 4px; font-size:13px; font-family:sans-serif; cursor:pointer;
+  }
+  #center-btn, #home-btn {
+    background:#9FCBF5; border:1px solid #4B76A0;
+    border-radius:10px; padding:0 6px; cursor:pointer;
+    display:flex; align-items:center; justify-content:center;
+    color:#333; height:24px; margin-bottom:2px;
+    font-family:sans-serif; font-size:11px; font-weight:700;
+  }
+  #center-btn:hover, #home-btn:hover { background:#8CBDF0; }
+  #center-btn svg, #home-btn svg { width:16px; height:16px; }
+  #center-btn .de-label { margin-right:4px; }
+</style>
+</head>
+<body>
+<svg id='polar-svg'></svg>
+<button id='proj-btn' onclick='toggleProjection()' title='Switch to the map of Israel'>4X</button>
+<div id='az-only'>AZ 0&deg;</div>
+<div id='bottom-ctrl'>
+  <div id='radius-stack'>
+    <button id='home-btn' onclick='centerOnHome()' title='Center on home'><svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M3 10.5L12 3l9 7.5'/><path d='M5 9.5V21h5v-6h4v6h5V9.5'/></svg></button>
+    <button id='center-btn' onclick='centerOnSpotter()' title='Center on spotter'><span class='de-label'>DE</span><svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><circle cx='12' cy='12' r='3'/><line x1='12' y1='2' x2='12' y2='6'/><line x1='12' y1='18' x2='12' y2='22'/><line x1='2' y1='12' x2='6' y2='12'/><line x1='18' y1='12' x2='22' y2='12'/></svg></button>
+    <select id='radius-ctrl' onchange='onRadiusChange(this.value)'>{{radiusOptions}}</select>
+  </div>
+</div>
+<div id='distance-stack'>
+  <button id='dx-center-btn' onclick='centerOnDx()' title='Center on DX station'><span class='dx-label'>DX</span><svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><circle cx='12' cy='12' r='3'/><line x1='12' y1='2' x2='12' y2='6'/><line x1='12' y1='18' x2='12' y2='22'/><line x1='2' y1='12' x2='6' y2='12'/><line x1='18' y1='12' x2='22' y2='12'/></svg></button>
+  <div id='distance-box'>DIST --</div>
+</div>
+{{d3Script}}
+{{countryData}}
+<script>
+window.onerror = function() { return true; };
+
+var centerLat = {{centerLat}};
+var centerLon = {{centerLon}};
+var dxLat    = {{dxLat}};
+var dxLon    = {{dxLon}};
+var azimuthDeg = {{azimuth}};
+var radiusKm   = {{radiusKm}};
+var marginMultiplier = {{margin}};
+var useMiles = {{useMiles}};
+var hasHomeReference = {{hasHomeReference}};
+var spotterLat = {{spotterLat}};
+var spotterLon = {{spotterLon}};
+var hasSpotter = {{hasSpotter}};
+var EARTH_KM   = 6371;
+var hasDxReference = isFinite(dxLat) && isFinite(dxLon);
+
+// GC distance home->DX in km (haversine), so we can expand scale if DX is beyond selected radius
+function haversineKm(lat1, lon1, lat2, lon2) {
+  var toRad = Math.PI / 180;
+  var dLat = (lat2-lat1)*toRad, dLon = (lon2-lon1)*toRad;
+  var a = Math.sin(dLat/2)*Math.sin(dLat/2) + Math.cos(lat1*toRad)*Math.cos(lat2*toRad)*Math.sin(dLon/2)*Math.sin(dLon/2);
+  return EARTH_KM * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+}
+var dxDistKm = hasHomeReference ? haversineKm(centerLat, centerLon, dxLat, dxLon) : null;
+
+function formatDistanceText(distanceKm) {
+  if (distanceKm === null || !isFinite(distanceKm)) {
+    return useMiles ? 'DIST 0 mi' : 'DIST 0 km';
+  }
+  if (useMiles) {
+    return 'DIST ' + Math.round(distanceKm * 0.621371) + ' mi';
+  }
+  return 'DIST ' + Math.round(distanceKm) + ' km';
+}
+
+// Azimuth label (polar mode has no compass ring)
+document.getElementById('az-only').innerHTML = 'AZ ' + Math.round(azimuthDeg) + '&deg;' + '<br>(' + Math.round((azimuthDeg + 180) % 360) + '&deg;)';
+document.getElementById('distance-box').innerHTML = formatDistanceText(dxDistKm);
+if (!hasDxReference) {
+  document.getElementById('dx-center-btn').style.display = 'none';
+}
+
+// SVG setup
+var W = window.innerWidth, H = window.innerHeight;
+var mapR = Math.floor((Math.min(W, H) / 2) - 4);
+var cx = W / 2, cy = H / 2;
+
+var svg = d3.select('#polar-svg').attr('width', W).attr('height', H);
+
+// Define clip path first so all subsequent elements can reference it
+var defs = svg.append('defs');
+defs.append('clipPath').attr('id', 'globe-clip')
+    .append('circle').attr('cx', cx).attr('cy', cy).attr('r', mapR - 1);
+
+var projection = d3.geoAzimuthalEquidistant()
+    .rotate([-centerLon, -centerLat])
+    .scale(mapR / Math.PI)
+    .translate([cx, cy])
+    .clipAngle(180);
+
+var path = d3.geoPath().projection(projection);
+var baseScale = mapR / Math.PI;
+var viewCenterLat = centerLat;
+var viewCenterLon = centerLon;
+scaleToRadius();
+
+function normalizeLon(lon) {
+  while (lon < -180) lon += 360;
+  while (lon > 180) lon -= 360;
+  return lon;
+}
+
+function clampLat(lat) {
+  if (lat < -85) return -85;
+  if (lat > 85) return 85;
+  return lat;
+}
+
+function applyViewCenter() {
+  projection.rotate([-viewCenterLon, -viewCenterLat]);
+}
+
+function scaleToRadius() {
+  // Keep selected-radius behavior, but when DX is outside the selected radius
+  // add headroom so the DX marker is not glued to the edge.
+  var effectiveKm = radiusKm;
+  if (dxDistKm > radiusKm) {
+    effectiveKm = dxDistKm * marginMultiplier;
+  }
+  var ang = effectiveKm / EARTH_KM;
+  if (!isFinite(ang) || ang <= 0) { projection.scale(baseScale); return; }
+  var targetPx = mapR - 4;
+  projection.scale(targetPx / ang);
+}
+
+// Ocean fill
+var oceanFill = svg.append('circle').attr('class', 'ocean-fill')
+    .attr('cx', cx).attr('cy', cy).attr('r', mapR)
+    .attr('fill', '#b8e8ee').attr('stroke', '#000000').attr('stroke-width', 1.5);
+var mapBW = {{blackWhite}};
+
+// Layer for countries (inserted before overlays)
+var countriesG = svg.append('g').attr('clip-path', 'url(#globe-clip)');
+
+// Graticule
+svg.append('path')
+    .datum(d3.geoGraticule().step([30, 30])())
+  .attr('class', 'graticule-path')
+    .attr('d', path)
+    .attr('fill', 'none').attr('stroke', '#6bb7c4').attr('stroke-width', 0.7)
+    .attr('clip-path', 'url(#globe-clip)');
+// Equator
+svg.append('path').datum({type:'LineString', coordinates:[[-180,0],[-90,0],[0,0],[90,0],[180,0]]})
+    .attr('class', 'graticule-path')
+    .attr('fill','none').attr('stroke','rgba(0,0,0,0.55)').attr('stroke-width',1.2)
+    .attr('d',path).attr('clip-path','url(#globe-clip)');
+
+// Distance rings layer (above countries)
+var ringsG = svg.append('g').attr('clip-path', 'url(#globe-clip)');
+function drawRings() {
+    ringsG.selectAll('*').remove();
+  var ringKms = [];
+  for (var i = 1; i <= 5; i++) {
+    ringKms.push(Math.round((radiusKm * i) / 5));
+  }
+    ringKms.forEach(function(km) {
+        var ang = km / EARTH_KM;
+        if (ang >= Math.PI) return;
+        var r = projection.scale() * ang;
+        ringsG.append('circle').attr('cx', cx).attr('cy', cy).attr('r', r)
+            .attr('fill', 'none').attr('stroke', 'rgba(0,0,0,0.2)')
+            .attr('stroke-width', 1).attr('stroke-dasharray', '4,3');
+        var ringLabel = useMiles ? (Math.round(km * 0.621371) + ' mi') : (km + ' km');
+        ringsG.append('text').attr('x', cx + 3).attr('y', cy - r - 2)
+          .attr('fill', 'rgba(0,0,0,0.45)').attr('font-size', '9px').text(ringLabel);
+    });
+}
+drawRings();
+
+// Radius ring
+function drawRadiusRing(km) {
+    svg.selectAll('.radius-ring').remove();
+    var ang = km / EARTH_KM;
+    if (ang < Math.PI) {
+        var r = projection.scale() * ang;
+        svg.append('circle').attr('class', 'radius-ring')
+            .attr('cx', cx).attr('cy', cy).attr('r', r)
+            .attr('fill', 'none').attr('stroke', '#E53935').attr('stroke-width', 2);
+    }
+}
+drawRadiusRing(radiusKm);
+
+// Overlays layer (always on top)
+var overlaysG = svg.append('g').attr('clip-path', 'url(#globe-clip)');
+function drawOverlays() {
+    overlaysG.selectAll('*').remove();
+
+    // Great-circle line home -> DX (only when a DX is referenced)
+    if (hasDxReference) {
+        try {
+            var gcLine = { type: 'LineString', coordinates: [[centerLon, centerLat], [dxLon, dxLat]] };
+            overlaysG.append('path').datum(gcLine).attr('d', path)
+                .attr('fill', 'none').attr('stroke', '#90CAF9').attr('stroke-width', 2.5)
+                .attr('stroke-dasharray', '7,4').attr('clip-path', 'url(#globe-clip)');
+        } catch(e2) {}
+    }
+
+    // Home dot (projected): may move away from center while dragging view
+    try {
+        var homePt = projection([centerLon, centerLat]);
+        if (homePt && isFinite(homePt[0]) && isFinite(homePt[1])) {
+            overlaysG.append('circle')
+              .attr('cx', homePt[0]).attr('cy', homePt[1]).attr('r', 5)
+              .attr('fill', '#1565C0').attr('stroke', 'none');
+        }
+    } catch(eHome) {}
+
+    // DX dot (only when a DX is referenced)
+    if (hasDxReference) {
+        try {
+            var dxPt = projection([dxLon, dxLat]);
+            if (dxPt && isFinite(dxPt[0]) && isFinite(dxPt[1])) {
+                overlaysG.append('circle')
+                .attr('cx', dxPt[0]).attr('cy', dxPt[1]).attr('r', 4)
+                .attr('fill', '#E53935').attr('stroke', 'none');
+            }
+        } catch(e3) {}
+    }
+
+    // Spotter dot (black) - the spotter of the selected cluster spot, so pressing DE
+    // (which centers on the spotter) lands on a visible marker.
+    if (hasSpotter) {
+        try {
+            var spPt = projection([spotterLon, spotterLat]);
+            if (spPt && isFinite(spPt[0]) && isFinite(spPt[1])) {
+                overlaysG.append('circle')
+                  .attr('cx', spPt[0]).attr('cy', spPt[1]).attr('r', 3)
+                  .attr('fill', '#000000').attr('stroke', '#ffffff').attr('stroke-width', 1);
+            }
+        } catch(eSp) {}
+    }
+
+    // Outer border ring
+    overlaysG.append('circle').attr('cx', cx).attr('cy', cy).attr('r', mapR)
+        .attr('fill', 'none').attr('stroke', '#2a607a').attr('stroke-width', 2);
+}
+
+// Update the DX / spotter in place WITHOUT reloading the page (called from C# when only the
+// DX changes, e.g. typing or clearing the DX callsign). This avoids re-parsing the embedded d3
+// and rebuilding the country DOM, so clearing (F9) is fast. Same home center is assumed.
+function updateDx(hasDxStr, dLat, dLon, az, hasSpStr, sLat, sLon, newRadiusKm) {
+    dxLat = parseFloat(dLat); dxLon = parseFloat(dLon);
+    azimuthDeg = parseFloat(az);
+    spotterLat = parseFloat(sLat); spotterLon = parseFloat(sLon);
+    hasSpotter = (hasSpStr === '1' || hasSpStr === true || hasSpStr === 'true');
+    hasDxReference = (hasDxStr === '1' || hasDxStr === true || hasDxStr === 'true') && isFinite(dxLat) && isFinite(dxLon);
+    radiusKm = parseInt(newRadiusKm, 10);
+    dxDistKm = (hasHomeReference && hasDxReference) ? haversineKm(centerLat, centerLon, dxLat, dxLon) : null;
+
+    var azEl = document.getElementById('az-only');
+    if (azEl) azEl.innerHTML = hasDxReference
+        ? ('AZ ' + Math.round(azimuthDeg) + '&deg;' + '<br>(' + Math.round((azimuthDeg + 180) % 360) + '&deg;)')
+        : 'AZ --';
+    var distEl = document.getElementById('distance-box');
+    if (distEl) distEl.innerHTML = hasDxReference ? formatDistanceText(dxDistKm) : 'DIST --';
+    var dxBtn = document.getElementById('dx-center-btn');
+    if (dxBtn) dxBtn.style.display = hasDxReference ? '' : 'none';
+
+    viewCenterLat = centerLat; viewCenterLon = centerLon;
+    applyViewCenter();
+    scaleToRadius();
+    countriesG.selectAll('path').attr('d', path);
+    svg.selectAll('.graticule-path').attr('d', path);
+    drawRings(); drawRadiusRing(radiusKm); drawOverlays();
+}
+drawOverlays();
+
+// Draw colored countries from the offline-embedded data (window.DXCC_DATA). Each feature
+// is wrapped as a GeoJSON Feature so every existing 'countriesG...attr(d, path)' redraw
+// keeps working unchanged. Per-country fill comes from the precomputed 4-color palette.
+try {
+    var dxccFeatures = window.DXCC_DATA.features.map(function(f) {
+        return { type: 'Feature', properties: { ci: f.ci, p: f.p }, geometry: f.geometry };
+    });
+    var dxccPalette = window.DXCC_DATA.palette;
+    countriesG.selectAll('path').data(dxccFeatures).enter().append('path')
+        .attr('d', path)
+        .attr('fill', function(d) { return mapBW ? '#ffffff' : dxccPalette[d.properties.ci]; })
+        .attr('stroke', mapBW ? '#000000' : '#777777').attr('stroke-width', mapBW ? 0.6 : 0.4);
+} catch(e4) {}
+drawOverlays();
+drawRadiusRing(radiusKm);
+// (No Auto Zoom here. A line calling it came along when this block was copied from the cluster map,
+// where Auto Zoom lives; on this page autoZoomActive does not exist, so it threw - and everything
+// below it never ran: dragging, wheel zoom, and refitting the map when its window changes size.)
+
+function onRadiusChange(km) {
+    radiusKm = parseInt(km, 10);
+  scaleToRadius();
+  countriesG.selectAll('path').attr('d', path);
+  svg.selectAll('.graticule-path').attr('d', path);
+  drawRings();
+    drawRadiusRing(radiusKm);
+  drawOverlays();
+    try { window.external.SetRadius(km); } catch(e) {}
+}
+function recenter() {
+  viewCenterLat = centerLat;
+  viewCenterLon = centerLon;
+  applyViewCenter();
+    scaleToRadius();
+    countriesG.selectAll('path').attr('d', path);
+    svg.selectAll('.graticule-path').attr('d', path);
+    drawRings();
+    drawRadiusRing(radiusKm);
+    drawOverlays();
+}
+function centerOnDx() {
+  if (!hasDxReference) return;
+  viewCenterLat = dxLat;
+  viewCenterLon = dxLon;
+  applyViewCenter();
+  scaleToRadius();
+  countriesG.selectAll('path').attr('d', path);
+  svg.selectAll('.graticule-path').attr('d', path);
+  drawRings();
+  drawRadiusRing(radiusKm);
+  drawOverlays();
+}
+// Home icon button: pan back to the home QTH, keeping the current zoom.
+function centerOnHome() {
+  viewCenterLat = centerLat;
+  viewCenterLon = centerLon;
+  applyViewCenter();
+  countriesG.selectAll('path').attr('d', path);
+  svg.selectAll('.graticule-path').attr('d', path);
+  drawRings();
+  drawRadiusRing(radiusKm);
+  drawOverlays();
+}
+// DE button: pan to the spotter of the selected cluster spot. If no spotter is known
+// (e.g. the DX was typed by hand), fall back to home so the button still does something.
+function centerOnSpotter() {
+  if (hasSpotter && isFinite(spotterLat) && isFinite(spotterLon)) {
+    viewCenterLat = spotterLat;
+    viewCenterLon = spotterLon;
+  } else {
+    viewCenterLat = centerLat;
+    viewCenterLon = centerLon;
+  }
+  applyViewCenter();
+  countriesG.selectAll('path').attr('d', path);
+  svg.selectAll('.graticule-path').attr('d', path);
+  drawRings();
+  drawRadiusRing(radiusKm);
+  drawOverlays();
+}
+function toggleProjection() {
+    try { window.external.ToggleProjection(); } catch(e) {}
+}
+
+// Mouse drag pan: rotate globe and redraw to create a new polar-centered view
+svg.call(
+  d3.drag()
+    .on('start', function() {
+      var ev = d3.event;
+      this._dragStartX = ev.x;
+      this._dragStartY = ev.y;
+      this._dragStartLon = viewCenterLon;
+      this._dragStartLat = viewCenterLat;
+    })
+    .on('drag', function() {
+      var ev = d3.event;
+      var dx = ev.x - this._dragStartX;
+      var dy = ev.y - this._dragStartY;
+      // Lower sensitivity so drag feels controlled and does not jump too much.
+      var degPerPixel = 20 / Math.max(mapR, 1);
+
+      viewCenterLon = normalizeLon(this._dragStartLon - (dx * degPerPixel));
+      viewCenterLat = clampLat(this._dragStartLat + (dy * degPerPixel));
+      applyViewCenter();
+
+      countriesG.selectAll('path').attr('d', path);
+      svg.selectAll('.graticule-path').attr('d', path);
+      drawRings();
+      drawRadiusRing(radiusKm);
+      drawOverlays();
+    })
+);
+
+// Mouse-wheel zoom: scale projection up/down and redraw everything
+document.addEventListener('wheel', function(e) {
+    e.preventDefault();
+    var factor = (e.deltaY < 0) ? 1.5 : (1 / 1.5);
+    var newScale = projection.scale() * factor;
+    var minScale = baseScale * 0.5;
+    var maxScale = baseScale * 100;
+    if (newScale < minScale) newScale = minScale;
+    if (newScale > maxScale) newScale = maxScale;
+    projection.scale(newScale);
+    countriesG.selectAll('path').attr('d', path);
+    svg.selectAll('.graticule-path').attr('d', path);
+    drawRings();
+    drawRadiusRing(radiusKm);
+    drawOverlays();
+}, { passive: false });
+
+// Auto-resize on window resize: recalculate dimensions and redraw polar map
+window.addEventListener('resize', function() {
+    var oldW = W, oldH = H;
+    W = window.innerWidth;
+    H = window.innerHeight;
+    if (W === oldW && H === oldH) return; // No size change
+
+    mapR = Math.floor((Math.min(W, H) / 2) - 4);
+    cx = W / 2;
+    cy = H / 2;
+    baseScale = mapR / Math.PI;
+
+    svg.attr('width', W).attr('height', H);
+
+    // Update ocean fill background using direct reference
+    oceanFill.attr('cx', cx).attr('cy', cy).attr('r', mapR);
+
+    // Update clip path circle
+    svg.select('#globe-clip circle').attr('cx', cx).attr('cy', cy).attr('r', mapR - 1);
+
+    projection.translate([cx, cy]);
+    applyViewCenter();
+    scaleToRadius();
+    
+    // Redraw all elements
+    countriesG.selectAll('path').attr('d', path);
+    svg.selectAll('.graticule-path').attr('d', path);
+    drawRings();
+    drawRadiusRing(radiusKm);
+    drawOverlays();
+});
+</script>
+</body>
+</html>

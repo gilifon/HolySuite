@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
@@ -53,6 +53,14 @@ namespace HolyLogger.Tests
             // Before anything in HolyLogger can write a line: its log file goes to a temporary
             // folder, never to the operator's own holylogger.log.
             TestDb.SendTheProgramsLogToATempFile();
+
+            // Speed of the map pages, each in its own run (see MapPageTests.cs).
+            if (args.Length > 0 && args[0] == "--map-time") return MapPageRig.Time();
+            if (args.Length > 0 && args[0] == "--map-first") return MapPageRig.First(null);
+            if (args.Length > 0 && args[0] == "--map-first-flat") return MapPageRig.First("flat");
+            if (args.Length > 0 && args[0] == "--map-first-polar") return MapPageRig.First("polar");
+            if (args.Length > 0 && args[0] == "--map-parts") return MapPageRig.Parts();
+            if (args.Length > 0 && args[0] == "--map-polar-steps") return MapPageRig.PolarSteps();
 
             string only = args.Length > 0 ? args[0] : null;
 

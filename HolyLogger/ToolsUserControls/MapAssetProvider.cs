@@ -33,42 +33,57 @@ namespace HolyLogger.ToolsUserControls
         private const string D3_RESOURCE = "HolyLogger.MapAssets.d3.v5.min.js";
         private const string DATA_RESOURCE = "HolyLogger.MapAssets.dxcc_colored.json";
 
-        private static string _d3Js;
-        private static string _countryJson;
-        private static string _leafletJs;
-        private static string _leafletCss;
+        // EACH TAG IS BUILT ONCE AND KEPT. They used to be glued together again on every map draw -
+        // "<script>" + 250 KB of d3 + "</script>" is a new 250 KB string each time - and the three
+        // marker pictures were read out of the program and turned into text again on every draw as
+        // well. That was most of the time a draw took: about 1.2 ms a page, measured. The tags never
+        // change while the program runs, so they are made on first use and handed out after that.
+        // What is kept is the finished tag and NOT the raw file as well, so no more memory is held
+        // than before.
+        private static string _d3Tag;
+        private static string _countryDataTag;
+        private static string _leafletScriptTag;
+        private static string _leafletStyleTag;
+        private static string _leafletDefaultIconTag;
 
-        private static string ReadResource(string name)
+        // The whole file in one read and one decode. It used to go through a StreamReader, which takes
+        // a file in 1 KB bites and grows the text as it goes - for the 290 KB country data that is
+        // nearly three hundred reads and a dozen re-allocations, and it was most of the wait on the
+        // first map draw after the program starts. The text that comes out is the same: UTF-8, with
+        // the file's byte-order mark (if it has one) left off, exactly as StreamReader gave it.
+        internal static string ReadResource(string name)
         {
             var asm = Assembly.GetExecutingAssembly();
             using (Stream s = asm.GetManifestResourceStream(name))
             {
                 if (s == null)
                     throw new InvalidOperationException("Embedded map asset not found: " + name);
-                using (var reader = new StreamReader(s))
-                    return reader.ReadToEnd();
+
+                var bytes = new byte[(int)s.Length];
+                int have = 0;
+                while (have < bytes.Length)
+                {
+                    int got = s.Read(bytes, have, bytes.Length - have);
+                    if (got <= 0) break;
+                    have += got;
+                }
+                int skip = have >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF ? 3 : 0;
+                return System.Text.Encoding.UTF8.GetString(bytes, skip, have - skip);
             }
         }
 
-        // The raw d3 library source (cached).
-        public static string D3Js => _d3Js ?? (_d3Js = ReadResource(D3_RESOURCE));
-
-        // The colored-country GeoJSON-ish data as a JSON string (cached).
-        public static string CountryJson => _countryJson ?? (_countryJson = ReadResource(DATA_RESOURCE));
-
         // A <script> tag with d3 inlined, to drop into the map HTML in place of the CDN <script src>.
-        public static string D3ScriptTag => "<script>" + D3Js + "</script>";
+        public static string D3ScriptTag => _d3Tag ?? (_d3Tag =
+            "<script>" + ReadResource(D3_RESOURCE) + "</script>");
 
         // A <script> tag that defines window.DXCC_DATA for the map to render countries offline.
-        public static string CountryDataScriptTag =>
-            "<script>window.DXCC_DATA=" + CountryJson + ";</script>";
-
-        public static string LeafletJs => _leafletJs ?? (_leafletJs = ReadResource(LEAFLET_JS_RESOURCE));
-        public static string LeafletCss => _leafletCss ?? (_leafletCss = ReadResource(LEAFLET_CSS_RESOURCE));
+        public static string CountryDataScriptTag => _countryDataTag ?? (_countryDataTag =
+            "<script>window.DXCC_DATA=" + ReadResource(DATA_RESOURCE) + ";</script>");
 
         // Leaflet's own script and stylesheet, inlined - in place of the two lines that used to fetch
-        // them from unpkg.com. Cached after the first read: 158 KB, read once per run of the program.
-        public static string LeafletScriptTag => "<script>" + LeafletJs + "</script>";
+        // them from unpkg.com. 158 KB, read once per run of the program.
+        public static string LeafletScriptTag => _leafletScriptTag ?? (_leafletScriptTag =
+            "<script>" + ReadResource(LEAFLET_JS_RESOURCE) + "</script>");
 
         // LEAFLET'S OWN MARKER PICTURES, CARRIED IN THE PAGE.
         //
@@ -77,9 +92,11 @@ namespace HolyLogger.ToolsUserControls
         // own (the DX pin, on the spot map) would come out broken. This hands the three images to the
         // page as data, and tells Leaflet's default icon to use them, which is exactly what the CDN
         // used to provide. Four kilobytes, and the map is then whole with no internet at all.
-        public static string LeafletDefaultIconScriptTag
+        public static string LeafletDefaultIconScriptTag =>
+            _leafletDefaultIconTag ?? (_leafletDefaultIconTag = BuildLeafletDefaultIconScriptTag());
+
+        private static string BuildLeafletDefaultIconScriptTag()
         {
-            get
             {
                 string icon = DataUri(LEAFLET_ICON_RESOURCE);
                 string icon2x = DataUri(LEAFLET_ICON2X_RESOURCE);
@@ -119,6 +136,42 @@ namespace HolyLogger.ToolsUserControls
                 }
             }
         }
-        public static string LeafletStyleTag => "<style>" + LeafletCss + "</style>";
+        // GOT READY BEFORE THE FIRST MAP IS DRAWN, AND NOT ON THE THREAD THAT DRAWS THE WINDOW.
+        //
+        // The first draw used to stop to read the map library out of the program (150 to 540 KB of
+        // it), wrap it in its tag and read the page - about ten milliseconds, on the window's own
+        // thread, at the moment the program is starting. The map control now asks for this as soon as
+        // it is made, on a background thread, so by the time the first map is drawn it is all there.
+        //
+        // Only what the chosen map needs: the round map uses d3, the flat one uses Leaflet, and
+        // reading the other one as well would hold half a megabyte nobody asked for.
+        //
+        // Safe to run beside the window thread: every item here is made from the program's own files
+        // and never changes, so if both threads make the same one, both made the same text and one
+        // copy is simply dropped. If anything here fails, it is written down and the first draw does
+        // the work itself, as it always did.
+        public static void WarmUp(bool polar, bool is4X)
+        {
+            try
+            {
+                string keep = CountryDataScriptTag;
+                if (polar)
+                {
+                    keep = D3ScriptTag;
+                    object page = MapPage.ClusterPolar; page = MapPage.Polar;
+                }
+                else
+                {
+                    keep = LeafletStyleTag; keep = LeafletScriptTag; keep = LeafletDefaultIconScriptTag;
+                    object page = MapPage.ClusterFlat; page = MapPage.Flat;
+                    if (is4X) keep = Israel4XScriptTag;
+                }
+                GC.KeepAlive(keep);
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+        }
+
+        public static string LeafletStyleTag => _leafletStyleTag ?? (_leafletStyleTag =
+            "<style>" + ReadResource(LEAFLET_CSS_RESOURCE) + "</style>");
     }
 }

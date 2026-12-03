@@ -1,0 +1,829 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta http-equiv='X-UA-Compatible' content='IE=edge'/>
+<meta charset='utf-8'/>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  html, body { width:100%; height:100%; overflow:hidden; background:#000000; }
+  #polar-svg { position:absolute; top:0; left:0; width:100%; height:100%; }
+  #proj-btn {
+    position:absolute; top:0; right:0; z-index:1000;
+    background:#9FCBF5; border:1px solid #4B76A0; border-radius:10px; padding:0 6px; cursor:pointer;
+    height:24px; display:flex; align-items:center; justify-content:center;
+    font-size:11px; font-weight:700; font-family:sans-serif; color:#333;
+  }
+  #proj-btn:hover { background:#8CBDF0; }
+  #az-only {
+    position:absolute; top:30px; right:4px; z-index:1000;
+    background:rgba(255,255,255,0.88); border:1px solid rgba(36,77,80,0.45);
+    border-radius:10px; padding:2px 7px; font-size:13px; font-weight:700;
+    color:#18393c; font-family:sans-serif;
+  }
+  #bottom-ctrl {
+    position:absolute; bottom:0; left:0; z-index:1000; display:flex; align-items:flex-end;
+  }
+  #radius-stack { display:flex; flex-direction:column; align-items:flex-start; }
+  #radius-ctrl {
+    background:rgba(255,255,255,0.88); border:1px solid #aaa;
+    padding:2px 4px; font-size:13px; font-family:sans-serif; cursor:pointer;
+  }
+  #radius-label {
+    display:none;
+    background:rgba(255,255,255,0.88); border:1px solid #aaa;
+    padding:2px 6px; font-size:13px; font-weight:700; font-family:sans-serif;
+    color:#1a9e55; white-space:nowrap; text-align:center;
+  }
+  #center-btn, #home-btn, #de-btn {
+    background:#9FCBF5; border:1px solid #4B76A0; border-radius:10px; padding:0 6px; cursor:pointer;
+    display:flex; align-items:center; justify-content:center;
+    color:#333; height:24px; margin-bottom:2px;
+    font-family:sans-serif; font-size:11px; font-weight:700;
+  }
+  #center-btn:hover, #home-btn:hover, #de-btn:hover { background:#8CBDF0; }
+  #center-btn svg, #home-btn svg, #de-btn svg { width:16px; height:16px; }
+  #center-btn .de-label, #de-btn .de-label { margin-right:4px; }
+  #dx-center-btn {
+    background:#9FCBF5; border:1px solid #4B76A0; border-radius:10px; padding:0 6px; cursor:pointer;
+    display:flex; align-items:center; justify-content:center;
+    color:#333; height:24px; margin-bottom:2px;
+    font-family:sans-serif; font-size:11px; font-weight:700;
+  }
+  #dx-center-btn:hover { background:#8CBDF0; }
+  #dx-center-btn svg { width:16px; height:16px; }
+  #dx-center-btn .dx-label { margin-right:4px; }
+  #distance-stack {
+    position:absolute; right:0; bottom:0; z-index:1000;
+    display:flex; flex-direction:column; align-items:flex-end;
+  }
+  #distance-box {
+    background:rgba(255,255,255,0.9); border:1px solid #aaa;
+    padding:3px 7px; font-size:13px; font-weight:700;
+    font-family:sans-serif; color:#333; white-space:nowrap;
+  }
+  #autozoom-wrap {
+    position:absolute; top:4px; left:6px; z-index:1000;
+    display:flex; flex-direction:column; align-items:center;
+    cursor:pointer; user-select:none;
+  }
+  #autozoom-toggle {
+    width:34px; height:18px; border-radius:9px;
+    background:#888; border:2px solid #666;
+    position:relative; transition:background 0.2s, border-color 0.2s;
+    box-shadow:inset 0 1px 3px rgba(0,0,0,0.4);
+  }
+  #autozoom-toggle .knob {
+    position:absolute; top:1px; left:1px;
+    width:12px; height:12px; border-radius:50%;
+    background:#fff;
+    box-shadow:0 1px 3px rgba(0,0,0,0.4);
+    transition:left 0.2s;
+  }
+  #autozoom-wrap.active #autozoom-toggle {
+    background:#2ecc71; border-color:#1a9e55;
+  }
+  #autozoom-wrap.active #autozoom-toggle .knob {
+    left:17px;
+  }
+  #autozoom-label {
+    font-size:10px; font-weight:700; color:rgba(255,255,255,0.9);
+    font-family:sans-serif; margin-top:2px; text-shadow:0 1px 2px rgba(0,0,0,0.8);
+    letter-spacing:0.3px;
+  }
+</style>
+</head>
+<body>
+<svg id='polar-svg'></svg>
+<button id='proj-btn' onclick='toggleProjection()' title='Switch to the map of Israel'>4X</button>
+<div id='autozoom-wrap' onclick='toggleAutoZoom()' title='Auto Zoom: fit all spots in view'>
+  <div id='autozoom-toggle'><div class='knob'></div></div>
+  <div id='autozoom-label'>Auto Zoom</div>
+</div>
+<div id='az-only'>AZ --</div>
+<div id='bottom-ctrl'>
+  <div id='radius-stack'>
+    <button id='home-btn' title='Center on home' style='display:none'></button>
+    <button id='de-btn' title='Center on home'></button>
+    <select id='radius-ctrl' onchange='onRadiusChange(this.value)'>{{radiusOptions}}</select>
+    <div id='radius-label'>-- km</div>
+  </div>
+</div>
+<div id='distance-stack'>
+  <button id='dx-center-btn' title='Center on DX' style='display:none'></button>
+  <div id='distance-box'>DIST --</div>
+</div>
+{{d3Script}}
+{{countryData}}
+<script>
+window.onerror = function() { return true; };
+var centerLat = {{homeLat}};
+var centerLon = {{homeLon}};
+var radiusKm = {{radiusKm}};
+var marginMultiplier = {{margin}};
+var useMiles = {{useMiles}};
+var showDayNight = {{showDayNight}};
+var mapBW = {{blackWhite}};
+var clusterSpots = {{spots}}; // [[lon,lat],...]
+var autoZoomInitActive = {{autoZoom}};
+var EARTH_KM = 6371;
+
+var W = window.innerWidth, H = window.innerHeight;
+var mapR = Math.floor((Math.min(W, H) / 2) - 4);
+var cx = W / 2, cy = H / 2;
+var svg = d3.select('#polar-svg').attr('width', W).attr('height', H);
+var defs = svg.append('defs');
+defs.append('clipPath').attr('id', 'globe-clip')
+    .append('circle').attr('cx', cx).attr('cy', cy).attr('r', mapR - 1);
+var projection = d3.geoAzimuthalEquidistant()
+    .rotate([-centerLon, -centerLat])
+    .scale(mapR / Math.PI)
+    .translate([cx, cy])
+    .clipAngle(180);
+var path = d3.geoPath().projection(projection);
+var baseScale = mapR / Math.PI;
+var viewCenterLat = centerLat, viewCenterLon = centerLon;
+scaleToRadius();
+// Restore saved auto zoom state
+var autoZoomActive = false;
+var autoZoomSavedRadiusKm = -1;
+if (autoZoomInitActive) {
+    autoZoomActive = true;
+    autoZoomSavedRadiusKm = radiusKm;
+    var azBtn = document.getElementById('autozoom-wrap');
+    if (azBtn) azBtn.classList.add('active');
+    setRadiusControlVisibility(true);
+}
+
+function scaleToRadius() {
+    var ang = radiusKm / EARTH_KM;
+    if (!isFinite(ang) || ang <= 0) { projection.scale(baseScale); return; }
+    var targetPx = mapR - 4;
+    projection.scale(targetPx / ang);
+}
+function applyViewCenter() { projection.rotate([-viewCenterLon, -viewCenterLat]); }
+
+var oceanFill = svg.append('circle').attr('class', 'ocean-fill').attr('cx', cx).attr('cy', cy).attr('r', mapR)
+    .attr('fill', '#b8e8ee').attr('stroke', '#000000').attr('stroke-width', 1.5);
+var countriesG = svg.append('g').attr('clip-path', 'url(#globe-clip)');
+svg.append('path').datum(d3.geoGraticule().step([30, 30])())
+    .attr('class', 'graticule-path')
+    .attr('fill', 'none').attr('stroke', '#6bb7c4').attr('stroke-width', 0.7)
+    .attr('d', path).attr('clip-path', 'url(#globe-clip)');
+// Equator
+svg.append('path').datum({type:'LineString', coordinates:[[-180,0],[-90,0],[0,0],[90,0],[180,0]]})
+    .attr('class', 'graticule-path')
+    .attr('fill','none').attr('stroke','rgba(0,0,0,0.55)').attr('stroke-width',1.2)
+    .attr('d',path).attr('clip-path','url(#globe-clip)');
+var ringsG = svg.append('g').attr('clip-path', 'url(#globe-clip)');
+function drawRings() {
+    ringsG.selectAll('*').remove();
+    for (var i = 1; i <= 5; i++) {
+        var km = Math.round((radiusKm * i) / 5);
+        var ang = km / EARTH_KM;
+        if (ang >= Math.PI) continue;
+        var r = projection.scale() * ang;
+        ringsG.append('circle').attr('cx', cx).attr('cy', cy).attr('r', r)
+            .attr('fill', 'none').attr('stroke', 'rgba(0,0,0,0.2)')
+            .attr('stroke-width', 1).attr('stroke-dasharray', '4,3');
+        var lbl = useMiles ? (Math.round(km * 0.621371) + ' mi') : (km + ' km');
+        ringsG.append('text').attr('x', cx + 3).attr('y', cy - r - 2)
+            .attr('fill', 'rgba(0,0,0,0.45)').attr('font-size', '9px').text(lbl);
+    }
+}
+drawRings();
+function drawRadiusRing(km) {
+    svg.selectAll('.radius-ring').remove();
+    var ang = km / EARTH_KM;
+    if (ang < Math.PI) {
+        var r = projection.scale() * ang;
+        svg.append('circle').attr('class', 'radius-ring').attr('cx', cx).attr('cy', cy).attr('r', r)
+            .attr('fill', 'none').attr('stroke', '#E53935').attr('stroke-width', 2);
+    }
+}
+drawRadiusRing(radiusKm);
+
+// Solar position and day/night overlay
+var dayNightG = svg.append('g').attr('clip-path', 'url(#globe-clip)');
+
+function getSolarPosition() {
+    var now = new Date();
+    var year = now.getUTCFullYear();
+    var month = now.getUTCMonth() + 1;
+    var day = now.getUTCDate();
+    var hour = now.getUTCHours();
+    var minute = now.getUTCMinutes();
+    var second = now.getUTCSeconds();
+    var a = Math.floor((14 - month) / 12);
+    var y = year + 4800 - a;
+    var m = month + 12 * a - 3;
+    var jdn = day + Math.floor((153 * m + 2) / 5) + 365 * y + Math.floor(y / 4) - Math.floor(y / 100) + Math.floor(y / 400) - 32045;
+    var jd = jdn + (hour - 12) / 24 + minute / 1440 + second / 86400;
+    var n = jd - 2451545.0;
+    var L = (280.460 + 0.9856474 * n) % 360;
+    if (L < 0) L += 360;
+    var g = (357.528 + 0.9856003 * n) % 360;
+    if (g < 0) g += 360;
+    var gRad = g * Math.PI / 180;
+    var lambda = (L + 1.915 * Math.sin(gRad) + 0.020 * Math.sin(2 * gRad)) % 360;
+    if (lambda < 0) lambda += 360;
+    var lambdaRad = lambda * Math.PI / 180;
+    var epsilon = 23.439 - 0.0000004 * n;
+    var epsilonRad = epsilon * Math.PI / 180;
+    var dec = Math.asin(Math.sin(epsilonRad) * Math.sin(lambdaRad)) * 180 / Math.PI;
+    var ra = Math.atan2(Math.cos(epsilonRad) * Math.sin(lambdaRad), Math.cos(lambdaRad)) * 180 / Math.PI;
+    if (ra < 0) ra += 360;
+    var t = (jd - 2451545.0) / 36525.0;
+    var gmst0 = (6.697374558 + 2400.051336 * t + 0.000025862 * t * t) % 24;
+    if (gmst0 < 0) gmst0 += 24;
+    var utHours = hour + minute / 60 + second / 3600;
+    var gmst = (gmst0 + utHours * 1.00273790935) % 24;
+    if (gmst < 0) gmst += 24;
+    var gha = (gmst * 15 - ra) % 360;
+    if (gha > 180) gha -= 360;
+    if (gha < -180) gha += 360;
+    var sunLon = -gha;
+    if (sunLon > 180) sunLon -= 360;
+    if (sunLon < -180) sunLon += 360;
+    return { lat: dec, lon: sunLon };
+}
+
+function drawDayNight() {
+    dayNightG.selectAll('*').remove();
+    if (!showDayNight) {
+        if (typeof overlaysG !== 'undefined' && overlaysG) drawOverlays();
+        return;
+    }
+    try {
+        var sunPos = getSolarPosition();
+        var nightCoords = [];
+        for (var lat = -90; lat <= 90; lat += 1) {
+            var latRad = lat * Math.PI / 180;
+            var sunLatRad = sunPos.lat * Math.PI / 180;
+            var cosH = -Math.tan(latRad) * Math.tan(sunLatRad);
+            if (cosH >= -1 && cosH <= 1) {
+                var hourAngle = Math.acos(cosH) * 180 / Math.PI;
+                var lon = sunPos.lon - hourAngle;
+                if (lon > 180) lon -= 360;
+                if (lon < -180) lon += 360;
+                nightCoords.push([lon, lat]);
+            } else if (cosH > 1) {
+                nightCoords.push([sunPos.lon, lat]);
+            } else {
+                var lon = sunPos.lon + 180;
+                if (lon > 180) lon -= 360;
+                nightCoords.push([lon, lat]);
+            }
+        }
+        var antiSunLon = sunPos.lon + 180;
+        if (antiSunLon > 180) antiSunLon -= 360;
+        nightCoords.push([antiSunLon, 90]);
+        nightCoords.push([antiSunLon, -90]);
+        for (var lat = 90; lat >= -90; lat -= 1) {
+            var latRad = lat * Math.PI / 180;
+            var sunLatRad = sunPos.lat * Math.PI / 180;
+            var cosH = -Math.tan(latRad) * Math.tan(sunLatRad);
+            if (cosH >= -1 && cosH <= 1) {
+                var hourAngle = Math.acos(cosH) * 180 / Math.PI;
+                var lon = sunPos.lon + hourAngle;
+                if (lon > 180) lon -= 360;
+                if (lon < -180) lon += 360;
+                nightCoords.push([lon, lat]);
+            } else if (cosH > 1) {
+                nightCoords.push([sunPos.lon, lat]);
+            } else {
+                var lon = sunPos.lon + 180;
+                if (lon > 180) lon -= 360;
+                nightCoords.push([lon, lat]);
+            }
+        }
+        nightCoords.push(nightCoords[0]);
+        nightCoords.reverse();
+        dayNightG.append('path')
+            .datum({type: 'Polygon', coordinates: [nightCoords]})
+            .attr('d', path)
+            .attr('fill', 'rgba(0,0,170,0.3)')
+            .attr('stroke', 'none');
+        var sunPt = projection([sunPos.lon, sunPos.lat]);
+        if (sunPt && isFinite(sunPt[0]) && isFinite(sunPt[1])) {
+            dayNightG.append('circle')
+                .attr('cx', sunPt[0])
+                .attr('cy', sunPt[1])
+                .attr('r', 6)
+                .attr('fill', 'rgba(255,220,0,0.3)')
+                .attr('stroke', 'none');
+            dayNightG.append('circle')
+                .attr('cx', sunPt[0])
+                .attr('cy', sunPt[1])
+                .attr('r', 3.5)
+                .attr('fill', '#FFD700')
+                .attr('stroke', '#FFA500')
+                .attr('stroke-width', 1);
+            for (var a = 0; a < 360; a += 45) {
+                var rad = a * Math.PI / 180;
+                var x1 = sunPt[0] + Math.cos(rad) * 5;
+                var y1 = sunPt[1] + Math.sin(rad) * 5;
+                var x2 = sunPt[0] + Math.cos(rad) * 7;
+                var y2 = sunPt[1] + Math.sin(rad) * 7;
+                dayNightG.append('line')
+                    .attr('x1', x1).attr('y1', y1)
+                    .attr('x2', x2).attr('y2', y2)
+                    .attr('stroke', '#FFA500')
+                    .attr('stroke-width', 1);
+            }
+        }
+    } catch(e) {}
+    if (typeof overlaysG !== 'undefined' && overlaysG) drawOverlays();
+}
+
+drawDayNight();
+setInterval(drawDayNight, 60000);
+
+var overlaysG = svg.append('g').attr('clip-path', 'url(#globe-clip)');
+var tooltip = d3.select('body').append('div')
+    .style('position','absolute').style('pointer-events','none')
+    .style('background','rgba(255,255,255,0.45)').style('border','1px solid rgba(120,120,120,0.55)')
+    .style('text-shadow','0 0 3px #fff, 0 0 3px #fff, 0 0 3px #fff')
+    .style('border-radius','4px').style('padding','3px 7px')
+    .style('font-size','12px').style('font-family','sans-serif')
+    .style('color','#222').style('display','none').style('z-index','9999');
+var hlCs = null, hlF = null;  // cluster-list hover highlight (callsign + freq)
+function drawOverlays() {
+    overlaysG.selectAll('*').remove();
+    // Home dot
+    try {
+        var homePt = projection([centerLon, centerLat]);
+        if (homePt && isFinite(homePt[0]) && isFinite(homePt[1])) {
+            overlaysG.append('circle').attr('cx', homePt[0]).attr('cy', homePt[1]).attr('r', 5)
+                .attr('fill', '#1565C0').attr('stroke', 'none');
+        }
+    } catch(e) {}
+    // Draw in three layers so DX dots always sit above every arc/spotter dot: arcs, then spotter
+    // dots, then the interactive DX dots. Each element is tagged with its DX callsign (data-cs)
+    // so applyHighlight() can restyle the hovered spot's arc + dots in place (no full re-render).
+    var arcsG = overlaysG.append('g');
+    var spottersG = overlaysG.append('g');
+    var dxG = overlaysG.append('g');
+    for (var i = 0; i < clusterSpots.length; i++) {
+        try {
+            var sp = clusterSpots[i];
+            var spt = sp.sp ? projection(sp.sp) : null;
+            var pt = projection(sp.c);
+            // Great circle line spotter -> DX (D3 geoPath draws it curved automatically)
+            if (sp.sp) {
+                try {
+                    var gcLine = { type: 'LineString', coordinates: [sp.sp, sp.c] };
+                    var arcColor = (!mapBW && (sp.b === '40' || sp.b === '40m' || (parseFloat(sp.f) >= 7.0 && parseFloat(sp.f) <= 7.3))) ? '#FFFFFF' : (sp.k || '#FF6600');  // white 40 m only on the colored map; on the white map it would vanish
+                    arcsG.append('path')
+                        .datum(gcLine)
+                        .attr('class', 'spot-arc').attr('data-cs', sp.cs)
+                        .attr('d', path)
+                        .attr('fill', 'none')
+                        .attr('stroke', arcColor).attr('stroke-width', 0.8).attr('opacity', 0.6)
+                        .attr('clip-path', 'url(#globe-clip)');
+                } catch(el) {}
+            }
+            // Spotter dot (black)
+            if (spt && isFinite(spt[0]) && isFinite(spt[1])) {
+                spottersG.append('circle')
+                    .attr('class', 'spot-spotter').attr('data-cs', sp.cs)
+                    .attr('cx', spt[0]).attr('cy', spt[1]).attr('r', 2)
+                    .attr('fill', '#000000').attr('stroke', 'none')
+                    .attr('clip-path', 'url(#globe-clip)');
+            }
+            // Band-colored DX dot with tooltip and click. On-frequency spots (sp.of) get a light-green
+            // ring + bigger dot, matching the list's green 'On My Radio Freq' highlight.
+            if (pt && isFinite(pt[0]) && isFinite(pt[1])) {
+                (function(spot, px, py) {
+                    var dotColor = spot.k || '#FF6600';
+                    var shape = modeShape(spot.m);
+                    dxG.append('path')
+                        .attr('class', 'spot-dx').attr('data-cs', spot.cs).attr('data-of', spot.of === 1 ? '1' : '0')
+                        .attr('data-x', px).attr('data-y', py).attr('data-shape', shape)
+                        .attr('d', shapePath(px, py, 4, shape))
+                        .attr('fill', dotColor).attr('stroke', 'none').attr('stroke-width', 0)
+                        .attr('clip-path', 'url(#globe-clip)')
+                        .style('cursor', 'pointer')
+                        .on('mouseover', function() {
+                            tooltip.style('display','block')
+                                .html('<b>' + spot.cs + '</b><br/>' + spot.f + '<span style="font-size:9px;font-weight:normal"> MHz</span>&nbsp;' + spot.m);
+                            applyHighlight(spot.cs);   // light up this spot's arc + dots on the map
+                            try { window.external.SpotHovered(spot.cs); } catch(e3) {}
+                        })
+                        .on('mousemove', function() {
+                            tooltip.style('left', (d3.event.pageX + 10) + 'px')
+                                   .style('top',  (d3.event.pageY - 28) + 'px');
+                        })
+                        .on('mouseout', function() { tooltip.style('display','none'); applyHighlight(null); try { window.external.SpotHoverEnd(); } catch(e4) {} })
+                        .on('click', function() {
+                            selectSpot(spot);
+                            try { window.external.TuneToSpot(spot.f, spot.m); } catch(e2) {}
+                            try { window.external.SpotHoverEnd(); } catch(e5) {}
+                        });
+                })(sp, pt[0], pt[1]);
+            }
+        } catch(es) {}
+    }
+    // Outer border
+    overlaysG.append('circle').attr('cx', cx).attr('cy', cy).attr('r', mapR)
+        .attr('fill', 'none').attr('stroke', '#2a607a').attr('stroke-width', 2);
+    applyHighlight(hlCs);   // re-apply any active hover highlight after this redraw
+}
+// THE DX DOT'S SHAPE TELLS THE MODE: square SSB, triangle CW, hexagon digital, round AM / FM and
+// any spot whose mode is not known. The colour still tells the band.
+function modeShape(m) {
+    m = (m || '').toUpperCase();
+    if (m === '' || m === 'AM' || m === 'FM') return 'circle';
+    if (m === 'SSB' || m === 'USB' || m === 'LSB') return 'square';
+    if (m === 'CW') return 'triangle';
+    return 'hexagon';
+}
+// SVG path of that shape around x,y. r is the size a round dot would have; the corners reach a
+// little further so a square, triangle or hexagon looks about as big as the dot beside it.
+function shapePath(x, y, r, shape) {
+    if (shape === 'square') {
+        var s = r * 0.9;
+        return 'M' + (x - s) + ',' + (y - s) + 'L' + (x + s) + ',' + (y - s) + 'L' + (x + s) + ',' + (y + s) + 'L' + (x - s) + ',' + (y + s) + 'Z';
+    }
+    if (shape === 'triangle' || shape === 'hexagon') {
+        var n = shape === 'triangle' ? 3 : 6, rr = r * (n === 3 ? 1.35 : 1.1), d = '';
+        for (var i = 0; i < n; i++) {
+            var a = -Math.PI / 2 + i * 2 * Math.PI / n;
+            d += (i ? 'L' : 'M') + (x + rr * Math.cos(a)) + ',' + (y + rr * Math.sin(a));
+        }
+        return d + 'Z';
+    }
+    return 'M' + (x - r) + ',' + y + 'a' + r + ',' + r + ' 0 1,0 ' + (2 * r) + ',0a' + r + ',' + r + ' 0 1,0 ' + (-2 * r) + ',0';
+}
+// Restyle the hovered spot's arc + spotter dot + DX dot in place (matched by DX callsign) so the
+// change never removes/re-adds nodes -- which would otherwise retrigger the map's own hover
+// events and flicker. Only the non-interactive arc/spotter are raised (never the DX dot).
+function applyHighlight(cs) {
+    hlCs = cs;
+    if (!overlaysG) return;
+    overlaysG.selectAll('.spot-arc').each(function() {
+        var el = d3.select(this); var on = (cs !== null && el.attr('data-cs') === cs);
+        el.attr('stroke-width', on ? 2.5 : 0.8).attr('opacity', on ? 1 : 0.6);
+        if (on) el.raise();
+    });
+    overlaysG.selectAll('.spot-spotter').each(function() {
+        var el = d3.select(this); var on = (cs !== null && el.attr('data-cs') === cs);
+        el.attr('r', on ? 4 : 2).attr('stroke', on ? '#FFFFFF' : 'none').attr('stroke-width', on ? 1 : 0);
+        if (on) el.raise();
+    });
+    overlaysG.selectAll('.spot-dx').each(function() {
+        var el = d3.select(this); var on = (cs !== null && el.attr('data-cs') === cs);
+        // On-frequency looks EXACTLY like a hover: white ring AND enlarged dot.
+        var hl = on || (el.attr('data-of') === '1');
+        el.attr('d', shapePath(+el.attr('data-x'), +el.attr('data-y'), hl ? 9 : 4, el.attr('data-shape')))
+          .attr('stroke', hl ? '#FFFFFF' : 'none')
+          .attr('stroke-width', hl ? 2 : 0);
+    });
+}
+drawOverlays();
+drawDayNight();
+if (autoZoomActive) applyAutoZoom();
+
+// Offline colored countries from embedded window.DXCC_DATA (see non-cluster map for details).
+try {
+    var dxccFeatures = window.DXCC_DATA.features.map(function(f) {
+        return { type: 'Feature', properties: { ci: f.ci, p: f.p }, geometry: f.geometry };
+    });
+    var dxccPalette = window.DXCC_DATA.palette;
+    countriesG.selectAll('path').data(dxccFeatures).enter().append('path')
+        .attr('d', path)
+        .attr('fill', function(d) { return mapBW ? '#ffffff' : dxccPalette[d.properties.ci]; })
+        .attr('stroke', mapBW ? '#000000' : '#777777').attr('stroke-width', mapBW ? 0.6 : 0.4);
+} catch(e) {}
+drawOverlays();
+drawDayNight();
+drawRadiusRing(radiusKm);
+if (autoZoomActive) applyAutoZoom();
+
+function onRadiusChange(km) {
+    radiusKm = parseInt(km, 10);
+    scaleToRadius();
+    countriesG.selectAll('path').attr('d', path);
+    svg.selectAll('.graticule-path').attr('d', path);
+    drawRings(); drawRadiusRing(radiusKm); drawOverlays();
+    try { window.external.SetRadius(km); } catch(e) {}
+}
+function recenter() {
+    viewCenterLat = centerLat; viewCenterLon = centerLon;
+    applyViewCenter(); scaleToRadius();
+    countriesG.selectAll('path').attr('d', path);
+    svg.selectAll('.graticule-path').attr('d', path);
+    drawRings(); drawRadiusRing(radiusKm); drawOverlays(); drawDayNight();
+}
+
+// ---- Center buttons (Home / DE-spotter / DX) -------------------------------------------
+// Default (no spot picked): the bottom-left button is a Home icon -> center on home.
+// After the user clicks a spot dot: that button turns into 'DE' -> center on the spotter,
+// a Home icon button appears above it, and the bottom-right 'DX' button -> center on the DX.
+var CROSSHAIR_SVG = "<svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><circle cx='12' cy='12' r='3'/><line x1='12' y1='2' x2='12' y2='6'/><line x1='12' y1='18' x2='12' y2='22'/><line x1='2' y1='12' x2='6' y2='12'/><line x1='18' y1='12' x2='22' y2='12'/></svg>";
+var HOME_SVG = "<svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M3 10.5L12 3l9 7.5'/><path d='M5 9.5V21h5v-6h4v6h5V9.5'/></svg>";
+
+var selActive = false, selSpotter = null, selDx = null;  // selected-spot centering state
+
+function panTo(lon, lat) {
+    if (!isFinite(lon) || !isFinite(lat)) return;
+    viewCenterLon = lon; viewCenterLat = lat;
+    applyViewCenter();
+    countriesG.selectAll('path').attr('d', path);
+    svg.selectAll('.graticule-path').attr('d', path);
+    drawRings(); drawRadiusRing(radiusKm); drawOverlays(); drawDayNight();
+}
+function centerOnHome()    { panTo(centerLon, centerLat); }
+function centerOnSpotter() { if (selSpotter) panTo(selSpotter[0], selSpotter[1]); }
+function centerOnDx()      { if (selDx) panTo(selDx[0], selDx[1]); }
+
+function selectSpot(spot) {
+    selActive = true;
+    selSpotter = spot.sp ? [spot.sp[0], spot.sp[1]] : null;
+    selDx = spot.c ? [spot.c[0], spot.c[1]] : null;
+    updateCenterButtons();
+}
+
+function updateCenterButtons() {
+    var homeBtn = document.getElementById('home-btn');
+    var deBtn = document.getElementById('de-btn');
+    var dxBtn = document.getElementById('dx-center-btn');
+    if (!deBtn) return;
+    if (!selActive) {
+        // No spot picked: the main button is just a Home icon.
+        if (homeBtn) homeBtn.style.display = 'none';
+        deBtn.innerHTML = HOME_SVG;
+        deBtn.onclick = centerOnHome;
+        deBtn.title = 'Center on home';
+        if (dxBtn) dxBtn.style.display = 'none';
+    } else {
+        // Spot picked: main button -> DE (spotter); Home pops up above; DX appears on the right.
+        if (homeBtn) {
+            homeBtn.style.display = '';
+            homeBtn.innerHTML = HOME_SVG;
+            homeBtn.onclick = centerOnHome;
+            homeBtn.title = 'Center on home';
+        }
+        deBtn.innerHTML = "<span class='de-label'>DE</span>" + CROSSHAIR_SVG;
+        deBtn.onclick = (selSpotter ? centerOnSpotter : centerOnHome);
+        deBtn.title = selSpotter ? 'Center on spotter' : 'Spotter location unknown';
+        if (dxBtn) {
+            dxBtn.style.display = '';
+            dxBtn.innerHTML = "<span class='dx-label'>DX</span>" + CROSSHAIR_SVG;
+            dxBtn.onclick = centerOnDx;
+            dxBtn.title = 'Center on DX';
+        }
+    }
+}
+updateCenterButtons();
+
+function toggleProjection() { try { window.external.ToggleProjection(); } catch(e) {} }
+function updateClusterSpots(json) {
+    try { clusterSpots = JSON.parse(json); } catch(e) { return; }
+    drawOverlays(); drawDayNight();
+    if (autoZoomActive) applyAutoZoom();
+}
+function highlightSpot(cs, f) { hlF = f; applyHighlight(cs); }
+function clearSpotHighlight() { hlF = null; applyHighlight(null); }
+// On-frequency dots (green ring) — updated IN PLACE like the hover highlight, so tuning the radio
+// never forces a full spot re-render. csv = comma-separated callsigns currently on frequency.
+function setOnFreqSpots(csv) {
+    var set = {}; if (csv) { csv.split(',').forEach(function(c){ if (c) set[c] = 1; }); }
+    if (overlaysG) overlaysG.selectAll('.spot-dx').each(function() {
+        var el = d3.select(this); el.attr('data-of', set[el.attr('data-cs')] ? '1' : '0');
+    });
+    applyHighlight(hlCs);   // restyle in place, preserving any current hover
+}
+function haversineKm(lat1, lon1, lat2, lon2) {
+    var R = 6371, toR = Math.PI/180;
+    var dLat = (lat2-lat1)*toR, dLon = (lon2-lon1)*toR;
+    var a = Math.sin(dLat/2)*Math.sin(dLat/2) +
+            Math.cos(lat1*toR)*Math.cos(lat2*toR)*Math.sin(dLon/2)*Math.sin(dLon/2);
+    return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+}
+function applyAutoZoom() {
+    // NO SPOTS YET (the program just started and the cluster is still being read): the whole world,
+    // not the fixed radius - that was often small, showed only Israel, and then jumped out to the
+    // world when the spots came. Auto Zoom then shrinks to them as usual.
+    var WORLD_KM = 20000;
+    // Helper: validate a [lon,lat] pair and push its distance from the CURRENT view center.
+    // Using the view center (not home) means that when the user drags the map in auto-zoom
+    // mode, the radius re-fits so every spotted station stays inside the circle. At first
+    // render viewCenter == home, so the initial fit is unchanged.
+    function pushDist(arr, distances) {
+        if (!arr || arr.length !== 2) return;
+        var lon = arr[0], lat = arr[1];
+        if (!isFinite(lon) || !isFinite(lat)) return;
+        if (lon < -180 || lon > 180 || lat < -90 || lat > 90) return;
+        var km = haversineKm(viewCenterLat, viewCenterLon, lat, lon);
+        if (isFinite(km) && km > 0) distances.push(km);
+    }
+    // Helper: sample N intermediate great-circle points between two [lon,lat] coords
+    // and push their distances.  Arc midpoints can bow farther from home than the
+    // endpoints on an azimuthal equidistant projection — this is why arcs were
+    // escaping the circle even when both endpoints were inside.
+    function pushArcDists(a, b, n, distances) {
+        if (!a || !b) return;
+        var toRad = Math.PI/180, toDeg = 180/Math.PI;
+        var la1=a[1]*toRad, lo1=a[0]*toRad, la2=b[1]*toRad, lo2=b[0]*toRad;
+        var d = 2*Math.asin(Math.sqrt(
+            Math.pow(Math.sin((la2-la1)/2),2) +
+            Math.cos(la1)*Math.cos(la2)*Math.pow(Math.sin((lo2-lo1)/2),2)));
+        if (d < 0.0001) return;
+        for (var k=1; k<n; k++) {
+            var f=k/n;
+            var A=Math.sin((1-f)*d)/Math.sin(d), B=Math.sin(f*d)/Math.sin(d);
+            var x=A*Math.cos(la1)*Math.cos(lo1)+B*Math.cos(la2)*Math.cos(lo2);
+            var y=A*Math.cos(la1)*Math.sin(lo1)+B*Math.cos(la2)*Math.sin(lo2);
+            var z=A*Math.sin(la1)+B*Math.sin(la2);
+            var ptLat=Math.atan2(z,Math.sqrt(x*x+y*y))*toDeg;
+            var ptLon=Math.atan2(y,x)*toDeg;
+            var km=haversineKm(centerLat, centerLon, ptLat, ptLon);
+            if (isFinite(km) && km > 0) distances.push(km);
+        }
+    }
+    var distances = [];
+    for (var i = 0; clusterSpots && i < clusterSpots.length; i++) {
+        var sp = clusterSpots[i];
+        pushDist(sp.c,  distances);   // DX endpoint
+        pushDist(sp.sp, distances);   // Spotter endpoint
+        // FIX: Do NOT include arc intermediate points in auto-zoom calculation.
+        // The arc is just a visual connector; only the actual station positions matter.
+        // Previously this was sampling arc points which made the zoom radius too large:
+        // if (sp.sp && sp.c) pushArcDists(sp.sp, sp.c, 10, distances);
+    }
+    // Radius = farthest station (DX or spotter) + 10% padding; the world when there are none.
+    var maxKm = 0;
+    for (var j = 0; j < distances.length; j++) { if (distances[j] > maxKm) maxKm = distances[j]; }
+    if (maxKm < 100) maxKm = 100;
+    var newKm = distances.length === 0 ? WORLD_KM : Math.ceil(maxKm * 1.10);
+    // Update label
+    var lbl = document.getElementById('radius-label');
+    if (lbl) lbl.textContent = useMiles ? (Math.round(newKm * 0.621371) + ' mi') : (newKm + ' km');
+    if (newKm !== radiusKm) {
+        radiusKm = newKm;
+        document.getElementById('radius-ctrl').value = newKm;
+        scaleToRadius();
+        countriesG.selectAll('path').attr('d', path);
+        svg.selectAll('.graticule-path').attr('d', path);
+        drawRings(); drawRadiusRing(radiusKm); drawOverlays(); drawDayNight();
+        // Do NOT notify C# — auto zoom radius is visual only, not persisted
+    }
+}
+function setRadiusControlVisibility(azActive) {
+    var sel = document.getElementById('radius-ctrl');
+    var lbl = document.getElementById('radius-label');
+    if (sel) sel.style.display = azActive ? 'none' : '';
+    if (lbl) lbl.style.display = azActive ? 'block' : 'none';
+}
+function restoreRadius(km) {
+    radiusKm = km;
+    document.getElementById('radius-ctrl').value = km;
+    scaleToRadius();
+    countriesG.selectAll('path').attr('d', path);
+    svg.selectAll('.graticule-path').attr('d', path);
+    drawRings(); drawRadiusRing(radiusKm); drawOverlays(); drawDayNight();
+    try { window.external.SetRadius(km); } catch(e) {}  // restore persisted radius
+}
+function toggleAutoZoom() {
+    autoZoomActive = !autoZoomActive;
+    var btn = document.getElementById('autozoom-wrap');
+    if (autoZoomActive) {
+        autoZoomSavedRadiusKm = radiusKm;  // save current radius
+        btn.classList.add('active');
+        setRadiusControlVisibility(true);
+        applyAutoZoom();
+    } else {
+        btn.classList.remove('active');
+        setRadiusControlVisibility(false);
+        if (autoZoomSavedRadiusKm > 0) restoreRadius(autoZoomSavedRadiusKm);
+    }
+    try { window.external.SetAutoZoom(autoZoomActive ? '1' : '0'); } catch(e) {}
+}
+svg.call(d3.drag()
+    .on('start', function() {})
+    .on('drag', function() {
+        var dx = d3.event.dx, dy = d3.event.dy;
+        var scale = projection.scale();
+        var dLon = -(dx / scale) * (180 / Math.PI);
+        var dLat = (dy / scale) * (180 / Math.PI);
+        var r = projection.rotate();
+        var newLon = r[0] - dLon, newLat = -r[1] + dLat;
+        if (newLat > 85) newLat = 85; if (newLat < -85) newLat = -85;
+        viewCenterLat = newLat; viewCenterLon = -newLon;
+        projection.rotate([newLon, -newLat]);
+        countriesG.selectAll('path').attr('d', path);
+        svg.selectAll('.graticule-path').attr('d', path);
+        drawRings(); drawRadiusRing(radiusKm); drawOverlays(); drawDayNight();
+        // In auto-zoom, re-fit the radius around the new view center so dragging can never
+        // push a spotted station outside the circle.
+        if (autoZoomActive) applyAutoZoom();
+    })
+);
+
+// Mouse-wheel zoom (like HolyCluster): wheel up = zoom in (smaller radius), wheel down =
+// zoom out. Steps through the preset radius levels so the radius control stays in sync.
+// The first wheel notch while Auto Zoom is on drops out to manual mode at the nearest level.
+function wheelZoom(zoomIn) {
+    var sel = document.getElementById('radius-ctrl');
+    if (!sel || sel.options.length === 0) return;
+    if (autoZoomActive) {
+        autoZoomActive = false;
+        var azb = document.getElementById('autozoom-wrap');
+        if (azb) azb.classList.remove('active');
+        setRadiusControlVisibility(false);
+        try { window.external.SetAutoZoom('0'); } catch(e) {}
+        var best = 0, bestDiff = Infinity;
+        for (var i = 0; i < sel.options.length; i++) {
+            var diff = Math.abs(parseInt(sel.options[i].value, 10) - radiusKm);
+            if (diff < bestDiff) { bestDiff = diff; best = i; }
+        }
+        sel.selectedIndex = best;
+        onRadiusChange(sel.value);
+        return;
+    }
+    // Fixed-step zoom (independent of the preset dropdown list): 500 km per notch, or 250 km
+    // when below 2000 km for finer control near home. Using '<=' when zooming in and '<' when
+    // zooming out keeps 2000 km a clean grid point in both directions.
+    var step = zoomIn ? (radiusKm <= 2000 ? 250 : 500) : (radiusKm < 2000 ? 250 : 500);
+    var newKm = radiusKm + (zoomIn ? -step : step);
+    // Clamp to the preset radius range (ignore any temporary wheel option already present).
+    var minKm = Infinity, maxKm = -Infinity;
+    for (var i = 0; i < sel.options.length; i++) {
+        if (sel.options[i].getAttribute('data-wheel')) continue;
+        var v = parseInt(sel.options[i].value, 10);
+        if (v < minKm) minKm = v;
+        if (v > maxKm) maxKm = v;
+    }
+    if (newKm < minKm) newKm = minKm;
+    if (newKm > maxKm) newKm = maxKm;
+    if (newKm === radiusKm) return;
+    applyWheelRadius(newKm);
+}
+// Apply an arbitrary (off-grid) wheel radius. The dropdown only carries preset values, so when
+// the stepped value isn't a preset we show it via a single reusable 'custom' option inserted in
+// ascending order; if it matches a preset we select that instead and drop the custom option.
+function applyWheelRadius(km) {
+    var sel = document.getElementById('radius-ctrl');
+    if (sel) {
+        // Remove any previous wheel-added option so only one custom entry ever exists.
+        for (var k = sel.options.length - 1; k >= 0; k--) {
+            if (sel.options[k].getAttribute('data-wheel')) sel.remove(k);
+        }
+        var matched = false;
+        for (var i = 0; i < sel.options.length; i++) {
+            if (parseInt(sel.options[i].value, 10) === km) { sel.selectedIndex = i; matched = true; break; }
+        }
+        if (!matched) {
+            var opt = document.createElement('option');
+            opt.value = km;
+            opt.text = useMiles ? (Math.round(km * 0.621371) + ' mi') : (km + ' km');
+            opt.setAttribute('data-wheel', '1');
+            var before = null;
+            for (var j = 0; j < sel.options.length; j++) {
+                if (parseInt(sel.options[j].value, 10) > km) { before = sel.options[j]; break; }
+            }
+            sel.add(opt, before);
+            sel.value = km;
+        }
+    }
+    onRadiusChange(km);
+}
+function onWheelEvent(e) {
+    e = e || window.event;
+    var delta = 0;
+    if (e.wheelDelta !== undefined && e.wheelDelta !== 0) delta = e.wheelDelta;   // IE/legacy
+    else if (e.deltaY !== undefined) delta = -e.deltaY;                            // standard
+    else if (e.detail) delta = -e.detail;
+    if (delta !== 0) wheelZoom(delta > 0);
+    if (e.preventDefault) e.preventDefault();
+    e.returnValue = false;
+    return false;
+}
+// The host is the IE WebBrowser, which fires 'mousewheel'; fall back to 'wheel' otherwise.
+// Attach a single event name to avoid double-stepping per notch.
+var wheelName = ('onmousewheel' in document) ? 'mousewheel' : 'wheel';
+if (document.addEventListener) document.addEventListener(wheelName, onWheelEvent, false);
+else if (document.attachEvent) document.attachEvent('on' + wheelName, onWheelEvent);
+
+window.addEventListener('resize', function() {
+    // THE SAME SIZE IS NOT REDRAWN. The program repeats every resize 100 ms later, to be sure the page
+    // heard of it, and redrawing every country outline for a size already drawn cost about 0.1 s
+    // each time (measured). The polar DX map has always had this check; this one had not.
+    var oldW = W, oldH = H;
+    W = window.innerWidth; H = window.innerHeight;
+    if (W === oldW && H === oldH) return;
+    mapR = Math.floor((Math.min(W, H) / 2) - 4);
+    cx = W / 2; cy = H / 2;
+    svg.attr('width', W).attr('height', H);
+    oceanFill.attr('cx', cx).attr('cy', cy).attr('r', mapR);
+    defs.select('clipPath circle').attr('cx', cx).attr('cy', cy).attr('r', mapR - 1);
+    projection.translate([cx, cy]);
+    baseScale = mapR / Math.PI;
+    scaleToRadius();
+    countriesG.selectAll('path').attr('d', path);
+    svg.selectAll('.graticule-path').attr('d', path);
+    drawRings(); drawRadiusRing(radiusKm); drawOverlays(); drawDayNight();
+});
+</script>
+</body>
+</html>

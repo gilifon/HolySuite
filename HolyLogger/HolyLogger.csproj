@@ -265,6 +265,10 @@
     <EmbeddedResource Include="MapAssets\dxcc_colored.json" />
     <EmbeddedResource Include="MapAssets\israel4x.jpg" />
     <EmbeddedResource Include="MapAssets\israel4x.js" />
+    <EmbeddedResource Include="MapAssets\ClusterFlatMapPage.html" />
+    <EmbeddedResource Include="MapAssets\ClusterPolarMapPage.html" />
+    <EmbeddedResource Include="MapAssets\FlatMapPage.html" />
+    <EmbeddedResource Include="MapAssets\PolarMapPage.html" />
     <Compile Include="CtyDatService.cs" />
     <Compile Include="ClublogCtyService.cs" />
     <Compile Include="ClublogKey.cs" />
@@ -475,6 +479,7 @@
       <DependentUpon>MapUserControl.xaml</DependentUpon>
     </Compile>
     <Compile Include="ToolsUserControls\MapAssetProvider.cs" />
+    <Compile Include="ToolsUserControls\MapPage.cs" />
     <Compile Include="UDPSocket.cs" />
     <Page Include="Themes\Controls.xaml">
       <SubType>Designer</SubType>
