@@ -855,10 +855,13 @@ namespace HolyLogger
 
                 bool savedBefore = Contests.ContestSettingsStore.HasSaved(c.Id);
                 var current = Contests.ContestSettingsStore.Load(c.Id);
-                // The first time, the window boxes start as the windows are open right now.
+                // THE FIRST TIME: the main window (always open), the Radio Control Panel, the Cluster and the Map -
+                // his standard set for a contest (2026-12-03). It used to start as the windows happened to be open.
                 if (!savedBefore)
                     foreach (var key in Contests.ContestSettingsCatalog.WindowKeys)
-                        current[key] = IsContestWindowOpen(key) ? "true" : "false";
+                        current[key] = key == Contests.ContestSettingsCatalog.WinRadioPanel
+                                       || key == Contests.ContestSettingsCatalog.WinCluster
+                                       || key == Contests.ContestSettingsCatalog.WinMap ? "true" : "false";
                 // Logging Service never saved for this contest: start from what Options has now.
                 foreach (var key in Contests.ContestUploads.Keys)
                     if (!Contests.ContestSettingsStore.TryGetSaved(c.Id, key, out _))

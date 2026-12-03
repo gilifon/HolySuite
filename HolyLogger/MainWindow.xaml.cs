@@ -12310,6 +12310,13 @@ namespace HolyLogger
 
             if (fe.Margin.Left >= 670) return 0;            // right-hand map area never moves
 
+            // THE FOUR MACRO BUTTONS AND SPOT STAY PUT (his request, 2026-12-03). The "top row up 5" below put
+            // the frame at -1 in contest mode and cut its top line off; he wants them where they are in both
+            // modes. Spot under them stays too, so the 1 px between them stays. Band and Mode still go up 3 with
+            // their row (they must clear the contest score frame at 73), so in contest they meet the frame's
+            // bottom edge with no gap.
+            if (fe == PlayCommandsBorder || fe == Btn_Spot) return 0;
+
             if (fe == ContestSendBand) return -9;           // "You send" band sits in the freed top strip (~y73)
             if (fe == ContestScoreFrame) return -9;         // Score frame: beside the band, same height
             if (fe == ContestTxPanel) return -7;            // send cells (RST S + send field) centered in the band

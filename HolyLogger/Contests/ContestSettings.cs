@@ -57,8 +57,8 @@ namespace HolyLogger.Contests
         //   new ContestSettingField("DUP-ACROSS-BANDS", "Same call on another band is a dupe", ContestSettingInput.CheckBox, "false"),
         //   new ContestSettingField("MY-ZONE", "My zone", ContestSettingInput.Text, appliesTo: c => c.Id == "CQWW"),
         // WHICH WINDOWS ARE OPEN WHEN A LOG FOR THIS CONTEST IS OPENED (his request, 2026-12-01): the
-        // ticked ones open, the others close (MainWindow.ApplyContestWindows). The first time, the boxes
-        // start as the windows are open right now.
+        // ticked ones open, the others close (MainWindow.ApplyContestWindows). The first time, Cluster,
+        // Radio Control Panel and Map are ticked, the rest not (his standard set, 2026-12-03).
         public const string WindowsGroup = "Windows to open";
         public const string WinCluster = "WINDOW-CLUSTER";
         public const string WinRadioPanel = "WINDOW-RADIO-PANEL";
@@ -112,12 +112,13 @@ namespace HolyLogger.Contests
 
         public static readonly IReadOnlyList<ContestSettingField> Fields = new List<ContestSettingField>
         {
-            new ContestSettingField(WinCluster,    "Cluster",             ContestSettingInput.CheckBox, "false", group: WindowsGroup),
-            new ContestSettingField(WinRadioPanel,  "Radio Control Panel", ContestSettingInput.CheckBox, "false", group: WindowsGroup),
+            // Cluster, Radio Control Panel and Map ticked to start with (his standard set, 2026-12-03).
+            new ContestSettingField(WinCluster,    "Cluster",             ContestSettingInput.CheckBox, "true", group: WindowsGroup),
+            new ContestSettingField(WinRadioPanel,  "Radio Control Panel", ContestSettingInput.CheckBox, "true", group: WindowsGroup),
             new ContestSettingField(WinCwKeyer,     "CW Keyer",            ContestSettingInput.CheckBox, "false", group: WindowsGroup),
             new ContestSettingField(WinCwDecoder,   "CW Decoder",          ContestSettingInput.CheckBox, "false", group: WindowsGroup),
             new ContestSettingField(WinRttyDecoder, "RTTY Decoder",        ContestSettingInput.CheckBox, "false", group: WindowsGroup),
-            new ContestSettingField(WinMap,         "Map",                 ContestSettingInput.CheckBox, "false", group: WindowsGroup),
+            new ContestSettingField(WinMap,         "Map",                 ContestSettingInput.CheckBox, "true", group: WindowsGroup),
             new ContestSettingField(WinMatrix,      "Matrix",              ContestSettingInput.CheckBox, "false", group: WindowsGroup),
             new ContestSettingField(UpEqsl,       "Upload each QSO to eQSL",     ContestSettingInput.CheckBox, "false", group: ServiceGroup),
             new ContestSettingField(UpQrz,        "Upload each QSO to QRZ",      ContestSettingInput.CheckBox, "false", group: ServiceGroup),
