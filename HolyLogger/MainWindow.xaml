@@ -2605,6 +2605,17 @@
                 </DataGridTemplateColumn>
 
                 <DataGridTemplateColumn Header="RST-R" IsReadOnly="True" CanUserSort="False" Width="Auto">
+                    <!-- TWO LINES, "RST" over a bold "R" (his request, 2026-12-03), as the RST labels over the
+                         boxes above (14, line 13 - two lines fit the header bar as Country Code's do), so the column
+                         is only as wide as its 599. The Header stays "RST-R" - the saved layout's key. -->
+                    <DataGridTemplateColumn.HeaderTemplate>
+                        <DataTemplate>
+                            <TextBlock FontSize="14"
+                                       LineHeight="13" LineStackingStrategy="BlockLineHeight"
+                                       Margin="0,-3,0,-3" TextAlignment="Center"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center"><Run Text="RST"/><LineBreak/><Run Text="R" FontWeight="Bold"/></TextBlock>
+                        </DataTemplate>
+                    </DataGridTemplateColumn.HeaderTemplate>
                     <DataGridTemplateColumn.CellTemplate>
                         <DataTemplate>
                             <TextBlock Text="{Binding RST_RCVD}" HorizontalAlignment="Center" Padding="5,0,5,0" />
@@ -2613,6 +2624,17 @@
                 </DataGridTemplateColumn>
 
                 <DataGridTemplateColumn Header="RST-S" IsReadOnly="True" CanUserSort="False" Width="Auto">
+                    <!-- TWO LINES, "RST" over a bold "S" (his request, 2026-12-03), as the RST labels over the
+                         boxes above (14, line 13 - two lines fit the header bar as Country Code's do), so the column
+                         is only as wide as its 599. The Header stays "RST-S" - the saved layout's key. -->
+                    <DataGridTemplateColumn.HeaderTemplate>
+                        <DataTemplate>
+                            <TextBlock FontSize="14"
+                                       LineHeight="13" LineStackingStrategy="BlockLineHeight"
+                                       Margin="0,-3,0,-3" TextAlignment="Center"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center"><Run Text="RST"/><LineBreak/><Run Text="S" FontWeight="Bold"/></TextBlock>
+                        </DataTemplate>
+                    </DataGridTemplateColumn.HeaderTemplate>
                     <DataGridTemplateColumn.CellTemplate>
                         <DataTemplate>
                             <TextBlock Text="{Binding RST_SENT}" HorizontalAlignment="Center" Padding="5,0,5,0" />

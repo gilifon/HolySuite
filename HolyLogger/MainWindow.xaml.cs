@@ -816,6 +816,7 @@ namespace HolyLogger
             // Ctrl+C: tell every template column what it stands for, or the copy is headings only.
             GridCopy.Enable(QSODataGrid);
             EmptyGridScroll.Attach(QSODataGrid);   // the sideways scroll bar also with no QSOs yet
+            FillerHeader.Hide(QSODataGrid);        // no empty "column" right of the last one
 
             // Say so whenever the program writes a report, wherever in the program it happens.
             Reports.Written += OnReportWritten;
@@ -11503,6 +11504,14 @@ namespace HolyLogger
                 }
 
                 GridColumnLayout.Apply(QSODataGrid, layout);
+
+                // THE RST COLUMNS FIT THEIR 599 (2026-12-03): their heads are now "RST" over R / S, two short
+                // lines, and a width saved from the old one-line "RST-R" would keep them as wide as before.
+                foreach (var col in QSODataGrid.Columns)
+                {
+                    string head = GridColumnLayout.BaseHeader(col);
+                    if (head == "RST-R" || head == "RST-S") col.Width = DataGridLength.Auto;
+                }
             }
             catch (System.Exception swallowed) { Log.Swallow(swallowed); }
             finally

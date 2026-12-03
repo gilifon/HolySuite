@@ -68,4 +68,26 @@ namespace HolyLogger
             return null;
         }
     }
+
+    // NO EMPTY COLUMN AFTER THE LAST ONE (his screen, 2026-12-03). Right of the last column WPF draws a
+    // "filler" header to the edge of the table, and it wears the table's header style - the tan bar with
+    // its edge line - so it read as one more, empty, column. The filler is the only header with no column:
+    // it is now left plain.
+    internal static class FillerHeader
+    {
+        public static void Hide(DataGrid grid)
+        {
+            if (grid == null) return;
+            var style = new Style(typeof(DataGridColumnHeader), grid.ColumnHeaderStyle);
+            var filler = new DataTrigger
+            {
+                Binding = new System.Windows.Data.Binding("Column") { RelativeSource = System.Windows.Data.RelativeSource.Self },
+                Value = null
+            };
+            filler.Setters.Add(new Setter(Control.BackgroundProperty, Brushes.Transparent));
+            filler.Setters.Add(new Setter(Control.BorderThicknessProperty, new Thickness(0)));
+            style.Triggers.Add(filler);
+            grid.ColumnHeaderStyle = style;
+        }
+    }
 }

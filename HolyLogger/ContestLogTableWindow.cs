@@ -191,8 +191,8 @@ namespace HolyLogger
                 CanUserReorderColumns = reorder,
                 CanUserResizeRows = false,
                 HeadersVisibility = _source != null ? _source.HeadersVisibility : DataGridHeadersVisibility.Column,
-                HorizontalScrollBarVisibility = ScrollBarVisibility.Visible,
-                VerticalScrollBarVisibility = ScrollBarVisibility.Visible,
+                HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,   // as the main table: there when needed
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
                 Height = _tableHeight,
                 RowStyle = rowStyle,
                 ItemsSource = rows
@@ -217,6 +217,9 @@ namespace HolyLogger
             // them in the row's Tag (QSODataGrid_LoadingRow) - the same here.
             grid.LoadingRow += (s, e) =>
                 e.Row.Tag = e.Row.GetIndex() % 2 == 0 ? grid.RowBackground : grid.AlternatingRowBackground;
+            // With no QSOs in the log the table still scrolls sideways to its far columns (his screen, 2026-12-03).
+            EmptyGridScroll.Attach(grid);
+            if (_source == null) FillerHeader.Hide(grid);   // the main table's header style already leaves it plain
             return grid;
         }
 

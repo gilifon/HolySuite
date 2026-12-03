@@ -440,7 +440,7 @@ namespace HolyLogger
                 Contests.ContestSettingsStore.Save(c.Id, new Dictionary<string, string> { { Contests.ContestLogTable.Key, Contests.ContestLogTable.ToValue(keys) } });
         }
 
-        // Contest Settings > Log Table > Choose…: the two tables. What he picks is saved with the rest on Save.
+        // Contest Settings > Log Table > Customize: the two tables. What he picks is saved with the rest on Save.
         private void OpenContestLogTable(Window owner, Contests.Contest c)
         {
             var settings = owner as ContestSettingsWindow;
@@ -973,8 +973,8 @@ namespace HolyLogger
                     { Contests.ContestLogTable.Key, w => OpenContestLogTable(w, c) }
                 };
                 // LOG TABLE (his design, 2026-12-03): which columns this contest's log shows, and where.
-                fields.Add(new Contests.ContestSettingField(Contests.ContestLogTable.Key, "Columns",
-                    Contests.ContestSettingInput.Button, "Choose…", group: Contests.ContestLogTable.Group));
+                fields.Add(new Contests.ContestSettingField(Contests.ContestLogTable.Key, "Customize Log Table",
+                    Contests.ContestSettingInput.Button, "Customize", group: Contests.ContestLogTable.Group));
 
                 // MACROS (his request, 2026-12-03): a scrolling list with a tick per CW macro set there is now,
                 // then the one the log starts with. Never chosen for this contest: all ticked, starting with the
