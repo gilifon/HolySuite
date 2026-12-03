@@ -254,7 +254,7 @@ namespace HolyLogger
             else if (IsCwModeActive())
             {
                 CwDecodeWindow.CatCwStopped();
-                string stopCommand = BuildCwStopCommand(rigType);
+                string stopCommand = CwRadio.BuildCwStopCommand(rigType);
                 if (!string.IsNullOrWhiteSpace(stopCommand))
                     TrySendOmniRigCustomCommand(stopCommand);
             }

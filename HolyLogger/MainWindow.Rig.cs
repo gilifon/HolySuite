@@ -2174,7 +2174,7 @@ namespace HolyLogger
         {
             try
             {
-                string folder = OmniRigRigsFolder();
+                string folder = CwRadio.OmniRigRigsFolder();
                 if (folder == null)
                 {
                     return true;
@@ -2499,7 +2499,7 @@ namespace HolyLogger
             {
                 if (!IsCatLive()) return general;
                 string rigType = NormalizeRigType(Rig.RigType);
-                string key = VoiceModelKey(rigType);
+                string key = RadioName.VoiceModelKey(rigType);
                 string can = " can do it over its own USB cable - no keying cable needed.";
                 string cannot = " cannot key CW over its USB cable - it needs a keying cable.";
 
@@ -2616,7 +2616,7 @@ namespace HolyLogger
                     }
                     if (!IsCatLive()) return;                // not answering yet - asked again on the next send
                     string rigType = NormalizeRigType(Rig.RigType);
-                    string key = VoiceModelKey(rigType);
+                    string key = RadioName.VoiceModelKey(rigType);
                     radioName = rigType;
                     if (key.StartsWith("TS", StringComparison.Ordinal))
                     {
@@ -2661,7 +2661,7 @@ namespace HolyLogger
                 if (!IsCatLive()) return;
 
                 string rigNow = NormalizeRigType(Rig.RigType);
-                if (model != null && !VoiceModelKey(rigNow).StartsWith(radio.Key, StringComparison.Ordinal))
+                if (model != null && !RadioName.VoiceModelKey(rigNow).StartsWith(radio.Key, StringComparison.Ordinal))
                 {
                     _usbKeyingSettled.Add(settledKey);
                     HolyMessageBox.ShowWarning("HolyLogger cannot check your " + radio.Name + ": CAT talks to " + rigNow + ".\n"
@@ -2669,7 +2669,7 @@ namespace HolyLogger
                     return;
                 }
 
-                string address = radio.Family == UsbKeyFamily.Icom ? GetIcomCivAddress(rigNow) : null;
+                string address = radio.Family == UsbKeyFamily.Icom ? CwRadio.GetIcomCivAddress(rigNow) : null;
                 if (radio.Family == UsbKeyFamily.Icom && address == null) { Log.Warn("USB keying: no CI-V address for " + rigNow); return; }
                 bool? echo = radio.Family == UsbKeyFamily.Icom ? IcomEchoesCommands(rigNow) : null;
 

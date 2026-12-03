@@ -162,7 +162,7 @@ namespace HolyLogger
                 if (radio.Kind == SpectrumCommandKind.IcomCiv)
                 {
                     // The address is read from OmniRig's own rig file, as for CW and voice messages.
-                    string address = GetIcomCivAddress(rigName);
+                    string address = CwRadio.GetIcomCivAddress(rigName);
                     if (address == null)
                     {
                         Log.Warn("Spectrum width: no CI-V address for " + rigName);

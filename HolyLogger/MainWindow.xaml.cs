@@ -294,26 +294,9 @@ namespace HolyLogger
         // rig list - reach the radio they name.
         private static readonly string[] YaesuVoiceModels = { "FT710", "FT891", "FT991", "FTDX10", "FTDX3000" };
 
-        // OMNIRIG'S NAME, REDUCED TO THE MODEL. Its rig list carries an entry per way of using a
-        // radio and per author who contributed a file: "IC-9700-SAT", "FT-891 - WA2FZW", "FTdx3000",
-        // "Elecraft K3". Taking out the spaces, the dashes and the maker's name leaves the model,
-        // and a table matched on that turns nobody away over a suffix.
-        private static string VoiceModelKey(string rigType)
-        {
-            string name = (rigType ?? string.Empty).Trim().ToUpperInvariant();
-            if (name.StartsWith("ELECRAFT", StringComparison.Ordinal))
-                name = name.Substring("ELECRAFT".Length);
-
-            var model = new StringBuilder(name.Length);
-            foreach (char c in name)
-                if (char.IsLetterOrDigit(c)) model.Append(c);
-
-            return model.ToString();
-        }
-
         private static RadioVoiceCommandProfile VoiceProfileFor(string rigType)
         {
-            string key = VoiceModelKey(rigType);
+            string key = RadioName.VoiceModelKey(rigType);
             if (key.Length == 0) return null;
 
             // ICOM. One command for every model that has it, and only the address changes. The
@@ -322,7 +305,7 @@ namespace HolyLogger
             // the Set mode to run two Icoms at once.
             if (IcomVoiceModels.Any(m => key.StartsWith(m, StringComparison.Ordinal)))
             {
-                string address = GetIcomCivAddress(rigType);
+                string address = CwRadio.GetIcomCivAddress(rigType);
                 if (address == null) return null;
 
                 string head = "FE FE " + address + " E0 28 00 ";

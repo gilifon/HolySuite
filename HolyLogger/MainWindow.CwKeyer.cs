@@ -95,7 +95,7 @@ namespace HolyLogger
 
                     // A Yaesu takes two: the text into a memory, then the memory played.
                     CwDecodeWindow.CatCwSent(chunk, CwWpmNow());   // the decoder: our sending, not his station
-                    string[] pair = BuildYaesuCwCommands(rigType, chunk);
+                    string[] pair = CwRadio.BuildYaesuCwCommands(rigType, chunk);
                     if (pair != null)
                     {
                         foreach (string one in pair)
@@ -103,7 +103,7 @@ namespace HolyLogger
                         return true;
                     }
 
-                    string command = BuildCwChunkCommand(rigType, chunk);
+                    string command = CwRadio.BuildCwChunkCommand(rigType, chunk);
                     return command != null && TrySendOmniRigCustomCommand(command);
                 },
                 () =>
@@ -111,13 +111,13 @@ namespace HolyLogger
                     if (CwByPort) { StopCwByPort(); return; }
 
                     CwDecodeWindow.CatCwStopped();
-                    string stop = BuildCwStopCommand(rigType);
+                    string stop = CwRadio.BuildCwStopCommand(rigType);
                     if (!string.IsNullOrWhiteSpace(stop)) TrySendOmniRigCustomCommand(stop);
                 },
                 // From a port the speed is HolyLogger's own and exact, so there is nothing to learn.
                 () => CwByPort ? CwPortWpm : cwLearnedWpm,
                 () => CwByPort || cwWpmMeasured,
-                CwChunkSizeFor(rigType),
+                CwRadio.CwChunkSizeFor(rigType),
                 // Whether the radio is keying RIGHT NOW. The keyer times its line breaks from this
                 // rather than from the program's estimate of how long the keying would take. From a
                 // port it is known exactly: the keying thread says when it has finished.
@@ -146,7 +146,7 @@ namespace HolyLogger
                 // A Yaesu has no character buffer: the keyer must let each memory finish playing
                 // before it writes the next one over the top of it. Not from a port: nothing is
                 // written to the radio's memory there at all.
-                !CwByPort && IsYaesuKeyer(rigType),
+                !CwByPort && CwRadio.IsYaesuKeyer(rigType),
 
                 // The WPM readout in its title bar shows what speeds this radio will accept: a
                 // number read back from it that could not be one is dropped rather than shown, and
@@ -339,10 +339,10 @@ namespace HolyLogger
 
             string rigType = NormalizeRigType(Rig.RigType);
 
-            if (!CanKeyCw(rigType))
+            if (!CwRadio.CanKeyCw(rigType))
                 return "This radio (" + rigType + ") cannot be keyed by CAT, so nothing typed here "
                      + "will go out. Send CW from the radio's own memory keys."
-                     + (string.IsNullOrEmpty(RigFileTrouble) ? string.Empty : "  " + RigFileTrouble)
+                     + (string.IsNullOrEmpty(CwRadio.RigFileTrouble) ? string.Empty : "  " + CwRadio.RigFileTrouble)
                      + "  You can still write and edit the macros below - right-click one.";
 
             return null;
@@ -375,8 +375,8 @@ namespace HolyLogger
                 SendCwChunkToRadio,
                 StopCwOnRadio,
                 () => CwByPort ? CwPortBusy : Rig != null && Rig.Tx == (OmniRig.RigParamX)PM_TX,
-                () => CwChunkSizeFor(NormalizeRigType(Rig != null ? Rig.RigType : null)),
-                () => !CwByPort && IsYaesuKeyer(NormalizeRigType(Rig != null ? Rig.RigType : null)),
+                () => CwRadio.CwChunkSizeFor(NormalizeRigType(Rig != null ? Rig.RigType : null)),
+                () => !CwByPort && CwRadio.IsYaesuKeyer(NormalizeRigType(Rig != null ? Rig.RigType : null)),
                 CanTypeCwOnTheBar,
                 AskRadioCwSpeed);
 

@@ -704,7 +704,7 @@ namespace HolyLogger
 
         TxAudioRadio TxAudioRadioFor(string rigType)
         {
-            string key = VoiceModelKey(rigType);
+            string key = RadioName.VoiceModelKey(rigType);
             int id;
             _kenwoodIds.TryGetValue(rigType ?? string.Empty, out id);
             foreach (var r in TxAudioRadios)
@@ -718,7 +718,7 @@ namespace HolyLogger
         // A Kenwood (OmniRig's name starts TS) is asked its ID; once, so later presses do not wait.
         async System.Threading.Tasks.Task<TxAudioRadio> FindTxAudioRadio(string rigType)
         {
-            if (VoiceModelKey(rigType).StartsWith("TS", StringComparison.Ordinal) && !_kenwoodIds.ContainsKey(rigType))
+            if (RadioName.VoiceModelKey(rigType).StartsWith("TS", StringComparison.Ordinal) && !_kenwoodIds.ContainsKey(rigType))
             {
                 int id = await AskRig(Rig, "ID;", 0, ";", AsciiNumberAfter("ID"));
                 Log.Warn(VoiceMsgTag + "radio input: " + rigType + " answered ID " + (id < 0 ? "(no answer)" : id.ToString("000")));
@@ -794,7 +794,7 @@ namespace HolyLogger
                     return true;
                 }
 
-                string address = radio.Icom ? GetIcomCivAddress(rigType) : null;
+                string address = radio.Icom ? CwRadio.GetIcomCivAddress(rigType) : null;
                 if (radio.Icom && address == null)
                 {
                     Log.Warn(VoiceMsgTag + "radio input: no CI-V address for " + rigType);
@@ -886,7 +886,7 @@ namespace HolyLogger
                 if (!string.Equals(record.Radio, rigType, StringComparison.OrdinalIgnoreCase)) return;   // that radio's, for later
 
                 var radio = TxAudioRadioFor(rigType);
-                string address = radio != null && radio.Icom ? GetIcomCivAddress(rigType) : null;
+                string address = radio != null && radio.Icom ? CwRadio.GetIcomCivAddress(rigType) : null;
                 if (radio == null || (radio.Icom && address == null)) { cfg.PendingRadioRestore = null; AudioMessages.SaveSettings(); return; }
                 bool? echo = radio.Icom ? IcomEchoesCommands(rigType) : null;
 
@@ -938,7 +938,7 @@ namespace HolyLogger
                 string rigType = NormalizeRigType(Rig.RigType);
                 if (!string.Equals(record.Radio, rigType, StringComparison.OrdinalIgnoreCase)) return;
                 var radio = TxAudioRadioFor(rigType);
-                string address = radio != null && radio.Icom ? GetIcomCivAddress(rigType) : null;
+                string address = radio != null && radio.Icom ? CwRadio.GetIcomCivAddress(rigType) : null;
                 if (radio == null || (radio.Icom && address == null)) return;
                 for (int i = 0; i < record.Asks.Count && i < record.Values.Count; i++)
                 {

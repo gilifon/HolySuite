@@ -102,8 +102,8 @@ namespace HolyLogger
         {
             string name = (rigType ?? string.Empty).Trim().ToUpperInvariant();
             if (name.Length == 0) return null;
-            if (GetIcomCivAddress(rigType) != null) return "USB Keying (CW)";
-            if (IsYaesuKeyer(rigType)) return "PC KEYING";
+            if (CwRadio.GetIcomCivAddress(rigType) != null) return "USB Keying (CW)";
+            if (CwRadio.IsYaesuKeyer(rigType)) return "PC KEYING";
             if (name.StartsWith("TS-890") || name.StartsWith("TS890")) return "Virtual COM Port DTR / RTS: CW Keying";
             return null;
         }
@@ -140,7 +140,7 @@ namespace HolyLogger
                 return "The radio is not answering CAT. Check that it is on and its cable is plugged in.";
 
             string rigType = NormalizeRigType(Rig.RigType);
-            if (!CanKeyCw(rigType))
+            if (!CwRadio.CanKeyCw(rigType))
                 return "This radio (" + rigType + ") cannot send CW by CAT. Choose Key from a COM port instead.";
 
             if (!IsCwModeActive()) return NotInCwText();
@@ -176,7 +176,7 @@ namespace HolyLogger
 
             // A Yaesu takes two: the text into a memory, then the memory played.
             CwDecodeWindow.CatCwSent(chunk, CwWpmNow());   // the decoder: our sending, not his station
-            string[] pair = BuildYaesuCwCommands(rigType, chunk);
+            string[] pair = CwRadio.BuildYaesuCwCommands(rigType, chunk);
             if (pair != null)
             {
                 foreach (string one in pair)
@@ -184,7 +184,7 @@ namespace HolyLogger
                 return true;
             }
 
-            string command = BuildCwChunkCommand(rigType, chunk);
+            string command = CwRadio.BuildCwChunkCommand(rigType, chunk);
             return command != null && TrySendOmniRigCustomCommand(command);
         }
 
@@ -193,7 +193,7 @@ namespace HolyLogger
             if (CwByPort) { StopCwByPort(); return; }
 
             CwDecodeWindow.CatCwStopped();
-            string stop = BuildCwStopCommand(NormalizeRigType(Rig != null ? Rig.RigType : null));
+            string stop = CwRadio.BuildCwStopCommand(NormalizeRigType(Rig != null ? Rig.RigType : null));
             if (!string.IsNullOrWhiteSpace(stop)) TrySendOmniRigCustomCommand(stop);
         }
 
@@ -211,17 +211,7 @@ namespace HolyLogger
         private PortCwKeyer portCwKeyer;
         private string portCwKeyerTrouble;
 
-        internal static bool CwByPortSetting()
-        {
-            try
-            {
-                return string.Equals(Properties.Settings.Default.CwVia, "PORT", StringComparison.OrdinalIgnoreCase)
-                       && !string.IsNullOrWhiteSpace(Properties.Settings.Default.CwKeyPort);
-            }
-            catch (Exception swallowed) { Log.Swallow(swallowed); return false; }
-        }
-
-        private bool CwByPort { get { return CwByPortSetting(); } }
+        private bool CwByPort { get { return CwRadio.CwByPortSetting(); } }
 
         // ONE SPEED, WHICHEVER WAY THE CW GOES (his request, 2026-11-26: VVV by CAT and VVV from COM4
         // came out at two speeds). With CAT up and a radio whose speed can be read, the port keys at
@@ -235,7 +225,7 @@ namespace HolyLogger
                 {
                     if (!IsCatLive()) return false;
                     int length; string end;
-                    return BuildCwSpeedReadCommand(NormalizeRigType(Rig != null ? Rig.RigType : null), out length, out end) != null;
+                    return CwRadio.BuildCwSpeedReadCommand(NormalizeRigType(Rig != null ? Rig.RigType : null), out length, out end) != null;
                 }
                 catch (Exception swallowed) { Log.Swallow(swallowed); return false; }
             }
@@ -435,7 +425,7 @@ namespace HolyLogger
             // before then is a strip shown for a second and then taken away again.
             if (!_startupWindowsReady) return false;
 
-            return CanKeyCw(NormalizeRigType(Rig.RigType));
+            return CwRadio.CanKeyCw(NormalizeRigType(Rig.RigType));
         }
 
         // storedTextOverride: ESM sends the CW KEYER's twelve texts, not the four Msg texts - the two
@@ -481,7 +471,7 @@ namespace HolyLogger
             else if (currentMessageNumber.HasValue)
             {
                 CwDecodeWindow.CatCwStopped();
-                string stopCommand = BuildCwStopCommand(rigType);
+                string stopCommand = CwRadio.BuildCwStopCommand(rigType);
 
                 if (!string.IsNullOrWhiteSpace(stopCommand) && !TrySendOmniRigCustomCommand(stopCommand))
                 {
@@ -569,7 +559,7 @@ namespace HolyLogger
             // A Yaesu takes two commands - the text into memory 5, then that memory played - so it is
             // handled before the single-command path rather than inside it.
             CwDecodeWindow.CatCwSent(cwText, CwWpmNow());   // the decoder: our sending, not his station
-            string[] yaesu = BuildYaesuCwCommands(rigType, cwText);
+            string[] yaesu = CwRadio.BuildYaesuCwCommands(rigType, cwText);
             if (yaesu != null)
             {
                 foreach (string one in yaesu)
@@ -603,15 +593,15 @@ namespace HolyLogger
             // Too long for one command: the first piece now, the rest after it (StartMsgPieces).
             StopMsgPieces();
             List<string> pieces = SplitLongCwText(rigType, cwText);
-            string command = pieces != null ? BuildCwChunkCommand(rigType, pieces[0])
-                                            : BuildCwSendCommand(rigType, cwText);
+            string command = pieces != null ? CwRadio.BuildCwChunkCommand(rigType, pieces[0])
+                                            : CwRadio.BuildCwSendCommand(rigType, cwText);
 
             if (command == null)
             {
                 HolyMessageBox.ShowWarning(
                     "CW text keying via CAT is not supported for this radio model (" + rigType + ").\n\n"
                     + "Nothing was sent.\n\n"
-                    + (string.IsNullOrEmpty(RigFileTrouble) ? string.Empty : RigFileTrouble + "\n\n")
+                    + (string.IsNullOrEmpty(CwRadio.RigFileTrouble) ? string.Empty : CwRadio.RigFileTrouble + "\n\n")
                     + "Use the radio's own memory keyer instead.",
                     "CW Text", this);
                 return;
@@ -662,12 +652,12 @@ namespace HolyLogger
         private static List<string> SplitLongCwText(string rigType, string text)
         {
             string safe = new string((text ?? string.Empty).ToUpper().Where(c => c >= ' ' && c <= 'Z').ToArray());
-            int oneCommand = KeyedByKyCommand(rigType) ? KyTextLimit
-                           : IcomCwAddress(rigType) != null ? IcomCwTextLimit - 1   // the 00 byte counts
+            int oneCommand = CwRadio.KeyedByKyCommand(rigType) ? CwRadio.KyTextLimit
+                           : CwRadio.IcomCwAddress(rigType) != null ? CwRadio.IcomCwTextLimit - 1   // the 00 byte counts
                            : int.MaxValue;
             if (safe.Length <= oneCommand) return null;
 
-            int size = CwChunkSizeFor(rigType);
+            int size = CwRadio.CwChunkSizeFor(rigType);
             var pieces = new List<string>();
             int pos = 0;
             while (pos < safe.Length)
@@ -719,7 +709,7 @@ namespace HolyLogger
                 if (now + MsgPiecesLead < _msgPiecesBusyUntil) return;   // the radio still has enough
 
                 string piece = _msgPieces.Dequeue();
-                string command = BuildCwChunkCommand(_msgPiecesRig, piece);
+                string command = CwRadio.BuildCwChunkCommand(_msgPiecesRig, piece);
                 if (command == null || !TrySendOmniRigCustomCommand(command))
                 {
                     StopMsgPieces();   // the rest would only key half a message

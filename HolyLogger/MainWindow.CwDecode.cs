@@ -173,11 +173,11 @@ namespace HolyLogger
             address = null;
             if (!Properties.Settings.Default.EnableOmniRigCAT || rig == null || rig.Status != OmniRig.RigStatusX.ST_ONLINE) return -1;
             string rigType = NormalizeRigType(rig.RigType);
-            string key = VoiceModelKey(rigType);
+            string key = RadioName.VoiceModelKey(rigType);
             for (int i = 0; i < PcSoundItems.GetLength(0); i++)
                 if (key.StartsWith(PcSoundItems[i, 0], StringComparison.Ordinal))
                 {
-                    address = GetIcomCivAddress(rigType);
+                    address = CwRadio.GetIcomCivAddress(rigType);
                     return address == null ? -1 : i;
                 }
             return -1;
@@ -287,7 +287,7 @@ namespace HolyLogger
                 int row = PcSoundRow(rig, out address);
                 if (row >= 0) { result.Settings = IcomPcSoundPlan(rig, row, address); return result; }
 
-                if (VoiceModelKey(NormalizeRigType(rig.RigType)).StartsWith("TS590", StringComparison.Ordinal))
+                if (RadioName.VoiceModelKey(NormalizeRigType(rig.RigType)).StartsWith("TS590", StringComparison.Ordinal))
                 {
                     int id = await AskRig(rig, "ID;", 0, ";", AsciiNumberAfter("ID"));
                     if (id == 21) { result.Radio = "TS-590S"; result.Settings = KenwoodBeepMix("068", "Menu 68, External AF output beep mix"); }
@@ -302,7 +302,7 @@ namespace HolyLogger
                 // guidance, audio of voice message memory and recorded audio or sidetone" to the USB-B connector - and
                 // All is the factory setting. Asked first like the TS-590 (ID; answers ID024;), since OmniRig has no
                 // file of its own for it and a file made for another Kenwood could carry the name.
-                if (VoiceModelKey(NormalizeRigType(rig.RigType)).StartsWith("TS890", StringComparison.Ordinal))
+                if (RadioName.VoiceModelKey(NormalizeRigType(rig.RigType)).StartsWith("TS890", StringComparison.Ordinal))
                 {
                     int id = await AskRig(rig, "ID;", 0, ";", AsciiNumberAfter("ID"));
                     if (id == 24)
@@ -434,7 +434,7 @@ namespace HolyLogger
         {
             var listener = _pcSoundReply;
             if (listener == null) return;
-            byte[] raw = ReplyBytes(reply);
+            byte[] raw = CwRadio.ReplyBytes(reply);
             if (raw != null) listener(raw);
         }
 
@@ -550,7 +550,7 @@ namespace HolyLogger
                 }
 
                 if (!ReadsCwFilterFromRadio(rigType)) return;
-                string icom = GetIcomCivAddress(rigType);
+                string icom = CwRadio.GetIcomCivAddress(rigType);
                 if (icom == null) return;
 
                 if (_cwPitchToRadio) { SendCwPitchToRadio(icom); return; }
@@ -636,7 +636,7 @@ namespace HolyLogger
         void CwFilterReplyArrived(object reply)
         {
             if (cwDecodeWindow == null) return;
-            byte[] b = ReplyBytes(reply);
+            byte[] b = CwRadio.ReplyBytes(reply);
             if (b == null) return;
             if (CwFilterAsciiReply(b)) return;
             for (int i = 0; i + 7 < b.Length; i++)
