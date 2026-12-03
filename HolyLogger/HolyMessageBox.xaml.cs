@@ -385,7 +385,13 @@ namespace HolyLogger
             bool fitLongestLine = false)
         {
             var dlg = new HolyMessageBox(message, title, type, owner, confirm: false, width);
-            if (fitLongestLine) dlg.FitWidthToLongestLine();
+            if (fitLongestLine)
+            {
+                dlg.FitWidthToLongestLine();
+                // A message that ends in a file's path: OK in the middle (his request, 2026-12-03), as
+                // ShowWithLinks already has it for the messages that end in clickable files.
+                dlg.OkBtn.HorizontalAlignment = HorizontalAlignment.Center;
+            }
             dlg.ShowDialog();
         }
 
