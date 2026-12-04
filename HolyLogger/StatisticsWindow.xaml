@@ -67,11 +67,16 @@
                             <RowDefinition Height="*"/>
                             <RowDefinition Height="Auto"/>
                         </Grid.RowDefinitions>
+                        <!-- Second column: the one country of a filtered list (see OneCountryPanel). -->
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
                         <!-- Label and name side by side, not stacked: one line instead of two lifts this
                              whole row - and both sets of folder tabs with it - up by a line.
                              MaxWidth on the NAME (not the panel) so a long one still wraps rather than
                              widening the column and shoving the source folders across. -->
-                        <StackPanel Grid.Row="0" Orientation="Horizontal" VerticalAlignment="Center">
+                        <StackPanel Grid.Row="0" Grid.ColumnSpan="2" Orientation="Horizontal" VerticalAlignment="Center">
                             <TextBlock x:Name="TB_LogLabel" Text="Log file:" FontSize="16" FontWeight="Bold" Margin="0,0,7,0"
                                        VerticalAlignment="Center" Foreground="{DynamicResource MutedTextBrush}"/>
                             <TextBlock x:Name="TB_LogName" FontSize="16" FontWeight="Bold" TextWrapping="Wrap"
@@ -81,7 +86,21 @@
                         </StackPanel>
                         <!-- What the table below is counting: contacts, or countries. Same look as the
                              source folders opposite, so the two strips read as one row of tabs. -->
-                        <ListBox x:Name="LB_LeftView" Grid.Row="1" Panel.ZIndex="1" Margin="0,6,0,0"
+                        <!-- A FILTERED LIST OF ONE COUNTRY names it here, beside the QSO/DXCC tabs: entity
+                             number, flag, name - the same three the country tables print. Shown only by
+                             that window (it has no country tables to say which country this is). -->
+                        <StackPanel x:Name="OneCountryPanel" Grid.Row="1" Grid.Column="1" Orientation="Horizontal"
+                                    Margin="28,6,0,0" VerticalAlignment="Center" HorizontalAlignment="Left"
+                                    Visibility="Collapsed">
+                            <TextBlock x:Name="TB_OneCountryCode" FontSize="16" VerticalAlignment="Center"
+                                       Margin="0,0,10,0" Foreground="{DynamicResource MutedTextBrush}"
+                                       ToolTip="The ARRL DXCC entity number"/>
+                            <Image x:Name="IMG_OneCountryFlag" Width="24" Height="16" Margin="0,0,7,0"
+                                   VerticalAlignment="Center" Stretch="Fill"/>
+                            <TextBlock x:Name="TB_OneCountryName" FontSize="16" FontWeight="Bold"
+                                       VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}"/>
+                        </StackPanel>
+                        <ListBox x:Name="LB_LeftView" Grid.Row="1" Grid.Column="0" Panel.ZIndex="1" Margin="0,6,0,0"
                                  BorderThickness="0" Background="Transparent" ClipToBounds="False"
                                  SelectionChanged="LB_LeftView_SelectionChanged">
                             <ListBox.Template>

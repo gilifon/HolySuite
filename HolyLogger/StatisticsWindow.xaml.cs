@@ -126,9 +126,11 @@ namespace HolyLogger
         // those with "Greece". The service folders go with it: the Workshop's own "Confirmed on" filters
         // make the same split before Statistics is pressed. The window then fits the left page.
         private bool _leftOnly;
+        private int _oneCountryCode;   // that country's entity number; 0 when no QSO resolved to a country
 
         private bool HoldsOneCountryAtMost(ObservableCollection<QSO> qsos)
         {
+            _oneCountryCode = 0;
             if (qsos == null) return true;
             int first = 0;
             foreach (QSO q in qsos)
@@ -138,7 +140,23 @@ namespace HolyLogger
                 if (first == 0) first = code;
                 else if (code != first) return false;
             }
+            _oneCountryCode = first;
             return true;
+        }
+
+        // The one country's number, flag and name, beside the QSO/DXCC tabs.
+        private void ShowOneCountry()
+        {
+            if (_oneCountryCode == 0) return;
+            string name = EntityNameOf(_oneCountryCode);
+            // A negative number is one of our own session ids (no Club Log file) - not printed.
+            TB_OneCountryCode.Text = _oneCountryCode > 0 ? _oneCountryCode.ToString() : "";
+            TB_OneCountryCode.Visibility = _oneCountryCode > 0 ? Visibility.Visible : Visibility.Collapsed;
+            TB_OneCountryName.Text = name;
+            try { IMG_OneCountryFlag.Source = GetFlagImage(name); }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+            if (IMG_OneCountryFlag.Source == null) IMG_OneCountryFlag.Visibility = Visibility.Collapsed;
+            OneCountryPanel.Visibility = Visibility.Visible;
         }
 
         public StatisticsWindow(ObservableCollection<QSO> qsos) : this(qsos, null) { }
@@ -183,6 +201,12 @@ namespace HolyLogger
                     RightPageBorder.Visibility = Visibility.Collapsed;
                     RightColumn.MinWidth = 0;
                     RightColumn.Width = new GridLength(0);
+                    // The left tiles take their height from the tiles of the RIGHT page, so the two rows
+                    // end on one line. With that page gone the height they copy is zero, and the three
+                    // tiles (Total QSOs, Unique Calls, Date Range) vanished. Here they size themselves.
+                    LeftTilesRow.ClearValue(FrameworkElement.HeightProperty);
+                    try { ShowOneCountry(); }
+                    catch (Exception swallowed) { Log.Swallow(swallowed); }
                     // THE SMALLEST SIZE THAT SHOWS EVERYTHING, with no scroll bars - and that is its
                     // size every time it opens. Content-sized both ways, so WindowBounds remembers only
                     // WHERE it was put (it never stores a size for a content-sized window). The XAML
