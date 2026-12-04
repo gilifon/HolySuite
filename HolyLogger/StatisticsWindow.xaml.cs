@@ -5710,6 +5710,28 @@ namespace HolyLogger
                 CountrySearchRequested?.Invoke(item.Name);
         }
 
+        // Click the green confirmed number -> open just this country's QSOs confirmed by the current
+        // service, not all of its QSOs. Handled here so the row's own click (all QSOs) does not also run.
+        // A check mark or a cross is left to the row's click.
+        private void ConfirmedCount_Click(object sender, MouseButtonEventArgs e)
+        {
+            if (!((sender as FrameworkElement)?.DataContext is CountryItem item) || item.ConfirmedQsoCount <= 0) return;
+            e.Handled = true;
+            if (_allQsos == null) return;
+
+            // The same test LoadConfirmedCache counts with, so the list holds exactly the printed number.
+            var qsos = new ObservableCollection<QSO>();
+            foreach (var q in _allQsos)
+            {
+                if (q == null || EntityCodeOf(q) != item.Code || !IsAchievedForSource(q)) continue;
+                DXCCManager.DXCC d = Resolve(q.DXCall, q.Date);
+                if (d == null || !d.IsDxccEntity) continue;
+                qsos.Add(q);
+            }
+            if (qsos.Count == 0) return;
+            QsoSubsetRequested?.Invoke(qsos, item.Name + ", confirmed at " + SourceName);
+        }
+
         private void SortWorkedByCount(object sender, MouseButtonEventArgs e)
         {
             _workedSort = _workedSort == WorkedSort.CountDesc ? WorkedSort.CountAsc : WorkedSort.CountDesc;
@@ -5778,6 +5800,7 @@ namespace HolyLogger
             for (int i = 0; i < sorted.Count; i++)
                 sorted[i].RowBg = i % 2 == 0 ? ThemeManager.Brush("GridRowBg") : ThemeManager.Brush("GridAltRowBg");
 
+            _workedRowCount = sorted.Count;
             Resources["WorkedNameWidth"] = NameColumnWidth(sorted, TB_SortWorkedName);
             IC_WorkedCountries.ItemsSource = sorted;
             UpdateWorkedSortHeaders();
@@ -5796,6 +5819,7 @@ namespace HolyLogger
             for (int i = 0; i < sorted.Count; i++)
                 sorted[i].RowBg = i % 2 == 0 ? ThemeManager.Brush("GridRowBg") : ThemeManager.Brush("GridAltRowBg");
 
+            _missingRowCount = sorted.Count;
             Resources["MissingNameWidth"] = NameColumnWidth(sorted, TB_SortMissingName);
             IC_MissingCountries.ItemsSource = sorted;
             UpdateMissingSortHeaders();
@@ -5804,23 +5828,29 @@ namespace HolyLogger
         // The Country column is as wide as the longest name IN THIS TABLE (never narrower than its
         // "Country ▲" header), so a short list carries no blank gap. A fixed 190 fitted the longest
         // DXCC name of all ("Tristan da Cunha & Gough", 187) and left most lists half empty.
+        // How many countries each table holds, printed beside its "Country" header ("Country (326)") so
+        // the operator can see the size of the list without counting rows.
+        private int _workedRowCount, _missingRowCount;
+
         private double NameColumnWidth(IEnumerable<CountryItem> rows, TextBlock header)
         {
+            int rowCount = rows.Count();
             var dpi = VisualTreeHelper.GetDpi(this).PixelsPerDip;
             var face = new Typeface(header.FontFamily, FontStyles.Normal, FontWeights.Normal, FontStretches.Normal);
             var bold = new Typeface(header.FontFamily, FontStyles.Normal, FontWeights.Bold, FontStretches.Normal);
             Func<string, Typeface, double> measure = (s, t) => new FormattedText(s ?? "", System.Globalization.CultureInfo.CurrentCulture,
                 FlowDirection.LeftToRight, t, 16, Brushes.Black, dpi).WidthIncludingTrailingWhitespace;
-            double w = measure("Country ▲", bold);
+            double w = measure($"Country ({rowCount}) ▲", bold);
             foreach (var r in rows) w = Math.Max(w, measure(r.Name, face));
             return Math.Ceiling(w) + 6;
         }
 
         private void UpdateWorkedSortHeaders()
         {
-            TB_SortWorkedName.Text  = _workedSort == WorkedSort.NameAsc  ? "Country ▲"
-                                    : _workedSort == WorkedSort.NameDesc ? "Country ▼"
-                                    :                                       "Country";
+            string workedName = $"Country ({_workedRowCount})";
+            TB_SortWorkedName.Text  = _workedSort == WorkedSort.NameAsc  ? workedName + " ▲"
+                                    : _workedSort == WorkedSort.NameDesc ? workedName + " ▼"
+                                    :                                       workedName;
             TB_SortWorkedCount.Text = _workedSort == WorkedSort.CountDesc ? "QSOs ▼"
                                     : _workedSort == WorkedSort.CountAsc  ? "QSOs ▲"
                                     :                                        "QSOs";
@@ -5844,9 +5874,10 @@ namespace HolyLogger
 
         private void UpdateMissingSortHeaders()
         {
-            TB_SortMissingName.Text = _missingSort == MissingSort.NameAsc  ? "Country ▲"
-                                    : _missingSort == MissingSort.NameDesc ? "Country ▼"
-                                    :                                        "Country";
+            string missingName = $"Country ({_missingRowCount})";
+            TB_SortMissingName.Text = _missingSort == MissingSort.NameAsc  ? missingName + " ▲"
+                                    : _missingSort == MissingSort.NameDesc ? missingName + " ▼"
+                                    :                                        missingName;
             TB_SortMissingCode.Text = _missingSort == MissingSort.CodeAsc  ? "Country\nCode ▲"
                                     : _missingSort == MissingSort.CodeDesc ? "Country\nCode ▼"
                                     :                                        "Country\nCode";
@@ -6082,7 +6113,7 @@ namespace HolyLogger
                 ? System.Windows.Media.Brushes.ForestGreen
                 : (Brush)new SolidColorBrush(Color.FromRgb(0xD3, 0x2F, 0x2F)));   // vivid red, far more visible
         public string ConfirmedTip => !ShowConfirmation ? null : (IsConfirmed
-            ? (ConfirmedQsoCount > 0 ? ConfirmedQsoCount + " confirmed QSO" + (ConfirmedQsoCount == 1 ? "" : "s") : "Confirmed")
+            ? (ConfirmedQsoCount > 0 ? ConfirmedQsoCount + " confirmed QSO" + (ConfirmedQsoCount == 1 ? "" : "s") + " - click to see them" : "Confirmed")
             : "Not confirmed");
     }
 

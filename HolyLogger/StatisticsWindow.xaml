@@ -673,7 +673,8 @@
                                                                            VerticalAlignment="Center"
                                                                            TextAlignment="Center" Width="{DynamicResource ConfColWidth}"
                                                                            Foreground="{Binding ConfirmedBrush}"
-                                                                           ToolTip="{Binding ConfirmedTip}"/>
+                                                                           ToolTip="{Binding ConfirmedTip}"
+                                                                           MouseLeftButtonUp="ConfirmedCount_Click"/>
                                                             </StackPanel>
                                                         </Border>
                                                     </DataTemplate>
