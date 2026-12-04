@@ -223,7 +223,7 @@ namespace HolyLogger
                 var logToOpen = dal.GetQSOsForLog(logId);
                 swRead.Stop();
                 msRead = swRead.ElapsedMilliseconds;
-                // The Log Workshop is not told: it is closed further down, with Statistics.
+                // The Log Workshop and Statistics are not told: both are closed further down.
                 ShowLogOnScreen(logToOpen, tellLogWorkshop: false);
 
                 ClearBtn_Click(null, null);       // reset the entry form for the newly active log
@@ -402,6 +402,7 @@ namespace HolyLogger
         //  - The callsign filter is dropped: its list holds the OLD QSO objects, and leaving it in
         //    place would keep showing them.
         //  - An open Log Workshop holds the previous list too, and is pointed at the new one.
+        //  - So does an open Statistics window: it counts from the list and listens to it for new QSOs.
         //
         // DO NOT write "Qsos = ..." anywhere else. HolyLogger.Tests has a test that fails if you do.
         private void ShowLogOnScreen(ObservableCollection<QSO> fresh, bool tellLogWorkshop = true)
@@ -419,6 +420,8 @@ namespace HolyLogger
 
             if (tellLogWorkshop && searchWindow != null && searchWindow.IsLoaded)
                 searchWindow.ReplaceSource(Qsos);
+            if (tellLogWorkshop && statisticsWindow != null && statisticsWindow.IsLoaded)
+                statisticsWindow.ReplaceSource(Qsos);
         }
 
         // Re-loads the active log's QSOs from the database.

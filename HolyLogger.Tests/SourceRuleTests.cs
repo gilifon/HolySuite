@@ -84,7 +84,8 @@ namespace HolyLogger.Tests
                 "_foreignFilterRows = null",
                 "DataContext = Qsos",
                 "LastQSO = Qsos.FirstOrDefault()",
-                "searchWindow.ReplaceSource(Qsos)"
+                "searchWindow.ReplaceSource(Qsos)",
+                "statisticsWindow.ReplaceSource(Qsos)"
             })
                 Check.True(body.Contains(step), "ShowLogOnScreen has the step: " + step);
         }

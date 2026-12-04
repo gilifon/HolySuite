@@ -264,7 +264,11 @@ namespace HolyLogger
         private void QsoCollectionChanged(object sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
         {
             InvalidateSourceStats();     // at once, so nothing can read a stale count in the meantime
+            RecountAfterQuietPeriod();
+        }
 
+        private void RecountAfterQuietPeriod()
+        {
             if (_liveRefreshTimer == null)
             {
                 _liveRefreshTimer = new System.Windows.Threading.DispatcherTimer
@@ -279,6 +283,39 @@ namespace HolyLogger
             }
             _liveRefreshTimer.Stop();    // restart the quiet period: a run of QSOs repaints once, at its end
             _liveRefreshTimer.Start();
+        }
+
+        // -- THE MAIN WINDOW HAS PUT A FRESHLY READ LOG ON SCREEN ---------------------------------
+        //
+        // After an import, an Undo, Remove Duplicates or a confirmation check the main window reads the
+        // log again and throws its old list away (MainWindow.ShowLogOnScreen). This window was left
+        // counting the OLD list. Its numbers stayed as they were, and a QSO logged afterwards went into
+        // the new list, which this window was not listening to - so the page stopped following the log
+        // until it was closed and opened again.
+        //
+        // So it is handed the new list, the same way the Log Workshop is (SearchWindow.ReplaceSource).
+        // The recount waits for the quiet period, as it does for a logged QSO: the main window is in the
+        // middle of its own work when it calls this and must not wait for this page.
+        public void ReplaceSource(ObservableCollection<QSO> qsos)
+        {
+            if (qsos == null || ReferenceEquals(qsos, _allQsos)) return;
+            HookQsoCollection(_allQsos, qsos);
+            _allQsos = qsos;
+            InvalidateSourceStats();     // the counts, and the countries kept per QSO OBJECT of the old list
+            RecountAfterQuietPeriod();
+        }
+
+        // One of this window's own checks has written to the QSOs: the main window reads the log again,
+        // and (through ReplaceSource above) hands this window that same list. ReloadQsosAfterCheck is
+        // told, so it does not read the whole log a second time.
+        private ObservableCollection<QSO> _listJustReadByMainWindow;
+
+        private void ReloadLogInMainWindow()
+        {
+            var before = _allQsos;
+            try { (Application.Current.Windows.OfType<MainWindow>().FirstOrDefault())?.ReloadActiveLogQsos(); }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+            _listJustReadByMainWindow = ReferenceEquals(before, _allQsos) ? null : _allQsos;
         }
 
         // Counts the whole page again, from the QSOs as they are now. The operator edits a callsign in
@@ -2031,7 +2068,16 @@ namespace HolyLogger
             // are counting - so they are recounted, reread or not.
             InvalidateSourceStats();
 
-            if (reread)
+            // THE MAIN WINDOW MAY HAVE READ IT ALREADY. Every check that changes QSOs has the main window
+            // read the log again first (ReloadLogInMainWindow), and that list is now this window's too.
+            // Reading the log once more here gave the same QSOs a second time - seconds, on a large log -
+            // and left this window on a list of its own that no new QSO is ever added to. The read below
+            // stays for the case the main window did not hand a list over.
+            bool alreadyFresh = _listJustReadByMainWindow != null
+                                && ReferenceEquals(_listJustReadByMainWindow, _allQsos);
+            _listJustReadByMainWindow = null;
+
+            if (reread && !alreadyFresh)
             {
                 try
                 {
@@ -3392,8 +3438,7 @@ namespace HolyLogger
                     // log, its per-folder counts, its countries and its zones are all made FROM the QSOs.
                     // Restoring 147 contacts and leaving those reading the old numbers is the program
                     // disagreeing with itself, so everything that counts is made to count again.
-                    try { (Application.Current.Windows.OfType<MainWindow>().FirstOrDefault())?.ReloadActiveLogQsos(); }
-                    catch (Exception swallowed) { Log.Swallow(swallowed); }
+                    ReloadLogInMainWindow();
 
                     await ReloadQsosAfterCheck(true);
                     try { RefreshForSource(); }
@@ -4012,8 +4057,7 @@ namespace HolyLogger
                 {
                     _uiPhase = "storing the credits";
                     changed = await Task.Run(() => DataAccess.GetInstance()?.SetCreditGranted(updates) ?? 0);
-                    try { (Application.Current.Windows.OfType<MainWindow>().FirstOrDefault())?.ReloadActiveLogQsos(); }
-                    catch (Exception swallowed) { Log.Swallow(swallowed); }
+                    ReloadLogInMainWindow();
                 }
 
                 // THE GRANTED COUNTRIES THEMSELVES ARE KEPT TOO, so a country counts in the ARRL folder
@@ -4381,11 +4425,7 @@ namespace HolyLogger
                 // log was opened. Re-read them so the ticks appear now rather than after a restart.
                 if (markedConfirmed > 0)
                 {
-                    try
-                    {
-                        (Application.Current.Windows.OfType<MainWindow>().FirstOrDefault())?.ReloadActiveLogQsos();
-                    }
-                    catch (Exception swallowed) { Log.Swallow(swallowed); }
+                    ReloadLogInMainWindow();
                 }
 
                 // A full download that came back with NOTHING AT ALL is the absence of an answer, not an
@@ -4622,8 +4662,7 @@ namespace HolyLogger
                 // log was opened, so re-read them for the QRZ ticks to appear now rather than on restart.
                 if (marked > 0)
                 {
-                    try { (Application.Current.Windows.OfType<MainWindow>().FirstOrDefault())?.ReloadActiveLogQsos(); }
-                    catch (Exception swallowed) { Log.Swallow(swallowed); }
+                    ReloadLogInMainWindow();
                 }
 
                 // Cache the QRZ confirmed-entity set and the deleted-entity codes, mirroring what the LoTW
@@ -4913,8 +4952,7 @@ namespace HolyLogger
 
                 if (marked > 0)
                 {
-                    try { (Application.Current.Windows.OfType<MainWindow>().FirstOrDefault())?.ReloadActiveLogQsos(); }
-                    catch (Exception swallowed) { Log.Swallow(swallowed); }
+                    ReloadLogInMainWindow();
                 }
 
                 // Cache the eQSL confirmed-entity set (resolved from callsigns). eQSL sends no <DXCC> and
@@ -5089,8 +5127,7 @@ namespace HolyLogger
 
                 if (marked > 0)
                 {
-                    try { (Application.Current.Windows.OfType<MainWindow>().FirstOrDefault())?.ReloadActiveLogQsos(); }
-                    catch (Exception swallowed) { Log.Swallow(swallowed); }
+                    ReloadLogInMainWindow();
                 }
 
                 // Cache the Club Log confirmed-entity set and deleted-entity codes. Club Log sends <DXCC>,
