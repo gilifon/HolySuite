@@ -2048,8 +2048,8 @@ namespace HolyLogger
 
         // ---- LoTW "confirmed countries" (confirmed on LoTW) ----
 
-        // THE STRIP ALWAYS HOLDS THE SAME FOLDERS. Worked, LoTW, QRZ, eQSL, Paper QSL and the ARRL
-        // award - every one of them, every time, whatever is switched on in Options.
+        // THE STRIP ALWAYS HOLDS THE SAME FOLDERS. Worked, LoTW, QRZ, eQSL, Club Log, Paper QSL and the
+        // ARRL award - every one of them, every time, whatever is switched on in Options.
         //
         // They used to come and go with their service's tick box, and that was wrong twice over. A
         // folder that is missing looks like a fault, not a setting: turning LoTW off in Options made
@@ -2066,14 +2066,11 @@ namespace HolyLogger
             AddSourceFolder(ConfSource.Lotw, "LoTW");
             AddSourceFolder(ConfSource.Qrz, "QRZ");
             AddSourceFolder(ConfSource.Eqsl, "eQSL");
-            // NO CLUB LOG FOLDER. Club Log is still used by the program - QSOs are uploaded to it, and
-            // its country database is one of the two the DXCC resolver reads - but its CONFIRMATIONS are
-            // not shown as a folder here any more. Only this window's folder strip is affected; the
-            // upload service, the Options page and the country data are untouched, and the code behind
-            // the folder (ConfSource.Clublog, the check, the marking) is left in place so it can be put
-            // back by restoring this one call.
-            //   if (s.UseClublogService || !string.IsNullOrWhiteSpace(ClublogConfirmedEntities))
-            //       AddSourceFolder(ConfSource.Clublog, "Club Log");
+            // THE CLUB LOG FOLDER IS BACK (2026-12-04, at the operator's request). It was taken off the
+            // strip in 8.8.8 with its code left in place; this call is all that was missing. Always
+            // shown, like the others - it used to depend on the Club Log tick box in Options - and in
+            // its old place, between eQSL and Paper QSL, which the window's width was measured for.
+            AddSourceFolder(ConfSource.Clublog, "Club Log");
             AddSourceFolder(ConfSource.Paper, "Paper QSL");
             // ...and last, the one that answers the question every DXer actually asks. Always shown: it
             // needs no service and no setup, and it is the only tab whose number can be compared with an
@@ -2478,9 +2475,10 @@ namespace HolyLogger
             {
                 item.ShowConfirmation = showConf;
                 item.IsConfirmed = item.Code != 0 && achieved.Contains(item.Code);
-                // LoTW, QRZ and eQSL print how many QSOs are confirmed instead of a check mark.
+                // LoTW, QRZ, eQSL and Club Log print how many QSOs are confirmed instead of a check mark.
                 int qsoCount = 0;
-                if (item.IsConfirmed && (_source == ConfSource.Lotw || _source == ConfSource.Qrz || _source == ConfSource.Eqsl))
+                if (item.IsConfirmed && (_source == ConfSource.Lotw || _source == ConfSource.Qrz
+                                         || _source == ConfSource.Eqsl || _source == ConfSource.Clublog))
                     _confirmedQsoCounts.TryGetValue(item.Code, out qsoCount);
                 item.ConfirmedQsoCount = qsoCount;
                 if (item.IsConfirmed) confirmed++;
