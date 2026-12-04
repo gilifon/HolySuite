@@ -205,6 +205,14 @@ namespace HolyLogger
                     // end on one line. With that page gone the height they copy is zero, and the three
                     // tiles (Total QSOs, Unique Calls, Date Range) vanished. Here they size themselves.
                     LeftTilesRow.ClearValue(FrameworkElement.HeightProperty);
+                    // The headings over the left tables are held at the height of the right page's
+                    // header blocks so all the tables start on one line. No right page here, so they go
+                    // back to the height of their own text - this window is the smallest that fits.
+                    foreach (var heading in new[] { TB_PivotHeader, TB_CountryPivotHeader })
+                    {
+                        heading.ClearValue(FrameworkElement.HeightProperty);
+                        heading.Margin = new Thickness(0, 0, 0, 6);
+                    }
                     try { ShowOneCountry(); }
                     catch (Exception swallowed) { Log.Swallow(swallowed); }
                     // THE SMALLEST SIZE THAT SHOWS EVERYTHING, with no scroll bars - and that is its
@@ -3343,13 +3351,41 @@ namespace HolyLogger
             // No identity set on this log: nothing to scope by, so behave exactly as before.
             if (string.IsNullOrWhiteSpace(logCall)) return all.ToList();
 
+            // EVERY CALLSIGN THE LOG'S QSOS WERE MADE UNDER, not only the log's own. A log imported from
+            // another program is one operator's whole history: 9,420 QSOs as 4X6ZQ and 20,107 as 4X1ZQ
+            // in one real case. Keeping only the log's own callsign threw the 4X6ZQ confirmations away
+            // AFTER asking LoTW for them (OwnCallsForActiveLog asks for each callsign in the log) - and a
+            // full download clears every mark in the log first, so 3,827 confirmations the import had
+            // brought with it were wiped and never put back. 80 m went from 50 confirmed countries to 9.
+            // Nothing leaks by keeping them: each confirmation is still matched to a QSO by its OWN
+            // station callsign (MarkConfirmedCore), so it can only tick a QSO made under that callsign.
+            HashSet<string> stations = CallsignIdentity.StationsOfLog(logCall, StationCallsInLog());
+
             foreach (var c in all)
             {
                 string station = c?.StationCallsign;
-                if (string.IsNullOrWhiteSpace(station) || CallsignIdentity.Same(station, logCall)) kept.Add(c);
+                if (string.IsNullOrWhiteSpace(station) || CallsignIdentity.IsStationOfLog(station, stations)) kept.Add(c);
                 else otherStations++;
             }
             return kept;
+        }
+
+        // The station callsign of every QSO in the open log. Called from the background thread that
+        // processes a download, so the list is copied first; a collection that changes under the copy
+        // is simply copied again.
+        private List<string> StationCallsInLog()
+        {
+            for (int attempt = 0; attempt < 3; attempt++)
+            {
+                try
+                {
+                    var src = _allQsos;
+                    if (src == null) return new List<string>();
+                    return src.ToArray().Where(q => q != null).Select(q => q.MyCall).ToList();
+                }
+                catch (Exception swallowed) { Log.Swallow(swallowed); }
+            }
+            return new List<string>();
         }
 
         // The confirmations that actually matched a QSO in the log = everything downloaded MINUS the

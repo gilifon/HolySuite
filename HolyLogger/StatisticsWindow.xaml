@@ -303,9 +303,14 @@
                             <StackPanel x:Name="QsoViewPanel">
                                 <!-- Wrapped and capped like its DXCC twin: this heading also carries the
                                      source name now, and must not be able to widen the column. -->
+                                <!-- Height 76 = the header block over every table on the right page (the
+                                     Worked header with its two-line status, Missing, the zones), so this
+                                     table starts on the same line as those. It was 27px higher. The
+                                     one-country filtered window has no right page and takes the height
+                                     off again (see the constructor). -->
                                 <TextBlock x:Name="TB_PivotHeader" Text="QSOs by Bands &amp; Mode" FontSize="16" FontWeight="Bold"
                                            TextWrapping="Wrap" MaxWidth="390" HorizontalAlignment="Left"
-                                           Margin="0,0,0,6" Foreground="{DynamicResource AccentBrush}"/>
+                                           Height="76" Margin="0" Foreground="{DynamicResource AccentBrush}"/>
                                 <Border x:Name="PivotOuterBorder" HorizontalAlignment="Left"
                                         BorderBrush="{DynamicResource ThemeBorderBrush}" BorderThickness="2">
                                     <Border x:Name="PivotBorder"
@@ -333,7 +338,7 @@
                                      would widen the whole left column and move the source folders. -->
                                 <TextBlock x:Name="TB_CountryPivotHeader" Text="Countries by Bands &amp; Mode" FontSize="16" FontWeight="Bold"
                                            TextWrapping="Wrap" MaxWidth="390" HorizontalAlignment="Left"
-                                           Margin="0,0,0,6" Foreground="{DynamicResource AccentBrush}"/>
+                                           Height="76" Margin="0" Foreground="{DynamicResource AccentBrush}"/>
                                 <Border x:Name="CountryPivotOuterBorder" HorizontalAlignment="Left"
                                         BorderBrush="{DynamicResource ThemeBorderBrush}" BorderThickness="2">
                                     <Border x:Name="CountryPivotBorder" BorderBrush="Transparent" BorderThickness="0"/>

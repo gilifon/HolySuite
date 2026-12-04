@@ -7835,6 +7835,28 @@ Environment.NewLine +
         public static bool Same(string a, string b)
             => string.Equals(Base(a), Base(b), StringComparison.OrdinalIgnoreCase);
 
+        // THE STATION CALLSIGNS A LOG ANSWERS TO: its own, and every callsign its QSOs were made under.
+        // A log is often one operator's whole history - 4X6ZQ for twenty years, 4X1ZQ since - and a
+        // confirmation for either belongs to it. Returned as identity bases (see Base), compared
+        // without regard to letter case.
+        public static HashSet<string> StationsOfLog(string logCall, IEnumerable<string> qsoStationCalls)
+        {
+            var bases = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            string own = Base(logCall);
+            if (own.Length > 0) bases.Add(own);
+            if (qsoStationCalls != null)
+                foreach (string c in qsoStationCalls)
+                {
+                    string b = Base(c);
+                    if (b.Length > 0) bases.Add(b);
+                }
+            return bases;
+        }
+
+        // True when a confirmation's station callsign is one of those (4X6ZQ/P counts as 4X6ZQ).
+        public static bool IsStationOfLog(string station, HashSet<string> stationsOfLog)
+            => stationsOfLog != null && stationsOfLog.Contains(Base(station));
+
         // True when a string is shaped like an amateur callsign. Used where something that MAY be a
         // callsign has to be told apart from something that is not - a LoTW website username, for
         // instance, which the operator is free to choose and which is often not a callsign at all.
