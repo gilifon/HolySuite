@@ -998,6 +998,9 @@
     <Setting Name="SplitCwLeaveKhz" Type="System.Int32" Scope="User">
       <Value Profile="(Default)">5</Value>
     </Setting>
+    <Setting Name="SplitIAmDx" Type="System.Boolean" Scope="User">
+      <Value Profile="(Default)">False</Value>
+    </Setting>
     <Setting Name="SplitWindowLeft" Type="System.Double" Scope="User">
       <Value Profile="(Default)">-100000</Value>
     </Setting>

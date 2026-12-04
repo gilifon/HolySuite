@@ -188,6 +188,7 @@ namespace HolyLogger
             bool canSplit = false;
             bool? splitOn = null;
             double splitOffsetKhz = 0;
+            double splitTxKhz = 0;   // where the radio transmits while split is on (the panel's TX row)
 
             if (online)
             {
@@ -233,10 +234,24 @@ namespace HolyLogger
                         var splitState = Rig.Split;
                         if (splitState == (OmniRig.RigParamX)PM_SPLITON) splitOn = true;
                         else if (splitState == (OmniRig.RigParamX)PM_SPLITOFF) splitOn = false;
+                        // I am DX (see RadioControlPanelWindow): he transmits on the other VFO and listens
+                        // ABOVE it, so the box shows listen minus transmit; Chase DX shows transmit minus
+                        // listen. Either way a positive number for "up".
+                        bool iAmDx = Properties.Settings.Default.SplitIAmDx;
+                        double txMinusRxKhz = 0;
                         if (splitOn == true)
+                        {
                             // While split is being switched on the radio passes through 0 and its own +5 on the
                             // way (A=B, then its own offset); the box shows what was asked for, not that.
-                            splitOffsetKhz = _splitWantedKhz ?? (((double)Rig.GetTxFrequency() - (double)Rig.GetRxFrequency()) / 1000.0);
+                            txMinusRxKhz = ((double)Rig.GetTxFrequency() - (double)Rig.GetRxFrequency()) / 1000.0;
+                            splitOffsetKhz = _splitWantedKhz ?? (iAmDx ? -txMinusRxKhz : txMinusRxKhz);
+                            // The same for the TX row: while I am DX is being set up it is the
+                            // frequency being held, and for Chase DX the main one plus what was asked.
+                            if (_splitWantedKhz != null)
+                                splitTxKhz = _splitDxTxHz > 0 ? _splitDxTxHz / 1000.0 : khz + _splitWantedKhz.Value;
+                            else
+                                splitTxKhz = khz + txMinusRxKhz;
+                        }
                         else if (splitOn == false)
                             splitOffsetKhz = SplitOffsetIfSwitchedOn(mode);
 
@@ -259,16 +274,19 @@ namespace HolyLogger
                         if (splitOn == true && _splitWantedKhz == null)
                         {
                             const double same = 0.05;   // kHz: 50 Hz counts as the same frequency
+                            // I AM DX: the VFO that must stay put is the one he TRANSMITS on (the other
+                            // one); the one he listens on is the one he tunes across the pile-up. So the
+                            // anchor is taken from the other VFO, and the rest below follows it the same way.
                             double sel = khz;
-                            double oth = khz + splitOffsetKhz;
+                            double oth = khz + txMinusRxKhz;
                             double leave = Math.Max(1,
                                 string.Equals(mode, "CW", StringComparison.OrdinalIgnoreCase)
                                     ? Properties.Settings.Default.SplitCwLeaveKhz
                                     : Properties.Settings.Default.SplitLeaveKhz);
                             if (_splitAnchorKhz == null)
                             {
-                                _splitAnchorKhz = sel;
-                                _splitVfoAIsSelected = true;
+                                _splitAnchorKhz = iAmDx ? oth : sel;
+                                _splitVfoAIsSelected = !iAmDx;
                                 _splitLeaveSince = null;
                             }
                             else
@@ -302,6 +320,25 @@ namespace HolyLogger
                                 }
                             }
                             else _splitLeaveSince = null;
+
+                            // I AM DX: LISTENING STAYS INSIDE FROM..TO (his report, 2026-12-04: the radio's
+                            // own knob took him above the To limit - the box clamps, the knob did not). When
+                            // the listening VFO goes past either end it is put back on that end. Only while
+                            // the transmit VFO is still the other one: after a VFO swap he is listening on
+                            // his own transmit frequency on purpose.
+                            if (splitOn == true && iAmDx && !_splitVfoAIsSelected)
+                            {
+                                double listenUp = sel - oth;
+                                double from, to;
+                                SplitRangeKhz(mode, out from, out to);
+                                double limit = listenUp > to + same ? to : (listenUp < from - same ? from : double.NaN);
+                                if (!double.IsNaN(limit) && (DateTime.UtcNow - _splitClampAt).TotalMilliseconds > 250)
+                                {
+                                    _splitClampAt = DateTime.UtcNow;
+                                    HoldListenAt(limit);
+                                    splitOffsetKhz = limit;
+                                }
+                            }
                         }
                         if (splitOn != true && _splitWantedKhz == null) _splitAnchorKhz = null;
                     }
@@ -318,7 +355,7 @@ namespace HolyLogger
             radioPanel.RttyOverSsb = online && rttyDecodeWindow != null && RttyByAfsk()
                                      && string.Equals(mode, "SSB", StringComparison.OrdinalIgnoreCase);
             radioPanel.SsbSide = online ? ssbSide : null;
-            try { radioPanel.ShowRigState(online, khz, mode, transmitting); radioPanel.ShowSplit(online, canSplit, splitOn, splitOffsetKhz); }
+            try { radioPanel.ShowRigState(online, khz, mode, transmitting); radioPanel.ShowSplit(online, canSplit, splitOn, splitOffsetKhz, splitTxKhz); }
             catch (Exception swallowed) { Log.Swallow(swallowed); }
         }
     }

@@ -187,6 +187,8 @@ namespace HolyLogger
             // The pointer with a small menu sign over everything that answers a right-click (his
             // request, a trial on this panel first): the band buttons and SPLIT.
             RightClickHint.Mark(ButtonGrid, SplitButton);
+
+            ShowSplitSide();
         }
 
         private void ResetBandMemories_Click(object sender, RoutedEventArgs e)
@@ -535,7 +537,7 @@ namespace HolyLogger
             _rigOnline = rigOnline;
             _rigKhz = khz;
             _transmitting = transmitting;
-            if (!rigOnline) ShowSplit(false, false, null, 0);
+            if (!rigOnline) ShowSplit(false, false, null, 0, 0);
             ShowTxRx(rigOnline ? transmitting : null);
             ShowWwffHint();
 
@@ -640,7 +642,7 @@ namespace HolyLogger
         private int SplitFrom { get { return Math.Max(1, SplitIsCw ? Properties.Settings.Default.SplitCwRangeFromKhz : Properties.Settings.Default.SplitRangeFromKhz); } }
         private int SplitTo { get { return Math.Max(SplitFrom, SplitIsCw ? Properties.Settings.Default.SplitCwRangeToKhz : Properties.Settings.Default.SplitRangeToKhz); } }
 
-        public void ShowSplit(bool rigOnline, bool canSplit, bool? splitOn, double offsetKhz)
+        public void ShowSplit(bool rigOnline, bool canSplit, bool? splitOn, double offsetKhz, double txKhz)
         {
             _splitOn = rigOnline && canSplit ? splitOn : null;
             _splitOffsetKhz = offsetKhz;
@@ -651,12 +653,14 @@ namespace HolyLogger
             // Grey while split is not on: the number means nothing then.
             if (_splitOn == true) SplitOffsetBox.SetResourceReference(TextBox.ForegroundProperty, "TextBrush");
             else SplitOffsetBox.Foreground = System.Windows.Media.Brushes.Gray;
-            SplitOffsetBox.ToolTip = "Wheel or type: " + SplitFrom + " to " + SplitTo + " kHz above the main frequency, " + SplitStep.ToString("0.#", CultureInfo.InvariantCulture) + " kHz a notch. Range and step are set under Options.";
+            SplitOffsetBox.ToolTip = "Wheel or type: " + SplitFrom + " to " + SplitTo
+                + (IAmDx ? " kHz: where you listen, above your transmit frequency, " : " kHz: where you transmit, above the DX station, ")
+                + SplitStep.ToString("0.#", CultureInfo.InvariantCulture) + " kHz a notch. Right-click SPLIT for range and step.";
 
-            // The other VFO's frequency, in its own row, only while split is on.
-            bool showTx = _splitOn == true && _rigKhz > 0;
+            // The transmit frequency, in its own row, only while split is on.
+            bool showTx = _splitOn == true && txKhz > 0;
             SplitFreqRow.Visibility = showTx ? Visibility.Visible : Visibility.Collapsed;
-            if (showTx) SplitFreqText.Text = (_rigKhz + offsetKhz).ToString("0.000", CultureInfo.InvariantCulture);
+            if (showTx) SplitFreqText.Text = txKhz.ToString("0.000", CultureInfo.InvariantCulture);
             SetTxBlink(showTx && _transmitting == true);
 
             // Never rewritten under the user's fingers while they type.
@@ -705,6 +709,30 @@ namespace HolyLogger
         private static string OffsetText(double khz)
         {
             return khz.ToString("0.#", CultureInfo.InvariantCulture);
+        }
+
+        // Chase DX or I am DX (see the XAML). Kept in the settings, so it is the same next time.
+        private static bool IAmDx { get { return Properties.Settings.Default.SplitIAmDx; } }
+
+        private void ShowSplitSide()
+        {
+            SplitChaseButton.IsChecked = !IAmDx;
+            SplitIAmDxButton.IsChecked = IAmDx;
+        }
+
+        private void SplitSideButton_Click(object sender, RoutedEventArgs e)
+        {
+            bool dx = ReferenceEquals(sender, SplitIAmDxButton);
+            if (dx != IAmDx)
+            {
+                // Split that is on was set up the other way round, so it goes off; the next press of
+                // SPLIT sets it up the new way.
+                if (_main != null && _splitOn == true) _main.TurnSplitOffIfOn();
+                Properties.Settings.Default.SplitIAmDx = dx;
+                SettingsFlush.RequestSave();
+            }
+            ShowSplitSide();
+            if (_main != null) _main.UpdateRadioPanel();
         }
 
         private void SplitButton_Click(object sender, RoutedEventArgs e)
@@ -1100,6 +1128,9 @@ namespace HolyLogger
         {
             if (!_rigOnline) return;   // nothing to tune: leave the wheel to whatever else wants it
 
+            // Chase DX with split on: the wheel is locked, so the listening frequency is not moved by mistake.
+            if (_main.WheelLockedForChaseDx()) { e.Handled = true; return; }
+
             _zonePointerX = e.GetPosition(TB_Frequency).X;
 
             // Inside the band and no further: the edges of whatever band the radio is in now.
@@ -1112,6 +1143,9 @@ namespace HolyLogger
             if (target == null) return;
 
             e.Handled = true;   // the radio is being tuned: the wheel belongs to us for this notch
+
+            // I am DX with split on: the wheel stops at the From..To listening range.
+            target = _main.LimitWheelForIAmDx(target.Value);
 
             // The box follows the radio again, and no mode is named: turning the dial is not a
             // request to change from data to SSB.

@@ -54,6 +54,9 @@ namespace HolyLogger
             if (!Properties.Settings.Default.EnableOmniRigCAT) return;
             if (OmniRigEngine == null || Rig == null || Rig.Status != OmniRig.RigStatusX.ST_ONLINE) return;
 
+            // Chase DX with split on: the wheel is locked, so the listening frequency is not moved by mistake.
+            if (WheelLockedForChaseDx()) { e.Handled = true; return; }
+
             double khz;
             try { khz = (double)Rig.GetRxFrequency() / 1000.0; }
             catch (Exception swallowed) { Log.Swallow(swallowed); return; }
@@ -70,7 +73,7 @@ namespace HolyLogger
             if (target == null) return;
 
             e.Handled = true;   // the radio is being tuned: the wheel belongs to us for this notch
-            QueueWheelTune(target.Value);
+            QueueWheelTune(LimitWheelForIAmDx(target.Value));
         }
 
         // In manual mode (and whenever CAT is off) the LED is hidden and this white box stands in its
