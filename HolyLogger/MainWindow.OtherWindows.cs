@@ -242,11 +242,13 @@ namespace HolyLogger
                 {
                     subsetWorkshop.SetTitleLog(label);
                     subsetWorkshop.ReplaceSource(qsos);
+                    subsetWorkshop.IgnoreClicksBriefly();   // a double-click must not tick a row
                     subsetWorkshop.Activate();
                     return;
                 }
                 subsetWorkshop = new SearchWindow(qsos, label) { Owner = owner };
                 subsetWorkshop.Closed += (s, _) => subsetWorkshop = null;
+                subsetWorkshop.IgnoreClicksBriefly();       // a double-click must not tick a row
                 subsetWorkshop.Show();
             }
             catch (System.Exception ex)

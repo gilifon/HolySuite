@@ -133,8 +133,50 @@ namespace HolyLogger
         // The PAPER QSL box is the exception and always will be: that tick is a fact about the contact -
         // a card in the drawer - not a way of choosing rows. A click on it must leave the selection
         // alone, or ticking a card would silently pick that row and drop every other.
+        // THE SECOND HALF OF A DOUBLE-CLICK IS NOT A CLICK ON THIS WINDOW. A row in the Statistics window
+        // opens this Workshop on its first click; when the operator double-clicks, the second click lands
+        // on whatever row of the new Workshop is now under the pointer and ticked it. For one double-click
+        // time after being opened from another window, a click on the grid is ignored.
+        //
+        // Marking the click handled is NOT enough: the grid's cells select their row on handled clicks
+        // too, and the selection is what ticks. So the selection is frozen for the click and put back
+        // from the ticks afterwards - the same thing the tick boxes do below.
+        //
+        // Judged by WHEN THE BUTTON WAS PRESSED (the click's own timestamp), not by when the click gets
+        // here: the second click waits in the queue while this window is being built, and a slow open
+        // would otherwise let it through.
+        private DateTime _ignoreGridClicksUntil = DateTime.MinValue;
+        private int _openedAtTick;
+        private uint _doubleClickMs = 500;
+
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        private static extern uint GetDoubleClickTime();
+
+        public void IgnoreClicksBriefly()
+        {
+            uint ms = 500;
+            try { ms = GetDoubleClickTime(); } catch (Exception swallowed) { Log.Swallow(swallowed); }
+            _doubleClickMs = ms;
+            _openedAtTick = Environment.TickCount;
+            _ignoreGridClicksUntil = DateTime.UtcNow.AddMilliseconds(ms);
+        }
+
         private void ResultsGrid_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
         {
+            if (_ignoreGridClicksUntil != DateTime.MinValue &&
+                (DateTime.UtcNow < _ignoreGridClicksUntil ||
+                 unchecked(e.Timestamp - _openedAtTick) < (int)_doubleClickMs))
+            {
+                e.Handled = true;            // a tick box under the pointer is not toggled
+                _selectionFrozen = true;     // the row WPF selects anyway is not turned into a tick
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    try { SyncSelectionFromPicks(); }   // selection back to what the ticks say
+                    catch (Exception swallowed) { Log.Swallow(swallowed); }
+                    finally { _selectionFrozen = false; }
+                }), System.Windows.Threading.DispatcherPriority.Input);
+                return;
+            }
             var box = FindVisualParent<CheckBox>(e.OriginalSource as DependencyObject);
             if (box == null) return;
 

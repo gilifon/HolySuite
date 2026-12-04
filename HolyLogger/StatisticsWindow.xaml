@@ -644,7 +644,7 @@
                                                         <Border BorderBrush="{DynamicResource GridLine}" BorderThickness="0,0,0,1"
                                                                 Background="{Binding RowBg}"
                                                                 Cursor="Hand" MouseLeftButtonUp="WorkedCountry_Click"
-                                                                ToolTip="Click to search all QSOs with this country">
+                                                                ToolTip="Click to see all QSOs with this country">
                                                             <StackPanel Orientation="Horizontal" Margin="4,1,4,1">
                                                                 <!-- 46 + 22 comes to the same 68 as the header's
                                                                      60 + 8, so the number moves left and opens a

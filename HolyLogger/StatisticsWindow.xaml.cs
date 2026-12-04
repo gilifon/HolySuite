@@ -5703,11 +5703,24 @@ namespace HolyLogger
             ApplyWorkedSort();
         }
 
-        // Click a worked-country row -> ask the main window to open the Search window for that country.
+        // Click a worked-country row -> open exactly the QSOs this row counted, in the Log Workshop.
+        // It used to search the country NAME in the text stored on each QSO, and that text is not always
+        // the name the table shows: a log holding "UK Sov. Base Areas on Cyprus" counted 14 QSOs on the
+        // "UK Base Areas on Cyprus" row and opened an empty Workshop. The table counts by entity number
+        // (EntityCodeOf), so the same test picks the QSOs here and the list always matches the number.
         private void WorkedCountry_Click(object sender, MouseButtonEventArgs e)
         {
-            if ((sender as FrameworkElement)?.DataContext is CountryItem item && !string.IsNullOrWhiteSpace(item.Name))
-                CountrySearchRequested?.Invoke(item.Name);
+            if (!((sender as FrameworkElement)?.DataContext is CountryItem item) || string.IsNullOrWhiteSpace(item.Name)) return;
+            if (item.Code == 0 || _allQsos == null)
+            {
+                CountrySearchRequested?.Invoke(item.Name);   // no entity number to match by
+                return;
+            }
+            var qsos = new ObservableCollection<QSO>();
+            foreach (var q in _allQsos)
+                if (q != null && EntityCodeOf(q) == item.Code) qsos.Add(q);
+            if (qsos.Count == 0) return;
+            QsoSubsetRequested?.Invoke(qsos, item.Name + ", all QSOs");
         }
 
         // Click the green confirmed number -> open just this country's QSOs confirmed by the current
