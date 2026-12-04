@@ -853,6 +853,7 @@
     <Compile Include="ReportText.cs" />
     <Compile Include="AdifText.cs" />
     <Compile Include="CwMacroMarks.cs" />
+    <Compile Include="MacroPrograms.cs" />
     <Compile Include="ActivityReference.cs" />
     <Compile Include="TypingRules.cs" />
     <Compile Include="QsoText.cs" />

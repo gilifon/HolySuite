@@ -186,6 +186,9 @@ namespace HolyLogger
             // {MACROSET:name} in a keyer button - see ActivateMacroFolder.
             cwKeyboard.SwitchFolder = ActivateMacroFolder;
 
+            // {RUN:name} in a keyer button - see RunMacroPrograms.
+            cwKeyboard.RunPrograms = RunMacroPrograms;
+
             // The BK-IN button beside its speed - see AskRadioBreakIn.
             cwKeyboard.BreakInPress = PressBreakIn;
             cwKeyboard.ShowBreakIn(_breakInState);

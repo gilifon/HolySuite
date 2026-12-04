@@ -946,7 +946,9 @@ namespace HolyLogger
                 new[] { "{LOG}",           "logs the QSO, like pressing Add" },
                 new[] { "{WIPE}",          "clears the form, like pressing Clear" },
                 // His request, 2026-12-01: the folder macro explained with the others.
-                new[] { "{MACROSET:name}",      "after sending, makes that macro set active" }
+                new[] { "{MACROSET:name}",      "after sending, makes that macro set active" },
+                // His request, 2026-12-04: starts a program on this computer (see MacroPrograms).
+                new[] { "{RUN:name}",           "starts a program, with shortcuts like {CALL} filled in" }
             };
 
             var grid = new Grid();
@@ -1005,6 +1007,8 @@ namespace HolyLogger
                             Cursor = System.Windows.Input.Cursors.Hand,
                             ToolTip = token.StartsWith("{MACROSET:", StringComparison.OrdinalIgnoreCase)
                                       ? "Click to pick a macro set from the list"
+                                      : token.StartsWith("{RUN:", StringComparison.OrdinalIgnoreCase)
+                                      ? "Click to pick a program, or add a new one"
                                       : "Click to put " + token + " in the macro"
                         };
                         var hover = new SolidColorBrush(Color.FromRgb(0xFF, 0xF3, 0x9E));
@@ -1015,6 +1019,8 @@ namespace HolyLogger
                             e.Handled = true;
                             if (token.StartsWith("{MACROSET:", StringComparison.OrdinalIgnoreCase))
                                 ShowMacroSetChoice(key, setNames, insert);
+                            else if (token.StartsWith("{RUN:", StringComparison.OrdinalIgnoreCase))
+                                MacroPrograms.ShowChoice(key, insert);
                             else
                                 insert(token);
                         };

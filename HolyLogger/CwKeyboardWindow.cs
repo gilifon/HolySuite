@@ -152,6 +152,11 @@ namespace HolyLogger
         internal Action<string> SwitchFolder { set { _switchFolder = value; } }
         private Action<string> _switchFolder;
 
+        // {RUN:name} in a button's text - the main window starts that program (see MacroPrograms).
+        // Given the STORED text, so it can read the marks before the expansion takes them out.
+        internal Action<string> RunPrograms { set { _runPrograms = value; } }
+        private Action<string> _runPrograms;
+
         // THE ACTIVE MACRO FOLDER'S NAME ON THE BAR (his request, 2026-12-01), so it is always plain
         // which set of macros the keys are sending.
         private TextBlock _folderText;
@@ -2936,6 +2941,11 @@ namespace HolyLogger
                 Dispatcher.BeginInvoke(new Action(() => switchTo(folder)), DispatcherPriority.Background);
             }
 
+            // {RUN:name}: the program starts now, with the press - before {LOG} below empties the
+            // form its arguments are filled from. The checks above have already passed.
+            bool runs = MacroPrograms.NamesIn(stored).Count > 0;
+            if (runs && _runPrograms != null) _runPrograms(stored);
+
             string text = _expandMacros != null ? _expandMacros(stored) : stored;
             text = (text ?? string.Empty).ToUpperInvariant();
 
@@ -2950,6 +2960,7 @@ namespace HolyLogger
                 if (logsQso) { _logQso(); return; }
                 if (wipesForm) { _wipeForm(); return; }
                 if (folder != null) return;     // only a folder change: switched above, nothing to key
+                if (runs) return;               // only a program: started above, nothing to key
 
                 // NOT ABOUT A CALLSIGN. It used to say the callsign was empty, and by this point
                 // that has already been ruled out - a missing callsign, serial or exchange is
@@ -4572,7 +4583,8 @@ namespace HolyLogger
                 new[] { "{LASTCALL}",      "The callsign of the last QSO logged." },
                 new[] { "{LOG}",           "Logs the QSO, the same as pressing Add. It keys nothing itself, so TU {LOG} sends TU and logs. A text that is only {LOG} logs without transmitting." },
                 new[] { "{WIPE}",          "Clears the entry form, the same as pressing Clear. It keys nothing either." },
-                new[] { "{MACROSET:name}",      "After the text has gone out, makes that macro set active - e.g. {MACROSET:CONTEST}. Keys nothing." }
+                new[] { "{MACROSET:name}",      "After the text has gone out, makes that macro set active - e.g. {MACROSET:CONTEST}. Keys nothing." },
+                new[] { "{RUN:name}",           "Starts a program on this computer, with shortcuts like {CALL} filled in. Click {RUN:name} in CW Macros to choose the program. Keys nothing." }
             };
 
             // ONE RUN OF ROWS, NOT TWO LISTS SIDE BY SIDE. Keys left and macros right left the left

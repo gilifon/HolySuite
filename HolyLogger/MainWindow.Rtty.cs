@@ -178,7 +178,7 @@ namespace HolyLogger
                 }
                 _rttyMessageSending = messageNumber;
             }
-            RunCwMacroActions(logsQso, wipesForm);
+            RunCwMacroActions(logsQso, wipesForm, null, stored);
         }
 
         // Right-click in RTTY: the same editor the CW texts use - the text and the button's name together.

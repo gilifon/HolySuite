@@ -524,7 +524,7 @@ namespace HolyLogger
             if (string.IsNullOrWhiteSpace(cwText))
             {
                 // A button that only logs is a button doing its job, not an empty one.
-                if (logsQso || wipesForm || folder != null) { RunCwMacroActions(logsQso, wipesForm, folder); return; }
+                if (logsQso || wipesForm || folder != null || MacroPrograms.NamesIn(storedText).Count > 0) { RunCwMacroActions(logsQso, wipesForm, folder, storedText); return; }
 
                 HolyMessageBox.ShowWarning(
                     "CW text " + messageNumber + " has nothing a keyer can send.\n\n"
@@ -550,7 +550,7 @@ namespace HolyLogger
                 WatchMessageEnd();
                 if (isCqButton) CwKeyboardWindow.RememberCq(RxFrequencyHz());
                 ShowCwSendMonitor(cwText);
-                RunCwMacroActions(logsQso, wipesForm, folder);
+                RunCwMacroActions(logsQso, wipesForm, folder, storedText);
                 return;
             }
 
@@ -586,7 +586,7 @@ namespace HolyLogger
                 if (isCqButton) CwKeyboardWindow.RememberCq(RxFrequencyHz());
 
                 ShowCwSendMonitor(cwText);
-                RunCwMacroActions(logsQso, wipesForm, folder);
+                RunCwMacroActions(logsQso, wipesForm, folder, storedText);
                 return;
             }
 
@@ -629,7 +629,7 @@ namespace HolyLogger
             if (isCqButton) CwKeyboardWindow.RememberCq(RxFrequencyHz());
 
             ShowCwSendMonitor(cwText);
-            RunCwMacroActions(logsQso, wipesForm, folder);
+            RunCwMacroActions(logsQso, wipesForm, folder, storedText);
         }
 
         // ── A LONG MSG TEXT GOES IN PIECES (his bug, 2026-11-23) ─────────────────────────────

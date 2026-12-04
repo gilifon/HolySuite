@@ -47,6 +47,9 @@ namespace HolyLogger
             // {MACROSET:name} first: never keyed, and its name must not be read as other macros.
             text = MacroFolders.WithoutFolderMarks(text);
 
+            // {RUN:name} the same: it starts a program, it is never keyed (see MacroPrograms).
+            text = MacroPrograms.WithoutRunMarks(text);
+
             return text
                 .Replace("{MYCALL}", MyCallForMacro())
                 .Replace("{CALL}", HisCallForMacro())
@@ -131,13 +134,39 @@ namespace HolyLogger
         // and when it FAILS it deliberately leaves the form exactly as it was typed, so the operator
         // can press Add again instead of retyping a callsign, a time, a band and a mode. A {WIPE}
         // running after a refused {LOG} would empty the very thing that was kept for him.
-        private void RunCwMacroActions(bool logsQso, bool wipesForm, string folder = null)
+        private void RunCwMacroActions(bool logsQso, bool wipesForm, string folder = null, string programsFrom = null)
         {
+            // {RUN:name} FIRST, while the form still holds the QSO - {LOG} empties it, and the
+            // program's {CALL} must be the callsign that was being worked.
+            RunMacroPrograms(programsFrom);
+
             if (logsQso) LogQsoFromCwMacro();
             else if (wipesForm) WipeFormFromCwMacro();
 
             // {MACROSET:name} last: the text has gone out from the folder it was written in.
             if (!string.IsNullOrEmpty(folder)) ActivateMacroFolder(folder);
+        }
+
+        // {RUN:name} - starts each program the stored text names, its arguments filled in from the form
+        // with the same values the macro text gets. Checked before anything went out (see
+        // DescribeCwMacroProblem), so what is left to go wrong here is Windows refusing to start it.
+        internal void RunMacroPrograms(string storedText)
+        {
+            var names = MacroPrograms.NamesIn(storedText);
+            if (names.Count == 0) return;
+            try
+            {
+                var all = MacroPrograms.Load();
+                foreach (string name in names)
+                {
+                    var p = MacroPrograms.Find(all, name);
+                    if (p == null) continue;
+                    string args = MacroPrograms.FillArguments(p.Arguments, s => (ExpandCwMacros(s) ?? string.Empty).Trim());
+                    string why = MacroPrograms.Start(p, args);
+                    if (why != null) HolyMessageBox.ShowWarning(why, "Program", this);
+                }
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
         }
 
         // THE {MACROSET:name} MACRO, and anything else that makes a folder active: the folder goes into
@@ -162,6 +191,7 @@ namespace HolyLogger
             string folder = MacroFolders.FolderIn(text);
             text = MacroFolders.WithoutFolderMarks(text);
             if (folder != null) text = text.TrimEnd() + " [makes macro set " + folder + " active]";
+            text = MacroPrograms.RunMarksSaid(text);
 
             string mine = MyCallForMacro();
             string his = HisCallForMacro();
@@ -349,6 +379,11 @@ namespace HolyLogger
             // A set this contest does not use (Contest Settings > Macros, his request 2026-12-03).
             if (folder != null && !Contests.ContestMacroSets.IsAllowed(folder))
                 return "this contest does not use the macro set \"" + folder + "\"";
+
+            // {RUN:name}: a program that is not in the list or not on the disk, or a shortcut in its
+            // arguments with nothing behind it - each said the same way as in the text.
+            string programProblem = MacroPrograms.ProblemWith(text, DescribeCwMacroProblem);
+            if (programProblem != null) return programProblem;
 
             return null;
         }
