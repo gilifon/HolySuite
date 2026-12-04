@@ -151,6 +151,7 @@ namespace HolyLogger
             // main window closes this one explicitly on its way out.
             searchWindow = new SearchWindow(Qsos, SafeActiveLogName());
             searchWindow.Closed += (s, _) => searchWindow = null;
+            searchWindow.EnableStatistics(OpenFilteredStatistics);
             searchWindow.Show();
             if (!string.IsNullOrWhiteSpace(presetCallsign))
                 searchWindow.SetCallsign(presetCallsign, runSearch: true);
@@ -169,6 +170,7 @@ namespace HolyLogger
             }
             searchWindow = new SearchWindow(Qsos, SafeActiveLogName());   // no owner - see OpenSearchWindow
             searchWindow.Closed += (s, _) => searchWindow = null;
+            searchWindow.EnableStatistics(OpenFilteredStatistics);
             searchWindow.Show();
             searchWindow.SetCountry(country, runSearch: true);
         }
@@ -211,6 +213,39 @@ namespace HolyLogger
             statisticsWindow.Show();
         }
 
+        // THE STATISTICS OF A FILTERED LIST - the Workshop's "Statistics" button. A SECOND Statistics
+        // window, not the log's own: that one stays the whole log's, with its downloads. Single-instance
+        // in its own right: asking again closes the old one and opens the new list in its place (the
+        // placement is remembered, so it comes back where it was).
+        private StatisticsWindow filteredStatisticsWindow;
+
+        private void OpenFilteredStatistics(ObservableCollection<QSO> rows)
+        {
+            if (rows == null || rows.Count == 0) return;
+            try
+            {
+                if (filteredStatisticsWindow != null && filteredStatisticsWindow.IsLoaded)
+                    filteredStatisticsWindow.Close();
+
+                int logTotal = Qsos != null ? Qsos.Count : rows.Count;
+                var win = new StatisticsWindow(rows, $"{rows.Count:N0} of {logTotal:N0} QSOs");
+                win.Dal = dal;
+                win.CountrySearchRequested += OpenSearchWindowForCountry;
+                win.QsoSubsetRequested += OpenWorkshopForSubset;
+                win.Closed += (s, _) => { if (ReferenceEquals(filteredStatisticsWindow, s)) filteredStatisticsWindow = null; };
+                filteredStatisticsWindow = win;
+                win.Show();
+            }
+            catch (System.Exception ex)
+            {
+                HolyMessageBox.ShowError(
+                    "Could not open the statistics for those QSOs.\n\n"
+                    + ex.Message + "\n\n"
+                    + HolyMessageBox.WhatToDo(ex.Message, null),
+                    "Statistics", this);
+            }
+        }
+
         // A Log Workshop over a SLICE of the log - the QSOs behind a figure the Statistics window shows,
         // e.g. the deleted DXCC entities behind its "N deleted" link.
         //
@@ -248,6 +283,7 @@ namespace HolyLogger
                 }
                 subsetWorkshop = new SearchWindow(qsos, label) { Owner = owner };
                 subsetWorkshop.Closed += (s, _) => subsetWorkshop = null;
+                subsetWorkshop.EnableStatistics(OpenFilteredStatistics);
                 subsetWorkshop.IgnoreClicksBriefly();       // a double-click must not tick a row
                 subsetWorkshop.Show();
             }

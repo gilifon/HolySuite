@@ -111,8 +111,42 @@ namespace HolyLogger
         // Raised here, acted on by the main window, which is what owns the Workshop.
         public event Action<ObservableCollection<QSO>, string> QsoSubsetRequested;
 
-        public StatisticsWindow(ObservableCollection<QSO> qsos)
+        // A FILTERED LIST, NOT THE LOG. The Log Workshop's "Statistics" button opens a second window of
+        // this kind over just the rows it is listing, so the same QSO and DXCC pages can be read for
+        // "20 m CW in 2024" as for the whole log. Everything that belongs to the WHOLE log is switched
+        // off there: the downloads and their summary frame (they fetch into the log, not into a list),
+        // the ARRL's granted countries that have no QSO in the list, and the saved window placement,
+        // which is kept under a key of its own so the two windows do not fight over one position.
+        // _filteredWhat is the line shown where the log's name normally is, e.g. "1,250 of 40,697 QSOs".
+        private readonly bool _isFiltered;
+        private readonly string _filteredWhat;
+
+        // A FILTERED LIST OF ONE COUNTRY SHOWS THE LEFT PAGE ONLY. The right page is all about countries -
+        // worked, confirmed, missing - and a list that came from clicking "Greece" answers every one of
+        // those with "Greece". The service folders go with it: the Workshop's own "Confirmed on" filters
+        // make the same split before Statistics is pressed. The window then fits the left page.
+        private bool _leftOnly;
+
+        private bool HoldsOneCountryAtMost(ObservableCollection<QSO> qsos)
         {
+            if (qsos == null) return true;
+            int first = 0;
+            foreach (QSO q in qsos)
+            {
+                int code = EntityCodeOf(q);
+                if (code == 0) continue;
+                if (first == 0) first = code;
+                else if (code != first) return false;
+            }
+            return true;
+        }
+
+        public StatisticsWindow(ObservableCollection<QSO> qsos) : this(qsos, null) { }
+
+        public StatisticsWindow(ObservableCollection<QSO> qsos, string filteredWhat)
+        {
+            _isFiltered = filteredWhat != null;
+            _filteredWhat = filteredWhat;
             // Width of the last worked-table column, header and rows alike (see UpdateWorkedSortHeaders).
             Resources["ConfColWidth"] = 102.0;
             Resources["WorkedNameWidth"] = 190.0;   // set to the longest name each time a table fills
@@ -138,6 +172,31 @@ namespace HolyLogger
             // up jammed against the frame. Growing the window is still remembered; only shrinking it
             // past the content is refused.
             double contentHeight = Height;   // the XAML value, i.e. what this window's content needs
+            if (_isFiltered)
+            {
+                Title = "Statistics of a filtered list";
+                try { _leftOnly = HoldsOneCountryAtMost(qsos); }
+                catch (Exception swallowed) { Log.Swallow(swallowed); }
+                if (_leftOnly)
+                {
+                    LB_Source.Visibility = Visibility.Collapsed;
+                    RightPageBorder.Visibility = Visibility.Collapsed;
+                    RightColumn.MinWidth = 0;
+                    RightColumn.Width = new GridLength(0);
+                    // THE SMALLEST SIZE THAT SHOWS EVERYTHING, with no scroll bars - and that is its
+                    // size every time it opens. Content-sized both ways, so WindowBounds remembers only
+                    // WHERE it was put (it never stores a size for a content-sized window). The XAML
+                    // minimums are the two-page window's and would hold this one far too large.
+                    MinWidth = 420;
+                    MinHeight = 300;
+                    SizeToContent = SizeToContent.WidthAndHeight;
+                }
+                // Its own remembered placement, and one per shape: the narrow one-country window and
+                // the full two-page one are different sizes and must not overwrite each other's.
+                WindowBounds.Attach(this, _leftOnly ? "StatisticsFilteredOneCountry" : "StatisticsFiltered");
+            }
+            else
+            {
             if (s.StatisticsWindowWidth  >= MinWidth)  Width  = s.StatisticsWindowWidth;
             if (s.StatisticsWindowHeight >= MinHeight) Height = Math.Max(s.StatisticsWindowHeight, contentHeight);
 
@@ -165,6 +224,7 @@ namespace HolyLogger
                 // choose, unlike a position the operator has since dragged it to.
                 if (Left + Width > wa.Right)  Left = Math.Max(wa.Left, wa.Right  - Width);
                 if (Top + Height > wa.Bottom) Top  = Math.Max(wa.Top,  wa.Bottom - Height);
+            }
             }
 
             LoadConfirmedCache();
@@ -526,7 +586,7 @@ namespace HolyLogger
                     _source == ConfSource.Worked
                         ? $"Statistics computed for {logTotal:N0} QSO{(logTotal == 1 ? "" : "s")}."
                         : $"Statistics computed for {st.QsoCount:N0} {SourceTitle(_source)}-confirmed "
-                          + $"QSO{(st.QsoCount == 1 ? "" : "s")} — this log holds {logTotal:N0}.";
+                          + $"QSO{(st.QsoCount == 1 ? "" : "s")} — this {(_isFiltered ? "list" : "log")} holds {logTotal:N0}.";
             }
         }
 
@@ -541,6 +601,12 @@ namespace HolyLogger
                 var dal = DataAccess.GetInstance();
                 string logName = dal?.GetLogName(dal.ActiveLogId);
                 TB_LogName.Text = string.IsNullOrWhiteSpace(logName) ? "(unnamed log)" : logName;
+                if (_isFiltered)
+                {
+                    TB_LogLabel.Text = "Filtered list:";
+                    TB_LogName.Text = _filteredWhat;
+                    TB_LogName.ToolTip = "From the log " + (string.IsNullOrWhiteSpace(logName) ? "(unnamed log)" : logName);
+                }
             }
             catch (Exception swallowed) { Log.Swallow(swallowed); }
 
@@ -2266,6 +2332,7 @@ namespace HolyLogger
                 bool canCheckUpdates = _source == ConfSource.Lotw
                                     || _source == ConfSource.Qrz
                                     || _source == ConfSource.Eqsl;
+                if (_isFiltered) canCheckUpdates = false;   // a download belongs to the whole log
                 BTN_CheckLotw.Visibility = canCheckUpdates ? Visibility.Visible : Visibility.Collapsed;
                 BTN_CheckLotw.Content = "Check " + SourceName + " Updates";
                 BTN_CheckLotw.ToolTip = "Fetches only what is NEW since your last check — the quick, everyday update.\n\n"
@@ -2564,6 +2631,13 @@ namespace HolyLogger
         private void PopulateConfirmedSummary()
         {
             if (ConfirmSummaryPanel == null) return;
+            // A filtered list has no downloads and no "last check" of its own: the whole frame is about
+            // the log. Hidden, not Collapsed, so the page keeps the same shape as the log's own.
+            if (_isFiltered)
+            {
+                ConfirmSummaryPanel.Visibility = Visibility.Hidden;
+                return;
+            }
             var s = Properties.Settings.Default;
             var inv = System.Globalization.CultureInfo.InvariantCulture;
             var muted = (Brush)ThemeManager.Brush("MutedTextBrush");
@@ -3781,6 +3855,8 @@ namespace HolyLogger
 
         private DataAccess.ArrlGrantedRow ReadArrlGranted()
         {
+            // The granted list is the station's, QSO or no QSO. A filtered list counts only what is in it.
+            if (_isFiltered) return null;
             try { return DataAccess.GetInstance()?.GetArrlGranted(ArrlStationCall()); }
             catch (Exception swallowed) { Log.Swallow(swallowed); return null; }
         }
@@ -5994,6 +6070,7 @@ namespace HolyLogger
 
         private void Window_LocationChanged(object sender, EventArgs e)
         {
+            if (_isFiltered) return;   // the filtered window's placement is WindowBounds' ("StatisticsFiltered")
             // Use WindowState's restore bounds so a position saved while maximized is the real
             // (un-maximized) corner, not the maximized 0,0. Skip NaN that can appear before the
             // window has a position. No "Left >= 0" filter — a second monitor to the left gives
@@ -6009,6 +6086,7 @@ namespace HolyLogger
 
         private void Window_SizeChanged(object sender, SizeChangedEventArgs e)
         {
+            if (_isFiltered) return;
             double width  = WindowState == WindowState.Normal ? Width  : RestoreBounds.Width;
             double height = WindowState == WindowState.Normal ? Height : RestoreBounds.Height;
             if (width  > 0) Properties.Settings.Default.StatisticsWindowWidth  = width;

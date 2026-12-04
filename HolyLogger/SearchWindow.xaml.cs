@@ -2801,6 +2801,30 @@ namespace HolyLogger
         //
         // Nothing is written by opening it. The verifier lists what it finds, ticks nothing, copies the
         // database before it writes, and only touches the QSOs whose rows were ticked.
+        // STATISTICS OF THE ROWS LISTED. The main window owns the Statistics windows, so it hands this
+        // Workshop a handler and the button appears; a Workshop nobody gave one to shows no button.
+        // The handler gets a COPY of the list as it stands now - a later search here does not change
+        // the numbers in a window already open.
+        private Action<ObservableCollection<QSO>> _statisticsHandler;
+
+        public void EnableStatistics(Action<ObservableCollection<QSO>> handler)
+        {
+            _statisticsHandler = handler;
+            Btn_Statistics.Visibility = handler != null ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        private void Btn_Statistics_Click(object sender, RoutedEventArgs e)
+        {
+            var shown = ResultsGrid.DataContext as System.Collections.Generic.IEnumerable<QSO>;
+            var list = shown == null ? new System.Collections.Generic.List<QSO>() : shown.Where(q => q != null).ToList();
+            if (list.Count == 0)
+            {
+                HolyMessageBox.ShowWarning("No QSOs are listed, so there is nothing to count.", "Statistics", this);
+                return;
+            }
+            _statisticsHandler?.Invoke(new ObservableCollection<QSO>(list));
+        }
+
         private void Btn_Verify_Click(object sender, RoutedEventArgs e)
         {
             var shown = ResultsGrid.DataContext as System.Collections.Generic.IEnumerable<QSO>;

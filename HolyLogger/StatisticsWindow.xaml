@@ -45,7 +45,7 @@
                          is Auto, so a wide pivot table would otherwise eat into this one and clip the
                          tabs off the right edge; this keeps the folders' room reserved whatever the
                          left page does. -->
-                    <ColumnDefinition Width="*" MinWidth="672"/>  <!-- right: the per-source page (tabs + content) -->
+                    <ColumnDefinition x:Name="RightColumn" Width="*" MinWidth="672"/>  <!-- right: the per-source page (tabs + content) -->
                 </Grid.ColumnDefinitions>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>      <!-- top: tab strip (right) / free space (left) -->
@@ -72,7 +72,7 @@
                              MaxWidth on the NAME (not the panel) so a long one still wraps rather than
                              widening the column and shoving the source folders across. -->
                         <StackPanel Grid.Row="0" Orientation="Horizontal" VerticalAlignment="Center">
-                            <TextBlock Text="Log file:" FontSize="16" FontWeight="Bold" Margin="0,0,7,0"
+                            <TextBlock x:Name="TB_LogLabel" Text="Log file:" FontSize="16" FontWeight="Bold" Margin="0,0,7,0"
                                        VerticalAlignment="Center" Foreground="{DynamicResource MutedTextBrush}"/>
                             <TextBlock x:Name="TB_LogName" FontSize="16" FontWeight="Bold" TextWrapping="Wrap"
                                        MaxWidth="360" VerticalAlignment="Center"
@@ -340,7 +340,7 @@
                          overlaps and hides the TOP border directly under it (a -1 margin + matching tint),
                          so the top border shows everywhere except under the active tab - one sheet.
                          The tint is set in code. -->
-                    <Border Grid.Row="1" Grid.Column="1" Margin="8,0,8,8"
+                    <Border x:Name="RightPageBorder" Grid.Row="1" Grid.Column="1" Margin="8,0,8,8"
                             BorderBrush="{DynamicResource AccentBrush}" BorderThickness="1">
                     <ScrollViewer x:Name="SV_SourceContent" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto">
                         <StackPanel Orientation="Vertical" Margin="12,10,12,10" VerticalAlignment="Top">
