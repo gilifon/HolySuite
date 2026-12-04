@@ -616,10 +616,10 @@ namespace HolyLogger
             // A dead box marks nothing: the band goes out with the radio.
             if (!rigOnline) { ShowWheelZone(); return; }
 
-            // The box shows where the radio is, until it is typed in - to the same three decimals
-            // as the LED on the main window, so the two never disagree about where the radio is.
+            // The box shows where the radio is, until it is typed in - written the way the LED on the
+            // main window writes it, so the two never disagree about where the radio is.
             if (_boxShowsRadio && khz > 0)
-                TB_Frequency.Text = khz.ToString("0.000", CultureInfo.InvariantCulture);
+                TB_Frequency.Text = RadioText(khz);
 
             // The digits may have shifted under a mouse that never moved.
             ShowWheelZone();
@@ -661,6 +661,12 @@ namespace HolyLogger
             bool showTx = _splitOn == true && txKhz > 0;
             SplitFreqRow.Visibility = showTx ? Visibility.Visible : Visibility.Collapsed;
             if (showTx) ShowTxLed(txKhz);
+            // WHICH FREQUENCY IS WHICH (his point, 2026-12-04: the two sides looked the same and he
+            // could not tell where he transmits). "RX" after the box at the top - that is where he
+            // listens - and the TX row says whether its frequency stays or is the one that moves.
+            SplitTxLabel.Text = IAmDx ? "TX fixed" : "TX moves";
+            FreqRxSign.Text = showTx ? " RX" : string.Empty;
+            FreqUnitText.ToolTip = showTx ? "Split is on: this is the frequency you listen on." : null;
             // Chase DX: the wheel over this row moves the transmit frequency, the same as over the box
             // above (his request, 2026-12-04). I am DX: the transmit frequency stays, so no wheel here.
             SplitFreqRow.Cursor = IAmDx ? Cursors.Arrow : Cursors.ScrollNS;
@@ -1229,7 +1235,7 @@ namespace HolyLogger
             // The box follows the radio again, and no mode is named: turning the dial is not a
             // request to change from data to SSB.
             _boxShowsRadio = true;
-            TB_Frequency.Text = target.Value.ToString("0.000", CultureInfo.InvariantCulture);
+            TB_Frequency.Text = RadioText(target.Value);
             ShowWheelZone();   // the digits just moved under the pointer; the band moves with them
 
             // QueueWheelTune, not TuneRadioToKhz: the wheel's path writes the frequency and nothing
@@ -1239,15 +1245,31 @@ namespace HolyLogger
         }
 
         /// <summary>
-        /// x of the decimal point in the box, or null when there is not one on show. This is the one
-        /// line that divides the kHz digits from the fraction: the wheel's step and the band that
-        /// marks it both read it here, so what is lit is exactly what would move.
+        /// The radio's frequency as the box shows it: 7.157.030 - a point after the MHz and one after
+        /// the kHz, the same as the LED on the main window (his request, 2026-12-04: the LED had the
+        /// point after the MHz and this box did not). This is only how the READING is written. What
+        /// is typed into the box is still kHz with one point, and the box is emptied at the first
+        /// key, so a reading is never edited or read back as a number.
+        /// </summary>
+        private static string RadioText(double khz)
+        {
+            long hz = (long)Math.Round(khz * 1000.0);
+            return (hz / 1000000).ToString(CultureInfo.InvariantCulture) + "."
+                 + (hz / 1000 % 1000).ToString("D3", CultureInfo.InvariantCulture) + "."
+                 + (hz % 1000).ToString("D3", CultureInfo.InvariantCulture);
+        }
+
+        /// <summary>
+        /// x of the LAST point in the box - the one after the kHz - or null when there is not one on
+        /// show. This is the one line that divides the kHz digits from the fraction: the wheel's step
+        /// and the band that marks it both read it here, so what is lit is exactly what would move.
+        /// The last one, because a reading has a point after the MHz as well (RadioText).
         /// </summary>
         private double? DotSplitX()
         {
             try
             {
-                int dot = (TB_Frequency.Text ?? string.Empty).IndexOf('.');
+                int dot = (TB_Frequency.Text ?? string.Empty).LastIndexOf('.');
                 if (dot < 0) return null;
 
                 return TB_Frequency.GetRectFromCharacterIndex(dot).Right;

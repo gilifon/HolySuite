@@ -225,8 +225,14 @@
                            LineHeight="16" LineStackingStrategy="BlockLineHeight"
                            Foreground="{DynamicResource Danger}" Visibility="Collapsed"
                            ToolTip="WWFF activation: the band buttons go to the WWFF frequencies"/>
-                <TextBlock Text="kHz" FontSize="14" FontWeight="Bold"
-                           Foreground="{DynamicResource TextBrush}"/>
+                <!-- "RX" AFTER "kHz" WHILE SPLIT IS ON (his point, 2026-12-04: with split on he could not
+                     tell which frequency was which). This box is the one he listens on; the TX row at
+                     the bottom is the one he transmits on. It stands here, not left of the box, because
+                     the gear leaves no room there. Two Runs of one TextBlock so both sit on one
+                     baseline; the Run is empty while split is off (ShowSplit). No space between the
+                     two Run tags - XAML would draw it. -->
+                <TextBlock x:Name="FreqUnitText" FontWeight="Bold"
+                           Foreground="{DynamicResource TextBrush}"><Run Text="kHz" FontSize="14"/><Run x:Name="FreqRxSign" Text="" FontSize="16"/></TextBlock>
             </StackPanel>
         </Grid>
 
@@ -368,24 +374,30 @@
                 BorderThickness="1" BorderBrush="#9E9D24" Background="#FFEB3B" Visibility="Collapsed"
                 PreviewMouseWheel="SplitFreqRow_PreviewMouseWheel"
                 ToolTip="The frequency the radio transmits on while split is on.">
+            <!-- TWO LINES: the words, then the LED across the whole row. The words say which side of
+                 split this is - "TX fixed" in I am DX, "TX moves" in Chase DX (ShowSplit) - because
+                 the two sides otherwise look the same (his point, 2026-12-04). They do not fit beside
+                 the LED: measured, "TX moves" leaves it 123 px and 14.205.000 needs 146. -->
             <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="*"/>
-                </Grid.ColumnDefinitions>
-                <TextBlock Grid.Column="0" Text="TX" FontSize="16" FontWeight="Bold" Foreground="Black"
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+                <TextBlock x:Name="SplitTxLabel" Grid.Row="0" Text="TX" FontSize="16" FontWeight="Bold" Foreground="Black"
                            VerticalAlignment="Center" Margin="4,0,0,0"/>
                 <!-- THE SAME LED AS THE MAIN WINDOW'S (his request, 2026-12-04): black bezel, the dim
                      all-segments ghost behind, amber MHz.kHz and white Hz - 14.205.000, so no "kHz"
-                     label. Filled in code by ShowTxLed, the way MainWindow.UpdateFreqLed fills its own. -->
-                <Border Grid.Column="1" Height="35" Margin="6,1,2,1"
+                     label. Filled in code by ShowTxLed, the way MainWindow.UpdateFreqLed fills its own.
+                     Centred: the two layers are the same width (DSEG7 digits are all one width), so
+                     they stay on top of each other. -->
+                <Border Grid.Row="1" Height="35" Margin="2,1,2,1"
                         Background="#080808" CornerRadius="4" BorderBrush="#3A3A3A" BorderThickness="1">
                     <Grid Margin="4,1,4,2">
                         <TextBlock x:Name="SplitLedGhost" FontFamily="./Fonts/#DSEG7 Classic" FontWeight="Bold"
                                    FontSize="21" VerticalAlignment="Center" Foreground="#1E1500"
-                                   TextAlignment="Right"/>
+                                   TextAlignment="Center"/>
                         <TextBlock x:Name="SplitLedLive" FontFamily="./Fonts/#DSEG7 Classic" FontWeight="Bold"
-                                   FontSize="21" VerticalAlignment="Center" TextAlignment="Right"/>
+                                   FontSize="21" VerticalAlignment="Center" TextAlignment="Center"/>
                     </Grid>
                 </Border>
             </Grid>
