@@ -801,6 +801,27 @@ namespace HolyLogger.ToolsUserControls
 
         public void ShowMap(double lat, double lon, int radiusKm, double? azimuthDeg = null, double? homeLat = null, double? homeLon = null, double? spotterLat = null, double? spotterLon = null)
         {
+            ShowMapCore(lat, lon, radiusKm, azimuthDeg, homeLat, homeLon, spotterLat, spotterLon, draw: true);
+        }
+
+        // THE HOME MAP AND THE SPOTS ON IT, IN ONE DRAWING.
+        //
+        // The main window used to ask for these one after the other: ShowMap, then ShowClusterSpots.
+        // ShowMap loaded the home page into the browser, and ShowClusterSpots at once loaded the
+        // spots page over it - the first page was never seen, and loading a page holds the window's
+        // thread. Measured at program start: two page loads, about one second, where one is enough.
+        // Here everything ShowMap remembers is remembered as before, only its page is not drawn;
+        // the spots page that follows shows the same home with the spots on it.
+        // (On the 4X map with the same home already showing, ShowMap draws no page anyway - it only
+        // takes the DX station off in place - and that still happens.)
+        public void ShowHomeWithSpots(double lat, double lon, int radiusKm, System.Collections.Generic.IList<ClusterSpotInfo> spots)
+        {
+            ShowMapCore(lat, lon, radiusKm, null, null, null, null, null, draw: false);
+            ShowClusterSpots(spots, lat, lon, radiusKm);
+        }
+
+        private void ShowMapCore(double lat, double lon, int radiusKm, double? azimuthDeg, double? homeLat, double? homeLon, double? spotterLat, double? spotterLon, bool draw)
+        {
             double centerLat = homeLat ?? lat, centerLon = homeLon ?? lon;
             if (_is4X && _4xLoaded && MapBrowser.Visibility == System.Windows.Visibility.Visible
                 && Math.Abs(_4xHomeLat - centerLat) < 1e-9 && Math.Abs(_4xHomeLon - centerLon) < 1e-9)
@@ -830,7 +851,7 @@ namespace HolyLogger.ToolsUserControls
             _currentSpotterLon = spotterLon;
             PlaceholderPanel.Visibility = System.Windows.Visibility.Collapsed;
             MapBrowser.Visibility = System.Windows.Visibility.Visible;
-            RenderMap();
+            if (draw) RenderMap();
         }
 
           public void RefreshMap()

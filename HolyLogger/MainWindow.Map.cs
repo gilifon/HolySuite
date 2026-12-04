@@ -337,17 +337,19 @@ namespace HolyLogger
                 try
                 {
                     var ll = MaidenheadLocator.LocatorToLatLng(TB_MyLocator.Text);
-                    MapControl.ShowMap(ll.Lat, ll.Long, GetMapRadiusKm());
 
-                    // The home map is now visible. If the cluster map is enabled, immediately
-                    // overlay the spots we already hold instead of leaving the map empty until
-                    // the next spot arrives from the cluster. Covers every path that brings the
-                    // map into view from a hidden/placeholder state (locator fixed, startup,
-                    // ClearAzimuth, switching back to Map mode, etc.).
-                    if (Properties.Settings.Default.ClusterMapEnabled)
-                    {
-                        DoUpdateClusterSpotsOnMap();
-                    }
+                    // If the cluster map is enabled, the spots we already hold go on the home map
+                    // at once instead of leaving it empty until the next spot arrives from the
+                    // cluster. Covers every path that brings the map into view from a
+                    // hidden/placeholder state (locator fixed, startup, ClearAzimuth, switching back
+                    // to Map mode, etc.).
+                    // ONE DRAWING, NOT TWO. This used to draw the home map and then the spots map
+                    // straight over it - two page loads in the map's browser, about a second at
+                    // every start, the first never seen. Home and spots now go in as one page; the
+                    // plain home map is drawn only when there are no spots to draw (cluster map off,
+                    // or the cluster has not run yet).
+                    if (!DoUpdateClusterSpotsOnMap(homeToo: true))
+                        MapControl.ShowMap(ll.Lat, ll.Long, GetMapRadiusKm());
                 }
                 catch
                 {

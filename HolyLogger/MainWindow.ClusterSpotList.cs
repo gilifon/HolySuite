@@ -231,18 +231,21 @@ namespace HolyLogger
             _mapUpdateDebounceTimer.Start();
         }
 
-        private void DoUpdateClusterSpotsOnMap()
+        // homeToo: the home map is being shown as well (ShowHomeMap) - then the map draws home and
+        // spots as ONE page instead of two, see MapUserControl.ShowHomeWithSpots.
+        // Answers whether the spots were drawn; ShowHomeMap draws the plain home map when they were not.
+        private bool DoUpdateClusterSpotsOnMap(bool homeToo = false)
         {
             if (MapControl == null || MapControl.Visibility != Visibility.Visible)
-                return;
+                return false;
             if (!Properties.Settings.Default.ClusterMapEnabled)
-                return;
+                return false;
 
             if (string.IsNullOrWhiteSpace(TB_MyLocator.Text))
-                return;
+                return false;
 
             if (clusterVisibleSpots == null)
-                return;
+                return false;
 
             try
             {
@@ -272,9 +275,11 @@ namespace HolyLogger
                     }
                 }
 
-                MapControl.ShowClusterSpots(spots, homell.Lat, homell.Long, GetMapRadiusKm());
+                if (homeToo) MapControl.ShowHomeWithSpots(homell.Lat, homell.Long, GetMapRadiusKm(), spots);
+                else MapControl.ShowClusterSpots(spots, homell.Lat, homell.Long, GetMapRadiusKm());
+                return true;
             }
-            catch (System.Exception swallowed) { Log.Swallow(swallowed); }
+            catch (System.Exception swallowed) { Log.Swallow(swallowed); return false; }
         }
 
         private void ClearClusterSpotsFromMap()
