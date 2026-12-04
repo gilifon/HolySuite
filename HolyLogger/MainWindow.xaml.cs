@@ -664,7 +664,8 @@ namespace HolyLogger
             TP_Time.Value = DateTime.UtcNow;
             Log.Step("ctor: mode, RST, activity list, size, date");
 
-            var logAtStart = dal.GetQSOsForLog(dal.ActiveLogId);
+            // Read early, beside the window being built, when that read is still good - see EarlyStart.
+            var logAtStart = EarlyStart.TakeLog(dal) ?? dal.GetQSOsForLog(dal.ActiveLogId);
             Log.Step("ctor: LOG READ from the database");
             StartCountryDatabasesInBackground();
             ShowLogOnScreen(logAtStart);

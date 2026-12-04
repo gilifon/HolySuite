@@ -113,7 +113,7 @@ namespace HolyLogger
         {
             try
             {
-                var map = Load();
+                var map = TakeLoaded();
                 if (map == null || map.Count == 0) return;
 
                 var s = Properties.Settings.Default;
@@ -172,6 +172,26 @@ namespace HolyLogger
                 if (changed) s.Save();
             }
             catch (Exception swallowed) { Log.Swallow(swallowed); }
+        }
+
+        // READ AHEAD OF TIME. Reading the mirror is a file, a decryption and a first use of the JSON
+        // library - a quarter of a second of the start, and none of it touches the settings. So it is
+        // begun early on another thread (see EarlyStart) and RestoreMissing picks the result up. What
+        // RestoreMissing then DOES with it - writing settings - still happens where it always did.
+        private static System.Threading.Tasks.Task<Dictionary<string, string>> _loading;
+
+        public static void BeginLoading()
+        {
+            if (_loading == null) _loading = System.Threading.Tasks.Task.Run(() => Load());
+        }
+
+        private static Dictionary<string, string> TakeLoaded()
+        {
+            var task = _loading;
+            _loading = null;
+            if (task == null) return Load();
+            try { return task.Result; }
+            catch (Exception swallowed) { Log.Swallow(swallowed); return Load(); }
         }
 
         private static Dictionary<string, string> Load()
