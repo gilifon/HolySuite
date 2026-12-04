@@ -660,8 +660,21 @@ namespace HolyLogger
             // The transmit frequency, in its own row, only while split is on.
             bool showTx = _splitOn == true && txKhz > 0;
             SplitFreqRow.Visibility = showTx ? Visibility.Visible : Visibility.Collapsed;
-            if (showTx) SplitFreqText.Text = txKhz.ToString("0.000", CultureInfo.InvariantCulture);
+            if (showTx) ShowTxLed(txKhz);
+            // Chase DX: the wheel over this row moves the transmit frequency, the same as over the box
+            // above (his request, 2026-12-04). I am DX: the transmit frequency stays, so no wheel here.
+            SplitFreqRow.Cursor = IAmDx ? Cursors.Arrow : Cursors.ScrollNS;
+            SplitFreqRow.ToolTip = IAmDx
+                ? "The frequency you transmit on. It stays while split is on."
+                : "The frequency you transmit on. Roll the mouse wheel to move it.";
             SetTxBlink(showTx && _transmitting == true);
+
+            // CHASE DX WITH SPLIT ON: THE WHEEL OVER THE FREQUENCY BOX IS LOCKED, AND THE BOX MUST NOT
+            // PROMISE OTHERWISE (his point, 2026-12-04): the ordinary text pointer in place of the
+            // scroll pointer, the two arrows beside the number gone, no band under the digits.
+            TB_Frequency.Cursor = WheelLocked ? Cursors.IBeam : Cursors.ScrollNS;
+            FreqWheelSign.Visibility = WheelLocked ? Visibility.Hidden : Visibility.Visible;
+            if (WheelLocked) FreqZoneMark.Visibility = Visibility.Collapsed;
 
             // Never rewritten under the user's fingers while they type.
             if (!SplitOffsetBox.IsKeyboardFocused)
@@ -700,10 +713,61 @@ namespace HolyLogger
             _txBlinkRed = red;
             SplitFreqRow.Background = new System.Windows.Media.SolidColorBrush(
                 (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString(red ? "#E53935" : "#FFEB3B"));
+            // The "TX" label only: the LED keeps its own colours on its own black.
             var text = red ? System.Windows.Media.Brushes.White : System.Windows.Media.Brushes.Black;
-            SplitFreqText.Foreground = text;
             foreach (var child in ((Grid)SplitFreqRow.Child).Children.OfType<TextBlock>())
                 child.Foreground = text;
+        }
+
+        // ---- the TX row's LED -----------------------------------------------------------------------
+        //
+        // Drawn exactly as the main window draws its own (MainWindow.UpdateFreqLed / LedSpan): shown as
+        // MHz.kHz.Hz, amber up to the second point and soft white after it, every digit of the ghost an
+        // 8, and each space at half the font size so the point - which DSEG7 draws with no width of
+        // its own - sits in the middle of a small gap.
+        private static readonly System.Windows.Media.Brush TxLedAmber = FrozenBrush(0xFF, 0xB0, 0x00);
+        private static readonly System.Windows.Media.Brush TxLedWhite = FrozenBrush(0xF0, 0xF0, 0xF0);
+        private const string TxLedPoint = " . ";
+
+        private static System.Windows.Media.Brush FrozenBrush(byte r, byte g, byte b)
+        {
+            var brush = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(r, g, b));
+            brush.Freeze();
+            return brush;
+        }
+
+        private void ShowTxLed(double khz)
+        {
+            long hz = (long)Math.Round(khz * 1000.0);
+            if (hz <= 0) return;
+            string intPart = (hz / 1000000).ToString(CultureInfo.InvariantCulture) + TxLedPoint
+                             + (hz / 1000 % 1000).ToString("D3", CultureInfo.InvariantCulture);   // MHz.kHz
+            string fracPart = (hz % 1000).ToString("D3", CultureInfo.InvariantCulture);           // Hz
+            string full = intPart + TxLedPoint + fracPart;
+
+            var ghost = new System.Text.StringBuilder(full.Length);
+            foreach (char c in full) ghost.Append(c == '.' || c == ' ' ? c : '8');
+            SplitLedGhost.Inlines.Clear();
+            SplitLedGhost.Inlines.Add(TxLedSpan(ghost.ToString(), null));
+
+            SplitLedLive.Inlines.Clear();
+            SplitLedLive.Inlines.Add(TxLedSpan(intPart + TxLedPoint, TxLedAmber));
+            SplitLedLive.Inlines.Add(TxLedSpan(fracPart, TxLedWhite));
+        }
+
+        private System.Windows.Documents.Span TxLedSpan(string text, System.Windows.Media.Brush colour)
+        {
+            var span = new System.Windows.Documents.Span();
+            if (colour != null) span.Foreground = colour;
+            var digits = new System.Text.StringBuilder();
+            foreach (char c in text)
+            {
+                if (c != ' ') { digits.Append(c); continue; }
+                if (digits.Length > 0) { span.Inlines.Add(new System.Windows.Documents.Run(digits.ToString())); digits.Clear(); }
+                span.Inlines.Add(new System.Windows.Documents.Run(" ") { FontSize = SplitLedLive.FontSize / 2 });
+            }
+            if (digits.Length > 0) span.Inlines.Add(new System.Windows.Documents.Run(digits.ToString()));
+            return span;
         }
 
         private static string OffsetText(double khz)
@@ -713,6 +777,9 @@ namespace HolyLogger
 
         // Chase DX or I am DX (see the XAML). Kept in the settings, so it is the same next time.
         private static bool IAmDx { get { return Properties.Settings.Default.SplitIAmDx; } }
+
+        // The wheel over the frequency box does nothing while this is true (MainWindow.WheelLockedForChaseDx).
+        private bool WheelLocked { get { return _splitOn == true && !IAmDx; } }
 
         private void ShowSplitSide()
         {
@@ -765,6 +832,9 @@ namespace HolyLogger
             khz = Math.Round(Math.Max(SplitFrom, Math.Min(SplitTo, khz)), 1);
             _splitOffsetKhz = khz;
             SplitOffsetBox.Text = OffsetText(khz);
+            // Chase DX: the TX row moves now, not when the radio gets round to answering (the wheel
+            // over that row felt dead otherwise); the radio's own word overwrites it when it comes.
+            if (!IAmDx && _rigKhz > 0) ShowTxLed(_rigKhz + khz);
             if (_main != null) _main.SetSplitOffsetKhz(khz);
         }
 
@@ -811,6 +881,15 @@ namespace HolyLogger
         {
             e.Handled = true;
             if (_splitOn != true || e.Delta == 0) return;
+            SendSplitOffset(_splitOffsetKhz + (e.Delta > 0 ? SplitStep : -SplitStep));
+        }
+
+        // The wheel over the TX row: Chase DX only, and exactly what the wheel over the box does - one
+        // step up or down, inside From..To.
+        private void SplitFreqRow_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
+        {
+            e.Handled = true;
+            if (_splitOn != true || IAmDx || e.Delta == 0) return;
             SendSplitOffset(_splitOffsetKhz + (e.Delta > 0 ? SplitStep : -SplitStep));
         }
 
@@ -1220,7 +1299,7 @@ namespace HolyLogger
         /// </summary>
         private void ShowWheelZone()
         {
-            if (_zonePointerX == null || !_rigOnline || !TB_Frequency.IsEnabled)
+            if (_zonePointerX == null || !_rigOnline || !TB_Frequency.IsEnabled || WheelLocked)
             {
                 FreqZoneMark.Visibility = Visibility.Collapsed;
                 return;

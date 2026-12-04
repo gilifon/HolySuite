@@ -267,6 +267,21 @@ namespace HolyLogger
                                   && OmniRigEngine != null && Rig != null
                                   && Rig.Status == OmniRig.RigStatusX.ST_ONLINE;
 
+                // CHASE DX WITH SPLIT ON: THE WHEEL IS LOCKED, AND THE LED MUST NOT PROMISE OTHERWISE
+                // (his point, 2026-12-04). The plain arrow in place of the scroll pointer, no band
+                // under the digits, and a tooltip that says why. Looked at only while the mouse is
+                // over the LED, which is the only time any of the three can be seen.
+                if (wheelTunes)
+                {
+                    bool locked = WheelLockedForChaseDx();
+                    // The LED answers a right-click, so each pointer is the one with the small menu sign.
+                    FreqLedBezel.Cursor = RightClickHint.With(locked ? Cursors.Arrow : Cursors.ScrollNS);
+                    FreqLedBezel.ToolTip = locked
+                        ? "Split is on (Chase DX): the mouse wheel is locked here"
+                        : "Frequency from the radio — roll the mouse wheel to move the radio 1 kHz";
+                    if (locked) wheelTunes = false;
+                }
+
                 double start, split, end;
                 if (!wheelTunes || !LedTextBounds(out start, out split, out end))
                 {
