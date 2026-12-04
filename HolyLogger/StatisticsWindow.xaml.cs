@@ -82,7 +82,18 @@ namespace HolyLogger
         // All ARRL Granted DXCC" whose QSO is not in HolyLogger. It used to add LoTW and paper cards in
         // as well; those have their own folders, and a confirmation is not a credit until the ARRL
         // grants it (after an application).
-        private enum ConfSource { Worked, Lotw, Qrz, Eqsl, Clublog, Paper, Award }
+        private enum ConfSource { Worked, Lotw, Qrz, Eqsl, Clublog, Paper, Award, Potential }
+
+        // THE "POTENTIAL CERTIFICATES" FOLDER IS EMPTY FOR NOW (added 2026-12-04; what goes on it is
+        // still to be decided). It is a folder on the strip and nothing else: no counting of its own.
+        // While it is open the page's content is hidden and every figure is worked out as on the Worked
+        // folder (_source stays Worked), so the left page goes on showing the whole log and nothing in
+        // this window has to know about a source that confirms nothing.
+        private bool _potentialPage;
+
+        // The colour of the folder that is OPEN - which is not always _source (see _potentialPage).
+        private System.Windows.Media.Brush OpenFolderTint()
+            => SourceBackground(_potentialPage ? ConfSource.Potential : _source);
         private ConfSource _source = ConfSource.Worked;
 
         // Cancels the running Check (download + marking) when the operator presses Stop. A fresh source
@@ -1172,7 +1183,7 @@ namespace HolyLogger
         // confusing for the two halves to be different colours.
         private void ApplyLeftViewColour()
         {
-            System.Windows.Media.Brush tint = SourceBackground(_source);
+            System.Windows.Media.Brush tint = OpenFolderTint();
             if (SV_LeftContent != null) SV_LeftContent.Background = tint;
             if (LB_LeftView == null) return;
             foreach (object o in LB_LeftView.Items)
@@ -2080,6 +2091,9 @@ namespace HolyLogger
             // what one 14pt line plus its padding already occupies. Done that way the tab is neither
             // taller nor wider than its neighbours.
             AddSourceFolder(ConfSource.Award, "ARRL Granted\nDXCC Award", 11);
+            // Empty for now - see _potentialPage. Two lines like its neighbour, so it is no wider than
+            // it has to be: "Certificates" at 11 measures 54, which makes a 98px tab (103 when selected).
+            AddSourceFolder(ConfSource.Potential, "Potential\nCertificates", 11);
             LB_Source.SelectedIndex = 0;   // Worked; fires LB_Source_SelectionChanged -> RefreshForSource
         }
 
@@ -2130,6 +2144,7 @@ namespace HolyLogger
                 case ConfSource.Clublog: return HexBrush("#EAD9BF");                  // light brown
                 case ConfSource.Paper:   return HexBrush("#FFFFFF");                  // white
                 case ConfSource.Award:   return HexBrush("#FAD7A0");                  // award gold
+                case ConfSource.Potential: return HexBrush("#F6CFD6");                // soft rose
                 default:                 return ThemeManager.Brush("RowOnFreqBg");    // Worked = on-frequency green
             }
         }
@@ -2146,7 +2161,12 @@ namespace HolyLogger
         private void LB_Source_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
             if (!(LB_Source.SelectedItem is ListBoxItem item) || !(item.Tag is ConfSource src)) return;
-            _source = src;
+            // The empty folder counts nothing of its own: figures as on Worked, page content hidden.
+            // Hidden, not Collapsed - the page keeps its size, so nothing else in the window moves.
+            _potentialPage = src == ConfSource.Potential;
+            _source = _potentialPage ? ConfSource.Worked : src;
+            if (SourceContentPanel != null)
+                SourceContentPanel.Visibility = _potentialPage ? Visibility.Hidden : Visibility.Visible;
             RefreshForSource();
         }
 
@@ -2339,7 +2359,7 @@ namespace HolyLogger
             ApplyWorkedSort();
 
             // Tint the per-source content area to match the selected folder's colour.
-            if (SV_SourceContent != null) SV_SourceContent.Background = SourceBackground(_source);
+            if (SV_SourceContent != null) SV_SourceContent.Background = OpenFolderTint();
 
             // Folders differ in width, so what fits on one can be cut off on the next.
             FitWidthToContent();
@@ -2476,11 +2496,15 @@ namespace HolyLogger
                 item.ShowConfirmation = showConf;
                 item.IsConfirmed = item.Code != 0 && achieved.Contains(item.Code);
                 // LoTW, QRZ, eQSL and Club Log print how many QSOs are confirmed instead of a check mark.
+                // The ARRL folder prints how many QSOs carry a granted credit. A country the ARRL has
+                // granted on a QSO that is NOT in this log has none to count and keeps its check mark.
                 int qsoCount = 0;
                 if (item.IsConfirmed && (_source == ConfSource.Lotw || _source == ConfSource.Qrz
-                                         || _source == ConfSource.Eqsl || _source == ConfSource.Clublog))
+                                         || _source == ConfSource.Eqsl || _source == ConfSource.Clublog
+                                         || _source == ConfSource.Award))
                     _confirmedQsoCounts.TryGetValue(item.Code, out qsoCount);
                 item.ConfirmedQsoCount = qsoCount;
+                item.CountWord = _source == ConfSource.Award ? "granted" : "confirmed";
                 if (item.IsConfirmed) confirmed++;
             }
 
@@ -5876,7 +5900,9 @@ namespace HolyLogger
                 qsos.Add(q);
             }
             if (qsos.Count == 0) return;
-            QsoSubsetRequested?.Invoke(qsos, item.Name + ", confirmed at " + SourceName);
+            QsoSubsetRequested?.Invoke(qsos, _source == ConfSource.Award
+                ? item.Name + ", granted by the ARRL"
+                : item.Name + ", confirmed at " + SourceName);
         }
 
         private void SortWorkedByCount(object sender, MouseButtonEventArgs e)
@@ -6254,6 +6280,7 @@ namespace HolyLogger
         // Confirmed QSOs of this country (LoTW, QRZ and eQSL folders). When above zero it is printed in
         // green in place of the check mark; zero keeps the check mark (e.g. a folder that does not count).
         public int ConfirmedQsoCount { get; set; }
+        public string CountWord { get; set; } = "confirmed";   // "granted" on the ARRL folder
         public string ConfirmedMark => !ShowConfirmation ? ""
             : (IsConfirmed ? (ConfirmedQsoCount > 0 ? ConfirmedQsoCount.ToString() : "✓") : "✗");
         public Brush ConfirmedBrush => !ShowConfirmation
@@ -6262,7 +6289,8 @@ namespace HolyLogger
                 ? System.Windows.Media.Brushes.ForestGreen
                 : (Brush)new SolidColorBrush(Color.FromRgb(0xD3, 0x2F, 0x2F)));   // vivid red, far more visible
         public string ConfirmedTip => !ShowConfirmation ? null : (IsConfirmed
-            ? (ConfirmedQsoCount > 0 ? ConfirmedQsoCount + " confirmed QSO" + (ConfirmedQsoCount == 1 ? "" : "s") + " - click to see them" : "Confirmed")
+            ? (ConfirmedQsoCount > 0 ? ConfirmedQsoCount + " " + CountWord + " QSO" + (ConfirmedQsoCount == 1 ? "" : "s") + " - click to see them"
+                                     : (CountWord == "granted" ? "Granted" : "Confirmed"))
             : "Not confirmed");
     }
 
