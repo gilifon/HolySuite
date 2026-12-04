@@ -5659,6 +5659,42 @@ Environment.NewLine +
             }
         }
 
+        // SEVERAL DELETED QSOs PUT BACK AS ONE STEP - all of them, or none.
+        //
+        // Undo of a delete used to call RestoreQso once for each QSO. Every call was a commit of its own,
+        // so a large delete came back slowly - and when one of them failed half-way, part of the delete
+        // was undone and the rest was not, with the Undo step already used up: those QSOs could not be
+        // brought back at all.
+        //
+        // Returns the new row ids, in the order the QSOs were given (a row gets a new id when it is put
+        // back). Throws when any one of them cannot be written; the log then holds none of them, and the
+        // caller keeps its Undo step.
+        public int[] RestoreQsos(IList<QSO> qsos, IList<long> logIds)
+        {
+            if (qsos == null || logIds == null || qsos.Count != logIds.Count)
+                throw new ArgumentException("The deleted QSOs and the logs they came from do not match.");
+
+            var ids = new int[qsos.Count];
+            lock (_dbLock)
+            {
+                if (con == null || con.State != System.Data.ConnectionState.Open)
+                    throw new InvalidOperationException("The database is not open.");
+
+                RunInTransaction(() =>
+                {
+                    for (int i = 0; i < qsos.Count; i++)
+                    {
+                        int id = RestoreQso(qsos[i], logIds[i]);
+                        if (id <= 0)
+                            throw new InvalidOperationException(
+                                "QSO " + (i + 1) + " of " + qsos.Count + " could not be put back.");
+                        ids[i] = id;
+                    }
+                });
+            }
+            return ids;
+        }
+
         // Re-inserts a previously-deleted QSO into the given log, restoring its data, confirmation flags and
         // per-service upload status. Returns the new row Id (the primary key changes on re-insert). Used by
         // the Search window's Undo-delete.

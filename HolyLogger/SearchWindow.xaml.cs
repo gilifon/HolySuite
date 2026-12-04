@@ -2917,15 +2917,30 @@ namespace HolyLogger
                 if (step.IsDelete && step.BatchQsos != null)
                 {
                     // A selection delete: every QSO goes back into the log it came from, in one go.
+                    // ALL OF THEM, OR NONE (DataAccess.RestoreQsos) - and when it is none, the step is
+                    // kept, so Undo can be pressed again. One at a time, a failure half-way left part of
+                    // the selection back in the log and the rest gone with the step.
                     var dalBatch = DataAccess.GetInstance();
-                    int restored = 0;
-                    for (int i = 0; i < step.BatchQsos.Count; i++)
+                    int[] newIds;
+                    try
+                    {
+                        if (dalBatch == null) throw new InvalidOperationException("The database is not open.");
+                        newIds = dalBatch.RestoreQsos(step.BatchQsos, step.BatchLogIds);
+                    }
+                    catch (Exception ex)
+                    {
+                        Log.Warn("Undoing a delete failed, nothing was put back: " + ex.Message);
+                        _undo.Push(step);
+                        TB_Status.Text = "Could not undo the delete. Nothing was changed: " + ex.Message;
+                        UpdateUndoButton();
+                        return;
+                    }
+                    int restored = newIds.Length;
+                    for (int i = 0; i < newIds.Length; i++)
                     {
                         QSO q = step.BatchQsos[i];
-                        int newId = dalBatch?.RestoreQso(q, step.BatchLogIds[i]) ?? 0;
-                        if (newId > 0) q.id = newId;
+                        q.id = newIds[i];
                         _allQsos?.Add(q);
-                        restored++;
                     }
                     try { RunSearch(); } catch (Exception swallowed) { Log.Swallow(swallowed); }
 

@@ -210,19 +210,32 @@ namespace HolyLogger
             if (step.IsEdit) { UndoTheEdit(step.EditTarget, step.EditBefore); return; }
             if (step.Deleted == null || step.Deleted.Count == 0) return;
 
+            // ALL OF THEM BACK, OR NONE (DataAccess.RestoreQsos). They used to go back one at a time, each
+            // failure swallowed: a delete of 300 could come back as 120, say "120 QSOs restored" as if
+            // that were the job, and the other 180 were gone with the step.
             var dal = DataAccess.GetInstance();
-            int restored = 0;
-            for (int i = 0; i < step.Deleted.Count; i++)
+            int[] newIds;
+            try
             {
-                try
-                {
-                    QSO q = step.Deleted[i];
-                    int newId = dal != null ? dal.RestoreQso(q, step.DeletedLogIds[i]) : 0;
-                    if (newId > 0) q.id = newId;
-                    restored++;
-                }
-                catch (Exception ex) { Log.Swallow(ex); }
+                if (dal == null) throw new InvalidOperationException("The database is not open.");
+                newIds = dal.RestoreQsos(step.Deleted, step.DeletedLogIds);
             }
+            catch (Exception ex)
+            {
+                // Nothing was written, so the step goes back where it was: Undo can be pressed again.
+                Log.Warn("Undoing a delete failed, nothing was put back: " + ex.Message);
+                _mainUndo.Push(step);
+                ShowUndoBar();
+                HolyMessageBox.ShowError(
+                    "The delete could not be undone.\n\n"
+                    + ex.Message + "\n\n"
+                    + "Nothing was changed. Undo still holds these QSOs.\n"
+                    + HolyMessageBox.WhatToDo(ex.Message, null),
+                    "Undo", this);
+                return;
+            }
+            for (int i = 0; i < newIds.Length; i++) step.Deleted[i].id = newIds[i];
+            int restored = newIds.Length;
 
             // RELOADED, not added back one by one. A plain Add leaves them at the end, unsorted and
             // probably off-screen, which reads as "nothing came back".
