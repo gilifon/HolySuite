@@ -66,6 +66,9 @@ namespace HolyLogger
         // THE SAME SET, BY NUMBER - what every count on the page is actually made of now. The name set
         // above survives only for the few places that still speak in names.
         private HashSet<int> _confirmedCodes = new HashSet<int>();
+        // How many QSOs each entity has confirmed by the current source, keyed the same way as the
+        // worked table's rows (EntityCodeOf), so the Confirmed column can print the number.
+        private Dictionary<int, int> _confirmedQsoCounts = new Dictionary<int, int>();
 
         // The DELETED entities among them, by ARRL entity number. Built in the same pass as the set
         // above, from the log's own QSOs, so it needs nothing saved from a past download.
@@ -2277,6 +2280,7 @@ namespace HolyLogger
             _confirmedEntities = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             _confirmedCodes = new HashSet<int>();
             _confirmedDeletedCodes = new HashSet<int>();
+            _confirmedQsoCounts = new Dictionary<int, int>();
 
             // Computed LIVE from the log, for EVERY source - the entities of the QSOs carrying that
             // service's tick. It used to be read back from a list of country names saved at download
@@ -2298,6 +2302,13 @@ namespace HolyLogger
                 _confirmedEntities.Add(d.Name);
                 int cCode = d.DxccCode > 0 ? d.DxccCode : EntityCodeOf(q);
                 if (cCode != 0) _confirmedCodes.Add(cCode);
+                int rowCode = EntityCodeOf(q);
+                if (rowCode != 0)
+                {
+                    int n;
+                    _confirmedQsoCounts.TryGetValue(rowCode, out n);
+                    _confirmedQsoCounts[rowCode] = n + 1;
+                }
 
                 // The deleted-entity split, from the same pass. The entity NUMBER now comes with the
                 // answer and Club Log says which numbers are deleted, so this no longer needs a list of
@@ -2368,6 +2379,11 @@ namespace HolyLogger
             {
                 item.ShowConfirmation = showConf;
                 item.IsConfirmed = item.Code != 0 && achieved.Contains(item.Code);
+                // LoTW, QRZ and eQSL print how many QSOs are confirmed instead of a check mark.
+                int qsoCount = 0;
+                if (item.IsConfirmed && (_source == ConfSource.Lotw || _source == ConfSource.Qrz || _source == ConfSource.Eqsl))
+                    _confirmedQsoCounts.TryGetValue(item.Code, out qsoCount);
+                item.ConfirmedQsoCount = qsoCount;
                 if (item.IsConfirmed) confirmed++;
             }
 
@@ -6055,13 +6071,19 @@ namespace HolyLogger
         // on the Worked folder (no confirmation source), where the column is blank instead of all-crosses.
         public bool ShowConfirmation { get; set; }
         public bool IsConfirmed { get; set; }
-        public string ConfirmedMark => !ShowConfirmation ? "" : (IsConfirmed ? "✓" : "✗");
+        // Confirmed QSOs of this country (LoTW, QRZ and eQSL folders). When above zero it is printed in
+        // green in place of the check mark; zero keeps the check mark (e.g. a folder that does not count).
+        public int ConfirmedQsoCount { get; set; }
+        public string ConfirmedMark => !ShowConfirmation ? ""
+            : (IsConfirmed ? (ConfirmedQsoCount > 0 ? ConfirmedQsoCount.ToString() : "✓") : "✗");
         public Brush ConfirmedBrush => !ShowConfirmation
             ? System.Windows.Media.Brushes.Transparent
             : (IsConfirmed
                 ? System.Windows.Media.Brushes.ForestGreen
                 : (Brush)new SolidColorBrush(Color.FromRgb(0xD3, 0x2F, 0x2F)));   // vivid red, far more visible
-        public string ConfirmedTip => !ShowConfirmation ? null : (IsConfirmed ? "Confirmed" : "Not confirmed");
+        public string ConfirmedTip => !ShowConfirmation ? null : (IsConfirmed
+            ? (ConfirmedQsoCount > 0 ? ConfirmedQsoCount + " confirmed QSO" + (ConfirmedQsoCount == 1 ? "" : "s") : "Confirmed")
+            : "Not confirmed");
     }
 
     // One newly-confirmed QSO, captured from the last incremental LoTW check for the "see the new
