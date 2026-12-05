@@ -97,7 +97,7 @@ namespace HolyLogger
                 Orientation = Orientation.Horizontal,
                 HorizontalAlignment = HorizontalAlignment.Left,
                 VerticalAlignment = VerticalAlignment.Top,
-                Margin = new Thickness(0, 3, 0, 0)
+                Margin = new Thickness(0, 2, 0, 0)
             };
             unconfirmedRow.Children.Add(BuildClusterLegendItem(new SolidColorBrush(Color.FromRgb(0xFF, 0x8C, 0x00)), "Unconfirmed", false, new Thickness(0, 0, 0, 0)));
             unconfirmedRow.Children.Add(unconfirmedCountText);
@@ -105,10 +105,10 @@ namespace HolyLogger
 
             // Slightly tighter gaps (3 instead of 5) on the remaining lines so the new line barely moves
             // anything below the legend.
-            legendPanel.Children.Add(BuildClusterLegendItem(new SolidColorBrush(Color.FromRgb(0x00, 0x7A, 0xCC)), "Worked Before", false, new Thickness(0, 3, 0, 0)));
-            legendPanel.Children.Add(BuildClusterLegendItem(ThemeManager.Brush("TextBrush"), "Worked Country", false, new Thickness(0, 3, 0, 0)));
+            legendPanel.Children.Add(BuildClusterLegendItem(new SolidColorBrush(Color.FromRgb(0x00, 0x7A, 0xCC)), "Worked Before", false, new Thickness(0, 2, 0, 0)));
+            legendPanel.Children.Add(BuildClusterLegendItem(ThemeManager.Brush("TextBrush"), "Worked Country", false, new Thickness(0, 2, 0, 0)));
 
-            var onMyFreqLegend = BuildClusterLegendItem(new SolidColorBrush(Color.FromRgb(0x90, 0xEE, 0x90)), "On My Radio Freq", true, new Thickness(0, 3, 0, 0));
+            var onMyFreqLegend = BuildClusterLegendItem(new SolidColorBrush(Color.FromRgb(0x90, 0xEE, 0x90)), "On My Radio Freq", true, new Thickness(0, 2, 0, 0));
             onMyFreqLegend.HorizontalAlignment = HorizontalAlignment.Left;
             onMyFreqLegend.VerticalAlignment = VerticalAlignment.Top;
             clusterOnMyFreqLegendItem = onMyFreqLegend;
@@ -215,7 +215,31 @@ namespace HolyLogger
                 VerticalAlignment = VerticalAlignment.Top
             };
             leftColumnPanel.Children.Add(bandRow);
-            leftColumnPanel.Children.Add(legendPanel);
+
+            // ONE FRAME ROUND THE FIVE LINES (user, 2026-12-05). Every line here says what a colour on
+            // a callsign means, so they are one thing and a thin frame says so - the same dark blue and
+            // rounded corners as the propagation frame, so the two read as a pair. The frame, not the
+            // panel, is what the band-filter group measures its left edge from, or the group would sit
+            // under the frame's right rim.
+            var legendFrame = new Border
+            {
+                BorderBrush = new SolidColorBrush(Color.FromRgb(0x15, 0x65, 0xC0)),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(4),
+                Padding = new Thickness(4, 1, 5, 2),
+                HorizontalAlignment = HorizontalAlignment.Left,
+                VerticalAlignment = VerticalAlignment.Top,
+                // AIR ABOVE THE RIM. The panel used to be lifted 6px to keep the header short, and a
+                // frame lifted that far ran into the red spot counters above it. The lift is smaller
+                // now and the height is taken back INSIDE instead: one pixel off each gap between the
+                // legend lines (see the 2s below, which were 3s). The block ends where it did, and the
+                // rim has clear space on every side.
+                Margin = new Thickness(0, -5, 4, 0),
+                Child = legendPanel
+            };
+            legendPanel.Margin = new Thickness(0, 0, 0, 0);   // the frame's padding does the spacing now
+            clusterLegendPanel = legendFrame;
+            leftColumnPanel.Children.Add(legendFrame);
 
             // Cap the header block to its container width so it (like the table) cannot force the
             // window to stay wide enough for the whole band row. Past the band row's natural width
