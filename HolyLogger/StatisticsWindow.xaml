@@ -103,11 +103,13 @@
                             <TextBlock x:Name="TB_OneCountryName" FontSize="16" FontWeight="Bold"
                                        VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}"/>
                         </StackPanel>
-                        <!-- The name over the certificate's map (see CertMapPanel). It stands where the
-                             QSO/DXCC tabs stand on the other folders, its top on the tabs' top line - the
-                             same line as the top of the source folders opposite (his red line, 2026-12-05). -->
+                        <!-- The name over the certificate's map (see CertMapPanel). Its middle is on the
+                             BOTTOM line of the source folders opposite - where the page frame begins (his
+                             red mark, 2026-12-06; on the tabs' top line it stood too high). The bottom
+                             margin is negative so that the line of text hangs half below this strip; the
+                             map's own top margin makes the room for it. -->
                         <TextBlock x:Name="CertMapTitle" Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="2"
-                                   Margin="2,2,0,0" VerticalAlignment="Top" HorizontalAlignment="Left"
+                                   Margin="2,0,0,-11" VerticalAlignment="Bottom" HorizontalAlignment="Left"
                                    FontSize="16" FontWeight="Bold" TextTrimming="CharacterEllipsis"
                                    Foreground="{DynamicResource AccentBrush}" Visibility="Collapsed"/>
                         <ListBox x:Name="LB_LeftView" Grid.Row="1" Grid.Column="0" Panel.ZIndex="1" Margin="0,6,0,0"
@@ -222,12 +224,15 @@
                      (see ShowLeftSide) and this takes its place: a polar map of the world, the station in
                      the middle, a dot in the band's colour wherever a confirmed QSO of the clicked
                      certificate is. Its width is tied to the hidden page's, so it can never widen the
-                     column and push the folder tabs sideways. -->
-                <StackPanel x:Name="CertMapPanel" Grid.Row="1" Grid.Column="0" Margin="14,0,12,8" Visibility="Collapsed"
+                     column and push the folder tabs sideways.
+                     The map and its key stand in the MIDDLE of the height of the page opposite (his
+                     wish, 2026-12-06): at the top they left the lower half of the window empty. -->
+                <StackPanel x:Name="CertMapPanel" Grid.Row="1" Grid.Column="0" Margin="14,20,12,8" Visibility="Collapsed"
+                           VerticalAlignment="Center"
                            Width="{Binding ActualWidth, ElementName=LeftPageBorder}"
                            TextElement.FontSize="16" TextElement.Foreground="{DynamicResource TextBrush}">
                     <Image x:Name="CertMapImage" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"/>
-                    <WrapPanel x:Name="CertMapLegend" Margin="2,8,2,0"/>
+                    <WrapPanel x:Name="CertMapLegend" Margin="2,24,2,0"/>
                 </StackPanel>
                 <Border x:Name="LeftPageBorder" Grid.Row="1" Grid.Column="0" Margin="14,0,12,8"
                         BorderBrush="{DynamicResource AccentBrush}" BorderThickness="1">

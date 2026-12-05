@@ -18,6 +18,7 @@ namespace HolyLogger
     public partial class StatisticsWindow
     {
         private List<CertResult> _certResults;     // null = count again (see InvalidateSourceStats)
+        private int _certUsaNoState;               // LoTW-confirmed USA QSOs with no state, of the same count
         private CertResult _certShown;
         private bool _certProvidersBuilt;
 
@@ -58,8 +59,10 @@ namespace HolyLogger
         {
             if (_certResults == null)
             {
-                _certResults = ArrlCertificates.Evaluate(CertQsos(out string home), home);
+                List<CertQso> qsos = CertQsos(out string home);
+                _certResults = ArrlCertificates.Evaluate(qsos, home);
                 _certHome = HomeLatLng(home);
+                _certUsaNoState = ArrlCertificates.ConfirmedUsaWithoutState(qsos);
             }
 
             string keep = _certShown != null ? _certShown.Id : null;
@@ -226,6 +229,33 @@ namespace HolyLogger
 
             head.Children.Add(new TextBlock { Text = r.Name, FontSize = 22, FontWeight = FontWeights.Bold, Foreground = accent });
             head.Children.Add(Para(r.Rule, muted, 2));
+
+            // THE STATES MAY NOT HAVE BEEN READ YET (his idea, 2026-12-06). The LoTW check saves each
+            // confirmation's state only since the WAS certificates were added; a log last checked in
+            // full before that has confirmed USA QSOs with no state, and the report would show far
+            // too few states without a word of why. So the day of the last full check is kept
+            // ("LotwStatesRead", written by Get All LoTW Confirmations), and until there is one - and
+            // while such QSOs exist - a WAS report says what to press.
+            if (r.States && _certUsaNoState > 0 && LogState("LotwStatesRead").Length == 0)
+            {
+                var note = Para((_certUsaNoState == 1 ? "1 confirmed USA QSO has" : _certUsaNoState.ToString("N0") + " confirmed USA QSOs have")
+                                + " no state yet. Press \"Get All LoTW Confirmations\" in the LoTW folder to fill the states in.",
+                                CertAmber, 6);
+                note.FontWeight = FontWeights.Bold;
+                head.Children.Add(note);
+                var open = new TextBlock
+                {
+                    Text = "Open the LoTW folder", Foreground = accent, Cursor = Cursors.Hand,
+                    TextDecorations = TextDecorations.Underline, HorizontalAlignment = HorizontalAlignment.Left,
+                    Margin = new Thickness(0, 2, 0, 0),
+                };
+                open.MouseLeftButtonUp += (s, e) =>
+                {
+                    var lotw = LB_Source.Items.Cast<ListBoxItem>().FirstOrDefault(i => Equals(i.Tag, ConfSource.Lotw));
+                    if (lotw != null) LB_Source.SelectedItem = lotw;
+                };
+                head.Children.Add(open);
+            }
 
             // THE ANSWER, in one line.
             bool single = r.Parts.Count == 1 && !r.IsPoints;

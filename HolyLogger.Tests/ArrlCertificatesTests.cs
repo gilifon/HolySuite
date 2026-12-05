@@ -182,6 +182,19 @@ namespace HolyLogger.Tests
             Check.Equal(0, Get(qsos, "WAS-MIXED").Parts[0].Qsos.Count, "said to be no part of the USA");
         }
 
+        [Test] public static void Confirmed_USA_QSOs_with_no_state_are_counted_for_the_notice()
+        {
+            var qsos = new List<CertQso>
+            {
+                Q(ArrlCertificates.UsaEntity),                  // confirmed, no state: counted
+                Q(ArrlCertificates.UsaEntity, lotw: false),     // not confirmed by LoTW
+                S("CA"),                                        // has its state
+                Q(ArrlCertificates.AlaskaEntity),               // Alaska needs no state
+                Q(1),                                           // Canada
+            };
+            Check.Equal(1, ArrlCertificates.ConfirmedUsaWithoutState(qsos));
+        }
+
         [Test] public static void The_District_of_Columbia_counts_for_Maryland()
         {
             var qsos = AllStates().Where(q => q.State != "MD").ToList();

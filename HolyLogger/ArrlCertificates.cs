@@ -230,6 +230,18 @@ namespace HolyLogger
             return -1;
         }
 
+        // How many LoTW-confirmed QSOs with the USA have no state: confirmed, and still counted for no
+        // state at all. A log that was checked against LoTW before the check saved states is full of
+        // them, and one full check puts them right (see StatisticsWindow: "LotwStatesRead").
+        public static int ConfirmedUsaWithoutState(IEnumerable<CertQso> qsos)
+        {
+            int n = 0;
+            foreach (var q in qsos ?? Enumerable.Empty<CertQso>())
+                if (q != null && q.Lotw && (q.UsEntity != 0 ? q.UsEntity : q.Entity) == UsaEntity && StateIndexOf(q.State) == 0)
+                    n++;
+            return n;
+        }
+
         public static string StateName(int index) => index >= 1 && index <= StateTable.Length ? StateTable[index - 1].Name : "";
         public static string StateCode(int index) => index >= 1 && index <= StateTable.Length ? StateTable[index - 1].Code : "";
         public static void StateCentre(int index, out double lat, out double lon)

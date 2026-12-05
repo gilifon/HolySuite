@@ -4775,6 +4775,10 @@ namespace HolyLogger
                     LotwLastNewJson = newList != null ? JsonConvert.SerializeObject(newList) : string.Empty;
                     if (!string.IsNullOrWhiteSpace(maxRxDate)) LotwLastQsl = maxRxDate;   // stored as a date
                     LotwSeenKeysJson = JsonConvert.SerializeObject(newSeenKeys);
+                    // The day of the last FULL check. A full check writes the state of every
+                    // confirmation into its QSO, so from this day on the WAS reports have the states
+                    // (see ShowCertReport, which asks for a full check while this is empty).
+                    if (!incremental) LogState("LotwStatesRead", DateTime.UtcNow.ToString("yyyy-MM-dd"));
 
                     // Confirmed DELETED entities, by DXCC code. Full run replaces the set; an incremental
                     // run adds to it (a deleted entity newly confirmed since last check). Stored as codes so
