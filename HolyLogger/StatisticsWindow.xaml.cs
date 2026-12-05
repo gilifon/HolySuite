@@ -84,11 +84,11 @@ namespace HolyLogger
         // grants it (after an application).
         private enum ConfSource { Worked, Lotw, Qrz, Eqsl, Clublog, Paper, Award, Potential }
 
-        // THE "POTENTIAL CERTIFICATES" FOLDER IS EMPTY FOR NOW (added 2026-12-04; what goes on it is
-        // still to be decided). It is a folder on the strip and nothing else: no counting of its own.
-        // While it is open the page's content is hidden and every figure is worked out as on the Worked
-        // folder (_source stays Worked), so the left page goes on showing the whole log and nothing in
-        // this window has to know about a source that confirms nothing.
+        // THE "POTENTIAL CERTIFICATES" FOLDER (added 2026-12-04, filled 2026-12-05): the certificates of
+        // each provider and whether this log qualifies - see StatisticsWindow.Certificates.cs. It confirms
+        // nothing itself: while it is open its own page lies over the source page, and every figure on the
+        // left is worked out as on the Worked folder (_source stays Worked), so the left page goes on
+        // showing the whole log.
         private bool _potentialPage;
 
         // The colour of the folder that is OPEN - which is not always _source (see _potentialPage).
@@ -492,6 +492,7 @@ namespace HolyLogger
         {
             _statsCache.Clear();
             _qsoDxcc = null;     // a QSO whose callsign or date was edited resolves to a different entity
+            _certResults = null; // the certificates are counted from the same QSOs
         }
 
         // The resolved DXCC entity of one QSO, remembered against the QSO OBJECT. Resolve(call, date)
@@ -2161,12 +2162,15 @@ namespace HolyLogger
         private void LB_Source_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
             if (!(LB_Source.SelectedItem is ListBoxItem item) || !(item.Tag is ConfSource src)) return;
-            // The empty folder counts nothing of its own: figures as on Worked, page content hidden.
-            // Hidden, not Collapsed - the page keeps its size, so nothing else in the window moves.
+            // The certificates folder confirms nothing of its own: the left page shows figures as on
+            // Worked, and the certificates page is laid over the source page. That page is Hidden, not
+            // Collapsed - it keeps its size, so nothing else in the window moves.
             _potentialPage = src == ConfSource.Potential;
             _source = _potentialPage ? ConfSource.Worked : src;
-            if (SourceContentPanel != null)
-                SourceContentPanel.Visibility = _potentialPage ? Visibility.Hidden : Visibility.Visible;
+            if (SV_SourceContent != null)
+                SV_SourceContent.Visibility = _potentialPage ? Visibility.Hidden : Visibility.Visible;
+            if (PotentialPanel != null)
+                PotentialPanel.Visibility = _potentialPage ? Visibility.Visible : Visibility.Collapsed;
             RefreshForSource();
         }
 
@@ -2360,6 +2364,8 @@ namespace HolyLogger
 
             // Tint the per-source content area to match the selected folder's colour.
             if (SV_SourceContent != null) SV_SourceContent.Background = OpenFolderTint();
+            if (PotentialPanel != null) PotentialPanel.Background = OpenFolderTint();
+            if (_potentialPage) RefreshCertificates();
 
             // Folders differ in width, so what fits on one can be cut off on the next.
             FitWidthToContent();

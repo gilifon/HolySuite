@@ -369,6 +369,10 @@
                          The tint is set in code. -->
                     <Border x:Name="RightPageBorder" Grid.Row="1" Grid.Column="1" Margin="8,0,8,8"
                             BorderBrush="{DynamicResource AccentBrush}" BorderThickness="1">
+                    <!-- Two pages in one cell: the source page, and the Potential Certificates page laid
+                         over it. Only one is shown; the source page is Hidden (not Collapsed) under the
+                         certificates, so the window keeps its size when the folder changes. -->
+                    <Grid>
                     <ScrollViewer x:Name="SV_SourceContent" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto">
                         <StackPanel x:Name="SourceContentPanel" Orientation="Vertical" Margin="12,10,12,10" VerticalAlignment="Top">
                             <!-- TOP ROW: the source tiles, then the summary frame. -->
@@ -901,6 +905,78 @@
 
                         </StackPanel>
                     </ScrollViewer>
+
+                    <!-- THE POTENTIAL CERTIFICATES PAGE. A folder per certificate provider across the top
+                         (ARRL now, eQSL and others later), the provider's certificates down the left, and
+                         the report of the certificate the mouse is on at the right. Filled in code
+                         (StatisticsWindow.Certificates.cs). -->
+                    <Grid x:Name="PotentialPanel" Visibility="Collapsed" Margin="12,10,12,10">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
+                        <ListBox x:Name="LB_CertProvider" Grid.Row="0" Panel.ZIndex="1"
+                                 BorderThickness="0" Background="Transparent" ClipToBounds="False"
+                                 SelectionChanged="LB_CertProvider_SelectionChanged">
+                            <ListBox.Template>
+                                <ControlTemplate TargetType="ListBox">
+                                    <ItemsPresenter/>
+                                </ControlTemplate>
+                            </ListBox.Template>
+                            <ListBox.ItemsPanel>
+                                <ItemsPanelTemplate><StackPanel Orientation="Horizontal" ClipToBounds="False"/></ItemsPanelTemplate>
+                            </ListBox.ItemsPanel>
+                            <ListBox.ItemContainerStyle>
+                                <Style TargetType="ListBoxItem">
+                                    <Setter Property="Padding" Value="18,5,18,5"/>
+                                    <Setter Property="FontSize" Value="16"/>
+                                    <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+                                    <Setter Property="Template">
+                                        <Setter.Value>
+                                            <ControlTemplate TargetType="ListBoxItem">
+                                                <Border x:Name="Bd" Background="{DynamicResource PanelBg}"
+                                                        BorderBrush="{DynamicResource ThemeBorderBrush}"
+                                                        BorderThickness="1" CornerRadius="6,6,0,0"
+                                                        Margin="0,0,2,0" Padding="{TemplateBinding Padding}">
+                                                    <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                </Border>
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property="IsSelected" Value="True">
+                                                        <Setter Property="FontWeight" Value="Bold"/>
+                                                        <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                                                        <Setter TargetName="Bd" Property="BorderThickness" Value="1,1,1,0"/>
+                                                        <Setter TargetName="Bd" Property="Margin" Value="0,0,2,-1"/>
+                                                    </Trigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </Setter.Value>
+                                    </Setter>
+                                </Style>
+                            </ListBox.ItemContainerStyle>
+                        </ListBox>
+                        <Border Grid.Row="1" BorderBrush="{DynamicResource AccentBrush}" BorderThickness="1"
+                                Background="{DynamicResource PanelBg}" Padding="8">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <!-- The certificates. Pointing at one shows its report; clicking keeps it. -->
+                                <ListBox x:Name="LB_Certificates" Grid.Column="0" Width="250" FontSize="16"
+                                         BorderBrush="{DynamicResource ThemeBorderBrush}" BorderThickness="1"
+                                         Background="{DynamicResource PanelBg}" Foreground="{DynamicResource TextBrush}"
+                                         ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                         SelectionChanged="LB_Certificates_SelectionChanged"
+                                         MouseLeave="LB_Certificates_MouseLeave"/>
+                                <ScrollViewer x:Name="SV_CertReport" Grid.Column="1" Margin="14,0,0,0"
+                                              VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                    <StackPanel x:Name="CertReportPanel" TextElement.FontSize="16"
+                                                TextElement.Foreground="{DynamicResource TextBrush}"/>
+                                </ScrollViewer>
+                            </Grid>
+                        </Border>
+                    </Grid>
+                    </Grid>
                     </Border>
             </Grid>
         </Border>
