@@ -110,5 +110,127 @@ namespace HolyLogger.Tests
             qsos.AddRange(Countries(10, band: "20", first: 200));
             Check.True(Get(qsos, "DXCC-CHAL").Qualifies, "1,000 points");
         }
+
+        // ---- Worked All States ----
+
+        static readonly string[] States =
+        {
+            "AL", "AK", "AZ", "AR", "CA", "CO", "CT", "DE", "FL", "GA", "HI", "ID", "IL", "IN", "IA", "KS", "KY",
+            "LA", "ME", "MD", "MA", "MI", "MN", "MS", "MO", "MT", "NE", "NV", "NH", "NJ", "NM", "NY", "NC", "ND",
+            "OH", "OK", "OR", "PA", "RI", "SC", "SD", "TN", "TX", "UT", "VT", "VA", "WA", "WV", "WI", "WY",
+        };
+
+        // One QSO with a state. Alaska and Hawaii are DXCC countries of their own.
+        static CertQso S(string state, string band = "20", string mode = "SSB", string date = "20200101",
+                         bool lotw = true, bool paper = false, bool sat = false)
+        {
+            int entity = state == "AK" ? ArrlCertificates.AlaskaEntity
+                       : state == "HI" ? ArrlCertificates.HawaiiEntity : ArrlCertificates.UsaEntity;
+            var q = Q(entity, band, mode, date, lotw, paper, sat);
+            q.State = state;
+            return q;
+        }
+
+        static List<CertQso> AllStates(int count = 50, string band = "20", string mode = "SSB", string date = "20200101",
+                                       bool lotw = true, bool paper = false, bool sat = false)
+            => States.Take(count).Select(s => S(s, band, mode, date, lotw, paper, sat)).ToList();
+
+        [Test] public static void Fifty_confirmed_states_make_WAS_Mixed()
+        {
+            Check.Equal(50, States.Distinct().Count(), "the list of states");
+            Check.True(Get(AllStates(), "WAS-MIXED").Qualifies, "50 states");
+            var r = Get(AllStates(49), "WAS-MIXED");
+            Check.False(r.Qualifies, "49 states");
+            Check.Equal("49/50", r.ShortStatus);
+            Check.True(r.States, "its rows are states");
+        }
+
+        [Test] public static void The_states_do_not_change_DXCC()
+        {
+            // 50 states are three DXCC countries: the USA, Alaska and Hawaii.
+            Check.Equal(3, Get(AllStates(), "DXCC-MIXED").Parts[0].Confirmed.Count);
+        }
+
+        [Test] public static void Alaska_and_Hawaii_need_no_state_and_the_USA_does()
+        {
+            var qsos = new List<CertQso>
+            {
+                Q(ArrlCertificates.AlaskaEntity), Q(ArrlCertificates.HawaiiEntity),
+                Q(ArrlCertificates.UsaEntity),       // no state: counts for no state
+                Q(1),                                // Canada: no state of the USA
+            };
+            var part = Get(qsos, "WAS-MIXED").Parts[0];
+            Check.Equal(2, part.Confirmed.Count, "Alaska and Hawaii");
+            Check.Equal(2, part.Qsos.Count, "the others are not counted at all");
+        }
+
+        [Test] public static void The_USA_is_known_by_name_when_its_number_is_not_an_ADIF_one()
+        {
+            Check.Equal(ArrlCertificates.UsaEntity, ArrlCertificates.UsEntityOf(-323, "United States"));
+            Check.Equal(ArrlCertificates.UsaEntity, ArrlCertificates.UsEntityOf(-1, "United States Of America"));
+            Check.Equal(ArrlCertificates.AlaskaEntity, ArrlCertificates.UsEntityOf(-4, "Alaska"));
+            Check.Equal(ArrlCertificates.HawaiiEntity, ArrlCertificates.UsEntityOf(-9, "Hawaii"));
+            Check.Equal(-1, ArrlCertificates.UsEntityOf(-53, "Canada"));
+            Check.Equal(-1, ArrlCertificates.UsEntityOf(1, "United States"), "a real number is believed");
+            Check.Equal(ArrlCertificates.UsaEntity, ArrlCertificates.UsEntityOf(291, "anything"));
+
+            // A window with its own numbers: the USA is -323 there, and the states still count.
+            var qsos = AllStates();
+            foreach (var q in qsos) { q.UsEntity = q.Entity; q.Entity = -323; }
+            Check.True(Get(qsos, "WAS-MIXED").Qualifies, "50 states under the window's own numbers");
+            foreach (var q in qsos) q.UsEntity = -1;
+            Check.Equal(0, Get(qsos, "WAS-MIXED").Parts[0].Qsos.Count, "said to be no part of the USA");
+        }
+
+        [Test] public static void The_District_of_Columbia_counts_for_Maryland()
+        {
+            var qsos = AllStates().Where(q => q.State != "MD").ToList();
+            Check.False(Get(qsos, "WAS-MIXED").Qualifies, "no Maryland");
+            qsos.Add(S("DC"));
+            Check.True(Get(qsos, "WAS-MIXED").Qualifies, "DC stands in for Maryland");
+            Check.Equal(ArrlCertificates.StateIndexOf("MD"), ArrlCertificates.StateIndexOf("dc"));
+        }
+
+        [Test] public static void WAS_has_no_start_date_but_Triple_Play_starts_in_2009()
+        {
+            Check.True(Get(AllStates(date: "19500101"), "WAS-MIXED").Qualifies, "old QSOs count for WAS");
+
+            var qsos = new List<CertQso>();
+            foreach (string mode in new[] { "CW", "SSB", "FT8" }) qsos.AddRange(AllStates(mode: mode, date: "20081231"));
+            Check.Equal("0/3", Get(qsos, "WAS-TRIPLE").ShortStatus, "QSOs of 2008");
+            foreach (var q in qsos) q.Date = "20090101";
+            Check.True(Get(qsos, "WAS-TRIPLE").Qualifies, "QSOs of 2009");
+        }
+
+        [Test] public static void Triple_Play_takes_LoTW_only()
+        {
+            var qsos = new List<CertQso>();
+            foreach (string mode in new[] { "CW", "SSB", "FT8" }) qsos.AddRange(AllStates(mode: mode, lotw: false, paper: true));
+            Check.Equal("0/3", Get(qsos, "WAS-TRIPLE").ShortStatus, "paper cards");
+            Check.True(Get(qsos, "WAS-CW").Qualifies, "but paper cards make WAS CW");
+        }
+
+        [Test] public static void WAS_bands_modes_and_satellites()
+        {
+            Check.False(Get(AllStates(band: "60"), "WAS-MIXED").Qualifies, "60 m never counts");
+
+            var sat = AllStates(band: "70cm", sat: true);
+            Check.True(Get(sat, "WAS-SAT").Qualifies, "Satellite");
+            Check.False(Get(sat, "WAS-MIXED").Qualifies, "a satellite QSO is not Mixed");
+            Check.False(Get(sat, "WAS-70CM").Qualifies, "nor 70 cm");
+
+            var rtty = AllStates(band: "40", mode: "RTTY");
+            Check.True(Get(rtty, "WAS-RTTY").Qualifies, "RTTY");
+            Check.True(Get(rtty, "WAS-DIGITAL").Qualifies, "RTTY is Digital too");
+            Check.True(Get(rtty, "WAS-40").Qualifies, "40 m");
+            Check.False(Get(rtty, "WAS-CW").Qualifies, "not CW");
+            Check.False(Get(AllStates(mode: "FT8"), "WAS-RTTY").Qualifies, "FT8 is not RTTY");
+
+            var five = new List<CertQso>();
+            foreach (string b in ArrlCertificates.FiveBands) five.AddRange(AllStates(band: b));
+            Check.True(Get(five, "WAS-5B").Qualifies, "5-Band WAS");
+            five.RemoveAll(q => q.Band == "80" && q.State == "WY");
+            Check.Equal("4/5", Get(five, "WAS-5B").ShortStatus);
+        }
     }
 }

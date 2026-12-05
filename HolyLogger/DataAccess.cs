@@ -5840,6 +5840,11 @@ Environment.NewLine +
             public string CqZone { get; set; }
             public string ItuZone { get; set; }
 
+            // THE WORKED STATION'S STATE (ADIF STATE), as its owner told LoTW. This one IS written into
+            // the matched QSO: the ARRL counts Worked All States by it, and most logs never held it.
+            // Empty when the service did not send one - then the QSO's own state is left as it is.
+            public string State { get; set; }
+
             // eQSL SENDS THESE AND LOTW DOES NOT. An eQSL card carries the two signal reports, and the
             // submode and propagation mode when they are not blank - so a contact restored from eQSL
             // comes back with more of itself than one restored from LoTW. Empty for LoTW, which has
@@ -5999,8 +6004,13 @@ Environment.NewLine +
                     // base callsign followed by a stroke", which is precisely the set of spellings
                     // CallsignIdentity.Base collapses to that base - a leading stroke (4X/OK1DL) is a
                     // DIFFERENT station and is left out, because Base keeps it.
+                    // THE STATE COMES WITH THE CONFIRMATION. A confirmation that names the worked
+                    // station's state writes it into the QSO, over whatever the log held: the ARRL gives
+                    // Worked All States credit by the state LoTW holds, so that is the one to count by.
+                    // A confirmation with no state leaves the QSO's state alone.
+                    const string setState = ", state = CASE WHEN @state = '' THEN state ELSE @state END ";
                     using (var exact = new SQLiteCommand(
-                        $"UPDATE qso SET {rcvdCol} = 1, {rdateCol} = @rdate, {deletedCol} = @deleted " +
+                        $"UPDATE qso SET {rcvdCol} = 1, {rdateCol} = @rdate, {deletedCol} = @deleted " + setState +
                         "WHERE dx_callsign = @call COLLATE NOCASE " +
                         "  AND band  = @band COLLATE NOCASE " +
                         "  AND mode  = @mode COLLATE NOCASE " +
@@ -6013,7 +6023,7 @@ Environment.NewLine +
                     // family", and is tried ONLY when the reported mode has a known family and the exact
                     // match already failed - so an ordinary SSB/CW/FT8 QSO is never broadened.
                     using (var family = new SQLiteCommand(
-                        $"UPDATE qso SET {rcvdCol} = 1, {rdateCol} = @rdate, {deletedCol} = @deleted " +
+                        $"UPDATE qso SET {rcvdCol} = 1, {rdateCol} = @rdate, {deletedCol} = @deleted " + setState +
                         "WHERE dx_callsign = @call COLLATE NOCASE " +
                         "  AND band  = @band COLLATE NOCASE " +
                         "  AND date  = @date " +
@@ -6030,6 +6040,7 @@ Environment.NewLine +
                             cmd.Parameters.Add(new SQLiteParameter("@mycall"));
                             cmd.Parameters.Add(new SQLiteParameter("@mycallStroke"));
                             cmd.Parameters.Add(new SQLiteParameter("@deleted"));
+                            cmd.Parameters.Add(new SQLiteParameter("@state"));
                         }
                         exact.Parameters.Add(new SQLiteParameter("@mode"));
 
@@ -6048,6 +6059,9 @@ Environment.NewLine +
                             int deletedFlag = DXCCManager.DeletedEntities.IsDeleted(c.DxccCode) ? 1 : 0;
                             exact.Parameters["@deleted"].Value = deletedFlag;
                             family.Parameters["@deleted"].Value = deletedFlag;
+                            string state = (c.State ?? string.Empty).Trim().ToUpperInvariant();
+                            exact.Parameters["@state"].Value = state;
+                            family.Parameters["@state"].Value = state;
 
                             string rdate  = c.QslRDate ?? string.Empty;
                             string call   = c.Call.Trim();

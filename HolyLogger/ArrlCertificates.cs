@@ -4,7 +4,7 @@ using System.Linq;
 
 namespace HolyLogger
 {
-    // THE ARRL'S DXCC CERTIFICATES, AS RULES A LOG CAN BE CHECKED AGAINST.
+    // THE ARRL'S DXCC AND WAS CERTIFICATES, AS RULES A LOG CAN BE CHECKED AGAINST.
     //
     // Used by the "Potential Certificates" folder of Statistics: one entry per certificate, and for each
     // one whether this log already holds what it takes, and what is still missing.
@@ -26,6 +26,23 @@ namespace HolyLogger
     //   only. A QSO the ARRL has already credited (CREDIT_GRANTED) is confirmed by definition.
     // - Every QSO of one award made from the same DXCC country (Rule 9a).
     //
+    // WORKED ALL STATES (WAS), from arrl.org/was and arrl.org/triple-play, read 2026-12-05:
+    // - All 50 states confirmed. "The District of Columbia may be counted for Maryland."
+    // - The page lists Mixed, Phone, CW, Digital, RTTY, SSTV, Satellite, single bands, 5-Band WAS
+    //   (80, 40, 20, 15, 10 m) and Triple Play (50 states on each of CW, Phone and Digital).
+    // - "Any or all bands may be used (with the exception of 60 Meters)."
+    // - No start date: "Contacts may be completed over any period." Triple Play alone has one - QSOs
+    //   from 1 January 2009 - and takes LoTW only. The page of 5-Band WAS could not be opened
+    //   (arrl.org/5bwas answered "not found"), so NO start date is applied to it rather than a guessed one.
+    // - Confirmations: LoTW or a paper card. A QSO through a repeater or other relay does not count; a
+    //   satellite QSO counts for Satellite WAS only.
+    // - Phone and Digital are split the same way as for DXCC. RTTY counts for Digital too.
+    // - All QSOs from one place (within 50 miles): the log cannot say that, so the same test as DXCC
+    //   stands in for it - QSOs made from another country are left out.
+    // - THE STATE of a QSO is the QSO's own STATE field. Alaska and Hawaii are DXCC countries of their
+    //   own, so a QSO with one of them needs no state. Anything else in the USA with no state cannot be
+    //   counted: the LoTW check fills the state in (see DataAccess.MarkConfirmedCore).
+    //
     // Pure logic - nothing here reads the database or the screen - so the tests can drive it directly.
 
     // What the rules need to know about one QSO. Filled in by the Statistics window.
@@ -35,6 +52,12 @@ namespace HolyLogger
         public bool DeletedEntity;
         public string Band;           // "20", "6", "70cm" ... as StatisticsWindow.NormalizeBand gives it
         public string Mode;           // as logged
+        public string State;          // ADIF STATE, for Worked All States ("CA", "NY" ...)
+        // 291, 6 or 110 when the QSO is with the USA, Alaska or Hawaii, else 0. Told apart from Entity
+        // because the Statistics window's country numbers are its own when it has no Club Log file -
+        // there the USA is not 291 - so it says here, by the country's name, what the QSO is.
+        // Left 0, Entity itself is used.
+        public int UsEntity;
         public string Date;           // ADIF yyyyMMdd
         public bool Satellite;
         public bool Lotw;
@@ -73,6 +96,12 @@ namespace HolyLogger
         public int PointsNeeded;            // the Challenge counts band-points, not parts
         public bool Qualifies;
         public List<string> Notes = new List<string>();   // what was left out, and why
+        public string Family = "DXCC";      // "DXCC" or "WAS": the heading it is listed under
+        public bool States;                 // WAS: the rows are the 50 states, not countries
+
+        public string Units => States ? "states" : "countries";
+        // What one QSO counts as here: its state's number (1-50) for WAS, its DXCC country otherwise.
+        public int UnitOf(CertQso q) => States ? ArrlCertificates.StateIndex(q) : q.Entity;
 
         public bool IsPoints => PointsNeeded > 0;
         public int Points => Parts.Sum(p => p.Confirmed.Count);
@@ -96,6 +125,7 @@ namespace HolyLogger
         public const string CwStart = "19750101";
         public const string SatelliteStart = "19650301";
         public const string TridentStart = "19761101";
+        public const string TriplePlayStart = "20090101";
 
         public static readonly string[] DxccBands =
             { "160", "80", "40", "30", "20", "17", "15", "12", "10", "6", "2", "70cm", "23cm", "13cm", "3cm" };
@@ -135,9 +165,83 @@ namespace HolyLogger
 
         private static string BandLabel(string b) => b.EndsWith("cm") ? b.Replace("cm", " cm") : b + " m";
 
+        // ---- the 50 states --------------------------------------------------------------------------
+
+        public const int UsaEntity = 291, AlaskaEntity = 6, HawaiiEntity = 110;   // ADIF DXCC numbers
+        public const int StateCount = 50;
+
+        public static readonly string[] WasBands =
+            { "160", "80", "40", "30", "20", "17", "15", "12", "10", "6", "2", "1.25", "70cm" };
+
+        // Code, name, and roughly the middle of the state (latitude, longitude) - only for placing a dot
+        // on the map when a QSO has no grid locator.
+        private static readonly (string Code, string Name, double Lat, double Lon)[] StateTable =
+        {
+            ("AL", "Alabama", 32.8, -86.8), ("AK", "Alaska", 64.0, -152.0), ("AZ", "Arizona", 34.2, -111.7),
+            ("AR", "Arkansas", 34.8, -92.4), ("CA", "California", 37.2, -119.4), ("CO", "Colorado", 39.0, -105.5),
+            ("CT", "Connecticut", 41.6, -72.7), ("DE", "Delaware", 39.0, -75.5), ("FL", "Florida", 28.6, -82.4),
+            ("GA", "Georgia", 32.7, -83.4), ("HI", "Hawaii", 20.9, -157.0), ("ID", "Idaho", 44.4, -114.6),
+            ("IL", "Illinois", 40.0, -89.2), ("IN", "Indiana", 39.9, -86.3), ("IA", "Iowa", 42.1, -93.5),
+            ("KS", "Kansas", 38.5, -98.4), ("KY", "Kentucky", 37.5, -85.3), ("LA", "Louisiana", 31.1, -92.0),
+            ("ME", "Maine", 45.4, -69.2), ("MD", "Maryland", 39.0, -76.8), ("MA", "Massachusetts", 42.3, -71.8),
+            ("MI", "Michigan", 44.3, -85.4), ("MN", "Minnesota", 46.3, -94.3), ("MS", "Mississippi", 32.7, -89.7),
+            ("MO", "Missouri", 38.4, -92.5), ("MT", "Montana", 47.0, -109.6), ("NE", "Nebraska", 41.5, -99.8),
+            ("NV", "Nevada", 39.3, -116.6), ("NH", "New Hampshire", 43.7, -71.6), ("NJ", "New Jersey", 40.2, -74.7),
+            ("NM", "New Mexico", 34.4, -106.1), ("NY", "New York", 42.9, -75.5), ("NC", "North Carolina", 35.6, -79.4),
+            ("ND", "North Dakota", 47.4, -100.5), ("OH", "Ohio", 40.3, -82.8), ("OK", "Oklahoma", 35.6, -97.5),
+            ("OR", "Oregon", 43.9, -120.6), ("PA", "Pennsylvania", 40.9, -77.8), ("RI", "Rhode Island", 41.7, -71.6),
+            ("SC", "South Carolina", 33.9, -80.9), ("SD", "South Dakota", 44.4, -100.2), ("TN", "Tennessee", 35.9, -86.4),
+            ("TX", "Texas", 31.5, -99.3), ("UT", "Utah", 39.3, -111.7), ("VT", "Vermont", 44.1, -72.7),
+            ("VA", "Virginia", 37.5, -78.9), ("WA", "Washington", 47.4, -120.5), ("WV", "West Virginia", 38.6, -80.6),
+            ("WI", "Wisconsin", 44.6, -89.9), ("WY", "Wyoming", 43.0, -107.5),
+        };
+
+        // A state's number, 1-50 in the order of the names; 0 = no such state.
+        public static int StateIndexOf(string code)
+        {
+            string c = (code ?? "").Trim();
+            if (c.Equals("DC", StringComparison.OrdinalIgnoreCase)) c = "MD";   // DC counts for Maryland
+            for (int i = 0; i < StateTable.Length; i++)
+                if (StateTable[i].Code.Equals(c, StringComparison.OrdinalIgnoreCase)) return i + 1;
+            return 0;
+        }
+
+        // The state a QSO counts for, 1-50; 0 = none (not in the USA, or the state is not known).
+        public static int StateIndex(CertQso q)
+        {
+            if (q == null) return 0;
+            int e = q.UsEntity != 0 ? q.UsEntity : q.Entity;
+            if (e == AlaskaEntity) return StateIndexOf("AK");
+            if (e == HawaiiEntity) return StateIndexOf("HI");
+            return e == UsaEntity ? StateIndexOf(q.State) : 0;
+        }
+
+        // Which of the three a country is, by its number or - when the number is not an ADIF one - by
+        // its name. -1 = none of them (never 0, which would mean "not said": see CertQso.UsEntity).
+        public static int UsEntityOf(int code, string name)
+        {
+            if (code == UsaEntity || code == AlaskaEntity || code == HawaiiEntity) return code;
+            if (code > 0) return -1;
+            string n = (name ?? "").Trim();
+            if (n.Equals("Alaska", StringComparison.OrdinalIgnoreCase)) return AlaskaEntity;
+            if (n.Equals("Hawaii", StringComparison.OrdinalIgnoreCase)) return HawaiiEntity;
+            if (n.StartsWith("United States", StringComparison.OrdinalIgnoreCase)
+                || n.Equals("USA", StringComparison.OrdinalIgnoreCase)) return UsaEntity;
+            return -1;
+        }
+
+        public static string StateName(int index) => index >= 1 && index <= StateTable.Length ? StateTable[index - 1].Name : "";
+        public static string StateCode(int index) => index >= 1 && index <= StateTable.Length ? StateTable[index - 1].Code : "";
+        public static void StateCentre(int index, out double lat, out double lon)
+        {
+            lat = lon = 0;
+            if (index < 1 || index > StateTable.Length) return;
+            lat = StateTable[index - 1].Lat; lon = StateTable[index - 1].Lon;
+        }
+
         // ---- the certificate list -------------------------------------------------------------------
 
-        private enum Kind { Any, Mode, Band, Satellite }
+        private enum Kind { Any, Mode, Band, Satellite, OneMode }
 
         private sealed class Spec
         {
@@ -148,6 +252,8 @@ namespace HolyLogger
             public CertModeGroup[] Modes;       // Kind.Mode with several parts (Trident)
             public bool CurrentOnly, LotwOnly, DeletedUnstated;
             public int PointsNeeded;
+            public bool States;                 // Worked All States: counts states, 50 needed
+            public string ModeName;             // Kind.OneMode: this one mode exactly (RTTY, SSTV)
         }
 
         private const string AnyConf = "LoTW or paper QSL.";
@@ -200,6 +306,40 @@ namespace HolyLogger
                 Start = TridentStart, StartText = "1 November 1976", CurrentOnly = true, LotwOnly = true,
                 Rule = "100 current countries confirmed on each of CW, Phone and Digital. QSOs from 1 November 1976. No satellite. " + LotwConf,
             });
+            // ---- Worked All States. No start date (Start = "") except Triple Play. ----
+            const string all50 = "All 50 states confirmed";
+            list.Add(new Spec { Id = "WAS-MIXED", Name = "WAS Mixed", Kind = Kind.Any, States = true, Start = "",
+                                Rule = all50 + ", any mode. " + AnyConf });
+            list.Add(new Spec { Id = "WAS-PHONE", Name = "WAS Phone", Kind = Kind.Mode, Mode = CertModeGroup.Phone, States = true, Start = "",
+                                Rule = all50 + " on Phone (SSB, AM, FM, digital voice). " + AnyConf });
+            list.Add(new Spec { Id = "WAS-CW", Name = "WAS CW", Kind = Kind.Mode, Mode = CertModeGroup.Cw, States = true, Start = "",
+                                Rule = all50 + " on CW. " + AnyConf });
+            list.Add(new Spec { Id = "WAS-DIGITAL", Name = "WAS Digital", Kind = Kind.Mode, Mode = CertModeGroup.Digital, States = true, Start = "",
+                                Rule = all50 + " on digital modes (FT8, FT4, RTTY, PSK and others, not CW). " + AnyConf });
+            list.Add(new Spec { Id = "WAS-RTTY", Name = "WAS RTTY", Kind = Kind.OneMode, ModeName = "RTTY", States = true, Start = "",
+                                Rule = all50 + " on RTTY. " + AnyConf });
+            list.Add(new Spec { Id = "WAS-SSTV", Name = "WAS SSTV", Kind = Kind.OneMode, ModeName = "SSTV", States = true, Start = "",
+                                Rule = all50 + " on SSTV. " + AnyConf });
+            list.Add(new Spec { Id = "WAS-SAT", Name = "WAS Satellite", Kind = Kind.Satellite, States = true, Start = "",
+                                Rule = all50 + " through satellites. " + AnyConf });
+            foreach (string b in WasBands)
+                list.Add(new Spec
+                {
+                    Id = "WAS-" + b.ToUpperInvariant(), Name = "WAS " + BandLabel(b), Kind = Kind.Band, Bands = new[] { b },
+                    States = true, Start = "", Rule = all50 + " on " + BandLabel(b) + ". " + AnyConf,
+                });
+            list.Add(new Spec
+            {
+                Id = "WAS-5B", Name = "5-Band WAS", Kind = Kind.Band, Bands = FiveBands, States = true, Start = "",
+                Rule = all50 + " on each of 80, 40, 20, 15 and 10 m. " + AnyConf,
+            });
+            list.Add(new Spec
+            {
+                Id = "WAS-TRIPLE", Name = "Triple Play WAS", Kind = Kind.Mode,
+                Modes = new[] { CertModeGroup.Cw, CertModeGroup.Phone, CertModeGroup.Digital },
+                States = true, Start = TriplePlayStart, StartText = "1 January 2009", LotwOnly = true,
+                Rule = all50 + " on each of CW, Phone and Digital. QSOs from 1 January 2009. " + LotwConf,
+            });
             return list;
         }
 
@@ -215,14 +355,16 @@ namespace HolyLogger
 
         private static CertResult Evaluate(Spec s, List<CertQso> qsos, string homeName)
         {
-            var r = new CertResult { Id = s.Id, Name = s.Name, Rule = s.Rule, PointsNeeded = s.PointsNeeded };
+            var r = new CertResult { Id = s.Id, Name = s.Name, Rule = s.Rule, PointsNeeded = s.PointsNeeded,
+                                     States = s.States, Family = s.States ? "WAS" : "DXCC" };
+            int needed = s.States ? StateCount : 100;
             var parts = new Dictionary<string, CertPart>();
             if (s.Bands != null)
-                foreach (string b in s.Bands) parts[b] = new CertPart { Label = BandLabel(b), Needed = 100 };
+                foreach (string b in s.Bands) parts[b] = new CertPart { Label = BandLabel(b), Needed = needed };
             else if (s.Modes != null)
-                foreach (var m in s.Modes) parts[m.ToString()] = new CertPart { Label = ModeLabel(m), Needed = 100 };
+                foreach (var m in s.Modes) parts[m.ToString()] = new CertPart { Label = ModeLabel(m), Needed = needed };
             else
-                parts[""] = new CertPart { Label = s.Name, Needed = 100 };
+                parts[""] = new CertPart { Label = s.Name, Needed = needed };
             if (s.PointsNeeded > 0)
                 foreach (var p in parts.Values) p.Needed = 0;   // no minimum per band (Challenge)
 
@@ -230,7 +372,12 @@ namespace HolyLogger
 
             foreach (var q in qsos)
             {
-                // 60 m never counts for DXCC (Rule 6).
+                // What the QSO counts as: a country, or for WAS a state. A QSO that is no state at all
+                // (another country, or the USA with no state saved) is simply not part of a WAS award.
+                int unit = r.UnitOf(q);
+                if (unit == 0) continue;
+
+                // 60 m never counts, for DXCC (Rule 6) or for WAS.
                 if (q.Band == "60") { sixty++; continue; }
 
                 // Which part this QSO belongs to, by band or mode alone.
@@ -246,6 +393,9 @@ namespace HolyLogger
                         key = s.Modes != null ? (parts.ContainsKey(group.ToString()) ? group.ToString() : null)
                                               : (group == s.Mode ? "" : null);
                         break;
+                    case Kind.OneMode:
+                        key = string.Equals((q.Mode ?? "").Trim(), s.ModeName, StringComparison.OrdinalIgnoreCase) ? "" : null;
+                        break;
                     default:
                         // Mixed and Satellite: any band. A QSO with no band at all cannot be checked.
                         key = q.Band != null || q.Satellite ? "" : null;
@@ -257,20 +407,26 @@ namespace HolyLogger
                 else if (q.Satellite) { sat++; continue; }
 
                 if (!q.FromHome) { abroad++; continue; }
-                if (string.IsNullOrEmpty(q.Date) || q.Date.Length < 8) { noDate++; continue; }
-                if (string.CompareOrdinal(q.Date, s.Start) < 0) { early++; continue; }
+                // An award with no start date (WAS) does not need the QSO's date at all.
+                if (s.Start.Length > 0)
+                {
+                    if (string.IsNullOrEmpty(q.Date) || q.Date.Length < 8) { noDate++; continue; }
+                    if (string.CompareOrdinal(q.Date, s.Start) < 0) { early++; continue; }
+                }
                 if (s.CurrentOnly && q.DeletedEntity) { deleted++; continue; }
 
                 var part = parts[key];
-                bool confirmed = s.LotwOnly ? (q.Lotw || q.Granted) : (q.Lotw || q.Paper || q.Granted);
-                part.Qsos[q.Entity] = part.QsosOf(q.Entity) + 1;
-                if (confirmed) part.ConfirmedQsos[q.Entity] = part.ConfirmedQsosOf(q.Entity) + 1;
-                if (confirmed) part.Confirmed.Add(q.Entity);
+                // "Granted" is the ARRL's DXCC credit: it says nothing for WAS.
+                bool granted = q.Granted && !s.States;
+                bool confirmed = s.LotwOnly ? (q.Lotw || granted) : (q.Lotw || q.Paper || granted);
+                part.Qsos[unit] = part.QsosOf(unit) + 1;
+                if (confirmed) part.ConfirmedQsos[unit] = part.ConfirmedQsosOf(unit) + 1;
+                if (confirmed) part.Confirmed.Add(unit);
                 if (confirmed) part.ConfirmedList.Add(q);
                 else
                 {
-                    part.WorkedNotConfirmed.Add(q.Entity);
-                    if (s.LotwOnly && q.Paper) part.PaperOnly.Add(q.Entity);
+                    part.WorkedNotConfirmed.Add(unit);
+                    if (s.LotwOnly && q.Paper) part.PaperOnly.Add(unit);
                 }
             }
 
@@ -285,18 +441,18 @@ namespace HolyLogger
 
             // What was left out, so the numbers above can be believed.
             if (early > 0) r.Notes.Add(Qsos(early) + " from before " + s.StartText + " " + DoNot(early) + " count.");
-            if (sat > 0) r.Notes.Add(Qsos(sat) + " through a satellite " + DoNot(sat) + " count here (" + (sat == 1 ? "it counts" : "they count") + " for DXCC Satellite).");
+            if (sat > 0) r.Notes.Add(Qsos(sat) + " through a satellite " + DoNot(sat) + " count here (" + (sat == 1 ? "it counts" : "they count") + " for " + r.Family + " Satellite).");
             if (abroad > 0) r.Notes.Add(Qsos(abroad) + " made from another country " + DoNot(abroad) + " count. "
                                         + "All QSOs must be made from " + (string.IsNullOrEmpty(homeName) ? "one country" : homeName) + ".");
             if (deleted > 0) r.Notes.Add(Qsos(deleted) + " with deleted countries " + DoNot(deleted) + " count for this award.");
-            if (otherMode > 0 && s.Kind == Kind.Mode)
+            if (otherMode > 0 && s.Kind == Kind.Mode && !s.States)
                 r.Notes.Add(Qsos(otherMode) + " in SSTV or other picture modes, or with no mode, " + IsNot(otherMode) + " counted: "
                             + "the ARRL rules do not say if those are Phone or Digital.");
             if (noDate > 0) r.Notes.Add(Qsos(noDate) + " with no date " + IsNot(noDate) + " counted.");
-            if (sixty > 0 && (s.Kind == Kind.Any || s.Kind == Kind.Mode)) r.Notes.Add(Qsos(sixty) + " on 60 m " + DoNot(sixty) + " count for DXCC.");
+            if (sixty > 0 && (s.Kind == Kind.Any || s.Kind == Kind.Mode)) r.Notes.Add(Qsos(sixty) + " on 60 m " + DoNot(sixty) + " count for " + r.Family + ".");
             int paperOnly = r.Parts.Sum(p => p.PaperOnly.Count);
             if (paperOnly > 0)
-                r.Notes.Add((r.Parts.Count == 1 ? "" : "Altogether ") + Countries(paperOnly)
+                r.Notes.Add((r.Parts.Count == 1 ? "" : "Altogether ") + (s.States ? StatesAre(paperOnly) : Countries(paperOnly))
                             + " confirmed by paper card only: this award takes LoTW only.");
             if (s.DeletedUnstated)
             {
@@ -312,5 +468,6 @@ namespace HolyLogger
         private static string DoNot(int n) => n == 1 ? "does not" : "do not";
         private static string IsNot(int n) => n == 1 ? "is not" : "are not";
         private static string Countries(int n) => n == 1 ? "1 country is" : n + " countries are";
+        private static string StatesAre(int n) => n == 1 ? "1 state is" : n + " states are";
     }
 }

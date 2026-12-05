@@ -2112,6 +2112,7 @@ namespace HolyLogger
             LB_LeftView.Visibility = show ? Visibility.Visible : Visibility.Hidden;
             // ...and in its place, the map of the clicked certificate's QSOs (ShowCertMap).
             if (CertMapPanel != null) CertMapPanel.Visibility = show ? Visibility.Collapsed : Visibility.Visible;
+            if (CertMapTitle != null) CertMapTitle.Visibility = show ? Visibility.Collapsed : Visibility.Visible;
         }
 
         // ---- the folders' order: the user drags a tab sideways to move it (his request, 2026-12-05) ----
@@ -5615,7 +5616,9 @@ namespace HolyLogger
                     Country = (ExtractAdifField(rec, "country") ?? string.Empty).Trim(),
                     Continent = (ExtractAdifField(rec, "cont") ?? string.Empty).Trim(),
                     CqZone = (ExtractAdifField(rec, "cqz") ?? string.Empty).Trim(),
-                    ItuZone = (ExtractAdifField(rec, "ituz") ?? string.Empty).Trim()
+                    ItuZone = (ExtractAdifField(rec, "ituz") ?? string.Empty).Trim(),
+                    // The worked station's state, saved into the QSO: Worked All States counts by it.
+                    State = (ExtractAdifField(rec, "state") ?? string.Empty).Trim()
                 });
 
                 // Report every so often, not every record: marshaling to the UI thread on all ~6,000

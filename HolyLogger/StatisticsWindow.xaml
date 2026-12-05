@@ -103,6 +103,13 @@
                             <TextBlock x:Name="TB_OneCountryName" FontSize="16" FontWeight="Bold"
                                        VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}"/>
                         </StackPanel>
+                        <!-- The name over the certificate's map (see CertMapPanel). It stands where the
+                             QSO/DXCC tabs stand on the other folders, its top on the tabs' top line - the
+                             same line as the top of the source folders opposite (his red line, 2026-12-05). -->
+                        <TextBlock x:Name="CertMapTitle" Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="2"
+                                   Margin="2,2,0,0" VerticalAlignment="Top" HorizontalAlignment="Left"
+                                   FontSize="16" FontWeight="Bold" TextTrimming="CharacterEllipsis"
+                                   Foreground="{DynamicResource AccentBrush}" Visibility="Collapsed"/>
                         <ListBox x:Name="LB_LeftView" Grid.Row="1" Grid.Column="0" Panel.ZIndex="1" Margin="0,6,0,0"
                                  BorderThickness="0" Background="Transparent" ClipToBounds="False"
                                  SelectionChanged="LB_LeftView_SelectionChanged">
@@ -219,8 +226,6 @@
                 <StackPanel x:Name="CertMapPanel" Grid.Row="1" Grid.Column="0" Margin="14,0,12,8" Visibility="Collapsed"
                            Width="{Binding ActualWidth, ElementName=LeftPageBorder}"
                            TextElement.FontSize="16" TextElement.Foreground="{DynamicResource TextBrush}">
-                    <TextBlock x:Name="CertMapTitle" FontWeight="Bold" TextWrapping="Wrap"
-                               Margin="2,6,2,6" Foreground="{DynamicResource AccentBrush}"/>
                     <Image x:Name="CertMapImage" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"/>
                     <WrapPanel x:Name="CertMapLegend" Margin="2,8,2,0"/>
                 </StackPanel>

@@ -65,8 +65,26 @@ namespace HolyLogger
             string keep = _certShown != null ? _certShown.Id : null;
             LB_Certificates.SelectionChanged -= LB_Certificates_SelectionChanged;
             LB_Certificates.Items.Clear();
+            string family = null;
             foreach (var r in _certResults)
             {
+                // A heading over each family of certificates. It cannot be clicked or selected.
+                if (r.Family != family)
+                {
+                    family = r.Family;
+                    LB_Certificates.Items.Add(new ListBoxItem
+                    {
+                        Content = new TextBlock
+                        {
+                            Text = family == "WAS" ? "WAS - Worked All States" : family,
+                            FontWeight = FontWeights.Bold,
+                            Foreground = (Brush)FindResource("AccentBrush"),
+                        },
+                        IsHitTestVisible = false,
+                        Focusable = false,
+                        Margin = new Thickness(0, LB_Certificates.Items.Count == 0 ? 0 : 10, 0, 0),
+                    });
+                }
                 var row = new DockPanel { LastChildFill = true };
                 var status = new TextBlock
                 {
@@ -83,7 +101,8 @@ namespace HolyLogger
                 LB_Certificates.Items.Add(item);
                 if (r.Id == keep) LB_Certificates.SelectedItem = item;
             }
-            if (LB_Certificates.SelectedIndex < 0 && LB_Certificates.Items.Count > 0) LB_Certificates.SelectedIndex = 0;
+            if (LB_Certificates.SelectedIndex < 0)
+                LB_Certificates.SelectedItem = LB_Certificates.Items.Cast<ListBoxItem>().FirstOrDefault(i => i.Tag is CertResult);
             LB_Certificates.SelectionChanged += LB_Certificates_SelectionChanged;
             ShowSelectedCert();
         }
@@ -132,6 +151,8 @@ namespace HolyLogger
                     DeletedEntity = IsDeletedEntityCode(code),
                     Band = NormalizeBand(q.Band),
                     Mode = q.Mode,
+                    State = q.State,
+                    UsEntity = ArrlCertificates.UsEntityOf(code, EntityNameOf(code)),
                     Date = q.Date,
                     Satellite = string.Equals((q.PROP_MODE ?? "").Trim(), "SAT", StringComparison.OrdinalIgnoreCase)
                                 || !string.IsNullOrWhiteSpace(q.SAT_NAME),
@@ -216,8 +237,8 @@ namespace HolyLogger
             else if (single)
             {
                 var one = r.Parts[0];
-                answer = r.Qualifies ? "You qualify: " + one.Confirmed.Count + " countries confirmed."
-                                     : "Not yet: " + one.Confirmed.Count + " of " + one.Needed + " countries confirmed, "
+                answer = r.Qualifies ? "You qualify: " + one.Confirmed.Count + " " + r.Units + " confirmed."
+                                     : "Not yet: " + one.Confirmed.Count + " of " + one.Needed + " " + r.Units + " confirmed, "
                                        + (one.Needed - one.Confirmed.Count) + " more needed.";
             }
             else
@@ -236,7 +257,7 @@ namespace HolyLogger
             if (single)
             {
                 var one = r.Parts[0];
-                head.Children.Add(Bar(one.Confirmed.Count, one.WorkedNotConfirmed.Count, one.Needed, "countries",
+                head.Children.Add(Bar(one.Confirmed.Count, one.WorkedNotConfirmed.Count, one.Needed, r.Units,
                                       () => OpenConfirmedInWorkshop(one.ConfirmedList, r.Name + ", confirmed")));
             }
             else if (r.IsPoints)
@@ -252,7 +273,7 @@ namespace HolyLogger
             {
                 var all = new CheckBox
                 {
-                    Content = "Show complete countries too",
+                    Content = "Show complete " + r.Units + " too",
                     IsChecked = _certShowAll,
                     FontSize = 16,
                     VerticalAlignment = VerticalAlignment.Center,
@@ -288,7 +309,7 @@ namespace HolyLogger
         private LatLng? _certHome;                       // the middle of the map
         private readonly Dictionary<int, LatLng?> _entityCentres = new Dictionary<int, LatLng?>();
         private static readonly string[] MapBandOrder =
-            { "160", "80", "60", "40", "30", "20", "17", "15", "12", "10", "6", "2", "70cm", "23cm", "13cm", "3cm" };
+            { "160", "80", "60", "40", "30", "20", "17", "15", "12", "10", "6", "2", "1.25", "70cm", "23cm", "13cm", "3cm" };
         private static readonly Pen MapRimPen = FrozenPen("#2A607A", 1.5);
         private static readonly Pen MapDotPen = FrozenPen("#202020", 0.6);
         private static readonly Pen MapHomePen = FrozenPen("#000000", 2);
@@ -335,7 +356,13 @@ namespace HolyLogger
         {
             if (CertMapImage == null || r == null) return;
             const double size = 480;                     // drawn at twice this, shown smooth
-            LatLng home = _certHome ?? new LatLng { Lat = 0, Long = 0 };
+            LatLng station = _certHome ?? new LatLng { Lat = 0, Long = 0 };
+            // WORKED ALL STATES gets a closer look: seen from most stations the whole USA is a
+            // thumbnail on a map of the world, and 50 states cannot be told apart in it. So the map is
+            // of North America - its middle and reach chosen so that Alaska, Hawaii, Maine and Florida
+            // are all inside - and the station is marked only if it happens to be on it.
+            LatLng home = r.States ? new LatLng { Lat = 45, Long = -115 } : station;
+            double rim = r.States ? 45 : 180;
 
             // What to mark: band by band at each country's centre, and each locator square with a band.
             var atCentre = new Dictionary<int, List<string>>();
@@ -351,27 +378,36 @@ namespace HolyLogger
                         atLocator.Add(loc.Trim().Substring(0, 4).ToUpperInvariant() + "|" + band);
                     else
                     {
-                        if (!atCentre.TryGetValue(c.Entity, out var list)) atCentre[c.Entity] = list = new List<string>();
+                        int unit = r.UnitOf(c);
+                        if (!atCentre.TryGetValue(unit, out var list)) atCentre[unit] = list = new List<string>();
                         if (!list.Contains(band)) list.Add(band);
                     }
                 }
             int Order(string band) { int i = Array.IndexOf(MapBandOrder, band); return i < 0 ? MapBandOrder.Length : i; }
             // The band's own colour, as the cluster and the log show it. A bare number is said with its
             // "m": the colour table knows 2 m only by that name.
-            Brush BandBrush(string band) => MainWindow.GetBandBrush(band.Length > 0 && band.All(char.IsDigit) ? band + "m" : band);
+            Brush BandBrush(string band) => MainWindow.GetBandBrush(band.Length > 0 && char.IsDigit(band[band.Length - 1]) ? band + "m" : band);
 
+            bool stationShown;
             var drawing = new DrawingGroup();
             using (DrawingContext dc = drawing.Open())
             {
-                try { dc.DrawImage(PolarMapPainter.Map(home.Lat, home.Long, (int)size * 2), new Rect(0, 0, size, size)); }
+                try { dc.DrawImage(PolarMapPainter.Map(home.Lat, home.Long, (int)size * 2, rim), new Rect(0, 0, size, size)); }
                 catch (Exception swallowed) { Log.Swallow(swallowed); }
                 dc.DrawEllipse(null, MapRimPen, new Point(size / 2, size / 2), size / 2 - 0.75, size / 2 - 0.75);
 
                 foreach (var kv in atCentre)
                 {
-                    LatLng? centre = EntityCentre(kv.Key);
+                    LatLng? centre;
+                    if (r.States)
+                    {
+                        ArrlCertificates.StateCentre(kv.Key, out double sLat, out double sLon);
+                        centre = new LatLng { Lat = sLat, Long = sLon };
+                    }
+                    else centre = EntityCentre(kv.Key);
                     if (centre == null) continue;
-                    Point p = PolarMapPainter.Project(centre.Value.Lat, centre.Value.Long, home.Lat, home.Long, size);
+                    Point p = PolarMapPainter.Project(centre.Value.Lat, centre.Value.Long, home.Lat, home.Long, size, rim);
+                    if (!PolarMapPainter.Inside(p, size)) continue;
                     var list = kv.Value.OrderBy(Order).ToList();
                     for (int i = 0; i < list.Count; i++)
                     {
@@ -387,13 +423,20 @@ namespace HolyLogger
                 foreach (string key in atLocator.OrderBy(k => Order(k.Substring(5))))
                 {
                     LatLng ll = MaidenheadLocator.LocatorToLatLng(key.Substring(0, 4));
-                    Point p = PolarMapPainter.Project(ll.Lat, ll.Long, home.Lat, home.Long, size);
+                    Point p = PolarMapPainter.Project(ll.Lat, ll.Long, home.Lat, home.Long, size, rim);
+                    if (!PolarMapPainter.Inside(p, size)) continue;
                     dc.DrawEllipse(BandBrush(key.Substring(5)), MapDotPen, p, 2.5, 2.5);
                 }
 
-                // The station itself: a cross in the middle.
-                dc.DrawLine(MapHomePen, new Point(size / 2 - 6, size / 2), new Point(size / 2 + 6, size / 2));
-                dc.DrawLine(MapHomePen, new Point(size / 2, size / 2 - 6), new Point(size / 2, size / 2 + 6));
+                // The station itself: a cross - in the middle of the world map; on the closer map only
+                // if the station is inside it.
+                Point me = PolarMapPainter.Project(station.Lat, station.Long, home.Lat, home.Long, size, rim);
+                stationShown = PolarMapPainter.Inside(me, size);
+                if (stationShown)
+                {
+                    dc.DrawLine(MapHomePen, new Point(me.X - 6, me.Y), new Point(me.X + 6, me.Y));
+                    dc.DrawLine(MapHomePen, new Point(me.X, me.Y - 6), new Point(me.X, me.Y + 6));
+                }
             }
             drawing.Freeze();
             CertMapImage.Source = new DrawingImage(drawing);
@@ -416,10 +459,13 @@ namespace HolyLogger
                 });
                 CertMapLegend.Children.Add(item);
             }
-            var you = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 14, 2) };
-            you.Children.Add(new TextBlock { Text = "+", FontWeight = FontWeights.Bold, VerticalAlignment = VerticalAlignment.Center });
-            you.Children.Add(new TextBlock { Text = "Your station", Margin = new Thickness(4, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center });
-            CertMapLegend.Children.Add(you);
+            if (stationShown)
+            {
+                var you = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 14, 2) };
+                you.Children.Add(new TextBlock { Text = "+", FontWeight = FontWeights.Bold, VerticalAlignment = VerticalAlignment.Center });
+                you.Children.Add(new TextBlock { Text = "Your station", Margin = new Thickness(4, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center });
+                CertMapLegend.Children.Add(you);
+            }
         }
 
         // A bar of three parts. Grows past "needed" when more than that is confirmed or waiting.
@@ -487,8 +533,9 @@ namespace HolyLogger
         {
             EnsureEntityTable();
             // Every current country, plus any other country this certificate's QSOs reached (a deleted
-            // one, where the certificate counts those).
-            var codes = new HashSet<int>(_activeCodes);
+            // one, where the certificate counts those). For Worked All States: the 50 states.
+            var codes = r.States ? new HashSet<int>(Enumerable.Range(1, ArrlCertificates.StateCount))
+                                 : new HashSet<int>(_activeCodes);
             foreach (var p in r.Parts) codes.UnionWith(p.Qsos.Keys);
 
             var rows = new List<CertRow>();
@@ -519,16 +566,18 @@ namespace HolyLogger
                     }
                 }
                 if (!single && gaps == 0 && !_certShowAll) continue;
-                string name = EntityNameOf(code);
-                rows.Add(new CertRow { Country = name, Qsos = qsos, Cells = cells, Gaps = gaps, Flag = FlagOrNull(name),
+                string name = r.States ? ArrlCertificates.StateName(code) : EntityNameOf(code);
+                rows.Add(new CertRow { Country = name, Qsos = qsos, Cells = cells, Gaps = gaps, Flag = r.States ? null : FlagOrNull(name),
                                        Crosses = cells.Count(c => c.Rank == 2), Code = code });
             }
 
             CertTable.ItemsSource = null;
             CertTable.Columns.Clear();
             // Every column sorts on a click, but not the flags: a flag is no order (his point, 2026-12-05).
-            CertTable.Columns.Add(new DataGridTemplateColumn { Header = "", CellTemplate = FlagTemplate(), CanUserSort = false, Width = 34 });
-            CertTable.Columns.Add(new DataGridTextColumn { Header = "Country", Binding = new System.Windows.Data.Binding("Country"), MinWidth = 150 });
+            // A state has no flag: no flag column there.
+            if (!r.States)
+                CertTable.Columns.Add(new DataGridTemplateColumn { Header = "", CellTemplate = FlagTemplate(), CanUserSort = false, Width = 34 });
+            CertTable.Columns.Add(new DataGridTextColumn { Header = r.States ? "State" : "Country", Binding = new System.Windows.Data.Binding("Country"), MinWidth = 150 });
             DataGridColumn firstSort;
             if (single)
             {
@@ -568,7 +617,7 @@ namespace HolyLogger
                         FontWeight = FontWeights.Bold,
                         HorizontalAlignment = HorizontalAlignment.Center,
                         Foreground = r.IsPoints ? (Brush)FindResource("AccentBrush") : (p.Done ? CertGreen : CertRed),
-                        ToolTip = p.Confirmed.Count + " countries confirmed" + (r.IsPoints ? "" : " of " + p.Needed + " needed"),
+                        ToolTip = p.Confirmed.Count + " " + r.Units + " confirmed" + (r.IsPoints ? "" : " of " + p.Needed + " needed"),
                     });
                     CertTable.Columns.Add(new DataGridTemplateColumn
                     {
@@ -681,7 +730,8 @@ namespace HolyLogger
             {
                 if (!((s as FrameworkElement)?.DataContext is CertRow row) || _certShown == null || i >= _certShown.Parts.Count) return;
                 var part = _certShown.Parts[i];
-                OpenConfirmedInWorkshop(part.ConfirmedList.Where(q => q.Entity == row.Code),
+                var shown = _certShown;
+                OpenConfirmedInWorkshop(part.ConfirmedList.Where(q => shown.UnitOf(q) == row.Code),
                                         row.Country + ", " + _certShown.Name + ", confirmed");
                 e.Handled = true;
             }));

@@ -31,7 +31,7 @@ namespace HolyLogger
         // The last polar picture made: the same centre and size is asked for again and again (one per
         // certificate clicked), and a picture takes a moment to make.
         private static BitmapSource _lastMap;
-        private static double _lastLat, _lastLon;
+        private static double _lastLat, _lastLon, _lastRim;
         private static int _lastSize;
 
         private const uint Sea = 0xFFB8E8EE;      // the cluster polar map's sea
@@ -40,23 +40,26 @@ namespace HolyLogger
 
         // The world as seen from (lat0, lon0), size x size pixels, the rim touching the edges.
         // Outside the rim is transparent.
-        public static BitmapSource Map(double lat0, double lon0, int size)
+        // rimDeg: how far from the centre the rim is, in degrees of the globe. 180 = the whole world;
+        // a smaller number is a closer look at the part of the world around the centre.
+        public static BitmapSource Map(double lat0, double lon0, int size, double rimDeg = 180)
         {
             lock (_lock)
             {
-                if (_lastMap != null && _lastSize == size && _lastLat == lat0 && _lastLon == lon0) return _lastMap;
+                if (_lastMap != null && _lastSize == size && _lastLat == lat0 && _lastLon == lon0 && _lastRim == rimDeg) return _lastMap;
+                double rim = rimDeg * Math.PI / 180;
                 int[] flat = Flat();
                 var ids = new int[size * size];
                 double r = size / 2.0, phi0 = lat0 * Math.PI / 180, lam0 = lon0 * Math.PI / 180;
                 double sin0 = Math.Sin(phi0), cos0 = Math.Cos(phi0);
                 for (int py = 0; py < size; py++)
                 {
-                    double y = (r - (py + 0.5)) / r * Math.PI;          // north is up
+                    double y = (r - (py + 0.5)) / r * rim;              // north is up
                     for (int px = 0; px < size; px++)
                     {
-                        double x = ((px + 0.5) - r) / r * Math.PI;
+                        double x = ((px + 0.5) - r) / r * rim;
                         double c = Math.Sqrt(x * x + y * y);            // the distance, as an angle
-                        if (c > Math.PI) { ids[py * size + px] = -1; continue; }
+                        if (c > rim) { ids[py * size + px] = -1; continue; }
                         double lat, lon;
                         if (c < 1e-9) { lat = phi0; lon = lam0; }
                         else
@@ -87,14 +90,16 @@ namespace HolyLogger
 
                 var bmp = BitmapSource.Create(size, size, 96, 96, PixelFormats.Bgra32, null, pixels, size * 4);
                 bmp.Freeze();
-                _lastMap = bmp; _lastLat = lat0; _lastLon = lon0; _lastSize = size;
+                _lastMap = bmp; _lastLat = lat0; _lastLon = lon0; _lastSize = size; _lastRim = rimDeg;
                 return bmp;
             }
         }
 
-        // Where (lat, lon) falls on a map of the given size centred on (lat0, lon0).
-        public static Point Project(double lat, double lon, double lat0, double lon0, double size)
+        // Where (lat, lon) falls on a map of the given size centred on (lat0, lon0). On a closer look
+        // (rimDeg under 180) a far place falls outside the picture: ask Inside.
+        public static Point Project(double lat, double lon, double lat0, double lon0, double size, double rimDeg = 180)
         {
+            double rim = rimDeg * Math.PI / 180;
             double phi = lat * Math.PI / 180, phi0 = lat0 * Math.PI / 180, dl = (lon - lon0) * Math.PI / 180;
             double cosc = Math.Sin(phi0) * Math.Sin(phi) + Math.Cos(phi0) * Math.Cos(phi) * Math.Cos(dl);
             double c = Math.Acos(Math.Max(-1, Math.Min(1, cosc)));
@@ -103,7 +108,14 @@ namespace HolyLogger
             double x = k * Math.Cos(phi) * Math.Sin(dl);
             double y = k * (Math.Cos(phi0) * Math.Sin(phi) - Math.Sin(phi0) * Math.Cos(phi) * Math.Cos(dl));
             double r = size / 2;
-            return new Point(r + x / Math.PI * r, r - y / Math.PI * r);
+            return new Point(r + x / rim * r, r - y / rim * r);
+        }
+
+        // Is the point inside the round map of that size?
+        public static bool Inside(Point p, double size)
+        {
+            double r = size / 2, dx = p.X - r, dy = p.Y - r;
+            return dx * dx + dy * dy <= r * r;
         }
 
         // The flat picture: every country painted in its own number, hard-edged (no blending, or a

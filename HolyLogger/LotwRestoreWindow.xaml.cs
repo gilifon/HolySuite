@@ -376,6 +376,7 @@ namespace HolyLogger
                 CQZone = (c.CqZone ?? "").Trim(),
                 ITUZone = (c.ItuZone ?? "").Trim(),
                 DXLocator = (c.Grid ?? "").Trim().ToUpperInvariant(),
+                State = (c.State ?? "").Trim().ToUpperInvariant(),
                 Comment = "Restored from " + SourceName,
             };
         }
