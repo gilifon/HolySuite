@@ -749,6 +749,9 @@
     <Setting Name="ClusterAlertCallsignModes" Type="System.String" Scope="User">
       <Value Profile="(Default)" />
     </Setting>
+    <Setting Name="ClusterAlertDxpedition" Type="System.Boolean" Scope="User">
+      <Value Profile="(Default)">False</Value>
+    </Setting>
     <Setting Name="ClusterAlertModes" Type="System.String" Scope="User">
       <Value Profile="(Default)" />
     </Setting>

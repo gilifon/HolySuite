@@ -311,14 +311,26 @@ namespace HolyLogger
             clusterColumnHeaderStyle.Setters.Add(new Setter(Control.TemplateProperty, headerTemplate));
             spotsGrid.ColumnHeaderStyle = clusterColumnHeaderStyle;
 
-            // DX column
+            // DX column. The callsign sits inside a border that is drawn only for a DXpedition - a
+            // yellow frame round the callsign itself, the way HolyCluster marks them (user,
+            // 2026-12-05). It is drawn whether or not DXpeditions are being alerted on: the feed says
+            // this station is one, and that is worth seeing on its own.
             var dxColumnTemplate = new DataTemplate();
+            var dxFrameFactory = new FrameworkElementFactory(typeof(Border));
+            dxFrameFactory.SetBinding(Border.BorderBrushProperty, new System.Windows.Data.Binding("DxpeditionBrush"));
+            dxFrameFactory.SetBinding(Border.BorderThicknessProperty, new System.Windows.Data.Binding("DxpeditionThickness"));
+            dxFrameFactory.SetValue(Border.CornerRadiusProperty, new CornerRadius(2));
+            dxFrameFactory.SetValue(Border.PaddingProperty, new Thickness(2, 0, 2, 0));
+            dxFrameFactory.SetValue(Border.HorizontalAlignmentProperty, HorizontalAlignment.Left);
+            dxFrameFactory.SetValue(Border.VerticalAlignmentProperty, VerticalAlignment.Center);
+
             var dxTextBlockFactory = new FrameworkElementFactory(typeof(TextBlock));
             dxTextBlockFactory.SetBinding(TextBlock.TextProperty, new System.Windows.Data.Binding("DXCallsign"));
             dxTextBlockFactory.SetBinding(TextBlock.FontWeightProperty, new System.Windows.Data.Binding("DXFontWeight"));
             dxTextBlockFactory.SetBinding(TextBlock.ForegroundProperty, new System.Windows.Data.Binding("DXForeground"));
             dxTextBlockFactory.SetBinding(TextBlock.BackgroundProperty, new System.Windows.Data.Binding("DXBackground"));
-            dxColumnTemplate.VisualTree = dxTextBlockFactory;
+            dxFrameFactory.AppendChild(dxTextBlockFactory);
+            dxColumnTemplate.VisualTree = dxFrameFactory;
             var dxHeaderStyle = new Style(typeof(DataGridColumnHeader), clusterColumnHeaderStyle);
             dxHeaderStyle.Setters.Add(new Setter(Control.HorizontalContentAlignmentProperty, HorizontalAlignment.Center));
             dxHeaderStyle = HeaderStyleWithTip(dxHeaderStyle, "The station that was spotted.");

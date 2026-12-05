@@ -190,6 +190,16 @@ namespace HolyLogger
             public Brush RowBorderBrush => IsAlertCallsign ? AlertRowBorderBrush : Brushes.Transparent;
             public Thickness RowBorderThickness => IsAlertCallsign ? new Thickness(2) : new Thickness(0);
 
+            // A DXPEDITION, as the feed itself says (its "is_dxpedition" flag). HolyCluster puts a
+            // yellow frame round the callsign of such a spot and so do we - it is a fact about the
+            // station, shown whether or not DXpeditions are being alerted on.
+            public bool IsDxpedition { get; set; }
+
+            static readonly Brush DxpeditionBorderBrush = MakeFrozenBrush(Color.FromRgb(0xFF, 0xC1, 0x07));
+
+            public Brush DxpeditionBrush => IsDxpedition ? DxpeditionBorderBrush : Brushes.Transparent;
+            public Thickness DxpeditionThickness => IsDxpedition ? new Thickness(2) : new Thickness(0);
+
             private bool _isOnFrequency;
             public bool IsOnFrequency
             {

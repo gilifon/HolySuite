@@ -43,6 +43,9 @@ namespace HolyLogger
 
             GRD_Calls.ItemsSource = _calls;
             BuildModeBoxes();
+
+            // Set before the handler can fire, so filling the box in does not count as a change.
+            if (_main != null) CHK_Dxpedition.IsChecked = _main.ClusterAlertOnDxpeditions;
             // Covers the Delete key and the row the user removes with it; typed edits come through
             // Calls_CellEditEnding, which fires before the item is in the collection. A removal can
             // also take the blank line away, so one is put back.
@@ -413,6 +416,13 @@ namespace HolyLogger
                 cell.Children.Add(box);
                 PNL_Modes.Children.Add(cell);
             }
+        }
+
+        // Saved the moment it is clicked, like the mode boxes beside it.
+        private void ChkDxpedition_Changed(object sender, RoutedEventArgs e)
+        {
+            if (_loading || _main == null) return;
+            _main.SetClusterAlertOnDxpeditions(CHK_Dxpedition.IsChecked == true);
         }
 
         private void SaveModes()

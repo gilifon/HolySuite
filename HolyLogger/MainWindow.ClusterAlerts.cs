@@ -141,7 +141,8 @@ namespace HolyLogger
 
             // Callsigns and ticked modes alike (user, 2026-10-26): a bell reading 0 while CW is ticked
             // under Mode alert says nothing is watched, which is not so.
-            int count = GetClusterAlertCallSet().Count + GetClusterAlertModes().Count;
+            int count = GetClusterAlertCallSet().Count + GetClusterAlertModes().Count
+                        + (ClusterAlertOnDxpeditions ? 1 : 0);
             clusterAlertsCountText.Text = count.ToString(CultureInfo.InvariantCulture);
 
             // The bell's body is thirteen pixels across at its widest, so two digits at the one-digit
@@ -453,8 +454,10 @@ namespace HolyLogger
         //
         // A watched callsign asking for one mode counts on that mode only; on any other it is an
         // ordinary spot the table's own filters deal with, exactly as if it had never been watched.
-        private bool IsClusterAlertSpot(string callsign, string mode)
+        private bool IsClusterAlertSpot(string callsign, string mode, bool isDxpedition)
         {
+            if (isDxpedition && ClusterAlertOnDxpeditions) return true;
+
             if (IsClusterAlertCallsign(callsign))
             {
                 string wanted = ClusterAlertCallMode(callsign);
@@ -464,6 +467,27 @@ namespace HolyLogger
             }
 
             return IsClusterAlertMode(mode);
+        }
+
+        // ── Alerts: every DXpedition ──────────────────────────────────────────────────
+        // One tick in the Alerts window (user, 2026-12-05). The feed marks DXpedition spots itself, so
+        // the operator does not have to know in advance which callsign is on the air this week: ticked,
+        // every such spot is treated like a watched callsign - it rings, it is framed and sorted to the
+        // top, and it reaches him whatever band or mode the table is filtering by. The yellow frame
+        // round a DXpedition's callsign is not this tick: that is shown either way.
+        internal bool ClusterAlertOnDxpeditions
+        {
+            get { return Properties.Settings.Default.ClusterAlertDxpedition; }
+        }
+
+        internal void SetClusterAlertOnDxpeditions(bool on)
+        {
+            if (Properties.Settings.Default.ClusterAlertDxpedition == on) return;
+            Properties.Settings.Default.ClusterAlertDxpedition = on;
+            try { Properties.Settings.Default.Save(); } catch (System.Exception swallowed) { Log.Swallow(swallowed); }
+
+            RemarkClusterAlertSpots();
+            UpdateClusterAlertsCount();   // the bell counts this tick too
         }
 
         // The radio's frequency as the log shows it, in MHz; 0 when there is none.
@@ -489,7 +513,8 @@ namespace HolyLogger
 
         private bool HasClusterAlerts()
         {
-            return GetClusterAlertCallSet().Count > 0 || GetClusterAlertModes().Count > 0;
+            return GetClusterAlertCallSet().Count > 0 || GetClusterAlertModes().Count > 0
+                   || ClusterAlertOnDxpeditions;
         }
 
         // The whole spot buffer is re-marked, so a change made now also catches the spots that
@@ -498,7 +523,7 @@ namespace HolyLogger
         {
             if (clusterAllSpots != null)
                 foreach (var spot in clusterAllSpots)
-                    spot.IsAlertCallsign = IsClusterAlertSpot(spot.DXCallsign, spot.Mode);
+                    spot.IsAlertCallsign = IsClusterAlertSpot(spot.DXCallsign, spot.Mode, spot.IsDxpedition);
             RefreshClusterVisibleSpots();
         }
 

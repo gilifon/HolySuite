@@ -320,6 +320,11 @@ namespace HolyLogger
                     // "type" at all, so no tag means telnet. Kept as one of the four lowercase
                     // names the Spot Source settings frame stores.
                     string spotSource = ClusterBands.NormalizeClusterSpotSource((string)spotToken["type"]);
+                    // The feed says itself which spots are DXpeditions ("is_dxpedition"), so nothing
+                    // here has to keep a list of them or guess from a callsign.
+                    bool isDxpedition = spotToken["is_dxpedition"] != null
+                                        && spotToken["is_dxpedition"].Type == JTokenType.Boolean
+                                        && (bool)spotToken["is_dxpedition"];
                     string dxLocator = ExtractClusterSpotLocator(spotToken, comment);
 
                     double? dxLat = null;
@@ -405,7 +410,8 @@ namespace HolyLogger
                         IsNeededCountry = IsNeededCountry(dx, workedCountries),
                         IsUnconfirmedCountry = IsUnconfirmedCountry(dx, workedCountries, confirmedEntities),
                         IsLotwUser = LotwUserService.IsLotwUser(dx),
-                        IsAlertCallsign = IsClusterAlertSpot(dx, mode),
+                        IsDxpedition = isDxpedition,
+                        IsAlertCallsign = IsClusterAlertSpot(dx, mode, isDxpedition),
                         SpotKey = key
                     };
 
