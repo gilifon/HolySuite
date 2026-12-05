@@ -2779,6 +2779,18 @@
                         </DataTemplate>
                     </DataGridTemplateColumn.CellTemplate>
                 </DataGridTemplateColumn>
+                <!-- ADIF CREDIT_GRANTED: the awards the ARRL has granted for this QSO (e.g. DXCC:CW),
+                     filled by Statistics > Get All ARRL Granted DXCC or carried in by an import. The same
+                     field the Log Workshop shows as "DXCC Credit". Appended at the far right like every
+                     new column. Blank when nothing was granted. -->
+                <DataGridTemplateColumn Header="Granted" IsReadOnly="True" SortMemberPath="CreditGranted" Width="Auto">
+                    <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate>
+                            <TextBlock Text="{Binding CreditGranted}" HorizontalAlignment="Left" Padding="5,0,5,0"
+                                       ToolTip="{Binding CreditGranted}"/>
+                        </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
             </DataGrid.Columns>
         </DataGrid>
 

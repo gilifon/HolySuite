@@ -2268,8 +2268,20 @@ namespace HolyLogger
 
             if (lotw != null)
             {
-                bool wantConfirmed = lotw == LotwConfirmed;
-                results = results.Where(q => (q.LotwQslRcvd == 1) == wantConfirmed);
+                // GRANTED IS NOT A THIRD KIND OF CONFIRMATION, it is what the ARRL did with one: the
+                // QSO was sent in for an award and credited. It lives in the LoTW list because that is
+                // where the credit comes from, and because an operator looking at his LoTW column is
+                // asking exactly this question - which of these have already counted for DXCC.
+                //
+                // Read the same way the certificate tables read it, through ArrlCertificates, so the
+                // Workshop and Statistics can never come to disagree about what "granted" means.
+                if (lotw == LotwGranted)
+                    results = results.Where(q => ArrlCertificates.HasDxccCredit(q.CreditGranted));
+                else
+                {
+                    bool wantConfirmed = lotw == LotwConfirmed;
+                    results = results.Where(q => (q.LotwQslRcvd == 1) == wantConfirmed);
+                }
             }
 
             // The rest of the QSO's fields - all "contains" matches, like Locator / Square / Comment.
@@ -2509,8 +2521,12 @@ namespace HolyLogger
 
             // Fixed choices, not values found in the log: "not confirmed" has to be offerable even when
             // every QSO happens to be confirmed, and the other way round.
-            foreach (var cb in new[] { CB_Lotw, CB_Qrz, CB_Eqsl, CB_Clublog, CB_Paper })
+            foreach (var cb in new[] { CB_Qrz, CB_Eqsl, CB_Clublog, CB_Paper })
                 SetItems(cb, new List<string> { AnyItem, LotwConfirmed, LotwNotConfirmed });
+
+            // LoTW has a third answer the others cannot have: the ARRL granted the QSO towards an
+            // award. Only LoTW carries that back (CREDIT_GRANTED), so only this list offers it.
+            SetItems(CB_Lotw, new List<string> { AnyItem, LotwConfirmed, LotwNotConfirmed, LotwGranted });
 
             // Fixed choices for the same reason: "Waiting" has to be offerable on a log where nothing
             // is waiting today.
@@ -2526,6 +2542,11 @@ namespace HolyLogger
 
         private const string LotwConfirmed = "Confirmed";
         private const string LotwNotConfirmed = "Not confirmed";
+
+        // The ARRL has credited this QSO towards an award (ADIF CREDIT_GRANTED), which is a step
+        // beyond being confirmed: confirmed is what the other station did, granted is what the ARRL
+        // did with it afterwards.
+        private const string LotwGranted = "Granted";
 
         // The three upload states, in the words the operator sees. "Not sent" is the queue-cleared
         // state: it was waiting, it was taken out, and it never went anywhere.

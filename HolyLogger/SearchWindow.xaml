@@ -313,7 +313,7 @@
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,16,0">
                       <TextBlock Text="LoTW:" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,6,0"/>
                       <ComboBox x:Name="CB_Lotw" Width="120" FontSize="16" VerticalAlignment="Center" SelectionChanged="Filter_Changed"
-                                ToolTip="Confirmed by the other station in Logbook of The World"/>
+                                ToolTip="Confirmed by the other station in Logbook of The World. Granted = the ARRL credited it towards an award."/>
                     </StackPanel>
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,16,0">
                       <TextBlock Text="QRZ:" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,6,0"/>
