@@ -56,7 +56,11 @@ namespace HolyLogger
 
         private void FillCertificateList()
         {
-            if (_certResults == null) _certResults = ArrlCertificates.Evaluate(CertQsos(out string home), home);
+            if (_certResults == null)
+            {
+                _certResults = ArrlCertificates.Evaluate(CertQsos(out string home), home);
+                _certHome = HomeLatLng(home);
+            }
 
             string keep = _certShown != null ? _certShown.Id : null;
             LB_Certificates.SelectionChanged -= LB_Certificates_SelectionChanged;
@@ -270,6 +274,152 @@ namespace HolyLogger
             // (satellite, 60 m, other modes...) is left out without a word - his decision, 2026-12-05:
             // the report is about what counts. r.Notes still says it, for the tests.
             FillCertTable(r, single);
+            ShowCertMap(r);
+        }
+
+        // ---- the map ----
+        //
+        // WHERE THE CERTIFICATE'S QSOs ARE (his idea, 2026-12-05): a polar map in the place the left
+        // folders leave, the station in the middle, and a dot IN THE BAND'S COLOUR for every confirmed
+        // QSO that counts for the clicked certificate. A QSO with a grid locator is at its locator (one
+        // dot per 4-character square and band); a QSO without one is at the centre of its country, and
+        // there the bands of one country sit in a small ring so that none hides another.
+
+        private LatLng? _certHome;                       // the middle of the map
+        private readonly Dictionary<int, LatLng?> _entityCentres = new Dictionary<int, LatLng?>();
+        private static readonly string[] MapBandOrder =
+            { "160", "80", "60", "40", "30", "20", "17", "15", "12", "10", "6", "2", "70cm", "23cm", "13cm", "3cm" };
+        private static readonly Pen MapRimPen = FrozenPen("#2A607A", 1.5);
+        private static readonly Pen MapDotPen = FrozenPen("#202020", 0.6);
+        private static readonly Pen MapHomePen = FrozenPen("#000000", 2);
+
+        private static Pen FrozenPen(string hex, double thickness)
+        {
+            var pen = new Pen(HexBrushStatic(hex), thickness);
+            pen.Freeze();
+            return pen;
+        }
+
+        // The station: the locator most of the log's QSOs were made from; a log with none uses the
+        // centre of its own country.
+        private LatLng? HomeLatLng(string homeName)
+        {
+            try
+            {
+                string best = _allQsos?.Where(q => q != null && MaidenheadLocator.IsValidLocator(q.MyLocator))
+                                       .GroupBy(q => q.MyLocator.Trim().ToUpperInvariant())
+                                       .OrderByDescending(g => g.Count()).Select(g => g.Key).FirstOrDefault();
+                if (best != null) return MaidenheadLocator.LocatorToLatLng(best);
+                EnsureEntityTable();
+                if (homeName != null && _codeByName.TryGetValue(homeName, out int code)) return EntityCentre(code);
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+            return null;
+        }
+
+        private LatLng? EntityCentre(int code)
+        {
+            if (_entityCentres.TryGetValue(code, out LatLng? known)) return known;
+            LatLng? centre = null;
+            try
+            {
+                string loc = DXCCManager.CountryLookup.Shared.EntityDetails(code)?.Locator;
+                if (MaidenheadLocator.IsValidLocator(loc)) centre = MaidenheadLocator.LocatorToLatLng(loc);
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+            _entityCentres[code] = centre;
+            return centre;
+        }
+
+        private void ShowCertMap(CertResult r)
+        {
+            if (CertMapImage == null || r == null) return;
+            const double size = 480;                     // drawn at twice this, shown smooth
+            LatLng home = _certHome ?? new LatLng { Lat = 0, Long = 0 };
+
+            // What to mark: band by band at each country's centre, and each locator square with a band.
+            var atCentre = new Dictionary<int, List<string>>();
+            var atLocator = new HashSet<string>();
+            var bands = new HashSet<string>();
+            foreach (var part in r.Parts)
+                foreach (var c in part.ConfirmedList)
+                {
+                    string band = c.Band ?? "";
+                    bands.Add(band);
+                    string loc = (c.Source as QSO)?.DXLocator;
+                    if (MaidenheadLocator.IsValidLocator(loc))
+                        atLocator.Add(loc.Trim().Substring(0, 4).ToUpperInvariant() + "|" + band);
+                    else
+                    {
+                        if (!atCentre.TryGetValue(c.Entity, out var list)) atCentre[c.Entity] = list = new List<string>();
+                        if (!list.Contains(band)) list.Add(band);
+                    }
+                }
+            int Order(string band) { int i = Array.IndexOf(MapBandOrder, band); return i < 0 ? MapBandOrder.Length : i; }
+            // The band's own colour, as the cluster and the log show it. A bare number is said with its
+            // "m": the colour table knows 2 m only by that name.
+            Brush BandBrush(string band) => MainWindow.GetBandBrush(band.Length > 0 && band.All(char.IsDigit) ? band + "m" : band);
+
+            var drawing = new DrawingGroup();
+            using (DrawingContext dc = drawing.Open())
+            {
+                try { dc.DrawImage(PolarMapPainter.Map(home.Lat, home.Long, (int)size * 2), new Rect(0, 0, size, size)); }
+                catch (Exception swallowed) { Log.Swallow(swallowed); }
+                dc.DrawEllipse(null, MapRimPen, new Point(size / 2, size / 2), size / 2 - 0.75, size / 2 - 0.75);
+
+                foreach (var kv in atCentre)
+                {
+                    LatLng? centre = EntityCentre(kv.Key);
+                    if (centre == null) continue;
+                    Point p = PolarMapPainter.Project(centre.Value.Lat, centre.Value.Long, home.Lat, home.Long, size);
+                    var list = kv.Value.OrderBy(Order).ToList();
+                    for (int i = 0; i < list.Count; i++)
+                    {
+                        Point at = p;
+                        if (list.Count > 1)
+                        {
+                            double a = 2 * Math.PI * i / list.Count, ring = list.Count <= 4 ? 3.5 : 5.5;
+                            at = new Point(p.X + ring * Math.Sin(a), p.Y - ring * Math.Cos(a));
+                        }
+                        dc.DrawEllipse(BandBrush(list[i]), MapDotPen, at, 3, 3);
+                    }
+                }
+                foreach (string key in atLocator.OrderBy(k => Order(k.Substring(5))))
+                {
+                    LatLng ll = MaidenheadLocator.LocatorToLatLng(key.Substring(0, 4));
+                    Point p = PolarMapPainter.Project(ll.Lat, ll.Long, home.Lat, home.Long, size);
+                    dc.DrawEllipse(BandBrush(key.Substring(5)), MapDotPen, p, 2.5, 2.5);
+                }
+
+                // The station itself: a cross in the middle.
+                dc.DrawLine(MapHomePen, new Point(size / 2 - 6, size / 2), new Point(size / 2 + 6, size / 2));
+                dc.DrawLine(MapHomePen, new Point(size / 2, size / 2 - 6), new Point(size / 2, size / 2 + 6));
+            }
+            drawing.Freeze();
+            CertMapImage.Source = new DrawingImage(drawing);
+            CertMapTitle.Text = r.Name + ": where the confirmed QSOs are";
+
+            // The key: the colour of each band on the map, and the cross.
+            CertMapLegend.Children.Clear();
+            foreach (string band in bands.OrderBy(Order))
+            {
+                var item = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 14, 2) };
+                item.Children.Add(new System.Windows.Shapes.Ellipse
+                {
+                    Width = 12, Height = 12, Fill = BandBrush(band), Stroke = MapDotPen.Brush, StrokeThickness = 0.6,
+                    VerticalAlignment = VerticalAlignment.Center,
+                });
+                item.Children.Add(new TextBlock
+                {
+                    Text = band.EndsWith("cm") ? band.Replace("cm", " cm") : band + " m",
+                    Margin = new Thickness(4, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center,
+                });
+                CertMapLegend.Children.Add(item);
+            }
+            var you = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 14, 2) };
+            you.Children.Add(new TextBlock { Text = "+", FontWeight = FontWeights.Bold, VerticalAlignment = VerticalAlignment.Center });
+            you.Children.Add(new TextBlock { Text = "Your station", Margin = new Thickness(4, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center });
+            CertMapLegend.Children.Add(you);
         }
 
         // A bar of three parts. Grows past "needed" when more than that is confirmed or waiting.

@@ -211,6 +211,19 @@
                      carries a -2 bottom margin and hides the top border directly under it.
                      Left/right margins match the tab strip's own (14 / 12) so the frame and the tabs
                      share an edge. -->
+                <!-- THE CERTIFICATE'S MAP. On the Potential Certificates folder the left page is hidden
+                     (see ShowLeftSide) and this takes its place: a polar map of the world, the station in
+                     the middle, a dot in the band's colour wherever a confirmed QSO of the clicked
+                     certificate is. Its width is tied to the hidden page's, so it can never widen the
+                     column and push the folder tabs sideways. -->
+                <StackPanel x:Name="CertMapPanel" Grid.Row="1" Grid.Column="0" Margin="14,0,12,8" Visibility="Collapsed"
+                           Width="{Binding ActualWidth, ElementName=LeftPageBorder}"
+                           TextElement.FontSize="16" TextElement.Foreground="{DynamicResource TextBrush}">
+                    <TextBlock x:Name="CertMapTitle" FontWeight="Bold" TextWrapping="Wrap"
+                               Margin="2,6,2,6" Foreground="{DynamicResource AccentBrush}"/>
+                    <Image x:Name="CertMapImage" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"/>
+                    <WrapPanel x:Name="CertMapLegend" Margin="2,8,2,0"/>
+                </StackPanel>
                 <Border x:Name="LeftPageBorder" Grid.Row="1" Grid.Column="0" Margin="14,0,12,8"
                         BorderBrush="{DynamicResource AccentBrush}" BorderThickness="1">
                 <ScrollViewer x:Name="SV_LeftContent" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto">
