@@ -157,7 +157,11 @@
                 <ListBox x:Name="LB_Source" Grid.Row="0" Grid.Column="1" Panel.ZIndex="1" Margin="8,6,8,0"
                          VerticalAlignment="Bottom"
                          BorderThickness="0" Background="Transparent" ClipToBounds="False"
-                         SelectionChanged="LB_Source_SelectionChanged">
+                         SelectionChanged="LB_Source_SelectionChanged"
+                         PreviewMouseLeftButtonDown="LB_Source_PreviewMouseLeftButtonDown"
+                         PreviewMouseMove="LB_Source_PreviewMouseMove"
+                         PreviewMouseLeftButtonUp="LB_Source_PreviewMouseLeftButtonUp"
+                         LostMouseCapture="LB_Source_LostMouseCapture">
                     <!-- Plain items host (no ScrollViewer), so the selected tab's 1px overhang is NOT
                          clipped and can cover the page's top border below it. -->
                     <ListBox.Template>
@@ -961,18 +965,91 @@
                                     <ColumnDefinition Width="Auto"/>
                                     <ColumnDefinition Width="*"/>
                                 </Grid.ColumnDefinitions>
-                                <!-- The certificates. Pointing at one shows its report; clicking keeps it. -->
+                                <!-- The certificates. Clicking one shows its report (pointing does nothing). -->
                                 <ListBox x:Name="LB_Certificates" Grid.Column="0" Width="250" FontSize="16"
                                          BorderBrush="{DynamicResource ThemeBorderBrush}" BorderThickness="1"
                                          Background="{DynamicResource PanelBg}" Foreground="{DynamicResource TextBrush}"
                                          ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                                         SelectionChanged="LB_Certificates_SelectionChanged"
-                                         MouseLeave="LB_Certificates_MouseLeave"/>
-                                <ScrollViewer x:Name="SV_CertReport" Grid.Column="1" Margin="14,0,0,0"
-                                              VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                                    <StackPanel x:Name="CertReportPanel" TextElement.FontSize="16"
-                                                TextElement.Foreground="{DynamicResource TextBrush}"/>
-                                </ScrollViewer>
+                                         SelectionChanged="LB_Certificates_SelectionChanged"/>
+                                <!-- The report: what it takes and the answer at the top, a table of the
+                                     countries (or bands) with ticks and crosses filling the rest. The table
+                                     scrolls on its own, so the top stays in view. -->
+                                <DockPanel Grid.Column="1" Margin="14,0,0,0" TextElement.FontSize="16"
+                                           TextElement.Foreground="{DynamicResource TextBrush}">
+                                    <StackPanel x:Name="CertReportHead" DockPanel.Dock="Top"/>
+                                    <DataGrid x:Name="CertTable" Margin="0,8,0,0" FontSize="16"
+                                              AutoGenerateColumns="False" IsReadOnly="True"
+                                              CanUserAddRows="False" CanUserDeleteRows="False"
+                                              CanUserResizeRows="False" CanUserReorderColumns="False"
+                                              HeadersVisibility="Column" SelectionMode="Single"
+                                              GridLinesVisibility="Horizontal"
+                                              HorizontalGridLinesBrush="{DynamicResource GridLine}"
+                                              Background="{DynamicResource PanelBg}"
+                                              RowBackground="{DynamicResource PanelBg}"
+                                              AlternatingRowBackground="{DynamicResource PanelBg}"
+                                              BorderBrush="{DynamicResource ThemeBorderBrush}" BorderThickness="1"
+                                              HorizontalAlignment="Left"
+                                              EnableRowVirtualization="True"
+                                              VirtualizingPanel.IsVirtualizing="True"
+                                              VirtualizingPanel.VirtualizationMode="Recycling"
+                                              Sorting="CertTable_Sorting">
+                                        <!-- Every column sorts on a click, and the sorted one shows a clear
+                                             triangle at its top (up = smallest first, down = largest first). -->
+                                        <DataGrid.ColumnHeaderStyle>
+                                            <Style TargetType="DataGridColumnHeader">
+                                                <Setter Property="Background" Value="{DynamicResource GridHeaderBg}"/>
+                                                <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+                                                <Setter Property="BorderBrush" Value="{DynamicResource ThemeBorderBrush}"/>
+                                                <Setter Property="BorderThickness" Value="0,0,1,1"/>
+                                                <Setter Property="Padding" Value="6,9,6,3"/>
+                                                <Setter Property="HorizontalContentAlignment" Value="Center"/>
+                                                <Setter Property="Cursor" Value="Hand"/>
+                                                <Setter Property="Template">
+                                                    <Setter.Value>
+                                                        <ControlTemplate TargetType="DataGridColumnHeader">
+                                                            <Border Background="{TemplateBinding Background}"
+                                                                    BorderBrush="{TemplateBinding BorderBrush}"
+                                                                    BorderThickness="{TemplateBinding BorderThickness}">
+                                                                <Grid>
+                                                                    <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                                                                      VerticalAlignment="Center"
+                                                                                      Margin="{TemplateBinding Padding}"/>
+                                                                    <Path x:Name="SortArrow" HorizontalAlignment="Center" VerticalAlignment="Top"
+                                                                          Margin="0,1,0,0" Width="10" Height="7" Stretch="Fill"
+                                                                          Fill="{DynamicResource TextBrush}" Data="M 0,1 L 1,0 L 2,1 Z"
+                                                                          Visibility="Collapsed" RenderTransformOrigin="0.5,0.5">
+                                                                        <Path.RenderTransform>
+                                                                            <ScaleTransform ScaleY="1"/>
+                                                                        </Path.RenderTransform>
+                                                                    </Path>
+                                                                </Grid>
+                                                            </Border>
+                                                            <ControlTemplate.Triggers>
+                                                                <Trigger Property="SortDirection" Value="Ascending">
+                                                                    <Setter TargetName="SortArrow" Property="Visibility" Value="Visible"/>
+                                                                </Trigger>
+                                                                <Trigger Property="SortDirection" Value="Descending">
+                                                                    <Setter TargetName="SortArrow" Property="Visibility" Value="Visible"/>
+                                                                    <Setter TargetName="SortArrow" Property="RenderTransform">
+                                                                        <Setter.Value>
+                                                                            <ScaleTransform ScaleY="-1"/>
+                                                                        </Setter.Value>
+                                                                    </Setter>
+                                                                </Trigger>
+                                                            </ControlTemplate.Triggers>
+                                                        </ControlTemplate>
+                                                    </Setter.Value>
+                                                </Setter>
+                                                <Style.Triggers>
+                                                    <!-- The flag column does not sort: no hand over it. -->
+                                                    <Trigger Property="CanUserSort" Value="False">
+                                                        <Setter Property="Cursor" Value="Arrow"/>
+                                                    </Trigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </DataGrid.ColumnHeaderStyle>
+                                    </DataGrid>
+                                </DockPanel>
                             </Grid>
                         </Border>
                     </Grid>

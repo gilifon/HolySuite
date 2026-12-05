@@ -683,6 +683,9 @@
     <Setting Name="StatisticsWindowHeight" Type="System.Double" Scope="User">
       <Value Profile="(Default)">500</Value>
     </Setting>
+    <Setting Name="StatisticsFolderOrder" Type="System.String" Scope="User">
+      <Value Profile="(Default)" />
+    </Setting>
     <Setting Name="qrz_api_key" Type="System.String" Scope="User">
       <Value Profile="(Default)"></Value>
     </Setting>

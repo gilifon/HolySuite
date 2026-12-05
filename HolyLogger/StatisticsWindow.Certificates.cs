@@ -1,7 +1,8 @@
-using DXCCManager;
+﻿using DXCCManager;
 using HolyParser;
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
@@ -11,8 +12,8 @@ using System.Windows.Media;
 namespace HolyLogger
 {
     // THE POTENTIAL CERTIFICATES FOLDER (his plan, 2026-12-05): a folder per certificate provider - the
-    // ARRL now, eQSL and others later - each listing ALL of that provider's certificates. Pointing at one
-    // shows a report from this log: does it qualify, what is still missing, and what was left out and why.
+    // ARRL now, eQSL and others later - each listing ALL of that provider's certificates. Clicking one
+    // shows a report from this log: does it qualify, and what is still missing.
     // The rules themselves are in ArrlCertificates.cs.
     public partial class StatisticsWindow
     {
@@ -75,7 +76,6 @@ namespace HolyLogger
                 row.Children.Add(new TextBlock { Text = r.Name, TextTrimming = TextTrimming.CharacterEllipsis });
 
                 var item = new ListBoxItem { Content = row, Tag = r, HorizontalContentAlignment = HorizontalAlignment.Stretch };
-                item.MouseEnter += (s, e) => ShowCertReport((CertResult)((ListBoxItem)s).Tag);
                 LB_Certificates.Items.Add(item);
                 if (r.Id == keep) LB_Certificates.SelectedItem = item;
             }
@@ -85,9 +85,6 @@ namespace HolyLogger
         }
 
         private void LB_Certificates_SelectionChanged(object sender, SelectionChangedEventArgs e) => ShowSelectedCert();
-
-        // The mouse has left the list: back to the certificate that was clicked.
-        private void LB_Certificates_MouseLeave(object sender, MouseEventArgs e) => ShowSelectedCert();
 
         private void ShowSelectedCert()
         {
@@ -138,6 +135,7 @@ namespace HolyLogger
                     Paper = q.PaperQslRcvd == 1,
                     Granted = ArrlCertificates.HasDxccCredit(q.CreditGranted),
                     FromHome = fromHome,
+                    Source = q,
                 });
             }
             return list;
@@ -152,27 +150,66 @@ namespace HolyLogger
         }
 
         // ---- the report --------------------------------------------------------------------------------
+        //
+        // TO BE SEEN, NOT READ (his words, 2026-12-05: "users don't want to read, they want to view").
+        // The answer in one line, a coloured bar, then a table of countries with a green tick, an orange
+        // W (Worked, waiting for a QSL - his choice over a clock, 2026-12-05) or a red cross (not worked). A certificate of several bands or
+        // modes gets one column each, and lists only the countries with a gap unless "Show all" is ticked.
+
+        private static readonly FontFamily IconFont = new FontFamily("Segoe MDL2 Assets");
+        private static readonly FontFamily WordFont = new FontFamily("Segoe UI");
+        private const string GlyphCheck = "", GlyphCross = "", MarkWorked = "W";
+        private static readonly Brush CertAmber = HexBrushStatic("#C98000");
+        private static readonly Brush CertRed = HexBrushStatic("#D13438");
+        private static readonly Brush CertBarAmber = HexBrushStatic("#F2B544");
+        private static readonly Brush CertBarRed = HexBrushStatic("#F4B6B6");
+        private static readonly Brush CertBarGreen = HexBrushStatic("#5FAE2E");
+        private bool _certShowAll;
+
+        // One cell of the table: the mark, its colour, and a number beside it.
+        public sealed class CertCell
+        {
+            public string Glyph { get; set; }
+            public FontFamily Font { get; set; } = IconFont;   // the W is a letter, the others icons
+            public Brush Fg { get; set; }
+            public string Num { get; set; }
+            public int Rank { get; set; }      // 0 confirmed, 1 worked (W), 2 not worked - the sort order
+            public string Tip { get; set; }
+        }
+
+        public sealed class CertRow
+        {
+            public ImageSource Flag { get; set; }
+            public string Country { get; set; }
+            public int Qsos { get; set; }
+            public string QsosText => Qsos > 0 ? Qsos.ToString() : "";
+            public CertCell[] Cells { get; set; }
+            public int Gaps { get; set; }
+            public string GapsText => Gaps > 0 ? Gaps.ToString() : "";
+            public int Crosses { get; set; }
+            public int Code { get; set; }
+        }
 
         private void ShowCertReport(CertResult r)
         {
-            if (r == null || ReferenceEquals(r, _certShown) && CertReportPanel.Children.Count > 0) return;
+            if (r == null || ReferenceEquals(r, _certShown) && CertReportHead.Children.Count > 0) return;
             _certShown = r;
-            var p = CertReportPanel;
-            p.Children.Clear();
+            var head = CertReportHead;
+            head.Children.Clear();
             Brush muted = (Brush)FindResource("MutedTextBrush");
-            Brush danger = (Brush)FindResource("Danger");
             Brush accent = (Brush)FindResource("AccentBrush");
 
-            p.Children.Add(new TextBlock { Text = r.Name, FontSize = 22, FontWeight = FontWeights.Bold, Foreground = accent });
-            p.Children.Add(Para(r.Rule, muted, 2));
+            head.Children.Add(new TextBlock { Text = r.Name, FontSize = 22, FontWeight = FontWeights.Bold, Foreground = accent });
+            head.Children.Add(Para(r.Rule, muted, 2));
 
             // THE ANSWER, in one line.
+            bool single = r.Parts.Count == 1 && !r.IsPoints;
             string answer;
             if (r.IsPoints)
                 answer = r.Qualifies ? "You qualify: " + r.Points.ToString("N0") + " points."
                                      : "Not yet: " + r.Points.ToString("N0") + " of " + r.PointsNeeded.ToString("N0")
                                        + " points, " + (r.PointsNeeded - r.Points).ToString("N0") + " more needed.";
-            else if (r.Parts.Count == 1)
+            else if (single)
             {
                 var one = r.Parts[0];
                 answer = r.Qualifies ? "You qualify: " + one.Confirmed.Count + " countries confirmed."
@@ -186,100 +223,322 @@ namespace HolyLogger
                 answer = r.Qualifies ? "You qualify on all " + r.Parts.Count + " " + what + "."
                                      : "Not yet: " + done + " of " + r.Parts.Count + " " + what + " done.";
             }
-            var status = Para(answer, r.Qualifies ? CertGreen : danger, 12);
+            var status = Para(answer, r.Qualifies ? CertGreen : CertRed, 8);
             status.FontSize = 18;
             status.FontWeight = FontWeights.Bold;
-            p.Children.Add(status);
+            head.Children.Add(status);
 
-            // How far a few more QSLs would take it.
-            if (!r.Qualifies && r.Parts.Count == 1 && !r.IsPoints)
+            // THE BAR: green confirmed, amber waiting for a QSL, red still to work.
+            if (single)
             {
                 var one = r.Parts[0];
-                int need = one.Needed - one.Confirmed.Count;
-                int wait = one.WorkedNotConfirmed.Count;
-                p.Children.Add(Para(wait == 0
-                        ? "No worked country is waiting for a confirmation here."
-                        : wait >= need
-                            ? wait + " worked countries are not confirmed yet - confirming " + need + " of them is enough."
-                            : wait + " worked countries are not confirmed yet. Even with all of them you need "
-                              + (need - wait) + " new countries.",
-                    null, 6));
+                head.Children.Add(Bar(one.Confirmed.Count, one.WorkedNotConfirmed.Count, one.Needed, "countries",
+                                      () => OpenConfirmedInWorkshop(one.ConfirmedList, r.Name + ", confirmed")));
             }
+            else if (r.IsPoints)
+                head.Children.Add(Bar(r.Points, r.Parts.Sum(x => x.WorkedNotConfirmed.Count), r.PointsNeeded, "points",
+                                      () => OpenConfirmedInWorkshop(r.Parts.SelectMany(x => x.ConfirmedList), r.Name + ", confirmed")));
 
-            if (r.Parts.Count > 1) p.Children.Add(PartsTable(r, muted));
-
-            // The countries to ask a QSL from.
-            foreach (var part in r.Parts)
+            // What the marks mean, and for a many-column table the switch for complete rows.
+            var legend = new WrapPanel { Margin = new Thickness(0, 8, 0, 0) };
+            legend.Children.Add(single ? LegendItem("Number", WordFont, CertGreen, "Confirmed QSOs")
+                                       : LegendItem(GlyphCheck, IconFont, CertGreen, "Confirmed"));
+            legend.Children.Add(LegendItem(MarkWorked, WordFont, CertAmber, "Worked, waiting for a QSL"));
+            legend.Children.Add(LegendItem(GlyphCross, IconFont, CertRed, "Not worked"));
+            if (!single)
             {
-                if (part.WorkedNotConfirmed.Count == 0) continue;
-                if (part.Done && !r.IsPoints && r.Parts.Count > 1) continue;
-                string where = r.Parts.Count > 1 ? " on " + part.Label : "";
-                p.Children.Add(Heading("Worked" + where + ", not confirmed yet (" + part.WorkedNotConfirmed.Count + ")"));
-                p.Children.Add(Para(Names(part.WorkedNotConfirmed), null, 0));
-            }
-
-            foreach (string note in r.Notes)
-                p.Children.Add(Para("• " + note, muted, 6));
-
-            // The confirmed countries, folded away: long, and the count above already says it.
-            foreach (var part in r.Parts)
-            {
-                if (part.Confirmed.Count == 0) continue;
-                string where = r.Parts.Count > 1 ? " on " + part.Label : "";
-                p.Children.Add(new Expander
+                var all = new CheckBox
                 {
-                    Header = "Confirmed" + where + " (" + part.Confirmed.Count + ")",
+                    Content = "Show complete countries too",
+                    IsChecked = _certShowAll,
                     FontSize = 16,
-                    Margin = new Thickness(0, 10, 0, 0),
-                    Foreground = (Brush)FindResource("TextBrush"),
-                    Content = Para(Names(part.Confirmed), null, 4),
-                });
+                    VerticalAlignment = VerticalAlignment.Center,
+                    VerticalContentAlignment = VerticalAlignment.Center,
+                    Margin = new Thickness(10, 0, 0, 0),
+                };
+                all.Click += (s, e) =>
+                {
+                    _certShowAll = all.IsChecked == true;
+                    var shown = _certShown;
+                    _certShown = null;
+                    ShowCertReport(shown);
+                };
+                legend.Children.Add(all);
             }
+            head.Children.Add(legend);
 
-            SV_CertReport.ScrollToTop();
+            // Only the QSOs that can credit the user are shown. What the certificate cannot count
+            // (satellite, 60 m, other modes...) is left out without a word - his decision, 2026-12-05:
+            // the report is about what counts. r.Notes still says it, for the tests.
+            FillCertTable(r, single);
         }
 
-        private Grid PartsTable(CertResult r, Brush muted)
+        // A bar of three parts. Grows past "needed" when more than that is confirmed or waiting.
+        private FrameworkElement Bar(int confirmed, int waiting, int needed, string unit, Action openConfirmed)
         {
-            var g = new Grid { Margin = new Thickness(0, 10, 0, 4), HorizontalAlignment = HorizontalAlignment.Left };
-            string[] head = r.IsPoints
-                ? new[] { r.Parts[0].Label.EndsWith("m") ? "Band" : "Mode", "Confirmed", "Worked, not confirmed" }
-                : new[] { r.Parts[0].Label.EndsWith("m") ? "Band" : "Mode", "Confirmed", "Needed", "Worked, not confirmed" };
-            for (int c = 0; c < head.Length; c++) g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            for (int i = 0; i <= r.Parts.Count; i++) g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-
-            for (int c = 0; c < head.Length; c++)
-                Cell(g, 0, c, head[c], muted, FontWeights.Bold);
-            for (int i = 0; i < r.Parts.Count; i++)
+            int toWork = Math.Max(0, needed - confirmed - waiting);
+            var g = new Grid { Height = 24, Margin = new Thickness(0, 10, 0, 0) };
+            void Seg(int n, Brush b)
             {
-                var part = r.Parts[i];
-                Brush b = r.IsPoints ? null : (part.Done ? CertGreen : (Brush)FindResource("Danger"));
-                int c = 0;
-                Cell(g, i + 1, c++, part.Label, null, FontWeights.Bold);
-                Cell(g, i + 1, c++, part.Confirmed.Count.ToString(), b, FontWeights.Bold);
-                if (!r.IsPoints) Cell(g, i + 1, c++, part.Needed.ToString(), null, FontWeights.Normal);
-                Cell(g, i + 1, c++, part.WorkedNotConfirmed.Count > 0 ? part.WorkedNotConfirmed.Count.ToString() : "", null, FontWeights.Normal);
+                if (n <= 0) return;
+                g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(n, GridUnitType.Star) });
+                var cell = new Border { Background = b };
+                Grid.SetColumn(cell, g.ColumnDefinitions.Count - 1);
+                g.Children.Add(cell);
             }
-            return g;
-        }
-
-        private static void Cell(Grid g, int row, int col, string text, Brush fg, FontWeight weight)
-        {
-            var tb = new TextBlock
+            Seg(confirmed, CertBarGreen);
+            Seg(waiting, CertBarAmber);
+            Seg(toWork, CertBarRed);
+            var frame = new Border
             {
-                Text = text,
-                FontWeight = weight,
-                Margin = new Thickness(0, 1, 22, 1),
-                HorizontalAlignment = col == 0 ? HorizontalAlignment.Left : HorizontalAlignment.Right,
+                Child = g,
+                BorderBrush = (Brush)FindResource("ThemeBorderBrush"),
+                BorderThickness = new Thickness(1),
+                MaxWidth = 560,
+                HorizontalAlignment = HorizontalAlignment.Left,
+                Width = 560,
             };
-            if (fg != null) tb.Foreground = fg;
-            Grid.SetRow(tb, row);
-            Grid.SetColumn(tb, col);
-            g.Children.Add(tb);
+
+            var words = new WrapPanel { Margin = new Thickness(0, 4, 0, 0) };
+            void Word(string text, Brush b)
+            {
+                words.Children.Add(new TextBlock { Text = text, Foreground = b, FontWeight = FontWeights.Bold, Margin = new Thickness(0, 0, 18, 0) });
+            }
+            Word(confirmed.ToString("N0") + " confirmed", CertGreen);
+            // The confirmed number is a link: a click opens those QSOs in Log Workshop (his request).
+            if (confirmed > 0)
+            {
+                var link = (TextBlock)words.Children[words.Children.Count - 1];
+                link.Cursor = Cursors.Hand;
+                link.TextDecorations = TextDecorations.Underline;
+                link.ToolTip = "Open these QSOs in Log Workshop";
+                link.MouseLeftButtonUp += (s, e) => openConfirmed();
+            }
+            if (waiting > 0) Word(waiting.ToString("N0") + " waiting for a QSL", CertAmber);
+            if (toWork > 0) Word(toWork.ToString("N0") + " still to work", CertRed);
+            Word(needed.ToString("N0") + " " + unit + " needed", (Brush)FindResource("MutedTextBrush"));
+
+            var sp = new StackPanel();
+            sp.Children.Add(frame);
+            sp.Children.Add(words);
+            return sp;
         }
 
-        private TextBlock Heading(string text)
-            => new TextBlock { Text = text, FontWeight = FontWeights.Bold, Margin = new Thickness(0, 12, 0, 2), TextWrapping = TextWrapping.Wrap };
+        private static FrameworkElement LegendItem(string glyph, FontFamily font, Brush fg, string text)
+        {
+            var sp = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 16, 0), VerticalAlignment = VerticalAlignment.Center };
+            sp.Children.Add(new TextBlock { Text = glyph, FontFamily = font, FontWeight = FontWeights.Bold, Foreground = fg, FontSize = 16, VerticalAlignment = VerticalAlignment.Center });
+            sp.Children.Add(new TextBlock { Text = " - " + text, Margin = new Thickness(3, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center });
+            return sp;
+        }
+
+        // ---- the table ----
+
+        private void FillCertTable(CertResult r, bool single)
+        {
+            EnsureEntityTable();
+            // Every current country, plus any other country this certificate's QSOs reached (a deleted
+            // one, where the certificate counts those).
+            var codes = new HashSet<int>(_activeCodes);
+            foreach (var p in r.Parts) codes.UnionWith(p.Qsos.Keys);
+
+            var rows = new List<CertRow>();
+            foreach (int code in codes)
+            {
+                var cells = new CertCell[r.Parts.Count];
+                int gaps = 0, qsos = 0;
+                for (int i = 0; i < r.Parts.Count; i++)
+                {
+                    var p = r.Parts[i];
+                    int n = p.QsosOf(code), c = p.ConfirmedQsosOf(code);
+                    qsos += n;
+                    if (p.Confirmed.Contains(code))
+                        // One column: the green number of confirmed QSOs is itself the proof, so no tick beside
+                        // it (his point, 2026-12-05). Several columns have no numbers, so there the tick stays.
+                        cells[i] = new CertCell { Glyph = single ? "" : GlyphCheck, Fg = CertGreen, Rank = 0, Num = single ? c.ToString() : "",
+                                                  Tip = n + " QSOs, " + c + " confirmed" };
+                    else if (n > 0)
+                    {
+                        gaps++;
+                        cells[i] = new CertCell { Glyph = MarkWorked, Font = WordFont, Fg = CertAmber, Rank = 1, Num = "",
+                                                  Tip = "Worked: " + n + (n == 1 ? " QSO" : " QSOs") + ", none confirmed yet" };
+                    }
+                    else
+                    {
+                        gaps++;
+                        cells[i] = new CertCell { Glyph = GlyphCross, Fg = CertRed, Rank = 2, Num = "", Tip = "Not worked" };
+                    }
+                }
+                if (!single && gaps == 0 && !_certShowAll) continue;
+                string name = EntityNameOf(code);
+                rows.Add(new CertRow { Country = name, Qsos = qsos, Cells = cells, Gaps = gaps, Flag = FlagOrNull(name),
+                                       Crosses = cells.Count(c => c.Rank == 2), Code = code });
+            }
+
+            CertTable.ItemsSource = null;
+            CertTable.Columns.Clear();
+            // Every column sorts on a click, but not the flags: a flag is no order (his point, 2026-12-05).
+            CertTable.Columns.Add(new DataGridTemplateColumn { Header = "", CellTemplate = FlagTemplate(), CanUserSort = false, Width = 34 });
+            CertTable.Columns.Add(new DataGridTextColumn { Header = "Country", Binding = new System.Windows.Data.Binding("Country"), MinWidth = 150 });
+            DataGridColumn firstSort;
+            if (single)
+            {
+                CertTable.Columns.Add(new DataGridTextColumn
+                {
+                    Header = "QSOs", Binding = new System.Windows.Data.Binding("QsosText"), SortMemberPath = "Qsos",
+                    ElementStyle = RightAligned(),
+                });
+                firstSort = new DataGridTemplateColumn
+                {
+                    Header = "Confirmed", CellTemplate = CellTemplate(0), SortMemberPath = "Cells[0].Rank", MinWidth = 100,
+                };
+                CertTable.Columns.Add(firstSort);
+            }
+            else
+            {
+                // How many bands (or modes) each country still lacks - fewest first, the nearest to helping.
+                firstSort = new DataGridTextColumn
+                {
+                    Header = "Missing", Binding = new System.Windows.Data.Binding("GapsText"), SortMemberPath = "Gaps",
+                    ElementStyle = RightAligned(CertRed),
+                };
+                CertTable.Columns.Add(firstSort);
+                for (int i = 0; i < r.Parts.Count; i++)
+                {
+                    var p = r.Parts[i];
+                    var hdr = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center };
+                    // Ten band columns must fit beside the country names: there the "m" goes (the
+                    // tooltip still says it), the columns a little narrower.
+                    bool many = r.Parts.Count > 6;
+                    string label = many && p.Label.EndsWith(" m") ? p.Label.Substring(0, p.Label.Length - 2) : p.Label;
+                    hdr.Children.Add(new TextBlock { Text = label, FontWeight = FontWeights.Bold, HorizontalAlignment = HorizontalAlignment.Center,
+                                                     ToolTip = p.Label });
+                    hdr.Children.Add(new TextBlock
+                    {
+                        Text = p.Confirmed.Count.ToString(),
+                        FontWeight = FontWeights.Bold,
+                        HorizontalAlignment = HorizontalAlignment.Center,
+                        Foreground = r.IsPoints ? (Brush)FindResource("AccentBrush") : (p.Done ? CertGreen : CertRed),
+                        ToolTip = p.Confirmed.Count + " countries confirmed" + (r.IsPoints ? "" : " of " + p.Needed + " needed"),
+                    });
+                    CertTable.Columns.Add(new DataGridTemplateColumn
+                    {
+                        Header = hdr, CellTemplate = CellTemplate(i), SortMemberPath = "Cells[" + i + "].Rank",
+                        Width = many ? 44 : 60,
+                    });
+                }
+            }
+            CertTable.ItemsSource = rows;
+            // First order: one column - confirmed first (his choice, 2026-12-05), then worked (W), then
+            // not worked; several columns - the countries missing the fewest first. Its triangle shows it.
+            SortCertTable(firstSort, ListSortDirection.Ascending);
+            if (CertTable.Items.Count > 0) CertTable.ScrollIntoView(CertTable.Items[0]);
+        }
+
+        // A click on a header: this column, the other way round if it was already sorted. Equal rows
+        // stay in country order (and on "Missing", those with fewer not-worked bands first).
+        private void CertTable_Sorting(object sender, DataGridSortingEventArgs e)
+        {
+            e.Handled = true;
+            SortCertTable(e.Column, e.Column.SortDirection == ListSortDirection.Ascending
+                                    ? ListSortDirection.Descending : ListSortDirection.Ascending);
+        }
+
+        private void SortCertTable(DataGridColumn col, ListSortDirection dir)
+        {
+            if (col == null || CertTable.ItemsSource == null || string.IsNullOrEmpty(col.SortMemberPath)) return;
+            foreach (var c in CertTable.Columns) c.SortDirection = null;
+            col.SortDirection = dir;
+            var view = System.Windows.Data.CollectionViewSource.GetDefaultView(CertTable.ItemsSource);
+            using (view.DeferRefresh())
+            {
+                view.SortDescriptions.Clear();
+                view.SortDescriptions.Add(new SortDescription(col.SortMemberPath, dir));
+                if (col.SortMemberPath == "Gaps") view.SortDescriptions.Add(new SortDescription("Crosses", dir));
+                if (col.SortMemberPath != "Country") view.SortDescriptions.Add(new SortDescription("Country", ListSortDirection.Ascending));
+            }
+        }
+
+        // The confirmed QSOs that count for the certificate, in Log Workshop.
+        private void OpenConfirmedInWorkshop(IEnumerable<CertQso> confirmed, string title)
+        {
+            var qsos = new System.Collections.ObjectModel.ObservableCollection<QSO>();
+            var seen = new HashSet<QSO>();
+            foreach (var c in confirmed)
+                if (c.Source is QSO q && seen.Add(q)) qsos.Add(q);
+            if (qsos.Count > 0) QsoSubsetRequested?.Invoke(qsos, title);
+        }
+
+        private static ImageSource FlagOrNull(string name)
+        {
+            try { return GetFlagImage(name); }
+            catch (Exception swallowed) { Log.Swallow(swallowed); return null; }
+        }
+
+        private static Style RightAligned(Brush fg = null)
+        {
+            var st = new Style(typeof(TextBlock));
+            if (fg != null)
+            {
+                st.Setters.Add(new Setter(TextBlock.ForegroundProperty, fg));
+                st.Setters.Add(new Setter(TextBlock.FontWeightProperty, FontWeights.Bold));
+            }
+            st.Setters.Add(new Setter(TextBlock.HorizontalAlignmentProperty, HorizontalAlignment.Right));
+            st.Setters.Add(new Setter(TextBlock.MarginProperty, new Thickness(6, 0, 10, 0)));
+            return st;
+        }
+
+        private static DataTemplate FlagTemplate()
+        {
+            var img = new FrameworkElementFactory(typeof(Image));
+            img.SetBinding(Image.SourceProperty, new System.Windows.Data.Binding("Flag"));
+            img.SetValue(Image.WidthProperty, 24.0);
+            img.SetValue(Image.HeightProperty, 16.0);
+            img.SetValue(Image.MarginProperty, new Thickness(4, 2, 4, 2));
+            return new DataTemplate { VisualTree = img };
+        }
+
+        // The mark of part i, centred, with its number (confirmed QSOs) beside it on a one-part table.
+        private DataTemplate CellTemplate(int i)
+        {
+            string at = "Cells[" + i + "].";
+            var sp = new FrameworkElementFactory(typeof(StackPanel));
+            sp.SetValue(StackPanel.OrientationProperty, Orientation.Horizontal);
+            sp.SetValue(FrameworkElement.HorizontalAlignmentProperty, HorizontalAlignment.Center);
+            sp.SetValue(Panel.BackgroundProperty, Brushes.Transparent);
+            sp.SetBinding(FrameworkElement.ToolTipProperty, new System.Windows.Data.Binding(at + "Tip"));
+
+            var glyph = new FrameworkElementFactory(typeof(TextBlock));
+            glyph.SetBinding(TextBlock.TextProperty, new System.Windows.Data.Binding(at + "Glyph"));
+            glyph.SetBinding(TextBlock.ForegroundProperty, new System.Windows.Data.Binding(at + "Fg"));
+            glyph.SetBinding(TextBlock.FontFamilyProperty, new System.Windows.Data.Binding(at + "Font"));
+            glyph.SetValue(TextBlock.FontWeightProperty, FontWeights.Bold);
+            glyph.SetValue(TextBlock.FontSizeProperty, 18.0);
+            glyph.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+            sp.AppendChild(glyph);
+
+            var num = new FrameworkElementFactory(typeof(TextBlock));
+            num.SetBinding(TextBlock.TextProperty, new System.Windows.Data.Binding(at + "Num"));
+            num.SetBinding(TextBlock.ForegroundProperty, new System.Windows.Data.Binding(at + "Fg"));
+            num.SetValue(TextBlock.FontWeightProperty, FontWeights.Bold);
+            num.SetValue(FrameworkElement.MarginProperty, new Thickness(2, 0, 2, 0));
+            num.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+            // The country's confirmed number is a link too: a click opens those QSOs in Log Workshop.
+            num.SetValue(FrameworkElement.CursorProperty, Cursors.Hand);
+            num.SetValue(TextBlock.TextDecorationsProperty, TextDecorations.Underline);
+            num.SetValue(FrameworkElement.ToolTipProperty, "Open these QSOs in Log Workshop");
+            num.AddHandler(UIElement.MouseLeftButtonUpEvent, new MouseButtonEventHandler((s, e) =>
+            {
+                if (!((s as FrameworkElement)?.DataContext is CertRow row) || _certShown == null || i >= _certShown.Parts.Count) return;
+                var part = _certShown.Parts[i];
+                OpenConfirmedInWorkshop(part.ConfirmedList.Where(q => q.Entity == row.Code),
+                                        row.Country + ", " + _certShown.Name + ", confirmed");
+                e.Handled = true;
+            }));
+            sp.AppendChild(num);
+
+            return new DataTemplate { VisualTree = sp };
+        }
 
         private static TextBlock Para(string text, Brush fg, double top)
         {
@@ -287,8 +546,5 @@ namespace HolyLogger
             if (fg != null) tb.Foreground = fg;
             return tb;
         }
-
-        private string Names(IEnumerable<int> codes)
-            => string.Join(", ", codes.Select(EntityNameOf).OrderBy(n => n, StringComparer.OrdinalIgnoreCase));
     }
 }

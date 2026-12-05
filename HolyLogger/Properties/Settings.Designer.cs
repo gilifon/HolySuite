@@ -2762,6 +2762,18 @@ namespace HolyLogger.Properties {
                 this["StatisticsWindowHeight"] = value;
             }
         }
+        
+        [global::System.Configuration.UserScopedSettingAttribute()]
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
+        [global::System.Configuration.DefaultSettingValueAttribute("")]
+        public string StatisticsFolderOrder {
+            get {
+                return ((string)(this["StatisticsFolderOrder"]));
+            }
+            set {
+                this["StatisticsFolderOrder"] = value;
+            }
+        }
 
         [global::System.Configuration.UserScopedSettingAttribute()]
         [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]

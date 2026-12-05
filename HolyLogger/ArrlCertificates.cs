@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 
@@ -41,6 +41,7 @@ namespace HolyLogger
         public bool Paper;
         public bool Granted;          // the ARRL has credited it toward DXCC
         public bool FromHome = true;  // made from the log's own DXCC country
+        public object Source;         // the log's own QSO, so the confirmed ones can be opened in Log Workshop
     }
 
     public enum CertModeGroup { Phone, Cw, Digital, Other }
@@ -53,7 +54,14 @@ namespace HolyLogger
         public HashSet<int> Confirmed = new HashSet<int>();
         public HashSet<int> WorkedNotConfirmed = new HashSet<int>();
         public HashSet<int> PaperOnly = new HashSet<int>();   // LoTW-only awards: confirmed by card alone
+        // QSOs per country that count here, and how many of them are confirmed - for the report's table.
+        public Dictionary<int, int> Qsos = new Dictionary<int, int>();
+        public Dictionary<int, int> ConfirmedQsos = new Dictionary<int, int>();
+        public List<CertQso> ConfirmedList = new List<CertQso>();   // the confirmed QSOs that count here
         public bool Done => Confirmed.Count >= Needed;
+
+        public int QsosOf(int entity) => Qsos.TryGetValue(entity, out int n) ? n : 0;
+        public int ConfirmedQsosOf(int entity) => ConfirmedQsos.TryGetValue(entity, out int n) ? n : 0;
     }
 
     public sealed class CertResult
@@ -255,7 +263,10 @@ namespace HolyLogger
 
                 var part = parts[key];
                 bool confirmed = s.LotwOnly ? (q.Lotw || q.Granted) : (q.Lotw || q.Paper || q.Granted);
+                part.Qsos[q.Entity] = part.QsosOf(q.Entity) + 1;
+                if (confirmed) part.ConfirmedQsos[q.Entity] = part.ConfirmedQsosOf(q.Entity) + 1;
                 if (confirmed) part.Confirmed.Add(q.Entity);
+                if (confirmed) part.ConfirmedList.Add(q);
                 else
                 {
                     part.WorkedNotConfirmed.Add(q.Entity);
@@ -273,16 +284,16 @@ namespace HolyLogger
             r.Qualifies = s.PointsNeeded > 0 ? r.Points >= s.PointsNeeded : r.Parts.All(p => p.Done);
 
             // What was left out, so the numbers above can be believed.
-            if (early > 0) r.Notes.Add(Qsos(early) + " from before " + s.StartText + " do not count.");
-            if (sat > 0) r.Notes.Add(Qsos(sat) + " through a satellite do not count here (they count for DXCC Satellite).");
-            if (abroad > 0) r.Notes.Add(Qsos(abroad) + " made from another country do not count. "
+            if (early > 0) r.Notes.Add(Qsos(early) + " from before " + s.StartText + " " + DoNot(early) + " count.");
+            if (sat > 0) r.Notes.Add(Qsos(sat) + " through a satellite " + DoNot(sat) + " count here (" + (sat == 1 ? "it counts" : "they count") + " for DXCC Satellite).");
+            if (abroad > 0) r.Notes.Add(Qsos(abroad) + " made from another country " + DoNot(abroad) + " count. "
                                         + "All QSOs must be made from " + (string.IsNullOrEmpty(homeName) ? "one country" : homeName) + ".");
-            if (deleted > 0) r.Notes.Add(Qsos(deleted) + " with deleted countries do not count for this award.");
+            if (deleted > 0) r.Notes.Add(Qsos(deleted) + " with deleted countries " + DoNot(deleted) + " count for this award.");
             if (otherMode > 0 && s.Kind == Kind.Mode)
-                r.Notes.Add(Qsos(otherMode) + " in SSTV or other picture modes, or with no mode, are not counted: "
+                r.Notes.Add(Qsos(otherMode) + " in SSTV or other picture modes, or with no mode, " + IsNot(otherMode) + " counted: "
                             + "the ARRL rules do not say if those are Phone or Digital.");
-            if (noDate > 0) r.Notes.Add(Qsos(noDate) + " with no date are not counted.");
-            if (sixty > 0 && (s.Kind == Kind.Any || s.Kind == Kind.Mode)) r.Notes.Add(Qsos(sixty) + " on 60 m do not count for DXCC.");
+            if (noDate > 0) r.Notes.Add(Qsos(noDate) + " with no date " + IsNot(noDate) + " counted.");
+            if (sixty > 0 && (s.Kind == Kind.Any || s.Kind == Kind.Mode)) r.Notes.Add(Qsos(sixty) + " on 60 m " + DoNot(sixty) + " count for DXCC.");
             int paperOnly = r.Parts.Sum(p => p.PaperOnly.Count);
             if (paperOnly > 0)
                 r.Notes.Add((r.Parts.Count == 1 ? "" : "Altogether ") + Countries(paperOnly)
@@ -298,6 +309,8 @@ namespace HolyLogger
         }
 
         private static string Qsos(int n) => n == 1 ? "1 QSO" : n.ToString("N0") + " QSOs";
+        private static string DoNot(int n) => n == 1 ? "does not" : "do not";
+        private static string IsNot(int n) => n == 1 ? "is not" : "are not";
         private static string Countries(int n) => n == 1 ? "1 country is" : n + " countries are";
     }
 }

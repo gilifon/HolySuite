@@ -39,7 +39,7 @@ namespace HolyLogger
         //
         // ComputeStats returns EARLY when the log holds no QSOs ("No QSOs to analyze"), before
         // BuildCountryTables runs - so _workedList stayed null. The constructor then calls
-        // BuildSourceFolders, which sets LB_Source.SelectedIndex = 0, which raises SelectionChanged,
+        // BuildSourceFolders, which selects the Worked folder, which raises SelectionChanged,
         // which calls RefreshForSource -> RebuildMissingCountries -> _workedList.Where(...). That
         // threw ArgumentNullException on the dispatcher and took HolyLogger down with it.
         //
@@ -2070,7 +2070,7 @@ namespace HolyLogger
         // what was confirmed and downloaded in the past, which does not stop being true because the
         // service was turned off today. An empty folder is an answer: nothing is confirmed there.
         //
-        // Selecting index 0 lands on Worked and fires the first RefreshForSource.
+        // Selecting Worked (wherever the user has dragged it) fires the first RefreshForSource.
         private void BuildSourceFolders()
         {
             LB_Source.Items.Clear();
@@ -2095,7 +2095,113 @@ namespace HolyLogger
             // Empty for now - see _potentialPage. Two lines like its neighbour, so it is no wider than
             // it has to be: "Certificates" at 11 measures 54, which makes a 98px tab (103 when selected).
             AddSourceFolder(ConfSource.Potential, "Potential\nCertificates", 11);
-            LB_Source.SelectedIndex = 0;   // Worked; fires LB_Source_SelectionChanged -> RefreshForSource
+            ApplySavedFolderOrder();
+            // Worked, wherever the user has dragged it; fires LB_Source_SelectionChanged -> RefreshForSource.
+            LB_Source.SelectedItem = LB_Source.Items.Cast<ListBoxItem>().First(i => (ConfSource)i.Tag == ConfSource.Worked);
+        }
+
+        // ---- the folders' order: the user drags a tab sideways to move it (his request, 2026-12-05) ----
+        //
+        // The tab moves live under the pointer, and the order is saved when the button is let go. A
+        // folder added in a later version is not in the saved order: it keeps its own place.
+
+        private ListBoxItem _dragFolder, _selectedBeforeDrag;
+        private Point _dragFolderStart;
+        private bool _folderDragging, _movingFolder;
+
+        private void ApplySavedFolderOrder()
+        {
+            var saved = new List<ConfSource>();
+            foreach (string name in (Properties.Settings.Default.StatisticsFolderOrder ?? "").Split(','))
+                if (Enum.TryParse(name.Trim(), out ConfSource src) && !saved.Contains(src)) saved.Add(src);
+            if (saved.Count == 0) return;
+
+            var defaults = LB_Source.Items.Cast<ListBoxItem>().ToList();
+            var order = saved.Select(src => defaults.FirstOrDefault(i => (ConfSource)i.Tag == src)).Where(i => i != null).ToList();
+            for (int k = 0; k < defaults.Count; k++)
+                if (!order.Contains(defaults[k])) order.Insert(Math.Min(k, order.Count), defaults[k]);
+            LB_Source.Items.Clear();
+            foreach (var item in order) LB_Source.Items.Add(item);
+        }
+
+        private void SaveFolderOrder()
+        {
+            Properties.Settings.Default.StatisticsFolderOrder =
+                string.Join(",", LB_Source.Items.Cast<ListBoxItem>().Select(i => ((ConfSource)i.Tag).ToString()));
+            SettingsFlush.RequestSave();
+        }
+
+        private void LB_Source_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+        {
+            _dragFolder = ItemsControl.ContainerFromElement(LB_Source, e.OriginalSource as DependencyObject) as ListBoxItem;
+            _dragFolderStart = e.GetPosition(LB_Source);
+            _folderDragging = false;
+        }
+
+        private void LB_Source_PreviewMouseMove(object sender, MouseEventArgs e)
+        {
+            if (_dragFolder == null) return;
+            if (e.LeftButton != MouseButtonState.Pressed) { EndFolderDrag(); return; }
+            Point p = e.GetPosition(LB_Source);
+            if (!_folderDragging)
+            {
+                if (Math.Abs(p.X - _dragFolderStart.X) < SystemParameters.MinimumHorizontalDragDistance) return;
+                _folderDragging = true;
+                _selectedBeforeDrag = LB_Source.SelectedItem as ListBoxItem;
+                LB_Source.CaptureMouse();
+                LB_Source.Cursor = Cursors.SizeWE;
+            }
+            e.Handled = true;   // no drag-selecting of the tabs passed over
+
+            int from = LB_Source.Items.IndexOf(_dragFolder);
+            for (int to = 0; to < LB_Source.Items.Count; to++)
+            {
+                if (to == from) continue;
+                var other = (ListBoxItem)LB_Source.Items[to];
+                double left = other.TranslatePoint(new Point(0, 0), LB_Source).X;
+                // Move only once the pointer is far enough over the other tab that, after the move,
+                // it is still over the dragged one - otherwise tabs of different widths would flicker.
+                bool move = to > from ? p.X >= left + other.ActualWidth - _dragFolder.ActualWidth && p.X < left + other.ActualWidth
+                                      : p.X >= left && p.X < left + _dragFolder.ActualWidth;
+                if (!move) continue;
+                _movingFolder = true;
+                try
+                {
+                    LB_Source.Items.RemoveAt(from);
+                    LB_Source.Items.Insert(to, _dragFolder);
+                    LB_Source.SelectedItem = _selectedBeforeDrag;
+                }
+                finally { _movingFolder = false; }
+                break;
+            }
+        }
+
+        private void LB_Source_PreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+        {
+            if (_folderDragging) e.Handled = true;
+            EndFolderDrag();
+        }
+
+        private void LB_Source_LostMouseCapture(object sender, MouseEventArgs e)
+        {
+            if (_folderDragging) EndFolderDrag();
+        }
+
+        private void EndFolderDrag()
+        {
+            bool dragged = _folderDragging;
+            _folderDragging = false;
+            _dragFolder = null;
+            if (!dragged) return;
+            LB_Source.Cursor = null;
+            if (LB_Source.IsMouseCaptured) LB_Source.ReleaseMouseCapture();
+            // Passing over other tabs must not have opened one of them.
+            if (_selectedBeforeDrag != null && !ReferenceEquals(LB_Source.SelectedItem, _selectedBeforeDrag))
+            {
+                _movingFolder = true;
+                try { LB_Source.SelectedItem = _selectedBeforeDrag; } finally { _movingFolder = false; }
+            }
+            SaveFolderOrder();
         }
 
         // fontSize overrides the strip's own size for a tab whose name is longer than the rest; 0 keeps
@@ -2104,7 +2210,9 @@ namespace HolyLogger
         // the vertical padding cut to match, so two small lines occupy what one normal line did.
         private void AddSourceFolder(ConfSource src, string label, double fontSize = 0)
         {
-            var item = new ListBoxItem { Tag = src, Background = SourceBackground(src) };
+            // The sideways-arrows pointer over a tab says it can be dragged to another place (his
+            // request, 2026-12-05: the tabs gave no hint they could be moved).
+            var item = new ListBoxItem { Tag = src, Background = SourceBackground(src), Cursor = Cursors.SizeWE };
             if (fontSize > 0) item.FontSize = fontSize;
 
             if (label.IndexOf('\n') >= 0)
@@ -2161,6 +2269,7 @@ namespace HolyLogger
 
         private void LB_Source_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
+            if (_movingFolder || _folderDragging) return;   // a tab being dragged to a new place
             if (!(LB_Source.SelectedItem is ListBoxItem item) || !(item.Tag is ConfSource src)) return;
             // The certificates folder confirms nothing of its own: the left page shows figures as on
             // Worked, and the certificates page is laid over the source page. That page is Hidden, not
