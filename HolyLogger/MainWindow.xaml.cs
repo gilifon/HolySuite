@@ -519,7 +519,10 @@ namespace HolyLogger
             // start, so the mirror recovers even a store that a bad upgrade left half-empty; the general
             // "every other setting" half runs only on the first start in a new settings folder, or it
             // undoes choices that happen to match a default (see CredentialStore.RestoreMissing).
-            CredentialStore.RestoreMissing(firstRunOfThisIdentity);
+            // With the shared settings.json (SharedSettingsProvider) a new version's first start already has
+            // every setting, so the "fill everything from the mirror" half must not run: the mirror is from
+            // the start of the last session and would put back a value changed since then.
+            CredentialStore.RestoreMissing(firstRunOfThisIdentity && !SharedSettingsProvider.IsShared);
             Log.Step("ctor: credentials restored");
             CredentialStore.Backup();
             // THE CW MACROS FROM THEIR SHARED FILE - the same in the VS build and the installed program
