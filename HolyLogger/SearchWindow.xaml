@@ -961,9 +961,9 @@
                      far right so no existing column moves. Read-only here: these are a record of what has
                      already happened (the ARRL granted a credit; a card went via a manager), not something
                      to be typed over in a grid.
-                     DXCC Credit is the headline: it is the ARRL's own verdict, it exists in no other field,
+                     Granted is the headline: it is the ARRL's own verdict, it exists in no other field,
                      and before 8.8.4 HolyLogger discarded it at import. -->
-                <DataGridTemplateColumn Header="DXCC Credit" IsReadOnly="True" SortMemberPath="CreditGranted"
+                <DataGridTemplateColumn Header="Granted" IsReadOnly="True" SortMemberPath="CreditGranted"
                                         Width="Auto" MinWidth="60">
                     <DataGridTemplateColumn.CellTemplate>
                         <DataTemplate>
