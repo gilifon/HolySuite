@@ -2100,6 +2100,18 @@ namespace HolyLogger
             LB_Source.SelectedItem = LB_Source.Items.Cast<ListBoxItem>().First(i => (ConfSource)i.Tag == ConfSource.Worked);
         }
 
+        // THE LEFT SIDE IS NOT SHOWN ON THE CERTIFICATES FOLDER (his decision, 2026-12-05): its whole-log
+        // figures say nothing about a certificate. The QSO/DXCC tabs and their page are Hidden, not
+        // Collapsed, and the certificates page stays in its own column at the width it always had: the
+        // window and the folder tabs do not move, and the empty place is kept for a picture one day
+        // ("maybe one day we will find a nice picture to put there"). The log's name stays.
+        private void ShowLeftSide(bool show)
+        {
+            if (LeftPageBorder == null || LB_LeftView == null) return;
+            LeftPageBorder.Visibility = show ? Visibility.Visible : Visibility.Hidden;
+            LB_LeftView.Visibility = show ? Visibility.Visible : Visibility.Hidden;
+        }
+
         // ---- the folders' order: the user drags a tab sideways to move it (his request, 2026-12-05) ----
         //
         // The tab moves live under the pointer, and the order is saved when the button is let go. A
@@ -2280,6 +2292,7 @@ namespace HolyLogger
                 SV_SourceContent.Visibility = _potentialPage ? Visibility.Hidden : Visibility.Visible;
             if (PotentialPanel != null)
                 PotentialPanel.Visibility = _potentialPage ? Visibility.Visible : Visibility.Collapsed;
+            ShowLeftSide(!_potentialPage);
             RefreshForSource();
         }
 

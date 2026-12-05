@@ -152,13 +152,13 @@ namespace HolyLogger
         // ---- the report --------------------------------------------------------------------------------
         //
         // TO BE SEEN, NOT READ (his words, 2026-12-05: "users don't want to read, they want to view").
-        // The answer in one line, a coloured bar, then a table of countries with a green tick, an orange
+        // The answer in one line, a coloured bar, then a table of countries with a green number (confirmed QSOs), an orange
         // W (Worked, waiting for a QSL - his choice over a clock, 2026-12-05) or a red cross (not worked). A certificate of several bands or
         // modes gets one column each, and lists only the countries with a gap unless "Show all" is ticked.
 
         private static readonly FontFamily IconFont = new FontFamily("Segoe MDL2 Assets");
         private static readonly FontFamily WordFont = new FontFamily("Segoe UI");
-        private const string GlyphCheck = "", GlyphCross = "", MarkWorked = "W";
+        private const string GlyphCross = "", MarkWorked = "W";
         private static readonly Brush CertAmber = HexBrushStatic("#C98000");
         private static readonly Brush CertRed = HexBrushStatic("#D13438");
         private static readonly Brush CertBarAmber = HexBrushStatic("#F2B544");
@@ -241,8 +241,7 @@ namespace HolyLogger
 
             // What the marks mean, and for a many-column table the switch for complete rows.
             var legend = new WrapPanel { Margin = new Thickness(0, 8, 0, 0) };
-            legend.Children.Add(single ? LegendItem("Number", WordFont, CertGreen, "Confirmed QSOs")
-                                       : LegendItem(GlyphCheck, IconFont, CertGreen, "Confirmed"));
+            legend.Children.Add(LegendItem("Number", WordFont, CertGreen, "Confirmed QSOs"));
             legend.Children.Add(LegendItem(MarkWorked, WordFont, CertAmber, "Worked, waiting for a QSL"));
             legend.Children.Add(LegendItem(GlyphCross, IconFont, CertRed, "Not worked"));
             if (!single)
@@ -353,9 +352,9 @@ namespace HolyLogger
                     int n = p.QsosOf(code), c = p.ConfirmedQsosOf(code);
                     qsos += n;
                     if (p.Confirmed.Contains(code))
-                        // One column: the green number of confirmed QSOs is itself the proof, so no tick beside
-                        // it (his point, 2026-12-05). Several columns have no numbers, so there the tick stays.
-                        cells[i] = new CertCell { Glyph = single ? "" : GlyphCheck, Fg = CertGreen, Rank = 0, Num = single ? c.ToString() : "",
+                        // The green number of confirmed QSOs is itself the proof, so no tick beside
+                        // it (his point, 2026-12-05) - in every table, the many-band ones too, for consistency.
+                        cells[i] = new CertCell { Glyph = "", Fg = CertGreen, Rank = 0, Num = c.ToString(),
                                                   Tip = n + " QSOs, " + c + " confirmed" };
                     else if (n > 0)
                     {
@@ -424,7 +423,8 @@ namespace HolyLogger
                     CertTable.Columns.Add(new DataGridTemplateColumn
                     {
                         Header = hdr, CellTemplate = CellTemplate(i), SortMemberPath = "Cells[" + i + "].Rank",
-                        Width = many ? 44 : 60,
+                        // Wide enough for the largest confirmed number of this band.
+                        Width = Math.Max(many ? 44 : 60, 18 + 10 * p.ConfirmedQsos.Values.DefaultIfEmpty(0).Max().ToString().Length),
                     });
                 }
             }
@@ -498,7 +498,7 @@ namespace HolyLogger
             return new DataTemplate { VisualTree = img };
         }
 
-        // The mark of part i, centred, with its number (confirmed QSOs) beside it on a one-part table.
+        // The mark of part i, centred: the number of confirmed QSOs (a link), a W or a cross.
         private DataTemplate CellTemplate(int i)
         {
             string at = "Cells[" + i + "].";

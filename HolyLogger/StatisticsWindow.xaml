@@ -211,7 +211,7 @@
                      carries a -2 bottom margin and hides the top border directly under it.
                      Left/right margins match the tab strip's own (14 / 12) so the frame and the tabs
                      share an edge. -->
-                <Border Grid.Row="1" Grid.Column="0" Margin="14,0,12,8"
+                <Border x:Name="LeftPageBorder" Grid.Row="1" Grid.Column="0" Margin="14,0,12,8"
                         BorderBrush="{DynamicResource AccentBrush}" BorderThickness="1">
                 <ScrollViewer x:Name="SV_LeftContent" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto">
                     <!-- MinWidth = the tiles row (150 + 14 + 138 + 14 + 160). Without it a folder with nothing to
