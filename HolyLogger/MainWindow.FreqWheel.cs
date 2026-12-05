@@ -86,15 +86,18 @@ namespace HolyLogger
         {
             if (TB_FreqNoCat == null) return;
 
-            string typed = (TB_FreqNoCat.Text ?? string.Empty).Trim();
-            if (!double.TryParse(typed, NumberStyles.Float, CultureInfo.InvariantCulture, out double khz) || khz <= 0)
-                return;   // an empty or half-typed box has no frequency to step from
+            // An empty or half-typed box has no frequency to step from: only a settled one (no '_').
+            string shown = TB_FreqNoCat.Text ?? string.Empty;
+            if (!_noCatEntry.IsComplete || shown.IndexOf('_') >= 0) return;
+            double khz = _noCatEntry.Value / 1000.0;
 
             var band = RadioPanelPresets.BandFor(khz);
             double lowKhz = band != null ? band.LowKhz : 0;
             double highKhz = band != null ? band.HighKhz : 0;
 
-            int dot = typed.IndexOf('.');
+            // MHz.kHz.Hz: the LAST dot divides kHz from Hz, as on the LED - 1 kHz to its left, 0.1 kHz
+            // to its right.
+            int dot = shown.LastIndexOf('.');
             double step = 1.0;
             if (dot >= 0)
             {
@@ -111,8 +114,10 @@ namespace HolyLogger
 
             e.Handled = true;
 
-            TB_FreqNoCat.Text = target.Value.ToString("0.000", CultureInfo.InvariantCulture);
-            CommitFreqNoCat();   // the logged frequency and the Band box follow the number
+            _noCatEntry.Load((long)Math.Round(target.Value * 1000.0));
+            // The logged frequency and the Band box follow the number. No band question: the wheel
+            // stays inside the band it started in.
+            CommitFreqNoCat(askAboutBand: false);
 
             // The digits just moved under the pointer; the band moves with them.
             _noCatZoneX = e.GetPosition(TB_FreqNoCat).X;
@@ -360,9 +365,9 @@ namespace HolyLogger
                     return;
                 }
 
+                // Only a settled frequency has digits to step: not the empty places, not one being typed.
                 string text = TB_FreqNoCat.Text ?? string.Empty;
-                if (!double.TryParse(text.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture,
-                                     out double khz) || khz <= 0)
+                if (!_noCatEntry.IsComplete || text.IndexOf('_') >= 0)
                 {
                     FreqNoCatZoneMark.Visibility = Visibility.Collapsed;
                     return;
@@ -380,9 +385,8 @@ namespace HolyLogger
                     return;
                 }
 
-                // No point typed means one step for the whole box, so the whole number lights rather
-                // than half of a division that is not there.
-                int dot = text.IndexOf('.');
+                // Divided at the LAST point (kHz / Hz), the line the wheel's step changes at.
+                int dot = text.LastIndexOf('.');
                 double? split = dot < 0 ? (double?)null : TB_FreqNoCat.GetRectFromCharacterIndex(dot).Right;
                 bool fraction = split != null && _noCatZoneX.Value > split.Value;
 

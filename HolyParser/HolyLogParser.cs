@@ -1429,32 +1429,49 @@ namespace HolyParser
             if (!double.TryParse((freqMhz ?? string.Empty).Trim(), NumberStyles.Float,
                                  CultureInfo.InvariantCulture, out mhz) || mhz <= 0) return string.Empty;
 
-            if (mhz >= 1.8 && mhz <= 2) return "160M";
-            if (mhz >= 3.5 && mhz <= 4) return "80M";
-            if (mhz >= 5 && mhz <= 5.4) return "60M";
-            if (mhz >= 7 && mhz <= 7.3) return "40M";
-            if (mhz >= 10 && mhz <= 10.15) return "30M";
-            if (mhz >= 14 && mhz <= 14.35) return "20M";
-            if (mhz >= 18 && mhz <= 18.168) return "17M";
-            if (mhz >= 21 && mhz <= 21.45) return "15M";
-            if (mhz >= 24.89 && mhz <= 24.99) return "12M";
-            if (mhz >= 28 && mhz <= 29.7) return "10M";
-            if (mhz >= 50 && mhz <= 54) return "6M";
-            if (mhz >= 70 && mhz <= 71) return "4M";
-            if (mhz >= 144 && mhz <= 148) return "2M";
-            if (mhz >= 222 && mhz <= 225) return "1.25M";
-            if (mhz >= 420 && mhz <= 450) return "70CM";
-            if (mhz >= 902 && mhz <= 928) return "33CM";
-            if (mhz >= 1240 && mhz <= 1300) return "23CM";
-            // The satellite bands, in the units a transverter operator's box holds them: 2400.2 up and
-            // 10489.7 down are QO-100's own frequencies, not a mis-scaled HF number.
-            if (mhz >= 2300 && mhz <= 2450) return "13CM";
-            if (mhz >= 3300 && mhz <= 3500) return "9CM";
-            if (mhz >= 5650 && mhz <= 5925) return "6CM";
-            if (mhz >= 10000 && mhz <= 10500) return "3CM";
-            if (mhz >= 24000 && mhz <= 24250) return "1.2CM";
+            foreach (var edge in BandEdgesMhz)
+                if (mhz >= edge.Low && mhz <= edge.High) return edge.Band;
             return string.Empty;   // between the bands: say so rather than name the nearest one
         }
+
+        /// <summary>One amateur band and its edges in MHz, both edges inside the band.</summary>
+        public sealed class BandEdge
+        {
+            public string Band { get; }
+            public double Low { get; }
+            public double High { get; }
+            public BandEdge(string band, double low, double high) { Band = band; Low = low; High = high; }
+        }
+
+        // The bands convertMhzToBand knows, lowest first. Kept as a table so the frequency box can also
+        // name the NEAREST band when a typed frequency falls between them.
+        // The satellite bands are in the units a transverter operator's box holds them: 2400.2 up and
+        // 10489.7 down are QO-100's own frequencies, not a mis-scaled HF number.
+        public static readonly BandEdge[] BandEdgesMhz =
+        {
+            new BandEdge("160M", 1.8, 2),
+            new BandEdge("80M", 3.5, 4),
+            new BandEdge("60M", 5, 5.4),
+            new BandEdge("40M", 7, 7.3),
+            new BandEdge("30M", 10, 10.15),
+            new BandEdge("20M", 14, 14.35),
+            new BandEdge("17M", 18, 18.168),
+            new BandEdge("15M", 21, 21.45),
+            new BandEdge("12M", 24.89, 24.99),
+            new BandEdge("10M", 28, 29.7),
+            new BandEdge("6M", 50, 54),
+            new BandEdge("4M", 70, 71),
+            new BandEdge("2M", 144, 148),
+            new BandEdge("1.25M", 222, 225),
+            new BandEdge("70CM", 420, 450),
+            new BandEdge("33CM", 902, 928),
+            new BandEdge("23CM", 1240, 1300),
+            new BandEdge("13CM", 2300, 2450),
+            new BandEdge("9CM", 3300, 3500),
+            new BandEdge("6CM", 5650, 5925),
+            new BandEdge("3CM", 10000, 10500),
+            new BandEdge("1.2CM", 24000, 24250),
+        };
 
         public static string convertFreqToBand(string freq)
         {

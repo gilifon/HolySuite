@@ -175,6 +175,9 @@ namespace HolyLogger
             _addRequestedBy = null;
             _skipCopyForThisAdd = false;   // only the empty-exchange question below can set it
 
+            // A frequency still being typed in the no-CAT box is settled first; a wrong one stops here.
+            if (!FreqNoCatReadyForAdd()) return;
+
             // Work that runs only after the callsign box is empty again - see the end of this method.
             var afterTyping = new List<Action>();
 
@@ -1449,6 +1452,10 @@ namespace HolyLogger
         {
             if (!Properties.Settings.Default.ValidateHamFrequency) return true;
 
+            // Already asked in the frequency box, and he chose to keep it.
+            if (FreqNoCatShowing && _noCatKeptOutOfBandHz > 0 && StoredFrequencyHz == _noCatKeptOutOfBandHz)
+                return true;
+
             string band = FrequencyIsEmpty
                 ? string.Empty
                 : HolyLogParser.convertMhzToBand(TB_Frequency.Text);
@@ -1465,19 +1472,11 @@ namespace HolyLogger
             return dlg.SaveAnyway;
         }
 
-        // The entered frequency, in kHz, for the warning. The visible no-CAT box already shows kHz (its
-        // "kHz" label sits right beside it), so use exactly what the operator typed — verbatim, no
-        // conversion. That is the box in play whenever this warning fires (Manual / CAT off/offline). Only
-        // if it is not the active box (e.g. live CAT) fall back to the stored value, which is MHz, x1000.
+        // The entered frequency, in kHz, for the warning: the stored value (MHz) x1000. The no-CAT box
+        // reads MHz.kHz.Hz since 2026-12-05 and is settled before this runs (FreqNoCatReadyForAdd), so
+        // the stored value is what the box shows.
         private string FrequencyInKhzText()
         {
-            bool noCatBoxShowing = FreqNoCatBezel != null && FreqNoCatBezel.Visibility == Visibility.Visible;
-            if (noCatBoxShowing)
-            {
-                string typed = (TB_FreqNoCat?.Text ?? string.Empty).Trim();
-                if (typed.Length > 0) return typed;
-            }
-
             string raw = (TB_Frequency.Text ?? string.Empty).Trim();
             if (raw.Length == 0) return string.Empty;
             if (!double.TryParse(raw, System.Globalization.NumberStyles.Float,

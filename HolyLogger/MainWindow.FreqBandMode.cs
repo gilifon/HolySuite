@@ -432,23 +432,17 @@ namespace HolyLogger
             FillFreqNoCatFromFrequency();   // pre-fill with any stored frequency
         }
 
-        // Render TB_Frequency (MHz) into the no-CAT editable box as kHz with 3 decimals,
-        // e.g. 21.278520 -> "21278.520". Empty/invalid clears it. Callers must not invoke this
-        // while the box has focus, or they'll overwrite what the user is typing.
+        // Shows TB_Frequency (MHz) in the no-CAT box the way the LED reads it - 21.278.520 - or the
+        // empty nine places when there is none. Callers must not invoke this while the box has focus,
+        // or they'll overwrite what the user is typing.
         private void FillFreqNoCatFromFrequency()
         {
             if (TB_FreqNoCat == null) return;
-            string raw = (TB_Frequency.Text ?? string.Empty).Trim();
-            if (double.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out double mhz) && mhz > 0)
-            {
-                long hz = (long)Math.Round(mhz * 1000000.0);
-                TB_FreqNoCat.Text = (hz / 1000).ToString(CultureInfo.InvariantCulture)
-                                    + "." + (hz % 1000).ToString("D3", CultureInfo.InvariantCulture);
-            }
-            else
-            {
-                TB_FreqNoCat.Text = string.Empty;
-            }
+            long hz = StoredFrequencyHz;
+            if (hz > 0) _noCatEntry.Load(hz);
+            else _noCatEntry.Clear();
+            _noCatHasProblem = false;   // a new frequency from outside replaces whatever was wrong
+            RenderFreqNoCat(false);
         }
 
         // CAT / rig back online — switch back to the LED display.
@@ -462,31 +456,293 @@ namespace HolyLogger
             FreqLedBezel.Visibility = Visibility.Visible;
         }
 
-        private void CommitFreqNoCat()
+        // ---- THE NO-CAT BOX: NINE FIELDS --------------------------------------------------------
+        //
+        // The box draws every place of MHz.kHz.Hz (___.___.___) and the operator's keys go into
+        // FreqEntry, not into the text: what the box shows is always made from that entry, so the
+        // dots never move and nothing but digits can get in. See FreqEntry for the rules.
+
+        private readonly FreqEntry _noCatEntry = new FreqEntry();
+
+        // From the moment the box takes the focus until the first key: a digit then starts a new
+        // frequency rather than adding to the one on show.
+        private bool _noCatFresh;
+
+        // A mistake in the box has been found and not yet put right. Add looks at it, so a wrong entry
+        // cannot be logged with the old frequency behind it.
+        private bool _noCatHasProblem;
+
+        // A frequency outside every band that he chose to keep, so Add does not ask about it again.
+        private long _noCatKeptOutOfBandHz;
+
+        // Set while the box is given the focus back after a message, so that is not a new edit.
+        private bool _noCatRefocusing;
+
+        // What the box held when the operator started editing it, in Hz (0 = no frequency), so Escape
+        // can put it back.
+        private long _freqNoCatBeforeEdit;
+
+        private long StoredFrequencyHz
         {
-            string txt = (TB_FreqNoCat?.Text ?? string.Empty).Trim();
-            if (txt.Length == 0)
+            get
             {
-                // Emptying the box is an answer, not a mistake: it says there is no frequency for this
-                // QSO, which is how the Band box becomes a picker. Anything else that will not parse is
-                // still ignored - a half-typed number must not wipe a good frequency.
-                SetWorkingFrequency(string.Empty);
-                _freqNoCatBeforeEdit = string.Empty;   // "no frequency" is now the committed state
+                string raw = (TB_Frequency == null ? null : TB_Frequency.Text) ?? string.Empty;
+                if (!double.TryParse(raw.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out double mhz)
+                    || mhz <= 0)
+                    return 0;
+                return (long)Math.Round(mhz * 1000000.0);
+            }
+        }
+
+        // Being typed: every place drawn and the caret where the next digit goes. Settled: the way the
+        // LED reads, 21.264.000. Above 11 characters (2.400.000.000, 10489.500.000) the font steps down
+        // so the number still fits the box.
+        private void RenderFreqNoCat(bool editing)
+        {
+            if (TB_FreqNoCat == null) return;
+
+            string text = !editing && _noCatEntry.IsComplete
+                ? FreqEntry.Format(_noCatEntry.Value)
+                : _noCatEntry.EditingText();
+
+            TB_FreqNoCat.FontSize = text.Length > 11 ? 22 : 26;
+            TB_FreqNoCat.Text = text;
+            TB_FreqNoCat.CaretIndex = editing ? Math.Min(_noCatEntry.CaretIndex(), text.Length) : text.Length;
+        }
+
+        // After every key that changed the entry.
+        private void OnFreqNoCatEdited()
+        {
+            RenderFreqNoCat(true);
+
+            // Clearing the box counts the moment the last digit goes, without waiting for Enter or for
+            // the focus to leave. An empty frequency is what turns the Band box into its drop-down, and
+            // there is nothing to press Enter ON when the box is empty. Only the empty case: a part-typed
+            // number is left for CommitFreqNoCat - "14" on its way to "14.200" must not drag the band
+            // along on every keystroke.
+            if (_noCatEntry.IsEmpty)
+            {
+                if (TB_Frequency != null && (TB_Frequency.Text ?? string.Empty).Length != 0)
+                    SetWorkingFrequency(string.Empty);
+
+                // The band was READ OUT of the frequency that has just been deleted, so it goes with it -
+                // cleared here directly. A band left behind is not just stale: the picker then opens with
+                // that band already selected, and choosing it again is no change at all.
+                if (!string.IsNullOrEmpty(TB_Band.Text))
+                    TB_Band.Text = string.Empty;
+            }
+
+            UpdateBandPickAvailability();
+            RefreshFreqZoneMarks();
+        }
+
+        private void StartFreshFreqNoCat()
+        {
+            if (!_noCatFresh) return;
+            _noCatFresh = false;
+            _noCatEntry.Clear();
+        }
+
+        private void TB_FreqNoCat_PreviewTextInput(object sender, TextCompositionEventArgs e)
+        {
+            e.Handled = true;   // nothing reaches the text itself: it is drawn from the entry
+
+            bool changed = false;
+            foreach (char ch in e.Text ?? string.Empty)
+            {
+                if (char.IsControl(ch)) continue;   // Enter and Escape arrive here too; KeyDown has them
+
+                bool took;
+                if (ch >= '0' && ch <= '9') { StartFreshFreqNoCat(); took = _noCatEntry.TypeDigit(ch); }
+                else if (ch == '.' || ch == ',') { StartFreshFreqNoCat(); took = _noCatEntry.TypeDot(); }
+                else took = false;
+
+                if (took) changed = true;
+                else System.Media.SystemSounds.Beep.Play();
+            }
+
+            if (changed) OnFreqNoCatEdited();
+        }
+
+        private void TB_FreqNoCat_PreviewKeyDown(object sender, KeyEventArgs e)
+        {
+            switch (e.Key)
+            {
+                case Key.Back:
+                    e.Handled = true;
+                    _noCatFresh = false;   // Backspace edits the frequency on show
+                    if (_noCatEntry.Backspace()) OnFreqNoCatEdited();
+                    else System.Media.SystemSounds.Beep.Play();
+                    break;
+
+                case Key.Delete:
+                    e.Handled = true;
+                    _noCatFresh = false;
+                    _noCatEntry.Clear();
+                    OnFreqNoCatEdited();
+                    break;
+
+                // The caret stays where the next digit goes.
+                case Key.Space:
+                case Key.Left:
+                case Key.Right:
+                case Key.Home:
+                case Key.End:
+                    e.Handled = true;
+                    break;
+            }
+        }
+
+        // Paste goes through the entry like typing; Cut, Undo and the word-deleting keys are refused,
+        // because they would change the text behind the entry's back.
+        private void TB_FreqNoCat_PreviewExecuted(object sender, ExecutedRoutedEventArgs e)
+        {
+            if (e.Command == ApplicationCommands.Paste)
+            {
+                e.Handled = true;
+                PasteFreqNoCat();
                 return;
             }
-            if (double.TryParse(txt, System.Globalization.NumberStyles.Float,
-                                 System.Globalization.CultureInfo.InvariantCulture, out double kHz) && kHz > 0)
+
+            if (e.Command == ApplicationCommands.Cut || e.Command == ApplicationCommands.Undo
+                || e.Command == ApplicationCommands.Redo
+                || e.Command == EditingCommands.Delete || e.Command == EditingCommands.Backspace
+                || e.Command == EditingCommands.DeleteNextWord || e.Command == EditingCommands.DeletePreviousWord
+                || e.Command == EditingCommands.ToggleInsert)
+                e.Handled = true;
+        }
+
+        private void PasteFreqNoCat()
+        {
+            string text = null;
+            try { if (Clipboard.ContainsText()) text = Clipboard.GetText(); }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+
+            if (!FreqEntry.TryParsePasted(text, out long hz))
             {
-                double mhz = kHz / 1000.0;
-                SetWorkingFrequency(mhz.ToString("0.0#####", System.Globalization.CultureInfo.InvariantCulture));
-                long hz = (long)Math.Round(mhz * 1000000.0);
-                TB_FreqNoCat.Text = (hz / 1000).ToString(System.Globalization.CultureInfo.InvariantCulture)
-                                    + "." + (hz % 1000).ToString("D3", System.Globalization.CultureInfo.InvariantCulture);
+                System.Media.SystemSounds.Beep.Play();
+                return;
             }
+
+            _noCatFresh = false;
+            _noCatEntry.Load(hz);
+            OnFreqNoCatEdited();
+        }
+
+        /// <summary>
+        /// Settles what was typed. True when the box now holds a frequency (or none, on purpose); false
+        /// when there was a mistake, which has been explained - at once, or just after the focus has
+        /// finished moving when deferMessage is set (a message box in the middle of a focus change
+        /// leaves the focus nowhere).
+        /// askAboutBand false: a frequency outside the bands is taken without a question (the wheel,
+        /// Escape).
+        /// </summary>
+        private bool CommitFreqNoCat(bool askAboutBand = true, bool deferMessage = false)
+        {
+            if (TB_FreqNoCat == null) return true;
+
+            FreqCheck check = _noCatEntry.Check();
+            switch (check.Kind)
+            {
+                case FreqCheckKind.Empty:
+                    // Emptying the box is an answer, not a mistake: it says there is no frequency for this
+                    // QSO, which is how the Band box becomes a picker.
+                    SetWorkingFrequency(string.Empty);
+                    _noCatHasProblem = false;
+                    _noCatFresh = true;
+                    _freqNoCatBeforeEdit = 0;   // "no frequency" is now the committed state
+                    RenderFreqNoCat(false);
+                    return true;
+
+                case FreqCheckKind.Error:
+                    _noCatHasProblem = true;
+                    if (deferMessage)
+                        Dispatcher.BeginInvoke(new Action(() => ExplainFreqNoCatProblem(check.Message)));
+                    else
+                        ExplainFreqNoCatProblem(check.Message);
+                    return false;
+
+                case FreqCheckKind.OutOfBand:
+                    if (askAboutBand && Properties.Settings.Default.ValidateHamFrequency
+                        && check.Hz != _noCatKeptOutOfBandHz)
+                    {
+                        _noCatHasProblem = true;
+                        if (deferMessage)
+                        {
+                            Dispatcher.BeginInvoke(new Action(() =>
+                            {
+                                if (_noCatHasProblem && FreqNoCatShowing && IsVisible) CommitFreqNoCat();
+                            }));
+                            return false;
+                        }
+
+                        // Enter says Change it: keeping a frequency outside the bands is the one to choose.
+                        bool keep = HolyMessageBox.ShowConfirm(check.Message, "Frequency", HolyMsgType.Warning, this,
+                                                               yesText: "Keep it", noText: "Change it", enterSaysNo: true);
+                        if (!keep)
+                        {
+                            RefocusFreqNoCat();
+                            return false;
+                        }
+                        _noCatKeptOutOfBandHz = check.Hz;
+                    }
+                    AcceptFreqNoCat(check.Hz);
+                    return true;
+
+                default:
+                    AcceptFreqNoCat(check.Hz);
+                    return true;
+            }
+        }
+
+        private void AcceptFreqNoCat(long hz)
+        {
+            _noCatEntry.Load(hz);
+            SetWorkingFrequency((hz / 1000000.0).ToString("0.0#####", CultureInfo.InvariantCulture));
+            _noCatHasProblem = false;
+            _noCatFresh = true;   // typing again starts a new frequency
+            RenderFreqNoCat(false);
 
             // Committed: THIS is now what the box held before any further editing, so Escape after
             // pressing Enter goes back to what was just entered rather than to something older.
-            _freqNoCatBeforeEdit = TB_FreqNoCat.Text;
+            _freqNoCatBeforeEdit = hz;
+        }
+
+        private bool FreqNoCatShowing =>
+            TB_FreqNoCat != null && FreqNoCatBezel != null && FreqNoCatBezel.Visibility == Visibility.Visible;
+
+        // The mistake explained, and the box given back with his digits still in it to be put right.
+        private void ExplainFreqNoCatProblem(string message)
+        {
+            if (!_noCatHasProblem || !FreqNoCatShowing || !IsVisible) return;
+
+            HolyMessageBox.Show(message, "Frequency", HolyMsgType.Warning, this);
+            RefocusFreqNoCat();
+        }
+
+        private void RefocusFreqNoCat()
+        {
+            if (!FreqNoCatShowing) return;
+
+            _noCatRefocusing = true;
+            try
+            {
+                TB_FreqNoCat.Focus();
+                Keyboard.Focus(TB_FreqNoCat);
+            }
+            finally { _noCatRefocusing = false; }
+
+            _noCatFresh = false;   // the next digit adds to what is there
+            RenderFreqNoCat(true);
+        }
+
+        // Add asks for this first: a frequency still being typed is settled now, and a wrong one stops
+        // the QSO - otherwise it would be logged with the frequency from before.
+        private bool FreqNoCatReadyForAdd()
+        {
+            if (!FreqNoCatShowing) return true;
+            if (!TB_FreqNoCat.IsKeyboardFocusWithin && !_noCatHasProblem) return true;
+            return CommitFreqNoCat();
         }
 
         private void TB_FreqNoCat_KeyDown(object sender, KeyEventArgs e)
@@ -495,66 +751,31 @@ namespace HolyLogger
             else if (e.Key == Key.Escape) { RestoreFreqNoCat(); e.Handled = true; }
         }
 
-        // What was in the box when the operator started editing it, so Escape can put it back.
-        private string _freqNoCatBeforeEdit;
-
         private void TB_FreqNoCat_GotFocus(object sender, RoutedEventArgs e)
         {
-            _freqNoCatBeforeEdit = TB_FreqNoCat == null ? null : TB_FreqNoCat.Text;
+            if (_noCatRefocusing) return;
+            _freqNoCatBeforeEdit = StoredFrequencyHz;
+            _noCatFresh = true;
         }
 
-        // Escape means "forget what I just did to this box" - typed over, or deleted altogether.
-        //
-        // It used to call UpdateFreqLed, which restores the box from the stored frequency but refuses to
-        // touch it while it has focus - and pressing Escape IN the box means it always does, so Escape
-        // did nothing whatsoever. Restoring from a snapshot also survives the deletion having already
-        // cleared the stored frequency, which is what makes the Band box a picker: by then there is
-        // nothing left to restore FROM.
+        // Escape means "forget what I just did to this box" - typed over, or deleted altogether. It goes
+        // back to what the box held when the editing began, which also survives the deletion having
+        // already cleared the stored frequency (there is nothing left to restore FROM by then).
         private void RestoreFreqNoCat()
         {
             if (TB_FreqNoCat == null) return;
 
-            TB_FreqNoCat.Text = _freqNoCatBeforeEdit ?? string.Empty;
-            TB_FreqNoCat.CaretIndex = TB_FreqNoCat.Text.Length;
+            if (_freqNoCatBeforeEdit > 0) _noCatEntry.Load(_freqNoCatBeforeEdit);
+            else _noCatEntry.Clear();
             // Puts the frequency, the band and the read-out/picker back with it. An empty snapshot goes
             // through the same path and leaves everything cleared, which is equally "as it was".
-            CommitFreqNoCat();
+            CommitFreqNoCat(askAboutBand: false);
+            UpdateBandPickAvailability();
         }
 
         private void TB_FreqNoCat_LostFocus(object sender, RoutedEventArgs e)
         {
-            CommitFreqNoCat();
-        }
-
-        // Clearing the box counts the moment the last character goes, without waiting for Enter or for
-        // the focus to leave. An empty frequency is what turns the Band box into its drop-down, and
-        // there is nothing to press Enter ON when the box is empty - so the operator deleted the
-        // frequency and the form went on showing a band it no longer had any basis for.
-        //
-        // Only the empty case. A part-typed number is still left for CommitFreqNoCat: "14" on its way to
-        // "14200" would otherwise be taken as 14 kHz and drag the band along on every keystroke.
-        private void TB_FreqNoCat_TextChanged(object sender, TextChangedEventArgs e)
-        {
-            if (TB_FreqNoCat == null || TB_Frequency == null) return;
-
-            if ((TB_FreqNoCat.Text ?? string.Empty).Trim().Length == 0)
-            {
-                if ((TB_Frequency.Text ?? string.Empty).Length != 0)
-                    SetWorkingFrequency(string.Empty);
-
-                // The band was READ OUT of the frequency that has just been deleted, so it goes with it -
-                // cleared here directly rather than left to the stored frequency's own change event. A
-                // band left behind is not just stale: the picker then opens with that band already
-                // selected, and choosing it again is no change at all, so the list closes having done
-                // nothing at all.
-                if (!string.IsNullOrEmpty(TB_Band.Text))
-                    TB_Band.Text = string.Empty;
-            }
-
-            // Every keystroke in this box, in both directions: it is the box that decides whether Band is
-            // a read-out or a picker, and relying on the stored frequency's own change event to carry the
-            // news left the two out of step.
-            UpdateBandPickAvailability();
+            CommitFreqNoCat(deferMessage: true);
         }
 
         // NO EDITING OVER THE LED. The LED shows only while the radio is on CAT, and then the frequency
@@ -639,9 +860,8 @@ namespace HolyLogger
         {
             get
             {
-                if (FreqNoCatBezel != null && FreqNoCatBezel.Visibility == Visibility.Visible
-                    && TB_FreqNoCat != null)
-                    return (TB_FreqNoCat.Text ?? string.Empty).Trim().Length == 0;
+                if (FreqNoCatShowing)
+                    return _noCatEntry.IsEmpty;
 
                 return TB_Frequency == null || string.IsNullOrWhiteSpace(TB_Frequency.Text);
             }

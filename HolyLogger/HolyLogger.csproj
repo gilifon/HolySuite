@@ -339,6 +339,7 @@
       <SubType>Code</SubType>
     </Compile>
     <Compile Include="FrequencyWheel.cs" />
+    <Compile Include="FreqEntry.cs" />
     <Compile Include="RadioPanelPresets.cs" />
     <Compile Include="RadioControlPanelWindow.xaml.cs">
       <DependentUpon>RadioControlPanelWindow.xaml</DependentUpon>

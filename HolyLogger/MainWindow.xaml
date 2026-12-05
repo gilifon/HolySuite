@@ -1634,13 +1634,18 @@
                         <TextBox x:Name="TB_FreqNoCat" Padding="4,0"
                                  FontFamily="Consolas" FontSize="26" FontWeight="Bold"
                                  Background="Transparent" Foreground="Black" CaretBrush="Black" BorderThickness="0"
-                                 TextAlignment="Right" MaxLength="11"
+                                 TextAlignment="Right"
                                  VerticalContentAlignment="Center"
                                  Cursor="ScrollNS"
+                                 IsUndoEnabled="False" AllowDrop="False"
+                                 Text="___.___.___"
                                  PreviewMouseWheel="FreqNoCat_PreviewMouseWheel"
                                  MouseMove="FreqNoCat_MouseMove" MouseLeave="FreqNoCat_MouseLeave"
+                                 PreviewTextInput="TB_FreqNoCat_PreviewTextInput"
+                                 PreviewKeyDown="TB_FreqNoCat_PreviewKeyDown"
+                                 CommandManager.PreviewExecuted="TB_FreqNoCat_PreviewExecuted"
                                  KeyDown="TB_FreqNoCat_KeyDown" LostFocus="TB_FreqNoCat_LostFocus"
-                                 GotFocus="TB_FreqNoCat_GotFocus" TextChanged="TB_FreqNoCat_TextChanged"/>
+                                 GotFocus="TB_FreqNoCat_GotFocus"/>
                     </Grid>
                 </Border>
             </Grid>
