@@ -148,6 +148,47 @@ namespace HolyLogger
             catch (Exception swallowed) { Log.Swallow(swallowed); return double.NaN; }
         }
 
+        // THE CW DECODER goes ABOVE THE LOG (his word, 2026-12-06): as wide as the log and at the same
+        // left, from 10 pixels below the top of the screen down to the log's top, less the gap. Open, it
+        // moves at once; shut, its saved place is written so it opens there next time (in CW it opens
+        // by itself). A screen with too little room above the log: never shorter than its minimum - it
+        // climbs to the top of the screen first, and only then reaches down over the log.
+        private const double CwDecodeTopGap = 10;
+
+        internal static Rect PlanCwDecodeRect(Rect wa, double mainLeft, double mainTop, double mainW, double minHeight)
+        {
+            double bottom = mainTop - LayoutGap;
+            double top = wa.Top + CwDecodeTopGap;
+            if (bottom - top < minHeight) top = Math.Max(wa.Top, bottom - minHeight);
+            double height = Math.Max(minHeight, bottom - top);
+            return new Rect(mainLeft, top, mainW, height);
+        }
+
+        // Where the decoder goes now, against the log window as it stands.
+        private Rect CwDecodeRectAboveLog()
+        {
+            Rect wa = WorkAreaContaining(Left + Math.Max(0, ActualWidth) / 2, Top + 10);
+            double w = ActualWidth > 0 ? ActualWidth : Width;
+            double minH = cwDecodeWindow != null && cwDecodeWindow.MinHeight > 0 ? cwDecodeWindow.MinHeight : 150;
+            return PlanCwDecodeRect(wa, Left, Top, w, minH);
+        }
+
+        private void PlaceCwDecodeAboveLog(double mainLeft, double mainTop, double mainW, Rect wa)
+        {
+            double minH = cwDecodeWindow != null && cwDecodeWindow.MinHeight > 0 ? cwDecodeWindow.MinHeight : 150;
+            Rect r = PlanCwDecodeRect(wa, mainLeft, mainTop, mainW, minH);
+            if (cwDecodeWindow != null)
+            {
+                if (cwDecodeWindow.WindowState != WindowState.Normal) cwDecodeWindow.WindowState = WindowState.Normal;
+                cwDecodeWindow.Left = r.Left;
+                cwDecodeWindow.Top = r.Top;
+                cwDecodeWindow.Width = Math.Max(r.Width, cwDecodeWindow.MinWidth);
+                cwDecodeWindow.Height = r.Height;
+            }
+            WindowBounds.SaveRect("CwDecode", r);
+            Log.Warn($"WINDOW LAYOUT CW decoder {r.Left},{r.Top} {r.Width}x{r.Height} (open: {cwDecodeWindow != null}).");
+        }
+
         private void ResetWindowLayout()
         {
             if (WindowState != WindowState.Normal) WindowState = WindowState.Normal;
@@ -192,6 +233,9 @@ namespace HolyLogger
                 clusterWindow.Width = clusterW;
                 clusterWindow.Height = height;
             }
+
+            try { PlaceCwDecodeAboveLog(mainLeft, top, mainW, wa); }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
 
             s.Save();
             Log.Warn($"WINDOW LAYOUT reset on screen {wa} for {rows} log rows (wanted height {wanted}): panel {panelLeft},{top} w{panelW}; "

@@ -91,6 +91,15 @@ namespace HolyLogger
         {
             try
             {
+                // Never placed before (no place of its own, none from the old settings either): it opens
+                // where Reset Window Layout would put it - above the log, as wide as the log.
+                try
+                {
+                    if (!WindowBounds.HasSaved("CwDecode") && double.IsNaN(Properties.Settings.Default.CwDecodeWindowLeft))
+                        WindowBounds.SaveRect("CwDecode", CwDecodeRectAboveLog());
+                }
+                catch (Exception swallowed) { Log.Swallow(swallowed); }
+
                 cwDecodeWindow = new CwDecodeWindow();
                 try { cwDecodeWindow.Owner = this; } catch (Exception swallowed) { Log.Swallow(swallowed); }
                 cwDecodeWindow.Closed += (s, args) =>

@@ -46,6 +46,20 @@ namespace HolyLogger.Tests
             Check.Equal(560.0, p.Height, "few rows: never below the log's minimum height");
         }
 
+        [Test] public static void The_cw_decoder_sits_above_the_log()
+        {
+            // Log at 2010+251, top 330, 1031 wide.
+            var r = MainWindow.PlanCwDecodeRect(new Rect(1920, 0, 1920, 1040), 2261, 330, 1031, 150);
+            Check.Equal(2261.0, r.Left, "the log's left");
+            Check.Equal(1031.0, r.Width, "the log's width");
+            Check.Equal(10.0, r.Top, "10 below the top of the screen");
+            Check.Equal(330 - 3.0, r.Bottom, "down to the log, less the gap");
+
+            r = MainWindow.PlanCwDecodeRect(new Rect(0, 0, 1280, 690), 251, 120, 800, 150);
+            Check.Equal(0.0, r.Top, "little room: up to the top of the screen");
+            Check.Equal(150.0, r.Height, "and never shorter than its minimum");
+        }
+
         [Test] public static void A_hand_edited_row_count_is_held_to_5_30()
         {
             Check.Equal(12, MainWindow.NormalizeLogTableRows(0), "unset: 12");
