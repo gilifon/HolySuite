@@ -505,6 +505,8 @@ namespace HolyLogger
         {
             try
             {
+                // A clean first start (ApplyFirstStartLayoutIfNeeded) brings the keyer up with CW only.
+                if (_firstStartLayout && !IsCwModeActive()) return;
                 if (cwKeyboard == null && Properties.Settings.Default.CwKeyerWindowWasOpen) OpenCwKeyboard();
             }
             catch (Exception swallowed) { Log.Swallow(swallowed); }

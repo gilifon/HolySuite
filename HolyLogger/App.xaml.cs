@@ -23,8 +23,38 @@ namespace HolyLogger
         // locally. Must run once, before any FrameworkElement is created, hence static ctor.
         static App()
         {
+            PreloadOwnSqliteHelper();
             ToolTipService.InitialShowDelayProperty.OverrideMetadata(typeof(FrameworkElement), new FrameworkPropertyMetadata(400));
             ToolTipService.BetweenShowDelayProperty.OverrideMetadata(typeof(FrameworkElement), new FrameworkPropertyMetadata(0));
+        }
+
+        // THE DATABASE HELPER OF OUR OWN BITNESS, WHATEVER AN UPGRADE LEFT BESIDE THE PROGRAM.
+        //
+        // SQLite.Interop.dll is the native file that reads the log. 8.x was 32-bit and put its 32-bit
+        // copy in the program folder; 10.x is 64-bit and installs into the SAME folder. A friend who
+        // upgraded straight from 8.x was left with the 32-bit copy there, and every start failed with
+        // "Failed to connect to DB: An attempt was made to load a program with an incorrect format
+        // (0x8007000B)" - reproduced exactly by putting the 8.x file beside the 10.x System.Data.SQLite.
+        //
+        // System.Data.SQLite's own pre-loader does NOT rescue this: when any SQLite.Interop.dll sits
+        // in the program folder itself it stops looking, and the x64\ subfolder is never tried. So we
+        // load x64\SQLite.Interop.dll (installed there by the MSI) by its full path before anything
+        // touches SQLite; from then on every call finds that already-loaded module by name, and the
+        // stale file in the program folder is never opened. Tested with the 8.x file left in place.
+        [System.Runtime.InteropServices.DllImport("kernel32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode, SetLastError = true)]
+        private static extern IntPtr LoadLibraryW(string path);
+
+        private static void PreloadOwnSqliteHelper()
+        {
+            try
+            {
+                string sub = Environment.Is64BitProcess ? "x64" : "x86";
+                string path = System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, sub, "SQLite.Interop.dll");
+                if (!System.IO.File.Exists(path)) return;   // older layout: the program folder's copy is used as before
+                if (LoadLibraryW(path) == IntPtr.Zero)
+                    Log.Warn("Could not load " + path + " (error " + System.Runtime.InteropServices.Marshal.GetLastWin32Error() + ").");
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
         }
 
         // True once Windows starts ending the session (logoff / shutdown / restart). Checked by

@@ -528,6 +528,9 @@ namespace HolyLogger
             // THE CW MACROS FROM THEIR SHARED FILE - the same in the VS build and the installed program
             // (his request, 2026-12-01). After the upgrade and the mirror above, so the file has the last word.
             MacroStore.Start();
+            // A start that did not come from a 10.x release: only the log, cluster and radio panel, side
+            // by side, in SSB (MainWindow.OtherWindows). Before anything below reads those settings.
+            ApplyFirstStartLayoutIfNeeded();
             // 2026-11-25: the "LOG READ" mark below covered everything from here, ~2 s on 11,006 QSOs,
             // while the query itself takes 0.2-0.5 s. These marks split it so the log names the part.
             Log.Step("ctor: credentials backed up");

@@ -47,7 +47,7 @@ namespace HolyLogger
         private void SetMessage(System.Windows.Controls.TextBlock target, string message)
         {
             string text = message ?? string.Empty;
-            if (text.IndexOf("**", StringComparison.Ordinal) < 0)
+            if (text.IndexOf("**", StringComparison.Ordinal) < 0 && text.IndexOf("##", StringComparison.Ordinal) < 0)
             {
                 target.Text = text;
                 return;
@@ -66,23 +66,29 @@ namespace HolyLogger
         {
             if (string.IsNullOrEmpty(text)) return;
 
+            // ##BLUE## as well (2026-12-06): a NAME the reader must not run together with the words
+            // around it - "Log4OM_80M   -   146 QSOs" read as though the count were part of the name.
             int at = 0;
-            bool bold = false;
+            bool bold = false, blue = false;
             while (at < text.Length)
             {
-                int mark = text.IndexOf("**", at, StringComparison.Ordinal);
+                int b = text.IndexOf("**", at, StringComparison.Ordinal);
+                int h = text.IndexOf("##", at, StringComparison.Ordinal);
+                int mark = b < 0 ? h : (h < 0 ? b : Math.Min(b, h));
                 string piece = mark < 0 ? text.Substring(at) : text.Substring(at, mark - at);
 
                 if (piece.Length > 0)
                 {
                     var run = new System.Windows.Documents.Run(piece);
                     if (bold) run.FontWeight = FontWeights.Bold;
+                    if (blue) run.Foreground = new System.Windows.Media.SolidColorBrush(
+                                  System.Windows.Media.Color.FromRgb(0x00, 0x5A, 0xC8));
                     target.Inlines.Add(run);
                 }
 
                 if (mark < 0) break;
+                if (mark == b) bold = !bold; else blue = !blue;
                 at = mark + 2;
-                bold = !bold;
             }
         }
 
@@ -610,7 +616,13 @@ namespace HolyLogger
             try
             {
                 if (MessageText == null) return;
-                string plain = MessageText.Text ?? string.Empty;
+                // A message with **bold** in it is held as Inlines, and then Text reads EMPTY - so the
+                // box measured nothing and stayed narrow, breaking the very path this is here to keep
+                // whole (2026-12-06, "Log:" made bold in Delete Log). Read the words from the runs.
+                string plain = MessageText.Inlines.Count > 0
+                    ? string.Concat(System.Linq.Enumerable.Select(
+                          System.Linq.Enumerable.OfType<System.Windows.Documents.Run>(MessageText.Inlines), r => r.Text))
+                    : (MessageText.Text ?? string.Empty);
                 if (plain.Length == 0) return;
 
                 double widest = 0;
@@ -620,11 +632,28 @@ namespace HolyLogger
                     widest = Math.Max(widest, WidthOf(line));
                 }
 
-                double needed = widest + SideFurniture + 8;   // 8 of air, so nothing sits on the edge
-                if (needed <= Width) return;
-
                 double room = Math.Max(460, SystemParameters.WorkArea.Width - 80);
-                Width = Math.Min(needed, room);
+                double needed = widest + SideFurniture + 8;   // 8 of air, so nothing sits on the edge
+                if (needed > Width) Width = Math.Min(needed, room);
+
+                // AND CHECKED AGAINST THE ROOM THE TEXT REALLY GOT. SideFurniture does not count the
+                // window's own frame, so a line that is bold for real (a path in bold blue, Delete Log,
+                // 2026-12-06) came out a few pixels short and its last word folded onto a row of its own.
+                // Once laid out, the space the text actually has is known: any shortfall is added.
+                // Measured 2026-12-06: Width 648 left the text 528, not 544 - the frame took 16. The check
+                // runs after Loaded has finished its own layout, or the viewport still reads its old size.
+                Loaded += (s, e) => Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    try
+                    {
+                        UpdateLayout();
+                        double have = MessageScroller.ViewportWidth;
+                        if (have <= 0) return;
+                        double shortBy = widest + 2 - have;
+                        if (shortBy > 0) Width = Math.Min(Width + shortBy, room);
+                    }
+                    catch (Exception swallowed) { Log.Swallow(swallowed); }
+                }), System.Windows.Threading.DispatcherPriority.Loaded);
             }
             catch (Exception swallowed) { Log.Swallow(swallowed); }
         }

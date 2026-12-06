@@ -849,6 +849,101 @@ namespace HolyLogger
             }
         }
 
+        // ── A CLEAN FIRST START (his rule, 2026-12-06) ───────────────────────────────────────────────
+        //
+        // A friend came to 10.0.4 straight from 8.x and the program opened with every window stacked on
+        // top of the others - the log, the cluster, the map, the radio panel, the CW keyer - "a very bad
+        // start". His rule for any start that did NOT come from a 10.x release in one step (a brand-new
+        // install, or an old version brought forward): only THREE windows show - the log, the cluster and
+        // the Radio Control Panel - set side by side on the screen the log is on; the program starts in
+        // SSB; and the CW decoder and keyer are still switched on, so they come up the moment the mode
+        // goes to CW, but not before. An operator coming from the previous release keeps everything as he
+        // left it - this never runs for him.
+        //
+        // How we tell: whatsnew.seen (ReleaseNotes.LastSeenVersion) holds the last version this operator
+        // ran, written on every start. Empty, or older than 10, is a start that needs the layout. Read here
+        // in the constructor, before the first-start greeting overwrites it with this version - which is
+        // also what makes this happen once only.
+        internal bool _firstStartLayout;
+
+        private static bool CameFromA10Release()
+        {
+            try
+            {
+                string seen = ReleaseNotes.LastSeenVersion;
+                return System.Version.TryParse((seen ?? "").Trim(), out System.Version v) && v.Major >= 10;
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); return true; }   // unsure: leave him as he is
+        }
+
+        private void ApplyFirstStartLayoutIfNeeded()
+        {
+            if (CameFromA10Release()) return;
+            _firstStartLayout = true;
+            try
+            {
+                var s = Properties.Settings.Default;
+
+                // The three that show.
+                s.ShowClusterWindowOption = true;
+                s.ShowRadioControlPanel = true;
+                s.RadioPanelMinimized = false;
+
+                // Everything else that would open by itself at the start stays shut until he asks for it.
+                s.ShowMapWindow = false;
+                s.MatrixWindowIsOpen = false;
+                s.SignBoardWindowIsOpen = false;
+                s.TimerWindowIsOpen = false;
+                s.ChannelsWindowWasOpen = false;
+
+                // CW windows: on, so CW brings them up - and the start is SSB, so it does not.
+                s.CwDecodeWindowWasOpen = true;
+                s.CwKeyerWindowWasOpen = true;
+                s.Mode = "SSB";
+
+                // SIDE BY SIDE on the screen the log was going to open on: the log at the top-left, the
+                // panel at its right, the cluster to the right of the panel. A screen too narrow for all
+                // three (1600x900 at 125% is 1280 wide) puts the cluster in the bottom-right corner, where
+                // it covers the least of the log and every title bar can still be grabbed.
+                Rect wa = WorkAreaContaining(
+                    IsPositionOnScreen(s.MainWindowLeft, s.MainWindowTop) ? s.MainWindowLeft + 40 : SystemParameters.WorkArea.Left + 40,
+                    IsPositionOnScreen(s.MainWindowLeft, s.MainWindowTop) ? s.MainWindowTop + 10 : SystemParameters.WorkArea.Top + 10);
+
+                double mainW = Math.Min(s.MainWindowWidth > 0 ? s.MainWindowWidth : 760, wa.Width);
+                double mainH = Math.Min(s.MainWindowHeight > 0 ? s.MainWindowHeight : 660, wa.Height);
+                s.MainWindowWidth = mainW;
+                s.MainWindowHeight = mainH;
+                s.MainWindowLeft = wa.Left;
+                s.MainWindowTop = wa.Top;
+
+                const double panelW = 248;   // RadioControlPanelWindow.xaml
+                double panelLeft = Math.Min(wa.Left + mainW, wa.Right - panelW);
+                s.RadioPanelWindowLeft = Math.Max(panelLeft, wa.Left + 1);   // 0,0 would mean "never placed"
+                s.RadioPanelWindowTop = wa.Top + 1;
+
+                double clW = Math.Min(s.ClusterWindowWidth > 0 ? s.ClusterWindowWidth : 700, wa.Width);
+                double clH = Math.Min(s.ClusterWindowHeight > 0 ? s.ClusterWindowHeight : 420, wa.Height);
+                s.ClusterWindowWidth = clW;
+                s.ClusterWindowHeight = clH;
+                if (panelLeft + panelW + clW <= wa.Right)
+                {
+                    s.ClusterWindowLeft = panelLeft + panelW;
+                    s.ClusterWindowTop = wa.Top;
+                }
+                else
+                {
+                    s.ClusterWindowLeft = wa.Right - clW;
+                    s.ClusterWindowTop = wa.Bottom - clH;
+                }
+
+                s.Save();
+                Log.Warn($"FIRST START: clean layout (last version seen '{ReleaseNotes.LastSeenVersion}'), screen {wa}, "
+                         + $"log {s.MainWindowLeft},{s.MainWindowTop} {mainW}x{mainH}, panel {s.RadioPanelWindowLeft},{s.RadioPanelWindowTop}, "
+                         + $"cluster {s.ClusterWindowLeft},{s.ClusterWindowTop} {clW}x{clH}.");
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+        }
+
         private void GenerateNewSignboardWindow()
         {
             signboard = new SignboardWindow(TB_MyCallsign.Text, TB_MyHolyland.Text, TB_MyLocator.Text) { Owner = this };

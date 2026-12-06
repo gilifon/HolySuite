@@ -590,14 +590,20 @@ namespace HolyLogger
             // so neither a long log name nor a long path is broken across two lines.
             string logName = _dal.GetLogName(id);
             string message =
-                "Log:\n"
-                + logName + "   -   " + Selected.QsoCount.ToString("N0") + " QSOs\n\n"
-                + "For your safety, an ADIF file of this log will be saved at:\n"
-                + DeletedLogsArchive.Folder
-                + openNote + copyNote;
+                "**Log:**\n"
+                + "**##" + logName + "##**  (" + Selected.QsoCount.ToString("N0") + " QSOs)\n\n"
+                + "For your safety, an **ADIF** file of this log will be saved at:\n"
+                + "**##" + DeletedLogsArchive.Folder + "##**"
+                + openNote + copyNote
+                // An empty row above Delete and Cancel (his request, 2026-12-06). A no-break space,
+                // because a bare line break at the very end can leave no row at all.
+                + "\n ";
 
             if (!HolyMessageBox.ShowConfirm(message, "Delete Log", HolyMsgType.Warning, this,
-                                            yesText: "Delete", noText: "Cancel", fitLongestLine: true))
+                                            yesText: "Delete", noText: "Cancel",
+                                            // White on red: this button destroys (his request, 2026-12-06).
+                                            yesBackground: "#D32F2F", yesForeground: "#FFFFFF", yesBorder: "#B71C1C",
+                                            fitLongestLine: true))
                 return;
 
             // THE COPY IS WRITTEN FIRST, AND NOTHING IS DELETED IF IT FAILS. A delete that went ahead
@@ -646,10 +652,14 @@ namespace HolyLogger
             _main.RefreshCopyIndicator();
             LoadLogs();
 
-            // Where the copy went, named in full and on one line - a file name broken across two
-            // lines is a file name he has to piece back together before he can look for it.
+            // FOLDER ON ONE ROW, FILE NAME ON THE NEXT (his request, 2026-12-06): the whole path on one
+            // line made a box as wide as the screen. Each row is still whole - never broken mid-name -
+            // so neither has to be pieced back together.
+            Log.Warn("Deleted log saved to " + savedFile);
+            string folder = System.IO.Path.GetDirectoryName(savedFile);
+            string fileName = System.IO.Path.GetFileName(savedFile);
             HolyMessageBox.ShowSuccess(
-                "The log was deleted.\n\nIts QSOs were saved in this file:\n" + savedFile,
+                "The log was deleted.\n\nIts QSOs were saved in:\n" + folder + "\n" + fileName,
                 "Delete Log", this, fitLongestLine: true);
         }
 
