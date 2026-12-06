@@ -315,8 +315,11 @@ namespace HolyLogger
             else if (single)
             {
                 var one = r.Parts[0];
-                answer = r.Qualifies ? "You qualify: " + one.Confirmed.Count + " " + r.Units + " confirmed."
-                                     : "Not yet: " + one.Confirmed.Count + " of " + one.Needed + " " + r.Units + " confirmed, "
+                // "331 countries confirmed, 5 of them deleted" (his rule, 2026-12-06).
+                string ofDeleted = r.TakesDeleted && r.DeletedConfirmed > 0
+                    ? " (" + r.DeletedConfirmed + " of them deleted)" : "";
+                answer = r.Qualifies ? "You qualify: " + one.Confirmed.Count + " " + r.Units + " confirmed" + ofDeleted + "."
+                                     : "Not yet: " + one.Confirmed.Count + " of " + one.Needed + " " + r.Units + " confirmed" + ofDeleted + ", "
                                        + (one.Needed - one.Confirmed.Count) + " more needed.";
             }
             else
@@ -330,6 +333,18 @@ namespace HolyLogger
             status.FontSize = 18;
             status.FontWeight = FontWeights.Bold;
             head.Children.Add(status);
+
+            // DELETED COUNTRIES (his rule, 2026-12-06): an award that does not take them says so; one with
+            // several bands that does take them says how many are in its band counts. (A one-column award
+            // says it in the line above.) WAS counts states: nothing to say.
+            if (!r.States)
+            {
+                string deletedLine = !r.TakesDeleted ? "No deleted countries are counted for this award."
+                                   : !single && r.DeletedConfirmed > 0
+                                       ? "The band counts include " + (r.DeletedConfirmed == 1 ? "1 deleted country." : r.DeletedConfirmed + " deleted countries.")
+                                       : null;
+                if (deletedLine != null) head.Children.Add(Para(deletedLine, muted, 2));
+            }
 
             // THE BAR: green confirmed, amber waiting for a QSL, red still to work.
             if (single)
@@ -613,7 +628,8 @@ namespace HolyLogger
             }
             if (waiting > 0) Word(waiting.ToString("N0") + " waiting for a QSL", CertAmber);
             if (toWork > 0) Word(toWork.ToString("N0") + " still to work", CertRed);
-            Word(needed.ToString("N0") + " " + unit + " needed", (Brush)FindResource("MutedTextBrush"));
+            // No "100 countries needed" here (his point, 2026-12-06): the rule line and the answer above
+            // already say how many are needed.
 
             var sp = new StackPanel();
             sp.Children.Add(frame);
@@ -778,13 +794,16 @@ namespace HolyLogger
                         FontWeight = FontWeights.Bold,
                         Foreground = r.IsPoints ? (Brush)FindResource("AccentBrush") : (p.ByLotwOrArrl.Count >= p.Needed ? CertGreen : CertRed),
                     });
-                    var word = new System.Windows.Documents.Run(" " + (p.ByLotwOrArrl.Count == 1 ? (r.States ? "state" : "country") : r.Units))
+                    // A one-column band (10-Band: LoTW only, no Paper half) is too narrow for both on one
+                    // line: the word goes under the number there, rather than widening ten columns.
+                    if (r.LotwOnly) count.Inlines.Add(new System.Windows.Documents.LineBreak());
+                    var word = new System.Windows.Documents.Run((r.LotwOnly ? "" : " ") + (p.ByLotwOrArrl.Count == 1 ? (r.States ? "state" : "country") : r.Units))
                     { FontWeight = FontWeights.Normal };
                     word.SetResourceReference(System.Windows.Documents.TextElement.ForegroundProperty, "TextBrush");
                     count.Inlines.Add(word);
                     hdr.Children.Add(count);
                     // Wide enough for the largest confirmed number of this band.
-                    double conW = Math.Max(60, 18 + 10 * p.LotwQsos.Values.DefaultIfEmpty(0).Max().ToString().Length);
+                    double conW = Math.Max(80, 18 + 10 * p.LotwQsos.Values.DefaultIfEmpty(0).Max().ToString().Length);
                     if (r.LotwOnly)
                     {
                         // Paper cards do not count for this award: no paper half.

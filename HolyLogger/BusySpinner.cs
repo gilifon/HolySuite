@@ -93,9 +93,14 @@ namespace HolyLogger
                     var source = new TargetSource(target) { RootVisual = Build() };
                     _spinnerThread = Dispatcher.CurrentDispatcher;
                     ready.Set();
-                    Dispatcher.Run();
-                    source.RootVisual = null;
-                    target.Dispose();
+                    try { Dispatcher.Run(); }
+                    catch (Exception swallowed) { Log.Swallow(swallowed); }
+                    // NOTHING TO TIDY BY HAND. Shutting the dispatcher down already disposed the target,
+                    // and touching it after that threw on this thread - an exception no one catches, which
+                    // takes the whole program down (his report, 2026-12-06: HolyLogger hung on closing).
+                    // Whatever happens here must never leave this thread.
+                    try { if (!target.Dispatcher.HasShutdownFinished) target.Dispose(); }
+                    catch (Exception swallowed) { Log.Swallow(swallowed); }
                 })
                 { IsBackground = true, Name = "Busy spinner" };
                 thread.SetApartmentState(ApartmentState.STA);

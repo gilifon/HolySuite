@@ -53,6 +53,19 @@ namespace HolyLogger.Tests
             Check.Equal(4, part.PaperList.Count, "every QSO with a card");
         }
 
+        [Test] public static void The_report_knows_how_many_confirmed_countries_are_deleted()
+        {
+            var qsos = Countries(98);
+            qsos.Add(Q(500, deleted: true));
+            qsos.Add(Q(501, deleted: true));
+            var mixed = Get(qsos, "DXCC-MIXED");
+            Check.True(mixed.TakesDeleted, "DXCC Mixed takes deleted countries");
+            Check.Equal(2, mixed.DeletedConfirmed, "and two of its 100 are deleted");
+            var challenge = Get(qsos, "DXCC-CHAL");
+            Check.False(challenge.TakesDeleted, "the Challenge does not");
+            Check.Equal(0, challenge.DeletedConfirmed, "so none is counted there");
+        }
+
         [Test] public static void No_card_is_a_must_where_LoTW_alone_reaches_the_target()
         {
             var qsos = Countries(100);                                                   // 100 by LoTW: done

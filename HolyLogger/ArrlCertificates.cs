@@ -114,6 +114,10 @@ namespace HolyLogger
         public string Family = "DXCC";      // "DXCC" or "WAS": the heading it is listed under
         public bool States;                 // WAS: the rows are the 50 states, not countries
         public bool LotwOnly;               // paper cards do not count here at all
+        // DELETED COUNTRIES (his rule, 2026-12-06): where the award takes them, the report says how many
+        // of the confirmed countries are deleted ones; where it does not, it says none was counted.
+        public bool TakesDeleted;           // false for 5-Band, Challenge, Trident - and for WAS (no countries)
+        public int DeletedConfirmed;        // confirmed deleted countries, summed over the parts
 
         public string Units => States ? "states" : "countries";
         // What one QSO counts as here: its state's number (1-50) for WAS, its DXCC country otherwise.
@@ -512,6 +516,12 @@ namespace HolyLogger
             if (paperOnly > 0)
                 r.Notes.Add((r.Parts.Count == 1 ? "" : "Altogether ") + (s.States ? StatesAre(paperOnly) : Countries(paperOnly))
                             + " confirmed by paper card only: this award takes LoTW only.");
+            r.TakesDeleted = !s.CurrentOnly && !s.States;
+            if (r.TakesDeleted)
+            {
+                var deletedOnes = new HashSet<int>(qsos.Where(q => q.DeletedEntity).Select(q => q.Entity));
+                r.DeletedConfirmed = r.Parts.Sum(p => p.Confirmed.Count(deletedOnes.Contains));
+            }
             if (s.DeletedUnstated)
             {
                 var deletedCodes = new HashSet<int>(qsos.Where(q => q.DeletedEntity).Select(q => q.Entity));
