@@ -70,6 +70,12 @@ namespace HolyLogger.ToolsUserControls
         {
             _owner.RaisePinToggleRequested();
         }
+
+        // The page says it has been painted - see MapUserControl.AskPageToSayWhenPainted.
+        public void PagePainted(string ticket)
+        {
+            _owner.RaisePagePainted(ticket);
+        }
     }
 
     public partial class MapUserControl : UserControl
@@ -438,6 +444,7 @@ namespace HolyLogger.ToolsUserControls
             // before LoadCompleted runs. Re-suppress on Navigated (fires before body scripts run) so
             // the dialog never appears on any navigation, not just the first.
             MapBrowser.Navigated += (s, e) => SuppressScriptErrors();
+            MapBrowser.Navigating += (s, e) => IsPageLoading = true;
             MapBrowser.LoadCompleted += (s, e) =>
             {
                 SuppressScriptErrors();
@@ -453,8 +460,50 @@ namespace HolyLogger.ToolsUserControls
                     // reloaded for a new radius): put it back.
                     if (_isClusterMode && _currentHomeLat.HasValue) TryUpdateDxViaJs();
                 }
+                AskPageToSayWhenPainted();
             };
             this.SizeChanged += MapUserControl_SizeChanged;
+        }
+
+        // A PAGE IS ON ITS WAY. True from the moment a map page is asked for until it is painted.
+        // Until then the browser shows the page before it - or, the first time, plain white. The map
+        // window uses this to stay unseen until there is a map to see (MapWindow.ShowWhenMapDrawn).
+        public bool IsPageLoading { get; private set; }
+        public event Action PagePainted;
+
+        // LOADED IS NOT YET PAINTED. The browser says "load completed" and paints the page a moment
+        // later, when it gets round to it - measured 0.06 to 0.2 s, and making it paint at once
+        // (RedrawWindow) did not always help. So the page itself is asked: it calls back after
+        // its second animation frame, and the first frame is the one that paints it.
+        // A page that never answers is taken as painted after 0.3 s. The ticket tells this page's
+        // answer from the answer of a page that was replaced before it could give one.
+        private int _paintTicket;
+        private System.Windows.Threading.DispatcherTimer _paintWait;
+
+        private void AskPageToSayWhenPainted()
+        {
+            string ticket = (++_paintTicket).ToString(System.Globalization.CultureInfo.InvariantCulture);
+            _paintWait?.Stop();
+            _paintWait = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(300) };
+            _paintWait.Tick += (s, e) => RaisePagePainted(ticket);
+            _paintWait.Start();
+            try
+            {
+                MapBrowser.InvokeScript("eval", new object[] { @"
+(function() {
+    var frame = window.requestAnimationFrame || function(f) { setTimeout(f, 16); };
+    frame(function() { frame(function() { try { window.external.PagePainted('" + ticket + @"'); } catch (e) {} }); });
+})();" });
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+        }
+
+        internal void RaisePagePainted(string ticket)
+        {
+            if (ticket != _paintTicket.ToString(System.Globalization.CultureInfo.InvariantCulture) || !IsPageLoading) return;
+            _paintWait?.Stop();
+            IsPageLoading = false;
+            try { PagePainted?.Invoke(); } catch (Exception swallowed) { Log.Swallow(swallowed); }
         }
 
         // One reusable debounce timer for resize: dragging a window edge fires SizeChanged dozens of

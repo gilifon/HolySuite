@@ -535,15 +535,19 @@ namespace HolyLogger
         {
             if (_mapWindow == null) return;
             bool wasShowing = _mapWindow.IsVisible;
-            _mapWindow.ShowWithOwner(this);
+            _mapWindow.ShowWithOwner(this, unseenUntilDrawn: !wasShowing);
             MapMenuItem.IsChecked = true;
             if (wasShowing) return;
 
             // Nothing was drawn on it while it was closed, so it gets the picture of now: the DX
             // station's map if there is one in the callsign box, the home map if not, and the spots.
-            if (!string.IsNullOrWhiteSpace(TB_DXCallsign.Text)) SetAzimuth();
-            else ShowHomeMap();
-            UpdateClusterSpotsOnMap();
+            try
+            {
+                if (!string.IsNullOrWhiteSpace(TB_DXCallsign.Text)) SetAzimuth();
+                else ShowHomeMap();
+                UpdateClusterSpotsOnMap();
+            }
+            finally { _mapWindow.ShowWhenMapDrawn(); }
         }
 
         // View > Map: open it, or close it - a pinned map has no title bar and so no X of its own.
@@ -662,7 +666,18 @@ namespace HolyLogger
 
         public bool IsPinned => _pinned;
 
-        public void ShowWithOwner(Window owner)
+        // unseenUntilDrawn: THE WINDOW COMES UP UNSEEN, AND IS SHOWN WHEN ITS MAP IS DRAWN.
+        //
+        // The window used to appear at once, and its map page was loaded after that. Until the page
+        // was ready the old Internet Explorer control showed plain white - at program start for
+        // about three quarters of a second (measured in a test window: white from 0.16 s to 0.9 s).
+        // Now the window is cloaked before it is shown - Windows does not show it, but it has its
+        // size and place and the page loads and paints inside it - and ShowWhenMapDrawn takes the
+        // cloak off once the page is painted. Until then the operator sees what is under it: the
+        // main window's own background where a pinned map goes. Measured the same way: no white,
+        // the whole map at once, and no later than before.
+        // The caller asks for the map's picture next, and then calls ShowWhenMapDrawn.
+        public void ShowWithOwner(Window owner, bool unseenUntilDrawn = false)
         {
             if (Owner == null) Owner = owner;        // above the main window, and minimized with it
 
@@ -677,11 +692,49 @@ namespace HolyLogger
                 // comes back maximized, as he left it, taking the keyboard this one time.
                 bool maximized = WindowState == WindowState.Maximized;
                 if (maximized) ShowActivated = true;
+                if (unseenUntilDrawn)
+                {
+                    // The cloak is set on the window's handle, so the handle is made first.
+                    try { new System.Windows.Interop.WindowInteropHelper(this).EnsureHandle(); Cloak(true); }
+                    catch (Exception swallowed) { Log.Swallow(swallowed); }
+                }
                 try { Show(); }
                 finally { if (maximized) ShowActivated = false; }
             }
             if (!_pinned) WindowBounds.KeepOnScreen(this);
             PlacementChanged?.Invoke();
+        }
+
+        // The second half of ShowWithOwner(unseenUntilDrawn): called when the map's picture has been
+        // asked for. A page on its way: the window is shown when it is painted. No page on its way
+        // (the "set My Locator" notice, or a picture changed in place): it is shown at once.
+        // Whatever happens, Cloak itself shows the window after two seconds.
+        public void ShowWhenMapDrawn()
+        {
+            if (!Map.IsPageLoading) { UncloakAfterOneFrame(); return; }
+            Action painted = null;
+            painted = () => { Map.PagePainted -= painted; UncloakAfterOneFrame(); };
+            Map.PagePainted += painted;
+        }
+
+        private void PaintMapNow()
+        {
+            try
+            {
+                var browser = Map.MapBrowser;
+                if (browser != null && browser.Handle != IntPtr.Zero)
+                    RedrawWindow(browser.Handle, IntPtr.Zero, IntPtr.Zero,
+                                 RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN | RDW_UPDATENOW | RDW_FRAME);
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+        }
+
+        // One frame later, for what WPF itself draws (the title bar and frame of a floating map).
+        private void UncloakAfterOneFrame()
+        {
+            var oneFrame = new System.Windows.Threading.DispatcherTimer(System.Windows.Threading.DispatcherPriority.Send) { Interval = TimeSpan.FromMilliseconds(16) };
+            oneFrame.Tick += (s, e) => { oneFrame.Stop(); Cloak(false); };
+            oneFrame.Start();
         }
 
         public void HideMap()
@@ -776,19 +829,11 @@ namespace HolyLogger
         {
             Dispatcher.BeginInvoke(new Action(() =>
             {
-                try
-                {
-                    Map.RedrawForNewSize();
-                    var browser = Map.MapBrowser;
-                    if (browser != null && browser.Handle != IntPtr.Zero)
-                        RedrawWindow(browser.Handle, IntPtr.Zero, IntPtr.Zero,
-                                     RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN | RDW_UPDATENOW | RDW_FRAME);
-                }
+                try { Map.RedrawForNewSize(); }
                 catch (Exception swallowed) { Log.Swallow(swallowed); }
+                PaintMapNow();
 
-                var oneFrame = new System.Windows.Threading.DispatcherTimer(System.Windows.Threading.DispatcherPriority.Send) { Interval = TimeSpan.FromMilliseconds(16) };
-                oneFrame.Tick += (s, e) => { oneFrame.Stop(); Cloak(false); };
-                oneFrame.Start();
+                UncloakAfterOneFrame();
             }), System.Windows.Threading.DispatcherPriority.Loaded);
         }
 
