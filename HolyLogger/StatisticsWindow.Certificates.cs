@@ -184,9 +184,11 @@ namespace HolyLogger
         // W (Worked, waiting for a QSL - his choice over a clock, 2026-12-05) or a red cross (not worked). A certificate of several bands or
         // modes gets one column each, and lists only the countries with a gap unless "Show all" is ticked.
 
-        private static readonly FontFamily IconFont = new FontFamily("Segoe MDL2 Assets");
+        // The cross is the heavy one of Segoe UI Symbol: the Segoe MDL2 icon is one thin line and does not
+        // get bold (his wish, 2026-12-06: every cross bold, in every column).
+        private static readonly FontFamily IconFont = new FontFamily("Segoe UI Symbol");
         private static readonly FontFamily WordFont = new FontFamily("Segoe UI");
-        private const string GlyphCross = "", MarkWorked = "W";
+        private const string GlyphCross = "✖", MarkWorked = "W";
         private static readonly Brush CertAmber = HexBrushStatic("#C98000");
         private static readonly Brush CertRed = HexBrushStatic("#D13438");
         private static readonly Brush CertBarAmber = HexBrushStatic("#F2B544");
@@ -211,6 +213,12 @@ namespace HolyLogger
             public string Country { get; set; }
             public int Qsos { get; set; }
             public string QsosText => Qsos > 0 ? Qsos.ToString() : "";
+            public int Paper { get; set; }
+            public string PaperText => Paper > 0 ? Paper.ToString() : "";
+            public string PaperCross => Paper > 0 ? "" : GlyphCross;     // no card: a red cross (his wish)
+            public Brush PaperFg { get; set; }
+            public FontWeight PaperWeight { get; set; } = FontWeights.Normal;
+            public string PaperTip { get; set; }
             public CertCell[] Cells { get; set; }
             public int Gaps { get; set; }
             public string GapsText => Gaps > 0 ? Gaps.ToString() : "";
@@ -289,6 +297,25 @@ namespace HolyLogger
                 var one = r.Parts[0];
                 head.Children.Add(Bar(one.Confirmed.Count, one.WorkedNotConfirmed.Count, one.Needed, r.Units,
                                       () => OpenConfirmedInWorkshop(one.ConfirmedList, r.Name + ", confirmed")));
+
+                // The paper cards that still have to reach the ARRL (his idea, 2026-12-06). A click opens
+                // them in Log Workshop - one QSO per country - so the cards can be found.
+                int cards = one.CardsToSend.Count;
+                if (cards > 0)
+                {
+                    string unitOne = r.States ? "state" : "country";
+                    var send = Para(cards == 1
+                                        ? "Send 1 paper card to the ARRL: 1 " + unitOne + " is confirmed by a paper card only."
+                                        : "Send " + cards + " paper cards to the ARRL: " + cards + " " + r.Units + " are confirmed by a paper card only.",
+                                    accent, 6);
+                    send.FontWeight = FontWeights.Bold;
+                    send.Cursor = Cursors.Hand;
+                    send.TextDecorations = TextDecorations.Underline;
+                    send.HorizontalAlignment = HorizontalAlignment.Left;
+                    send.ToolTip = "Open these QSOs in Log Workshop";
+                    send.MouseLeftButtonUp += (s, e) => OpenConfirmedInWorkshop(one.CardsToSend, r.Name + ", paper cards to send");
+                    head.Children.Add(send);
+                }
             }
             else if (r.IsPoints)
                 head.Children.Add(Bar(r.Points, r.Parts.Sum(x => x.WorkedNotConfirmed.Count), r.PointsNeeded, "points",
@@ -299,6 +326,8 @@ namespace HolyLogger
             legend.Children.Add(LegendItem("Number", WordFont, CertGreen, "Confirmed QSOs"));
             legend.Children.Add(LegendItem(MarkWorked, WordFont, CertAmber, "Worked, waiting for a QSL"));
             legend.Children.Add(LegendItem(GlyphCross, IconFont, CertRed, "Not worked"));
+            if (single && r.Parts[0].CardsToSend.Count > 0)
+                legend.Children.Add(LegendItem("Number", WordFont, accent, "Paper card to send"));
             if (!single)
             {
                 var all = new CheckBox
@@ -569,15 +598,18 @@ namespace HolyLogger
             foreach (var p in r.Parts) codes.UnionWith(p.Qsos.Keys);
 
             var rows = new List<CertRow>();
+            var toSend = single ? new HashSet<int>(r.Parts[0].CardsToSend.Select(r.UnitOf)) : new HashSet<int>();
+            Brush accent = (Brush)FindResource("AccentBrush");
             foreach (int code in codes)
             {
                 var cells = new CertCell[r.Parts.Count];
-                int gaps = 0, qsos = 0;
+                int gaps = 0, qsos = 0, paper = 0;
                 for (int i = 0; i < r.Parts.Count; i++)
                 {
                     var p = r.Parts[i];
                     int n = p.QsosOf(code), c = p.ConfirmedQsosOf(code);
                     qsos += n;
+                    paper += p.PaperQsosOf(code);
                     if (p.Confirmed.Contains(code))
                         // The green number of confirmed QSOs is itself the proof, so no tick beside
                         // it (his point, 2026-12-05) - in every table, the many-band ones too, for consistency.
@@ -597,8 +629,16 @@ namespace HolyLogger
                 }
                 if (!single && gaps == 0 && !_certShowAll) continue;
                 string name = r.States ? ArrlCertificates.StateName(code) : EntityNameOf(code);
-                rows.Add(new CertRow { Country = name, Qsos = qsos, Cells = cells, Gaps = gaps, Flag = r.States ? null : FlagOrNull(name),
-                                       Crosses = cells.Count(c => c.Rank == 2), Code = code });
+                bool send = toSend.Contains(code);
+                rows.Add(new CertRow { Country = name, Qsos = qsos, Paper = paper, Cells = cells, Gaps = gaps, Flag = r.States ? null : FlagOrNull(name),
+                                       Crosses = cells.Count(c => c.Rank == 2), Code = code,
+                                       // Green like the other confirmation folders (his wish); blue where the card must be sent.
+                                       PaperFg = send ? accent : CertGreen,
+                                       PaperWeight = FontWeights.Bold,
+                                       PaperTip = paper == 0 ? "No paper card"
+                                                : (send ? "No LoTW confirmation: send one of these cards to the ARRL."
+                                                        : paper + (paper == 1 ? " QSO has" : " QSOs have") + " a paper card.")
+                                                  + "\nClick to open " + (paper == 1 ? "it" : "them") + " in Log Workshop." });
             }
 
             CertTable.ItemsSource = null;
@@ -621,6 +661,12 @@ namespace HolyLogger
                     Header = "Confirmed", CellTemplate = CellTemplate(0), SortMemberPath = "Cells[0].Rank", MinWidth = 100,
                 };
                 CertTable.Columns.Add(firstSort);
+                // The QSOs with a paper card (his wish, 2026-12-06): "Confirmed" counts LoTW and paper
+                // together, so this shows where the cards are - the ones to send to the ARRL.
+                CertTable.Columns.Add(new DataGridTemplateColumn
+                {
+                    Header = "Paper QSL", CellTemplate = PaperTemplate(), SortMemberPath = "Paper",
+                });
             }
             else
             {
@@ -715,6 +761,45 @@ namespace HolyLogger
             st.Setters.Add(new Setter(TextBlock.HorizontalAlignmentProperty, HorizontalAlignment.Right));
             st.Setters.Add(new Setter(TextBlock.MarginProperty, new Thickness(6, 0, 10, 0)));
             return st;
+        }
+
+        // The paper number: bold blue where the card still has to reach the ARRL.
+        private DataTemplate PaperTemplate()
+        {
+            var tb = new FrameworkElementFactory(typeof(TextBlock));
+            tb.SetBinding(TextBlock.TextProperty, new System.Windows.Data.Binding("PaperText"));
+            tb.SetBinding(TextBlock.FontWeightProperty, new System.Windows.Data.Binding("PaperWeight"));
+            tb.SetBinding(TextBlock.ForegroundProperty, new System.Windows.Data.Binding("PaperFg"));
+            tb.SetValue(FrameworkElement.HorizontalAlignmentProperty, HorizontalAlignment.Center);
+            // A link, like the Confirmed number: a click opens this country's QSOs with a card (his wish).
+            tb.SetValue(FrameworkElement.CursorProperty, Cursors.Hand);
+            tb.SetValue(TextBlock.TextDecorationsProperty, TextDecorations.Underline);
+            tb.AddHandler(UIElement.MouseLeftButtonUpEvent, new MouseButtonEventHandler((s, e) =>
+            {
+                if (!((s as FrameworkElement)?.DataContext is CertRow row) || row.Paper == 0
+                    || _certShown == null || _certShown.Parts.Count == 0) return;
+                var shown = _certShown;
+                OpenConfirmedInWorkshop(shown.Parts[0].PaperList.Where(q => shown.UnitOf(q) == row.Code),
+                                        row.Country + ", " + shown.Name + ", paper QSL");
+                e.Handled = true;
+            }));
+
+            // No card at all: a cross, red like the Confirmed column's (his choice, 2026-12-06).
+            var cross = new FrameworkElementFactory(typeof(TextBlock));
+            cross.SetBinding(TextBlock.TextProperty, new System.Windows.Data.Binding("PaperCross"));
+            cross.SetValue(TextBlock.FontFamilyProperty, IconFont);
+            cross.SetValue(TextBlock.FontWeightProperty, FontWeights.Bold);
+            cross.SetValue(TextBlock.FontSizeProperty, 18.0);
+            cross.SetValue(TextBlock.ForegroundProperty, CertRed);
+            cross.SetValue(FrameworkElement.HorizontalAlignmentProperty, HorizontalAlignment.Center);
+            cross.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+
+            var g = new FrameworkElementFactory(typeof(Grid));
+            g.SetValue(Panel.BackgroundProperty, Brushes.Transparent);
+            g.SetBinding(FrameworkElement.ToolTipProperty, new System.Windows.Data.Binding("PaperTip"));
+            g.AppendChild(tb);
+            g.AppendChild(cross);
+            return new DataTemplate { VisualTree = g };
         }
 
         private static DataTemplate FlagTemplate()

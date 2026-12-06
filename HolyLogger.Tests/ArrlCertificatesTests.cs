@@ -36,6 +36,23 @@ namespace HolyLogger.Tests
             Check.True(r.Parts[0].WorkedNotConfirmed.Contains(500), "listed as worked, not confirmed");
         }
 
+        [Test] public static void Only_a_country_confirmed_by_paper_alone_needs_its_card_sent()
+        {
+            var qsos = Countries(3);                                                     // LoTW: nothing to send
+            qsos.Add(Q(10, lotw: false, paper: true, date: "20190101"));                 // card only, two cards:
+            qsos.Add(Q(10, lotw: false, paper: true, date: "20150101"));                 //   the earliest is picked
+            qsos.Add(Q(11, lotw: false, paper: true));                                   // card, but also on LoTW:
+            qsos.Add(Q(11, lotw: true));                                                 //   nothing to send
+            qsos.Add(Q(12, lotw: true, paper: true));                                    // both on one QSO
+            var part = Get(qsos, "DXCC-MIXED").Parts[0];
+            Check.Equal(1, part.CardsToSend.Count, "one card, for the one country on paper alone");
+            Check.Equal(10, part.CardsToSend[0].Entity, "that country");
+            Check.Equal("20150101", part.CardsToSend[0].Date, "its earliest card");
+            Check.Equal(2, part.PaperQsosOf(10), "both cards counted in the Paper QSL column");
+            Check.Equal(2, part.PaperList.Count(q => q.Entity == 10), "and both open from that number");
+            Check.Equal(4, part.PaperList.Count, "every QSO with a card");
+        }
+
         [Test] public static void A_paper_card_counts_but_not_for_the_LoTW_only_awards()
         {
             var qsos = Countries(100, mode: "CW", lotw: false, paper: true);

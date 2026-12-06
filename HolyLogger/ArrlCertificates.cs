@@ -80,11 +80,21 @@ namespace HolyLogger
         // QSOs per country that count here, and how many of them are confirmed - for the report's table.
         public Dictionary<int, int> Qsos = new Dictionary<int, int>();
         public Dictionary<int, int> ConfirmedQsos = new Dictionary<int, int>();
+        // QSOs per country that count here and have a paper card - the cards that could go to the ARRL.
+        public Dictionary<int, int> PaperQsos = new Dictionary<int, int>();
+        // PAPER CARDS WORTH SENDING (his idea, 2026-12-06): a country confirmed here by a paper card and by
+        // nothing else - no LoTW, no ARRL credit - counts only once the ARRL has seen the card. One card
+        // per such country is enough: the earliest QSO with a card.
+        public HashSet<int> ByLotwOrArrl = new HashSet<int>();
+        public Dictionary<int, CertQso> PaperCard = new Dictionary<int, CertQso>();
+        public List<CertQso> CardsToSend = new List<CertQso>();
+        public List<CertQso> PaperList = new List<CertQso>();       // the QSOs with a card, to open in Log Workshop
         public List<CertQso> ConfirmedList = new List<CertQso>();   // the confirmed QSOs that count here
         public bool Done => Confirmed.Count >= Needed;
 
         public int QsosOf(int entity) => Qsos.TryGetValue(entity, out int n) ? n : 0;
         public int ConfirmedQsosOf(int entity) => ConfirmedQsos.TryGetValue(entity, out int n) ? n : 0;
+        public int PaperQsosOf(int entity) => PaperQsos.TryGetValue(entity, out int n) ? n : 0;
     }
 
     public sealed class CertResult
@@ -433,6 +443,11 @@ namespace HolyLogger
                 bool confirmed = s.LotwOnly ? (q.Lotw || granted) : (q.Lotw || q.Paper || granted);
                 part.Qsos[unit] = part.QsosOf(unit) + 1;
                 if (confirmed) part.ConfirmedQsos[unit] = part.ConfirmedQsosOf(unit) + 1;
+                if (q.Paper) { part.PaperQsos[unit] = part.PaperQsosOf(unit) + 1; part.PaperList.Add(q); }
+                if (q.Lotw || granted) part.ByLotwOrArrl.Add(unit);
+                if (confirmed && q.Paper
+                    && (!part.PaperCard.TryGetValue(unit, out CertQso had) || string.CompareOrdinal(q.Date ?? "", had.Date ?? "") < 0))
+                    part.PaperCard[unit] = q;
                 if (confirmed) part.Confirmed.Add(unit);
                 if (confirmed) part.ConfirmedList.Add(q);
                 else
@@ -446,6 +461,7 @@ namespace HolyLogger
             {
                 p.WorkedNotConfirmed.ExceptWith(p.Confirmed);
                 p.PaperOnly.ExceptWith(p.Confirmed);
+                p.CardsToSend = p.PaperCard.Where(kv => !p.ByLotwOrArrl.Contains(kv.Key)).Select(kv => kv.Value).ToList();
                 r.Parts.Add(p);
             }
 
