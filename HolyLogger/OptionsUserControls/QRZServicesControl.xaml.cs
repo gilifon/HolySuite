@@ -43,6 +43,16 @@ namespace HolyLogger.OptionsUserControls
 
             CB_OnExit.SelectedIndex = Properties.Settings.Default.QrzUploadOnExitMode;
 
+            // Other callsigns' logbooks. Saved when a row is finished and again when the page goes
+            // away, so a key typed and left without pressing Enter is not lost when Options closes.
+            _moreKeys = new System.Collections.ObjectModel.ObservableCollection<QrzKeyRow>(QrzKeys.Load());
+            DG_MoreKeys.ItemsSource = _moreKeys;
+            Unloaded += (s, e) =>
+            {
+                try { DG_MoreKeys.CommitEdit(DataGridEditingUnit.Row, true); } catch (InvalidOperationException) { }
+                SaveMoreKeys();
+            };
+
             _loading = false;
             HasChanged = false;
         }
@@ -252,6 +262,36 @@ namespace HolyLogger.OptionsUserControls
             HolyMessageBox.ShowSuccess($"{count} QSO(s) removed from the QRZ Logbook queue.",
                 "Clear QRZ Queue", Window.GetWindow(this));
             QrzQueueChanged?.Invoke();
+        }
+
+        // ── Other callsigns' logbooks ────────────────────────────────────
+
+        private System.Collections.ObjectModel.ObservableCollection<QrzKeyRow> _moreKeys;
+
+        private void SaveMoreKeys()
+        {
+            if (_moreKeys == null) return;
+            string before = Properties.Settings.Default.QrzMoreKeys ?? string.Empty;
+            string after = QrzKeys.Format(_moreKeys);
+            if (string.Equals(before, after, StringComparison.Ordinal)) return;
+            QrzKeys.Save(_moreKeys);
+            HasChanged = true;
+        }
+
+        // RowEditEnding fires BEFORE the row's values are written back; saving once the grid is done
+        // with the edit is what catches the last cell typed.
+        private void DG_MoreKeys_RowEditEnding(object sender, DataGridRowEditEndingEventArgs e)
+        {
+            if (e.EditAction != DataGridEditAction.Commit) return;
+            Dispatcher.BeginInvoke(new Action(SaveMoreKeys), System.Windows.Threading.DispatcherPriority.Background);
+        }
+
+        private void RemoveKeyBtn_Click(object sender, RoutedEventArgs e)
+        {
+            var row = DG_MoreKeys.SelectedItem as QrzKeyRow;   // the empty "new row" is not a QrzKeyRow
+            if (row == null) return;
+            _moreKeys.Remove(row);
+            SaveMoreKeys();
         }
     }
 }

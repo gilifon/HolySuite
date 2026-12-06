@@ -3545,6 +3545,44 @@ namespace HolyLogger
             return kept;
         }
 
+        // The callsigns of this log (identity bases) that no account was given for, in a steady order.
+        private static List<string> CallsWithoutAccount(IEnumerable<string> stationsOfLog, IEnumerable<string> accountCalls)
+        {
+            var have = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (string a in accountCalls ?? Enumerable.Empty<string>())
+            {
+                string b = CallsignIdentity.Base(a);
+                if (b.Length > 0) have.Add(b);
+            }
+            return (stationsOfLog ?? Enumerable.Empty<string>())
+                .Where(s => !string.IsNullOrWhiteSpace(s) && !have.Contains(s))
+                .OrderBy(s => s, StringComparer.OrdinalIgnoreCase).ToList();
+        }
+
+        // TOLD BEFORE A FULL CHECK: this log also holds QSOs of callsigns the service cannot be asked
+        // about, because no account was given for them. Their ticks are kept (see MarkConfirmedCore), so
+        // nothing is lost by going on - but the operator learns why those callsigns will not be brought
+        // up to date, and where to fix it. Returns false when he chose Options or closed the question.
+        private bool GoOnWithoutAccounts(string service, string accountWord, List<string> missing, Action openOptions)
+        {
+            if (missing == null || missing.Count == 0) return true;
+
+            string calls = missing.Count <= 6
+                ? string.Join(", ", missing)
+                : string.Join(", ", missing.Take(6)) + $" and {missing.Count - 6} more";
+            string msg =
+                $"This log also has QSOs made as {calls}, but there is no {accountWord} for " +
+                (missing.Count == 1 ? "it" : "them") + $" in Options → {service}.\n\n" +
+                $"Their {service} ticks stay as they are. Only the callsigns with an account are checked.";
+
+            bool dismissed;
+            bool options = HolyMessageBox.ShowConfirm(msg, service + " confirmations", HolyMsgType.Info, this,
+                                                      out dismissed, yesText: "Open Options", noText: "Check now");
+            if (dismissed) return false;
+            if (options) { openOptions?.Invoke(); return false; }
+            return true;
+        }
+
         // The station callsign of every QSO in the open log. Called from the background thread that
         // processes a download, so the list is copied first; a collection that changes under the copy
         // is simply copied again.
@@ -4906,6 +4944,31 @@ namespace HolyLogger
                 return;
             }
 
+            // OTHER CALLSIGNS' LOGBOOKS. A QRZ key opens one logbook, and a logbook belongs to one
+            // callsign; the main key above serves the log's own. A log that also holds QSOs of an older
+            // callsign needs that logbook's key too - given in Options → QRZ, Other Callsigns'
+            // Logbooks - and only the keys of callsigns this log actually holds are asked.
+            string qrzOwnCall = ActiveLogCallsign();
+            List<QrzKeyRow> moreKeys = new List<QrzKeyRow>();
+            if (!string.IsNullOrWhiteSpace(qrzOwnCall))
+            {
+                HashSet<string> qrzStations = CallsignIdentity.StationsOfLog(qrzOwnCall, StationCallsInLog());
+                List<QrzKeyRow> allMore = QrzKeys.Load();
+                moreKeys = QrzKeys.ForStations(allMore, qrzStations, key);
+
+                // Callsigns of this log with no logbook key: told before a full check, as on the eQSL
+                // side. Their ticks are kept (MarkConfirmedCore clears only the callsigns downloaded).
+                if (!incremental)
+                {
+                    var covered = new List<string> { qrzOwnCall };
+                    covered.AddRange(allMore.Select(r => r.Callsign));
+                    var missing = CallsWithoutAccount(qrzStations, covered);
+                    if (!GoOnWithoutAccounts("QRZ", "QRZ logbook key", missing,
+                            () => { var o = new OptionsWindow { Owner = this }; o.QRZItem.IsSelected = true; o.ShowDialog(); }))
+                        return;
+                }
+            }
+
             BTN_CheckQrz.IsEnabled = false;
             LB_Source.IsEnabled = false;   // no folder switching mid-download/mark (it would block the UI)
             _checkCts = new System.Threading.CancellationTokenSource();
@@ -4954,6 +5017,30 @@ namespace HolyLogger
                 }
 
                 var confirmations = fetch.Confirmations ?? new List<DataAccess.LotwConfirmation>();
+                int fetchedCount = fetch.Count;
+
+                // Then each other callsign's logbook. One that fails is reported and skipped - the main
+                // logbook already answered - and having downloaded nothing, its ticks stay as they are.
+                var qrzFailed = new List<string>();
+                int bookNo = 1;
+                foreach (var more in moreKeys)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    bookNo++;
+                    TB_LotwLoadingText.Text = $"Downloading confirmations from QRZ… ({bookNo} of {moreKeys.Count + 1})";
+                    TB_LotwLoadingSub.Text = $"Logbook of {more.Callsign}";
+                    string moreKey = more.ApiKey.Trim();
+                    var mf = await Task.Run(() => QrzLogbookService.FetchConfirmationsAsync(moreKey, incremental ? since : null, ct), ct);
+                    if (incremental && !mf.Ok && !mf.NetworkError)
+                        mf = await Task.Run(() => QrzLogbookService.FetchConfirmationsAsync(moreKey, null, ct), ct);
+                    if (mf.Ok)
+                    {
+                        if (mf.Confirmations != null) confirmations.AddRange(mf.Confirmations);
+                        fetchedCount += mf.Count;
+                    }
+                    else if (mf.NetworkError) qrzFailed.Add($"{more.Callsign}: no connection");
+                    else qrzFailed.Add($"{more.Callsign}: " + (string.IsNullOrWhiteSpace(mf.Reason) ? "the request was rejected" : mf.Reason));
+                }
 
                 // Full authoritative rebuild: clear existing QRZ marks, then re-apply. Run off the UI
                 // thread because the DB marking takes the connection lock and can run long on a big log.
@@ -5037,8 +5124,8 @@ namespace HolyLogger
                 // "now marked" only when this run actually marked something. A full rebuild always
                 // counts as a change (it rewrote every mark); a quick check that found nothing has
                 // changed nothing, and saying "now" would claim work that did not happen.
-                ShowCheckSummary(ConfSource.Qrz, fetch.Count, incremental,
-                                 !incremental || ConfirmedInLog(ConfSource.Qrz) > confirmedBefore);
+                ShowCheckSummary(ConfSource.Qrz, fetchedCount, incremental,
+                                 !incremental || ConfirmedInLog(ConfSource.Qrz) > confirmedBefore, qrzFailed);
             }
             catch (OperationCanceledException)
             {
@@ -5162,14 +5249,18 @@ namespace HolyLogger
 
             accounts = accounts.Where(a => !string.IsNullOrWhiteSpace(a.Username) && !string.IsNullOrWhiteSpace(a.Password)).ToList();
 
-            // ONLY the account for the callsign this log belongs to. eQSL keeps one In Box per callsign,
-            // and downloading every configured account on every log fetched a special-event station's
-            // cards while standing in the everyday log, where not one of them could ever match.
-            // Compared by identity, so an account registered as 4Z5SL serves a log of 4Z5SL/6 QSOs.
+            // THE ACCOUNTS FOR THE CALLSIGNS THIS LOG HOLDS: its own, and every callsign its QSOs were
+            // made under. eQSL keeps one In Box per callsign, so a log that is one operator's whole
+            // history (4X1ZQ now, 4X6ZQ before) needs the In Box of each. Accounts for callsigns that
+            // appear nowhere in the log are still left out - downloading every configured account on
+            // every log fetched a special-event station's cards while standing in the everyday log,
+            // where not one of them could ever match. Compared by identity, so an account registered as
+            // 4Z5SL serves QSOs logged as 4Z5SL/6.
             string eqslLogCall = ActiveLogCallsign();
             if (!string.IsNullOrWhiteSpace(eqslLogCall))
             {
-                var mine = accounts.Where(a => CallsignIdentity.Same(a.Callsign, eqslLogCall)).ToList();
+                HashSet<string> stations = CallsignIdentity.StationsOfLog(eqslLogCall, StationCallsInLog());
+                var mine = accounts.Where(a => CallsignIdentity.IsStationOfLog(a.Callsign, stations)).ToList();
                 if (mine.Count == 0)
                 {
                     HolyMessageBox.Show(
@@ -5179,6 +5270,17 @@ namespace HolyLogger
                     return;
                 }
                 accounts = mine;
+
+                // Callsigns of this log with no account: their In Box cannot be read, so their ticks are
+                // kept exactly as they are (MarkConfirmedCore clears only the callsigns downloaded). Said
+                // before the download, on the full check only - the quick check adds, it never clears.
+                if (!incremental)
+                {
+                    var missing = CallsWithoutAccount(stations, mine.Select(a => a.Callsign));
+                    if (!GoOnWithoutAccounts("eQSL", "eQSL account", missing,
+                            () => { var o = new OptionsWindow { Owner = this }; o.EqslItem.IsSelected = true; o.ShowDialog(); }))
+                        return;
+                }
             }
 
             if (accounts.Count == 0)
@@ -5376,9 +5478,12 @@ namespace HolyLogger
             // Log about 4Z5SL while standing in the 4X2XMAS log downloaded a set that could not match a
             // single QSO in front of you.
             //
-            // Still exactly one callsign, never a loop over every my_callsign in the database: a shared
-            // machine holds other operators' logs too, and asking Club Log about a friend's call under
-            // your login is both wrong and pointless (Club Log rejects it).
+            // AND EVERY CALLSIGN THIS LOG'S QSOS WERE MADE UNDER - never every my_callsign in the
+            // database: a shared machine holds other operators' logs too. Within one log they are one
+            // operator's history (4X1ZQ now, 4X6ZQ before), and one Club Log login holds all of them.
+            // Asked as identity bases (4X6ZQ, not 4X6ZQ/P too): the match below goes by identity, and
+            // asking twice for one station would count its confirmations twice. A callsign Club Log
+            // refuses is reported as such and, having downloaded nothing, keeps its ticks.
             string myCall = ActiveLogCallsign();
             if (string.IsNullOrWhiteSpace(myCall)) myCall = s0.my_callsign?.Trim();
             if (string.IsNullOrWhiteSpace(myCall))
@@ -5388,7 +5493,10 @@ namespace HolyLogger
                     "Club Log confirmations", HolyMsgType.Warning, this);
                 return;
             }
-            var calls = new List<string> { myCall };
+            var calls = new List<string> { CallsignIdentity.Base(myCall) };
+            foreach (string station in CallsignIdentity.StationsOfLog(myCall, StationCallsInLog())
+                                                      .OrderBy(c => c, StringComparer.OrdinalIgnoreCase))
+                if (!calls.Contains(station, StringComparer.OrdinalIgnoreCase)) calls.Add(station);
 
             BTN_CheckClublog.IsEnabled = false;
             LB_Source.IsEnabled = false;   // no folder switching mid-download/mark (it would block the UI)
@@ -5439,7 +5547,7 @@ namespace HolyLogger
                     HolyMessageBox.Show(
                         (failed.Count > 0
                             ? "Club Log could not be read." + why
-                            : $"Club Log has no confirmations for {myCall}.")
+                            : $"Club Log has no confirmations for {string.Join(", ", calls)}.")
                         + "\n\nNothing in your log was changed.",
                         "Club Log confirmations", HolyMsgType.Warning, this);
                     RefreshForSource();

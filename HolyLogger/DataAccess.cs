@@ -5986,11 +5986,31 @@ Environment.NewLine +
                 int changed = 0;
                 using (var tx = con.BeginTransaction())
                 {
+                    // THE CLEAR TOUCHES ONLY THE STATION CALLSIGNS THIS DOWNLOAD SPOKE FOR. A log is often
+                    // one operator's whole history - 4X1ZQ now, 4X6ZQ for twenty years before - and each
+                    // service can only be asked about the callsigns it holds an account or a certificate
+                    // for. Clearing the whole log and re-applying what came back wiped every tick of the
+                    // callsigns that could not be asked about: a friend's eQSL check took 80 m from 103
+                    // confirmed QSOs in 41 countries down to 15 in 10, because 89 of them were 4X6ZQ's and
+                    // only 4X1ZQ's In Box was downloaded. A callsign with not one confirmation in the
+                    // download is a callsign the download cannot speak for, so its ticks stay as they were.
+                    // Matched by identity exactly as the marking below matches (4X6ZQ covers 4X6ZQ/P).
                     if (fullReset)
                         using (var clear = new SQLiteCommand(
                             $"UPDATE qso SET {rcvdCol} = 0, {rdateCol} = NULL, {deletedCol} = 0 " +
-                            $"WHERE {rcvdCol} = 1" + logScope, con, tx))
-                            clear.ExecuteNonQuery();
+                            $"WHERE {rcvdCol} = 1" +
+                            "  AND (my_callsign = @mycall COLLATE NOCASE " +
+                            "       OR my_callsign LIKE @mycallStroke COLLATE NOCASE)" + logScope, con, tx))
+                        {
+                            clear.Parameters.Add(new SQLiteParameter("@mycall"));
+                            clear.Parameters.Add(new SQLiteParameter("@mycallStroke"));
+                            foreach (string station in StationsSpokenFor(confirmations))
+                            {
+                                clear.Parameters["@mycall"].Value = station;
+                                clear.Parameters["@mycallStroke"].Value = station + "/%";
+                                clear.ExecuteNonQuery();
+                            }
+                        }
 
                     // The station callsign is REQUIRED to match. A confirmation whose station is empty
                     // matches nothing here (my_callsign is never blank), which is the safe direction -
@@ -6105,6 +6125,22 @@ Environment.NewLine +
                 }
                 return changed;
             }
+        }
+
+        // The station callsigns (identity bases) a download holds at least one confirmation for - the
+        // only callsigns a full check may clear before re-marking. See the note in MarkConfirmedCore.
+        // A confirmation with no station callsign speaks for nobody.
+        public static List<string> StationsSpokenFor(IEnumerable<LotwConfirmation> confirmations)
+        {
+            var bases = new List<string>();
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (confirmations == null) return bases;
+            foreach (var c in confirmations)
+            {
+                string b = CallsignIdentity.Base((c?.StationCallsign ?? string.Empty).Trim());
+                if (b.Length > 0 && seen.Add(b)) bases.Add(b);
+            }
+            return bases;
         }
 
         // Every QSO logged with this callsign, as "band mode date mycall" lines. Used by the unmatched

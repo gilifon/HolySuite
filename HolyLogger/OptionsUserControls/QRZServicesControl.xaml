@@ -4,7 +4,7 @@
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:local="clr-namespace:HolyLogger.OptionsUserControls"
-             mc:Ignorable="d" Height="680" Width="660">
+             mc:Ignorable="d" Height="1000" Width="660">
     <Grid VerticalAlignment="Stretch" HorizontalAlignment="Stretch">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
@@ -141,9 +141,43 @@
                    Foreground="#888888"
                    Text="Test your API key first — this option stays disabled until a valid key passes validation."/>
 
-        <Button Grid.Row="6" x:Name="ClearQueueBtn" Content="Clear QRZ Queue"
-                HorizontalAlignment="Left" Margin="2,20,0,0" Width="160" FontSize="16"
-                Padding="8,4,8,4" Click="ClearQueueBtn_Click"/>
+        <StackPanel Grid.Row="6">
+            <Button x:Name="ClearQueueBtn" Content="Clear QRZ Queue"
+                    HorizontalAlignment="Left" Margin="2,20,0,0" Width="160" FontSize="16"
+                    Padding="8,4,8,4" Click="ClearQueueBtn_Click"/>
+
+            <!-- MORE LOGBOOKS. A QRZ key opens one logbook, and a logbook belongs to one callsign. An
+                 operator whose log also holds QSOs of an older callsign (4X6ZQ before 4X1ZQ) adds that
+                 logbook's key here, so "Get All QRZ Confirmations" can download it too. Only used to
+                 download confirmations - uploads still go with the key above. -->
+            <Border BorderBrush="#CCCCCC" BorderThickness="0,1,0,0" Margin="0,18,0,0"/>
+            <TextBlock Text="Other Callsigns' Logbooks" FontSize="16" FontWeight="SemiBold" Margin="2,10,0,4"/>
+            <TextBlock Margin="2,0,8,8" TextWrapping="Wrap" FontSize="16" Foreground="#555555"
+                       Text="Did you log QSOs under another callsign too? Add that callsign's QRZ logbook key here, so its confirmations are downloaded as well."/>
+            <DataGrid x:Name="DG_MoreKeys" Margin="2,0,2,0"
+                      AutoGenerateColumns="False" CanUserAddRows="True" CanUserDeleteRows="False"
+                      HeadersVisibility="Column" GridLinesVisibility="All" SelectionMode="Single"
+                      SelectionUnit="FullRow" FontSize="16" Height="120"
+                      ScrollViewer.VerticalScrollBarVisibility="Auto"
+                      RowEditEnding="DG_MoreKeys_RowEditEnding">
+                <DataGrid.ColumnHeaderStyle>
+                    <Style TargetType="DataGridColumnHeader">
+                        <Setter Property="Background" Value="{DynamicResource LogHeaderBg}"/>
+                        <Setter Property="Foreground" Value="Black"/>
+                        <Setter Property="BorderBrush" Value="#1565C0"/>
+                        <Setter Property="BorderThickness" Value="0,0,1,3"/>
+                        <Setter Property="Padding" Value="5,3,5,3"/>
+                        <Setter Property="HorizontalContentAlignment" Value="Center"/>
+                    </Style>
+                </DataGrid.ColumnHeaderStyle>
+                <DataGrid.Columns>
+                    <DataGridTextColumn Header="Station Callsign" Binding="{Binding Callsign, UpdateSourceTrigger=PropertyChanged}" Width="*"/>
+                    <DataGridTextColumn Header="Logbook API Key" Binding="{Binding ApiKey, UpdateSourceTrigger=PropertyChanged}" Width="2*"/>
+                </DataGrid.Columns>
+            </DataGrid>
+            <Button x:Name="RemoveKeyBtn" Content="Remove selected" Width="150" FontSize="16"
+                    HorizontalAlignment="Right" Margin="0,8,2,0" Click="RemoveKeyBtn_Click"/>
+        </StackPanel>
 
         <!-- Separator -->
         <Border Grid.Row="7" BorderBrush="#CCCCCC" BorderThickness="0,1,0,0" Margin="0,18,0,0"/>

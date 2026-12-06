@@ -288,6 +288,7 @@
     <Compile Include="CredentialStore.cs" />
     <Compile Include="EqslConfirmationService.cs" />
     <Compile Include="QrzLogbookService.cs" />
+    <Compile Include="QrzKeys.cs" />
     <Compile Include="WaveOutPlayer.cs" />
     <Compile Include="VoiceAlerts.cs" />
     <Compile Include="TqslStationData.cs" />

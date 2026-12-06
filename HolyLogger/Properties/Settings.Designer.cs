@@ -2538,6 +2538,18 @@ namespace HolyLogger.Properties {
         [global::System.Configuration.UserScopedSettingAttribute()]
         [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
         [global::System.Configuration.DefaultSettingValueAttribute("")]
+        public string QrzMoreKeys {
+            get {
+                return ((string)(this["QrzMoreKeys"]));
+            }
+            set {
+                this["QrzMoreKeys"] = value;
+            }
+        }
+
+        [global::System.Configuration.UserScopedSettingAttribute()]
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
+        [global::System.Configuration.DefaultSettingValueAttribute("")]
         public string EqslQthNickname {
             get {
                 return ((string)(this["EqslQthNickname"]));
