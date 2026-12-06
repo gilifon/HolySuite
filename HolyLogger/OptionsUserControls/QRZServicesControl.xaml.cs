@@ -6,6 +6,15 @@ namespace HolyLogger.OptionsUserControls
 {
     public partial class QRZServicesControl : UserControl
     {
+        // What the key test says when QRZ answers that the account has no paid subscription, and the
+        // free way that is still open (MainWindow.QrzFile.cs).
+        public const string QrzNoSubscriptionText =
+            "QRZ answered that your QRZ account has no paid subscription.\n\n"
+            + "Without one, QRZ does not let a logging program send QSOs to your QRZ logbook.\n\n"
+            + "You can still put your QSOs into your QRZ logbook, free, on the QRZ website: "
+            + "in HolyLogger click Tools, then \"Upload Queue to QRZ Logbook\". "
+            + "HolyLogger saves your QSOs in a file and shows you what to click on QRZ.";
+
         private bool _loading;
         public bool HasChanged { get; set; }
 
@@ -170,14 +179,10 @@ namespace HolyLogger.OptionsUserControls
                 {
                     SetValid(false);
                     string reason = (r.Reason ?? string.Empty).ToLowerInvariant();
-                    if (reason.Contains("auth") || reason.Contains("invalid") || reason.Contains("key"))
+                    if (r.NoSubscription)
+                        HolyMessageBox.Show(QrzNoSubscriptionText, "QRZ Logbook", HolyMsgType.Warning, win);
+                    else if (reason.Contains("auth") || reason.Contains("invalid") || reason.Contains("key"))
                         HolyMessageBox.ShowError("Authentication failed. Invalid API Key.", "QRZ Logbook", win);
-                    else if (reason.Contains("subscription"))
-                        HolyMessageBox.ShowError(
-                            "An active QRZ XML Logbook Data Subscription is required.\n\n"
-                            + "It is bought at qrz.com under Subscriptions. Without it QRZ refuses "
-                            + "the request whatever the password or the key.",
-                            "QRZ Logbook", win);
                     else
                         HolyMessageBox.ShowError("QRZ rejected the API key" +
                             (string.IsNullOrWhiteSpace(r.Reason) ? "." : ":\n" + r.Reason), "QRZ Logbook", win);

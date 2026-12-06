@@ -350,6 +350,7 @@ namespace HolyLogger
                     System.Collections.Generic.List<QSO> pending = dal.GetPendingQrzQsos();
                     _lastQrzFailReasons.Clear();
                     _lastQrzHadNetworkError = false;
+                    _lastQrzNoSubscription = false;
 
                     if (progressWindow != null)
                     {
@@ -384,6 +385,14 @@ namespace HolyLogger
                         {
                             dal.SetQrzStatus(qso.id, 1, r.LogId);
                             progressWindow?.ReportQso(qso.DXCall, qso.Band, qso.Mode, true);
+                        }
+                        else if (r.NoSubscription)
+                        {
+                            // No paid subscription: QRZ will refuse every other QSO the same way, so
+                            // stop at the first. All of them stay in the queue for the file way.
+                            _lastQrzNoSubscription = true;
+                            progressWindow?.ReportQso(qso.DXCall, qso.Band, qso.Mode, false);
+                            break;
                         }
                         else if (r.IsPermanentFailure)
                         {
@@ -582,20 +591,20 @@ namespace HolyLogger
         {
             if (!RequireActiveLog("upload")) return;
             if (!RequireUploadServiceOn(Properties.Settings.Default.UseQrzLogbook, "QRZ Logbook", o => o.QRZItem)) return;
-            string key = (Properties.Settings.Default.qrz_api_key ?? string.Empty).Trim();
-            if (string.IsNullOrWhiteSpace(key))
-            {
-                OfferUploadServiceOptions(
-                    "No QRZ Logbook API key is set, so nothing will be sent.\n\nPress Open Options and enter your API key.",
-                    "QRZ Logbook", o => o.QRZItem);
-                return;
-            }
-
             int before = dal?.GetPendingQrzCount() ?? 0;
             if (before == 0)
             {
                 HolyMessageBox.Show("The QRZ Logbook queue is empty. Nothing to upload.",
                     "QRZ Logbook", HolyMsgType.Info, this);
+                return;
+            }
+
+            // No key: HolyLogger cannot send by itself. Offer the key (paid members) or the file for
+            // the QRZ website (free members) - see MainWindow.QrzFile.cs.
+            string key = (Properties.Settings.Default.qrz_api_key ?? string.Empty).Trim();
+            if (string.IsNullOrWhiteSpace(key))
+            {
+                OfferQrzFileUpload(noKey: true);
                 return;
             }
 
@@ -618,7 +627,10 @@ namespace HolyLogger
                 _qrzQueueUploadRunning = false;   // sending is over; only the OK click is left
 
                 // Per-QSO rows only show ✓/✗, so add QRZ's reason as a note when something failed.
-                if (_lastQrzHadNetworkError)
+                if (_lastQrzNoSubscription)
+                    progressWindow.AddNote("QRZ did not take the QSOs: your QRZ account has no paid subscription. "
+                        + "Press OK - HolyLogger will show you how to put them into QRZ for free.");
+                else if (_lastQrzHadNetworkError)
                     progressWindow.AddNote("Could not reach QRZ.com — check your internet connection. Unsent QSOs stay in the queue.");
                 else if (_lastQrzFailReasons.Count > 0)
                     progressWindow.AddNote("QRZ reason: " + string.Join("; ", _lastQrzFailReasons) +
@@ -633,6 +645,9 @@ namespace HolyLogger
                 _qrzQueueUploadRunning = false;
                 UploadQueueToQrzMenuItem.IsEnabled = true;
             }
+
+            // Free QRZ member: the file for the QRZ website instead.
+            if (_lastQrzNoSubscription) OfferQrzFileUpload(noKey: false);
         }
 
         private void ClearLotwQueueContextMenuItem_Click(object sender, RoutedEventArgs e)

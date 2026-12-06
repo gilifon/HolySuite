@@ -12,12 +12,24 @@ namespace HolyLogger
     public class QrzLogbookResult
     {
         public bool Ok;                 // RESULT=OK
+        public string Result;           // RESULT=... as QRZ sent it: OK, FAIL, AUTH ...
         public bool NetworkError;       // request failed to complete (offline / timeout)
         public string Reason;           // REASON=... on failure (lower-case as QRZ sends it)
         public string LogId;            // LOGID=... returned after a successful INSERT
         public string Count;            // COUNT=... total QSOs in the online logbook (STATUS)
         public string BookId;           // BOOKID=... active logbook id (STATUS)
         public string RawBody;          // the unparsed response, for diagnostics
+
+        // QRZ REFUSED BECAUSE THE ACCOUNT HAS NO PAID SUBSCRIPTION. QRZ's API guide marks INSERT,
+        // STATUS, FETCH and DELETE "subscription required", and gives RESULT=AUTH "when API Access lacked
+        // sufficient privileges for the operation" - a key it knows, on an account not allowed to use
+        // it. (A key it does not know is RESULT=FAIL.) A REASON naming the subscription is taken the same
+        // way. A free QRZ member can still load an ADIF file on the QRZ website: see
+        // MainWindow.QrzFile.cs, which offers that instead.
+        public bool NoSubscription =>
+            !Ok && !NetworkError
+            && (string.Equals(Result, "AUTH", StringComparison.OrdinalIgnoreCase)
+                || (Reason ?? string.Empty).IndexOf("subscri", StringComparison.OrdinalIgnoreCase) >= 0);
 
         // True when QRZ gave a definitive, non-transient rejection (bad key, no subscription, bad
         // record). Such a QSO must NOT be retried forever, so the caller marks it rejected (status 2).
@@ -39,6 +51,8 @@ namespace HolyLogger
     {
         public const string Endpoint = "https://logbook.qrz.com/api";
         public const string ApiDocsUrl = "https://www.qrz.com/docs/logbook30/api";
+        // The member's own QRZ logbook on the website (QRZ asks them to log in first if they are not).
+        public const string LogbookPageUrl = "https://logbook.qrz.com/";
 
         // One long-lived client. QRZ blocks requests with a missing/default User-Agent, so a distinct
         // product name identifying this program is set once here (spec section 2, "Mandatory Header").
@@ -133,6 +147,7 @@ namespace HolyLogger
             string resultVal;
             map.TryGetValue("RESULT", out resultVal);
             result.Ok = string.Equals(resultVal, "OK", StringComparison.OrdinalIgnoreCase);
+            result.Result = (resultVal ?? string.Empty).Trim();
 
             string tmp;
             if (map.TryGetValue("REASON", out tmp)) result.Reason = tmp;

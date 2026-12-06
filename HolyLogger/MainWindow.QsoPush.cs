@@ -52,6 +52,8 @@ namespace HolyLogger
         private readonly System.Collections.Generic.HashSet<string> _lastQrzFailReasons =
             new System.Collections.Generic.HashSet<string>(System.StringComparer.OrdinalIgnoreCase);
         private bool _lastQrzHadNetworkError;
+        // The last queue upload stopped because QRZ said the account has no paid subscription.
+        private bool _lastQrzNoSubscription;
 
         // True when the QRZ Logbook real-time push is switched on and an API key is present.
         private static bool QrzPushEnabled
