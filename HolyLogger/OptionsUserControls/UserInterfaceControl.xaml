@@ -53,8 +53,16 @@
         </GroupBox>
         <!-- Placed below the Color Theme box; the options pages sit in a ScrollViewer, so content
              past the design height is reachable rather than cut off. -->
-        <GroupBox Header="Log and Search tables" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="0,602,0,0" Width="360" Height="137" FontSize="16">
+        <GroupBox Header="Log and Search tables" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="0,602,0,0" Width="360" Height="177" FontSize="16">
             <StackPanel Margin="10,6,10,8">
+                <!-- Used by View > Reset Window Layout: the log window is made just tall enough for
+                     this many QSO rows (never taller than the screen). -->
+                <DockPanel Margin="0,0,0,6">
+                    <ComboBox x:Name="CB_LogTableRows" DockPanel.Dock="Right" Width="70" Height="28" FontSize="16"
+                              SelectionChanged="CB_LogTableRows_SelectionChanged"
+                              ToolTip="View &gt; Reset Window Layout makes the log this tall"/>
+                    <TextBlock Text="QSO rows in the log table" FontSize="16" VerticalAlignment="Center"/>
+                </DockPanel>
                 <!-- Same wording and the same RowLotwBg sample as the cluster's own checkbox, because
                      it is the same mark in the same colour, just applied to the log tables. -->
                 <CheckBox x:Name="CBX_MarkLotwUsers" FontSize="16" Margin="0,2"
@@ -125,7 +133,7 @@
              y=721; this box is 114 high, so it starts at 607. Measured, not guessed - the frames
              are placed by hand here, and the Cluster box above had been put 16 px INSIDE the Map
              box the same way. -->
-        <GroupBox Header="Radio Control Panel" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="370,602,0,0" Width="300" Height="137" FontSize="16">
+        <GroupBox Header="Radio Control Panel" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="370,602,0,0" Width="300" Height="177" FontSize="16">
             <StackPanel Margin="10,6,10,8">
                 <CheckBox x:Name="CBX_ShowRadioControlPanel" Content="Show Control Panel" FontSize="16" Margin="0,2"
                           IsChecked="{Binding Default.ShowRadioControlPanel, Source={StaticResource Settings}, Mode=TwoWay}"

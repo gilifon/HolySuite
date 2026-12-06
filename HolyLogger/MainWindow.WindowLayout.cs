@@ -1,0 +1,201 @@
+using System;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+
+namespace HolyLogger
+{
+    public partial class MainWindow
+    {
+        // VIEW > RESET WINDOW LAYOUT. The three windows an operator lives in, side by side on the screen
+        // the log is on: the Radio Control Panel at the left, the log in the middle at its narrowest,
+        // the Cluster at the right - one top line, a few pixels apart, standing on the bottom of the
+        // screen (his word, 2026-12-06: "sit on the lower edge"). His own arrangement: panel 248, log
+        // 1031 x 839 on a 1920 x 1080 screen, gaps of 5-6.
+        //
+        // HEIGHT: tall enough for the log table to show the number of QSO rows set in Options > User
+        // Interface (LogTableRows, his choice 12). Measured on the open window: the rows area now, the
+        // height of one row, and the window grows or shrinks by the difference. Never taller than the
+        // screen (his words: "can not give a number that will push the main window to the sky"), never
+        // lower than the log's MinHeight. When it cannot be measured (no row in the table yet) it is
+        // 81% of the screen, his 839 of a 1040 work area. The space left over is at the top.
+        //
+        // THE CLUSTER ENDS JUST PAST THE SPACE-WEATHER BOX (A, K, SFI from NOAA) at the right of its
+        // header: everything the header holds is then in view, and nothing wider is wasted.
+        //
+        // This is the one place a window is moved on purpose: he asked for it, from a menu. It never
+        // changes monitor - everything goes on the screen the log window is on, measured by
+        // WorkAreaContaining (the real monitor, never SystemParameters.WorkArea - he has two).
+        private const double LayoutGap = 3;
+        private const double LayoutBottomGap = 10;   // under the windows: "a few more px up" (2026-12-06)
+        private const double LayoutHeightShare = 0.81;
+
+        private void ResetWindowLayoutMenuItem_Click(object sender, RoutedEventArgs e)
+        {
+            try { ResetWindowLayout(); }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+        }
+
+        internal sealed class WindowLayoutPlan
+        {
+            public double Top, Height, PanelLeft, MainLeft, ClusterLeft, ClusterWidth;
+        }
+
+        // The arithmetic alone, so it can be checked without a screen (WindowLayoutTests).
+        internal static WindowLayoutPlan PlanWindowLayout(Rect wa, double panelW, double mainW,
+                                                          double clusterW, double clusterMin, double mainMinHeight,
+                                                          double wantedHeight = double.NaN)
+        {
+            var p = new WindowLayoutPlan();
+
+            double room = wa.Width - panelW - mainW - 2 * LayoutGap;
+            if (clusterW > room) clusterW = Math.Max(clusterMin, room);
+            p.ClusterWidth = clusterW;
+
+            double height = double.IsNaN(wantedHeight) || wantedHeight <= 0
+                ? Math.Round(wa.Height * LayoutHeightShare) : Math.Ceiling(wantedHeight);
+            // A gap under the windows too, a little more than between them, so the bottom edge of the
+            // log is plainly in view above the taskbar (his word, 2026-12-06).
+            double room_h = wa.Height - LayoutBottomGap;
+            height = Math.Max(height, Math.Min(mainMinHeight, room_h));
+            p.Height = Math.Min(height, room_h);
+            p.Top = wa.Bottom - LayoutBottomGap - p.Height;   // on the bottom of the screen
+
+            // Centred across the screen when there is room; from its left edge when there is not.
+            double total = panelW + mainW + clusterW + 2 * LayoutGap;
+            double x = wa.Left + Math.Max(0, Math.Floor((wa.Width - total) / 2));
+            p.PanelLeft = x;
+            p.MainLeft = x + panelW + LayoutGap;
+            p.ClusterLeft = p.MainLeft + mainW + LayoutGap;
+            // A screen too narrow for all three: the cluster keeps its whole width at the right edge,
+            // over the end of the log, so every title bar can still be grabbed.
+            if (p.ClusterLeft + clusterW > wa.Right) p.ClusterLeft = Math.Max(wa.Left, wa.Right - clusterW);
+            return p;
+        }
+
+        // The cluster width whose right edge is LayoutGap past the right edge of the A/K/SFI box.
+        //
+        // Measured on the open window when the box shows all three bars: the box stands at a fixed place
+        // from the window's left (ClusterPropagationBarsLeft), so the width is the window as it is now,
+        // less the room it has to the right of the box, plus the gap. When the box cannot be measured
+        // (cluster shut, or so narrow that bars are hidden) it is worked out from the same constants the
+        // header is built from. Never so narrow that a bar would be given up (UpdatePropagationBarsVisibility).
+        private double ClusterWidthToSpaceWeatherBox()
+        {
+            double perBar = PropBarBoxWidth + 4;   // a column and its 2 + 2 margin
+            double width = 0;
+
+            try
+            {
+                var client = clusterWindow?.Content as FrameworkElement;
+                var box = (FrameworkElement)_propagationFrame ?? _propagationPanel;
+                bool allBars = _propColumnsByDropOrder.Count > 0
+                               && _propColumnsByDropOrder.TrueForAll(c => c.Visibility == Visibility.Visible && c.ActualWidth > 0);
+                if (client != null && box != null && allBars && box.IsVisible && client.ActualWidth > 0
+                    && clusterWindow.ActualWidth > 0 && box.IsDescendantOf(client))
+                {
+                    perBar = _propColumnsByDropOrder[_propColumnsByDropOrder.Count - 1].ActualWidth + 4;
+                    double boxRight = box.TransformToAncestor(client).Transform(new Point(box.ActualWidth, 0)).X;
+                    width = clusterWindow.ActualWidth - (client.ActualWidth - boxRight) + LayoutGap;
+                }
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+
+            if (width <= 0)
+            {
+                // Box: three columns and its 2-pixel frame on both sides. Window: about 16 of frame.
+                double chrome = clusterWindow != null && clusterWindow.Content is FrameworkElement c && c.ActualWidth > 0
+                    ? clusterWindow.ActualWidth - c.ActualWidth : 16;
+                width = ClusterPropagationBarsLeft + 3 * perBar + 4 + chrome + LayoutGap;
+            }
+
+            double keepsAllBars = PropagationOneBarNeedsWidth + 2 * perBar + 1;
+            return Math.Ceiling(Math.Max(width, keepsAllBars));
+        }
+
+        internal const int MinLogTableRows = 5, MaxLogTableRows = 30, DefaultLogTableRows = 12;
+
+        internal static int NormalizeLogTableRows(int rows)
+        {
+            if (rows <= 0) return DefaultLogTableRows;
+            return Math.Max(MinLogTableRows, Math.Min(MaxLogTableRows, rows));
+        }
+
+        // The main window height at which the log table shows exactly this many rows, or NaN when it
+        // cannot be measured. The rows area is the table's ScrollContentPresenter (in pixels - the
+        // ScrollViewer's own viewport counts items, the table scrolls by row); one row is the first row
+        // on screen. The window is not resized here: the caller caps the answer to the screen first.
+        private double HeightForLogRows(int rows)
+        {
+            try
+            {
+                if (QSODataGrid == null || !QSODataGrid.IsVisible || ActualHeight <= 0) return double.NaN;
+                var presenter = FindVisualChild<ScrollContentPresenter>(QSODataGrid);
+                if (presenter == null || presenter.ActualHeight <= 0) return double.NaN;
+
+                double rowH = double.NaN;
+                for (int i = 0; i < QSODataGrid.Items.Count && i < 50; i++)
+                {
+                    if (QSODataGrid.ItemContainerGenerator.ContainerFromIndex(i) is DataGridRow r && r.ActualHeight > 0)
+                    { rowH = r.ActualHeight; break; }
+                }
+                if (double.IsNaN(rowH) && !double.IsNaN(QSODataGrid.RowHeight) && QSODataGrid.RowHeight > 0)
+                    rowH = QSODataGrid.RowHeight;
+                if (double.IsNaN(rowH)) return double.NaN;
+
+                return ActualHeight + rows * rowH - presenter.ActualHeight;
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); return double.NaN; }
+        }
+
+        private void ResetWindowLayout()
+        {
+            if (WindowState != WindowState.Normal) WindowState = WindowState.Normal;
+            Rect wa = WorkAreaContaining(Left + Math.Max(0, ActualWidth) / 2, Top + 10);
+
+            // Widths. The log at its own minimum (it follows the pinned map, so it is read live), the
+            // panel at its fixed width, the cluster as it is now - narrowed only if the screen needs it.
+            double panelW = radioPanel != null && radioPanel.ActualWidth > 0 ? radioPanel.ActualWidth : 248;
+            double mainW = Math.Max(MinWidth, 400);
+            double clusterW = ClusterWidthToSpaceWeatherBox();
+            double clusterMin = clusterWindow != null && clusterWindow.MinWidth > 0 ? clusterWindow.MinWidth : 391;
+
+            int rows = NormalizeLogTableRows(Properties.Settings.Default.LogTableRows);
+            double wanted = HeightForLogRows(rows);
+            WindowLayoutPlan plan = PlanWindowLayout(wa, panelW, mainW, clusterW, clusterMin, MinHeight, wanted);
+            double top = plan.Top, height = plan.Height;
+            double panelLeft = plan.PanelLeft, mainLeft = plan.MainLeft, clusterLeft = plan.ClusterLeft;
+            clusterW = plan.ClusterWidth;
+
+            var s = Properties.Settings.Default;
+
+            Left = mainLeft; Top = top; Width = mainW; Height = height;
+            s.MainWindowLeft = mainLeft; s.MainWindowTop = top; s.MainWindowWidth = mainW; s.MainWindowHeight = height;
+
+            // The panel sizes its own height to its buttons; only its place is set.
+            s.RadioPanelWindowLeft = panelLeft;
+            s.RadioPanelWindowTop = top;
+            if (radioPanel != null)
+            {
+                if (radioPanel.WindowState != WindowState.Normal) radioPanel.WindowState = WindowState.Normal;
+                radioPanel.Left = panelLeft;
+                radioPanel.Top = top;
+            }
+
+            s.ClusterWindowLeft = clusterLeft; s.ClusterWindowTop = top;
+            s.ClusterWindowWidth = clusterW; s.ClusterWindowHeight = height;
+            if (clusterWindow != null)
+            {
+                if (clusterWindow.WindowState != WindowState.Normal) clusterWindow.WindowState = WindowState.Normal;
+                clusterWindow.Left = clusterLeft;
+                clusterWindow.Top = top;
+                clusterWindow.Width = clusterW;
+                clusterWindow.Height = height;
+            }
+
+            s.Save();
+            Log.Warn($"WINDOW LAYOUT reset on screen {wa} for {rows} log rows (wanted height {wanted}): panel {panelLeft},{top} w{panelW}; "
+                     + $"log {mainLeft},{top} {mainW}x{height}; cluster {clusterLeft},{top} {clusterW}x{height}.");
+        }
+    }
+}

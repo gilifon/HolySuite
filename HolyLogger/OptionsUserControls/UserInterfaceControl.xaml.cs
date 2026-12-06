@@ -48,6 +48,7 @@ namespace HolyLogger.OptionsUserControls
             InitializeComponent();
             HasChanged = false;
             SetCallsignSuggestionRowsSelection();
+            SetLogTableRowsSelection();
             SetMapAutoFitMarginSelection();
             SetMapDistanceUnitSelection();
             LoadMapDisplayModeSettings();
@@ -115,6 +116,26 @@ namespace HolyLogger.OptionsUserControls
             if (Properties.Settings.Default.CallsignSuggestionRows != rows)
             {
                 Properties.Settings.Default.CallsignSuggestionRows = rows;
+                Properties.Settings.Default.Save();
+                HasChanged = true;
+            }
+        }
+
+        // 5 to 30, the same bounds MainWindow.NormalizeLogTableRows holds a hand-edited setting to.
+        private void SetLogTableRowsSelection()
+        {
+            if (CB_LogTableRows.Items.Count == 0)
+                for (int n = MainWindow.MinLogTableRows; n <= MainWindow.MaxLogTableRows; n++)
+                    CB_LogTableRows.Items.Add(n);
+            CB_LogTableRows.SelectedItem = MainWindow.NormalizeLogTableRows(Properties.Settings.Default.LogTableRows);
+        }
+
+        private void CB_LogTableRows_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (!(CB_LogTableRows.SelectedItem is int rows)) return;
+            if (Properties.Settings.Default.LogTableRows != rows)
+            {
+                Properties.Settings.Default.LogTableRows = rows;
                 Properties.Settings.Default.Save();
                 HasChanged = true;
             }
