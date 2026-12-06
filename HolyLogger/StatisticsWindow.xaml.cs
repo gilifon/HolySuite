@@ -2626,13 +2626,14 @@ namespace HolyLogger
             {
                 item.ShowConfirmation = showConf;
                 item.IsConfirmed = item.Code != 0 && achieved.Contains(item.Code);
-                // LoTW, QRZ, eQSL and Club Log print how many QSOs are confirmed instead of a check mark.
-                // The ARRL folder prints how many QSOs carry a granted credit. A country the ARRL has
-                // granted on a QSO that is NOT in this log has none to count and keeps its check mark.
+                // LoTW, QRZ, eQSL, Club Log and Paper QSL print how many QSOs are confirmed instead of a
+                // check mark (Paper QSL too since 2026-12-06, his wish: the same green number in every
+                // folder). The ARRL folder prints how many QSOs carry a granted credit. A country the ARRL
+                // has granted on a QSO that is NOT in this log has none to count and keeps its check mark.
                 int qsoCount = 0;
                 if (item.IsConfirmed && (_source == ConfSource.Lotw || _source == ConfSource.Qrz
                                          || _source == ConfSource.Eqsl || _source == ConfSource.Clublog
-                                         || _source == ConfSource.Award))
+                                         || _source == ConfSource.Paper || _source == ConfSource.Award))
                     _confirmedQsoCounts.TryGetValue(item.Code, out qsoCount);
                 item.ConfirmedQsoCount = qsoCount;
                 item.CountWord = _source == ConfSource.Award ? "granted" : "confirmed";
@@ -6037,8 +6038,8 @@ namespace HolyLogger
                 qsos.Add(q);
             }
             if (qsos.Count == 0) return;
-            QsoSubsetRequested?.Invoke(qsos, _source == ConfSource.Award
-                ? item.Name + ", granted by the ARRL"
+            QsoSubsetRequested?.Invoke(qsos, _source == ConfSource.Award ? item.Name + ", granted by the ARRL"
+                : _source == ConfSource.Paper ? item.Name + ", confirmed by paper QSL"
                 : item.Name + ", confirmed at " + SourceName);
         }
 
