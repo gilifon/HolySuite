@@ -87,6 +87,37 @@ namespace HolyLogger
         // somebody else's real call. Stays blue when QRZ says no, and when it cannot be asked.
         internal static readonly Brush RegisteredPatch = Frozen(Color.FromRgb(0x1E, 0x8E, 0x3E));
 
+        // ORANGE IS HIS OWN CALLSIGN (his request, 2026-12-05): the callsign in the Station Callsign box, and
+        // its /P and /M forms. He sees at once that somebody is calling him, and where his own call went out
+        // in what he sent. Black on orange, and never an offer: no double-click, no QRZ check - a man does
+        // not log himself.
+        internal static readonly Brush OwnCallInk = Brushes.Black;
+        internal static readonly Brush OwnCallPatch = Frozen(Color.FromRgb(0xFF, 0x98, 0x00));
+
+        static string MyCall()
+        {
+            try { return (Properties.Settings.Default.my_callsign ?? string.Empty).Trim(); }
+            catch (Exception swallowed) { Log.Swallow(swallowed); return string.Empty; }
+        }
+
+        /// <summary>Is this word his own callsign (a stroke form of it included)?</summary>
+        internal static bool IsOwnCall(string word)
+        {
+            if (string.IsNullOrEmpty(word)) return false;
+            string mine = MyCall();
+            return mine.Length > 0 && CallsignIdentity.LooksLikeCallsign(word) && CallsignIdentity.Same(word, mine);
+        }
+
+        // A PIECE OF HIS OWN CALLSIGN IS NOT A CALLSIGN HEARD INSIDE A WORD (his screen, 2026-12-05): the
+        // decoder once read "4Z5S" as a word, a good callsign shape, and for the next minute and a half every
+        // 4Z5SL was shown with a blue 4Z5S patch and a plain L.
+        internal static bool IsPieceOfOwnCall(string call)
+        {
+            if (string.IsNullOrEmpty(call)) return false;
+            string mine = MyCall();
+            return call.Length < mine.Length && mine.IndexOf(call, StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
         static Brush Frozen(Color colour)
         {
             var brush = new SolidColorBrush(colour);
@@ -126,7 +157,10 @@ namespace HolyLogger
             return b;
         }
 
-        /// <summary>Text we sent ourselves: written in red, line ends kept, no callsigns picked out of it.</summary>
+        Run _sentWord;      // the word of ours being written: one Run a word, so his own callsign can be orange
+
+        /// <summary>Text we sent ourselves: written in red, line ends kept, no callsigns picked out of it -
+        /// only his own, in orange.</summary>
         public void AppendSent(string text)
         {
             if (string.IsNullOrEmpty(text)) return;
@@ -135,13 +169,32 @@ namespace HolyLogger
             foreach (char c in text)
             {
                 if (c == '\r') continue;
-                if (c == '\n') { BreakLineNow(); continue; }
+                if (c == '\n') { _sentWord = null; BreakLineNow(); continue; }
                 if (c == ' ' && _atLineStart) continue;
                 if (_atLineStart) _rowStartedUtc = DateTime.UtcNow;
-                var last = _paragraph.Inlines.LastInline as Run;
-                if (last != null && ReferenceEquals(last.Foreground, SentInk)) last.Text += c;
-                else _paragraph.Inlines.Add(new Run(c.ToString()) { Foreground = SentInk });
                 _atLineStart = false;
+
+                if (c == ' ')
+                {
+                    _sentWord = null;
+                    _paragraph.Inlines.Add(new Run(" ") { Foreground = SentInk });
+                    continue;
+                }
+                if (_sentWord == null || !ReferenceEquals(_paragraph.Inlines.LastInline, _sentWord))
+                {
+                    _sentWord = new Run(string.Empty) { Foreground = SentInk };
+                    _paragraph.Inlines.Add(_sentWord);
+                }
+                _sentWord.Text += c;
+
+                // His callsign as its last letter goes out; back to red if the word runs on past it.
+                if (IsOwnCall(_sentWord.Text)) ColourAsOwnCall(_sentWord);
+                else if (ReferenceEquals(_sentWord.Background, OwnCallPatch))
+                {
+                    _sentWord.ClearValue(TextElement.BackgroundProperty);
+                    _sentWord.ClearValue(TextElement.FontWeightProperty);
+                    _sentWord.Foreground = SentInk;
+                }
             }
             Trim();
             _box.ScrollToEnd();
@@ -457,6 +510,8 @@ namespace HolyLogger
             foreach (string over in LetterHandOver)
                 if (string.Equals(call, over, StringComparison.Ordinal)) return true;
 
+            if (IsOwnCall(call)) { ColourAsOwnCall(word); return false; }
+
             string repeated = RepeatedCall(call);
             string inside;
             if (IsOfferableCall(call))
@@ -523,6 +578,14 @@ namespace HolyLogger
             catch (Exception swallowed) { Log.Swallow(swallowed); return true; }     // cannot tell: do not hide it
         }
 
+        // His own callsign: orange, and nothing to click - see OwnCallPatch.
+        static void ColourAsOwnCall(Run word)
+        {
+            word.Foreground = OwnCallInk;
+            word.Background = OwnCallPatch;
+            word.FontWeight = FontWeights.Bold;
+        }
+
         void ColourAsCallsign(Run word, string call)
         {
             word.Foreground = CallsignInk;
@@ -576,6 +639,8 @@ namespace HolyLogger
                 string text = run.Text.Trim();
                 if (text.Length == 0) continue;              // the space between two words
                 if (text.IndexOf('<') >= 0 || NeverAPiece.Contains(text)) break;
+                // What we sent is not something heard, and his own callsign is nobody's piece.
+                if (ReferenceEquals(run.Foreground, SentInk) || ReferenceEquals(run.Background, OwnCallPatch)) break;
                 // A word that is a callsign by itself stays one. A piece already coloured as part of
                 // a JOINED call may yet belong to a longer one - see WhyTheLongerCallWins.
                 if (run.Tag != null && string.Equals(run.Tag.ToString(), text, StringComparison.OrdinalIgnoreCase)) break;
@@ -747,6 +812,7 @@ namespace HolyLogger
                 string call = c.Key;
                 if (t - c.Value > KeepSeconds || c.Value > t + 1) continue;
                 if (call.Length < Shortest || call.Length >= word.Length || word.Length > 3 * call.Length) continue;
+                if (CwDecodedText.IsPieceOfOwnCall(call)) continue;
                 if (word.IndexOf(call, StringComparison.Ordinal) < 0) continue;
                 if (best == null || call.Length > best.Length) best = call;
             }

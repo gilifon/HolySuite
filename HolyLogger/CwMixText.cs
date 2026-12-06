@@ -48,6 +48,7 @@ namespace HolyLogger
         const int MostLetters = 4000;
         static readonly Brush DoubtInk = Brushes.Gray;
         static readonly Brush DoubtOnPatch = Frozen(Color.FromRgb(0xA8, 0xC8, 0xE8));
+        static readonly Brush DoubtOnOwn = Frozen(Color.FromRgb(0x8A, 0x55, 0x00));     // a doubted letter of his own callsign, on the orange
 
         static Brush Frozen(Color colour)
         {
@@ -189,6 +190,32 @@ namespace HolyLogger
             _paragraph.Inlines.Add(e.Run);
             _entries.Add(e);
             _changed = true;
+            PaintOwnCallInSent();
+        }
+
+        // HIS OWN CALLSIGN IN WHAT HE SENT IS ORANGE (his request, 2026-12-05), as it is when others send it:
+        // the word of ours that ends at the letter just added. Back to our own colour if the word runs on
+        // past his callsign.
+        void PaintOwnCallInSent()
+        {
+            int from = _entries.Count;
+            var word = new System.Text.StringBuilder();
+            while (from > 0 && _entries[from - 1].Sent && _entries[from - 1].Text != " ")
+            {
+                from--;
+                word.Insert(0, _entries[from].Text);
+            }
+            bool own = CwDecodedText.IsOwnCall(word.ToString());
+            for (int k = from; k < _entries.Count; k++)
+            {
+                Run r = _entries[k].Run;
+                if (own) { r.Background = CwDecodedText.OwnCallPatch; r.Foreground = CwDecodedText.OwnCallInk; }
+                else if (ReferenceEquals(r.Background, CwDecodedText.OwnCallPatch))
+                {
+                    r.ClearValue(TextElement.BackgroundProperty);
+                    r.Foreground = SentInk;
+                }
+            }
         }
 
         readonly RichTextBox _box;
@@ -709,6 +736,8 @@ namespace HolyLogger
                 if (j < _entries.Count && word != _entries[i].Judged)
                 {
                     _entries[i].Judged = word;
+                    // His own callsign: orange, never an offer (see CwDecodedText.OwnCallPatch).
+                    if (CwDecodedText.IsOwnCall(word)) { Paint(i, j, null, -1, -1, true); i = j; continue; }
                     // A call sent twice with no gap: tried with its grey letters too, as one grey letter in one
                     // copy ("IT9ECYIT9ECY" with the first Y grey) would otherwise hide the repeat.
                     string call = word.IndexOf('<') >= 0 ? null
@@ -747,7 +776,8 @@ namespace HolyLogger
 
         // The word [from, to) shows the callsign `call` (or none): the letters [paintFrom, paintTo) get the
         // patch - all of them unless told otherwise - and the rest lose it.
-        void Paint(int from, int to, string call, int paintFrom = -1, int paintTo = -1)
+        // own: the word is his own callsign - every letter orange, and nothing to click.
+        void Paint(int from, int to, string call, int paintFrom = -1, int paintTo = -1, bool own = false)
         {
             if (paintFrom < 0) { paintFrom = from; paintTo = to; }
             _entries[from].Call = call;
@@ -758,7 +788,15 @@ namespace HolyLogger
                 Entry e = _entries[k];
                 Run r = e.Run;
                 runs.Add(r);
-                if (call != null && k >= paintFrom && k < paintTo)
+                if (own)
+                {
+                    r.Background = CwDecodedText.OwnCallPatch;
+                    r.Foreground = e.Doubted ? DoubtOnOwn : CwDecodedText.OwnCallInk;
+                    r.Tag = null;
+                    r.ClearValue(FrameworkContentElement.CursorProperty);
+                    r.ToolTip = null;
+                }
+                else if (call != null && k >= paintFrom && k < paintTo)
                 {
                     r.Background = CwDecodedText.CallsignPatch;
                     r.Foreground = e.Doubted ? DoubtOnPatch : CwDecodedText.CallsignInk;
