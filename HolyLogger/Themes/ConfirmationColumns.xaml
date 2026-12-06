@@ -37,6 +37,33 @@
         <Setter Property="Background" Value="#DEB887"/>
     </Style>
 
+    <!-- THE GROUP'S TWO OUTER EDGES drawn thick, from the header down through every row (his word,
+         2026-12-06), so the six columns read as one block. The left edge on LoTW, the right on Grant -
+         ConfirmationColumnGroup keeps that order, so they are always the outer two. Same blue as the
+         table's own frame. The cell styles repeat what the plain cell style in Controls.xaml sets
+         (text colour, selection), because a column's own CellStyle replaces that style. -->
+    <Style x:Key="ConfirmHeaderFirstStyle" TargetType="DataGridColumnHeader" BasedOn="{StaticResource ConfirmHeaderStyle}">
+        <Setter Property="BorderThickness" Value="2,0,0,3"/>
+    </Style>
+    <Style x:Key="ConfirmHeaderLastStyle" TargetType="DataGridColumnHeader" BasedOn="{StaticResource ConfirmHeaderStyle}">
+        <Setter Property="BorderThickness" Value="0,0,2,3"/>
+    </Style>
+    <Style x:Key="ConfirmFirstCellStyle" TargetType="DataGridCell">
+        <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+        <Setter Property="BorderBrush" Value="#1565C0"/>
+        <Setter Property="BorderThickness" Value="2,0,0,0"/>
+        <Style.Triggers>
+            <Trigger Property="IsSelected" Value="True">
+                <Setter Property="Background" Value="{DynamicResource SelectionBg}"/>
+                <Setter Property="Foreground" Value="{DynamicResource SelectionText}"/>
+                <Setter Property="BorderBrush" Value="#1565C0"/>
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+    <Style x:Key="ConfirmLastCellStyle" TargetType="DataGridCell" BasedOn="{StaticResource ConfirmFirstCellStyle}">
+        <Setter Property="BorderThickness" Value="0,0,2,0"/>
+    </Style>
+
     <!-- The green band and the small bold caption. Used as HeaderTemplate, so the caption text comes from
          each column's own Header string and only this one template defines the shape.
          The green upper half (row 0) has NO vertical border, so it stays seamless across the group. The
@@ -60,7 +87,7 @@
     <!-- LoTW: green tick = confirmed (active entity); RED tick = confirmed but a DELETED DXCC entity;
          blank = not confirmed. Sorted three ways via LotwStatusRank (active 2 / deleted 1 / none 0). -->
     <DataTemplate x:Key="LotwTickTemplate">
-        <TextBlock HorizontalAlignment="Center" Padding="6,0,6,0" FontWeight="Bold" FontSize="16">
+        <TextBlock HorizontalAlignment="Center" Padding="3,0,3,0" FontWeight="Bold" FontSize="16">
             <TextBlock.Style>
                 <Style TargetType="TextBlock">
                     <Setter Property="Text" Value=""/>
@@ -92,7 +119,7 @@
     <!-- QRZ.com: exactly parallel to LoTW, but a separate and broader set (QRZ confirms when the other
          operator also logged the contact on QRZ). Sorted via QrzStatusRank. -->
     <DataTemplate x:Key="QrzTickTemplate">
-        <TextBlock HorizontalAlignment="Center" Padding="6,0,6,0" FontWeight="Bold" FontSize="16">
+        <TextBlock HorizontalAlignment="Center" Padding="3,0,3,0" FontWeight="Bold" FontSize="16">
             <TextBlock.Style>
                 <Style TargetType="TextBlock">
                     <Setter Property="Text" Value=""/>
@@ -124,7 +151,7 @@
     <!-- eQSL: always green - eQSL's download carries no DXCC, so the active/deleted split is unavailable
          for it (a known limitation of the source, not a bug here). Sorted via EqslStatusRank. -->
     <DataTemplate x:Key="EqslTickTemplate">
-        <TextBlock HorizontalAlignment="Center" Padding="6,0,6,0" FontWeight="Bold" FontSize="16">
+        <TextBlock HorizontalAlignment="Center" Padding="3,0,3,0" FontWeight="Bold" FontSize="16">
             <TextBlock.Style>
                 <Style TargetType="TextBlock">
                     <Setter Property="Text" Value=""/>
@@ -142,7 +169,7 @@
 
     <!-- Club Log: green tick when Club Log's export reports QSL_RCVD = Y/V. Sorted via ClublogStatusRank. -->
     <DataTemplate x:Key="ClublogTickTemplate">
-        <TextBlock HorizontalAlignment="Center" Padding="6,0,6,0" FontWeight="Bold" FontSize="16">
+        <TextBlock HorizontalAlignment="Center" Padding="3,0,3,0" FontWeight="Bold" FontSize="16">
             <TextBlock.Style>
                 <Style TargetType="TextBlock">
                     <Setter Property="Text" Value=""/>
@@ -158,14 +185,48 @@
         </TextBlock>
     </DataTemplate>
 
-    <!-- Paper QSL: the ONLY editable confirmation column - tick it when the card arrives by post.
-         The template carries NO event handler: a handler here could not reach either window's code-behind.
-         Instead each grid attaches CheckBox.Checked / CheckBox.Unchecked at the DataGrid level and the
-         event bubbles up to it, which also keeps each window free to react in its own way. -->
+    <!-- Paper: a green tick when the card has come by post, like its neighbours - not a box, because
+         it is not ticked here (his word, 2026-12-06); it is set in the QSO's own editor. -->
     <DataTemplate x:Key="PaperQslTemplate">
-        <CheckBox HorizontalAlignment="Center" VerticalAlignment="Center"
-                  IsChecked="{Binding PaperQslConfirmed, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                  ToolTip="Tick when you receive this QSO's Paper QSL by post"/>
+        <TextBlock HorizontalAlignment="Center" Padding="3,0,3,0" FontWeight="Bold" FontSize="16">
+            <TextBlock.Style>
+                <Style TargetType="TextBlock">
+                    <Setter Property="Text" Value=""/>
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding PaperQslConfirmed}" Value="True">
+                            <Setter Property="Text" Value="&#x2713;"/>
+                            <Setter Property="Foreground" Value="#1E7E34"/>
+                            <Setter Property="ToolTip" Value="Paper QSL received"/>
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </TextBlock.Style>
+        </TextBlock>
+    </DataTemplate>
+
+    <!-- Granted: a tick when the ARRL has granted any credit for this QSO (CREDIT_GRANTED, e.g.
+         "DXCC-M,DXCC,DXCC-RTTY,DXCC-30"); the full list is its tooltip. A tick and not the text, so the
+         column is as narrow as its neighbours (his word, 2026-12-06: "as narrow as possible"). -->
+    <DataTemplate x:Key="GrantedTickTemplate">
+        <TextBlock HorizontalAlignment="Center" Padding="3,0,3,0" FontWeight="Bold" FontSize="16">
+            <TextBlock.Style>
+                <Style TargetType="TextBlock">
+                    <Setter Property="Text" Value="&#x2713;"/>
+                    <Setter Property="Foreground" Value="#1E7E34"/>
+                    <Setter Property="ToolTip" Value="{Binding CreditGranted}"/>
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding CreditGranted}" Value="{x:Null}">
+                            <Setter Property="Text" Value=""/>
+                            <Setter Property="ToolTip" Value="{x:Null}"/>
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding CreditGranted}" Value="">
+                            <Setter Property="Text" Value=""/>
+                            <Setter Property="ToolTip" Value="{x:Null}"/>
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </TextBlock.Style>
+        </TextBlock>
     </DataTemplate>
 
 </ResourceDictionary>

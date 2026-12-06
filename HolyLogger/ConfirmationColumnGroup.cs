@@ -5,7 +5,7 @@ using System.Windows.Controls;
 
 namespace HolyLogger
 {
-    // Keeps the five confirmation columns (LoTW / QRZ / eQSL / Club Log / Paper QSL) behaving as ONE
+    // Keeps the confirmation columns (LoTW / QRZ / eQSL / Club Log / Paper / Granted) behaving as ONE
     // block in both log tables: the operator can drag them anywhere in the table, but they always travel
     // together, always in the same order, and no other column can end up between them.
     //
@@ -23,7 +23,8 @@ namespace HolyLogger
         // The group, in the order it must always appear in.
         private static readonly string[] GroupOrder =
         {
-            "LotwStatusRank", "QrzStatusRank", "EqslStatusRank", "ClublogStatusRank", "PaperQslStatusRank"
+            "LotwStatusRank", "QrzStatusRank", "EqslStatusRank", "ClublogStatusRank", "PaperQslStatusRank",
+            "CreditGranted"   // Granted (the ARRL's DXCC credit), under the same green bar since 2026-12-06
         };
 
         // Guards against reacting to the DisplayIndex changes this class makes itself.

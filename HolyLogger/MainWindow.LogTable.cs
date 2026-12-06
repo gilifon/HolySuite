@@ -147,7 +147,7 @@ namespace HolyLogger
         private void UpdateConfirmationStripPosition()
         {
             ConfirmationStripHelper.UpdatePosition(QSODataGrid, ConfirmationStripLabel, ref _confirmationStripLastRect,
-                "LotwStatusRank", "PaperQslStatusRank");
+                "LotwStatusRank", "CreditGranted");
         }
 
         private void UpdateSortArrows()

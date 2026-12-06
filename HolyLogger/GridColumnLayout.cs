@@ -90,6 +90,11 @@ namespace HolyLogger
 
                 col.DisplayIndex = next++;
 
+                // A column he cannot resize (the six confirmation columns) is never given a saved width:
+                // it sizes to its own header. A width saved from an older header ("Club Log", a wider
+                // margin) clipped "Club" and "Grant" and left "Paper" too wide (2026-12-06).
+                if (!col.CanUserResize) continue;
+
                 int width;
                 if (int.TryParse(widthText, NumberStyles.Integer, CultureInfo.InvariantCulture, out width)
                     && width > 0 && col.Visibility == Visibility.Visible)

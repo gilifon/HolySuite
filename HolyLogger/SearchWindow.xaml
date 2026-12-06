@@ -918,30 +918,46 @@
                      ConfirmationColumnGroup enforces that, since a column dropped in the middle would
                      split the green strip. -->
                 <DataGridTemplateColumn Header="LoTW" IsReadOnly="True" CanUserResize="False"
-                                        SortMemberPath="LotwStatusRank" Width="Auto" MinWidth="42"
-                                        HeaderStyle="{StaticResource ConfirmHeaderStyle}"
+                                        SortMemberPath="LotwStatusRank" Width="Auto"
+                                        HeaderStyle="{StaticResource ConfirmHeaderFirstStyle}"
+                                        CellStyle="{StaticResource ConfirmFirstCellStyle}"
                                         HeaderTemplate="{StaticResource ConfirmHeaderTemplate}"
                                         CellTemplate="{StaticResource LotwTickTemplate}"/>
                 <DataGridTemplateColumn Header="QRZ" IsReadOnly="True" CanUserResize="False"
-                                        SortMemberPath="QrzStatusRank" Width="Auto" MinWidth="36"
+                                        SortMemberPath="QrzStatusRank" Width="Auto"
                                         HeaderStyle="{StaticResource ConfirmHeaderStyle}"
                                         HeaderTemplate="{StaticResource ConfirmHeaderTemplate}"
                                         CellTemplate="{StaticResource QrzTickTemplate}"/>
                 <DataGridTemplateColumn Header="eQSL" IsReadOnly="True" CanUserResize="False"
-                                        SortMemberPath="EqslStatusRank" Width="Auto" MinWidth="42"
+                                        SortMemberPath="EqslStatusRank" Width="Auto"
                                         HeaderStyle="{StaticResource ConfirmHeaderStyle}"
                                         HeaderTemplate="{StaticResource ConfirmHeaderTemplate}"
                                         CellTemplate="{StaticResource EqslTickTemplate}"/>
-                <DataGridTemplateColumn Header="Club Log" IsReadOnly="True" CanUserResize="False"
-                                        SortMemberPath="ClublogStatusRank" Width="Auto" MinWidth="68"
+                <DataGridTemplateColumn Header="Club" IsReadOnly="True" CanUserResize="False"
+                                        SortMemberPath="ClublogStatusRank" Width="Auto"
                                         HeaderStyle="{StaticResource ConfirmHeaderStyle}"
                                         HeaderTemplate="{StaticResource ConfirmHeaderTemplate}"
                                         CellTemplate="{StaticResource ClublogTickTemplate}"/>
-                <DataGridTemplateColumn Header="Paper QSL" IsReadOnly="True" CanUserResize="False"
-                                        SortMemberPath="PaperQslStatusRank" Width="Auto" MinWidth="76"
+                <!-- "Paper", not "Paper QSL" (his word, 2026-12-06): the green bar above already says
+                     these are received confirmations, and the shorter name keeps the column narrow. -->
+                <DataGridTemplateColumn Header="Paper" IsReadOnly="True" CanUserResize="False"
+                                        SortMemberPath="PaperQslStatusRank" Width="Auto"
                                         HeaderStyle="{StaticResource ConfirmHeaderStyle}"
                                         HeaderTemplate="{StaticResource ConfirmHeaderTemplate}"
                                         CellTemplate="{StaticResource PaperQslTemplate}"/>
+                <!-- THE AWARD record imported from the operator's previous program or fetched from the
+                     ARRL. Under the green Received Confirmation bar, right of Paper (his word,
+                     2026-12-06) - one of the group (ConfirmationColumnGroup). Read-only here: these are a record of what has
+                     already happened (the ARRL granted a credit; a card went via a manager), not something
+                     to be typed over in a grid.
+                     Granted is the headline: it is the ARRL's own verdict, it exists in no other field,
+                     and before 8.8.4 HolyLogger discarded it at import. -->
+                <DataGridTemplateColumn Header="Grant" IsReadOnly="True" CanUserResize="False"
+                                        SortMemberPath="CreditGranted" Width="Auto"
+                                        HeaderStyle="{StaticResource ConfirmHeaderLastStyle}"
+                                        HeaderTemplate="{StaticResource ConfirmHeaderTemplate}"
+                                        CellStyle="{StaticResource ConfirmLastCellStyle}"
+                                        CellTemplate="{StaticResource GrantedTickTemplate}"/>
 
                 <!-- Activity programs, at the far right so no existing column moves. Read-only: a QSO
                      can carry several references at once and they belong in different ADIF fields, so
@@ -957,21 +973,6 @@
                     </DataGridTemplateColumn.CellTemplate>
                 </DataGridTemplateColumn>
 
-                <!-- THE AWARD / QSL RECORD imported from the operator's previous program, appended at the
-                     far right so no existing column moves. Read-only here: these are a record of what has
-                     already happened (the ARRL granted a credit; a card went via a manager), not something
-                     to be typed over in a grid.
-                     Granted is the headline: it is the ARRL's own verdict, it exists in no other field,
-                     and before 8.8.4 HolyLogger discarded it at import. -->
-                <DataGridTemplateColumn Header="Granted" IsReadOnly="True" SortMemberPath="CreditGranted"
-                                        Width="Auto" MinWidth="60">
-                    <DataGridTemplateColumn.CellTemplate>
-                        <DataTemplate>
-                            <TextBlock Text="{Binding CreditGranted}" Padding="5,0,5,0"
-                                       ToolTip="{Binding CreditGranted}"/>
-                        </DataTemplate>
-                    </DataGridTemplateColumn.CellTemplate>
-                </DataGridTemplateColumn>
                 <DataGridTemplateColumn Header="County" IsReadOnly="True" SortMemberPath="Cnty"
                                         Width="Auto" MinWidth="60">
                     <DataGridTemplateColumn.CellTemplate>

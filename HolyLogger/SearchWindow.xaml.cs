@@ -1072,7 +1072,7 @@ namespace HolyLogger
         private void UpdateConfirmationStripPosition()
         {
             ConfirmationStripHelper.UpdatePosition(ResultsGrid, ConfirmationStripLabel, ref _confirmationStripLastRect,
-                "LotwStatusRank", "PaperQslStatusRank");
+                "LotwStatusRank", "CreditGranted");
         }
 
         private void OnMouseDownOutsideCapture(object sender, MouseButtonEventArgs e)

@@ -2704,30 +2704,44 @@
                      there is nothing to widen for, and a resized member would break the set up into
                      mismatched columns instead of the one solid block it is meant to read as. -->
                 <DataGridTemplateColumn Header="LoTW" IsReadOnly="True" CanUserResize="False"
-                                        SortMemberPath="LotwStatusRank" Width="Auto" MinWidth="42"
-                                        HeaderStyle="{StaticResource ConfirmHeaderStyle}"
+                                        SortMemberPath="LotwStatusRank" Width="Auto"
+                                        HeaderStyle="{StaticResource ConfirmHeaderFirstStyle}"
+                                        CellStyle="{StaticResource ConfirmFirstCellStyle}"
                                         HeaderTemplate="{StaticResource ConfirmHeaderTemplate}"
                                         CellTemplate="{StaticResource LotwTickTemplate}"/>
                 <DataGridTemplateColumn Header="QRZ" IsReadOnly="True" CanUserResize="False"
-                                        SortMemberPath="QrzStatusRank" Width="Auto" MinWidth="36"
+                                        SortMemberPath="QrzStatusRank" Width="Auto"
                                         HeaderStyle="{StaticResource ConfirmHeaderStyle}"
                                         HeaderTemplate="{StaticResource ConfirmHeaderTemplate}"
                                         CellTemplate="{StaticResource QrzTickTemplate}"/>
                 <DataGridTemplateColumn Header="eQSL" IsReadOnly="True" CanUserResize="False"
-                                        SortMemberPath="EqslStatusRank" Width="Auto" MinWidth="42"
+                                        SortMemberPath="EqslStatusRank" Width="Auto"
                                         HeaderStyle="{StaticResource ConfirmHeaderStyle}"
                                         HeaderTemplate="{StaticResource ConfirmHeaderTemplate}"
                                         CellTemplate="{StaticResource EqslTickTemplate}"/>
-                <DataGridTemplateColumn Header="Club Log" IsReadOnly="True" CanUserResize="False"
-                                        SortMemberPath="ClublogStatusRank" Width="Auto" MinWidth="68"
+                <DataGridTemplateColumn Header="Club" IsReadOnly="True" CanUserResize="False"
+                                        SortMemberPath="ClublogStatusRank" Width="Auto"
                                         HeaderStyle="{StaticResource ConfirmHeaderStyle}"
                                         HeaderTemplate="{StaticResource ConfirmHeaderTemplate}"
                                         CellTemplate="{StaticResource ClublogTickTemplate}"/>
-                <DataGridTemplateColumn Header="Paper QSL" IsReadOnly="True" CanUserResize="False"
-                                        SortMemberPath="PaperQslStatusRank" Width="Auto" MinWidth="76"
+                <!-- "Paper", not "Paper QSL" (his word, 2026-12-06): the green bar above already says
+                     these are received confirmations, and the shorter name keeps the column narrow. -->
+                <DataGridTemplateColumn Header="Paper" IsReadOnly="True" CanUserResize="False"
+                                        SortMemberPath="PaperQslStatusRank" Width="Auto"
                                         HeaderStyle="{StaticResource ConfirmHeaderStyle}"
                                         HeaderTemplate="{StaticResource ConfirmHeaderTemplate}"
                                         CellTemplate="{StaticResource PaperQslTemplate}"/>
+                <!-- ADIF CREDIT_GRANTED: the awards the ARRL has granted for this QSO (e.g. DXCC:CW),
+                     filled by Statistics > Get All ARRL Granted DXCC or carried in by an import. The same
+                     field the Log Workshop shows under the same name. Under the green Received Confirmation bar,
+                     right of Paper (his word, 2026-12-06) - one of the group (ConfirmationColumnGroup).
+                     Blank when nothing was granted. -->
+                <DataGridTemplateColumn Header="Grant" IsReadOnly="True" CanUserResize="False"
+                                        SortMemberPath="CreditGranted" Width="Auto"
+                                        HeaderStyle="{StaticResource ConfirmHeaderLastStyle}"
+                                        HeaderTemplate="{StaticResource ConfirmHeaderTemplate}"
+                                        CellStyle="{StaticResource ConfirmLastCellStyle}"
+                                        CellTemplate="{StaticResource GrantedTickTemplate}"/>
                 <!-- ADIF QTH: the worked station's town, filled from the QRZ lookup on the form above.
                      After the confirmation block, at the far right, so nothing an operator has learned
                      the position of moves. -->
@@ -2791,18 +2805,6 @@
                         <DataTemplate>
                             <TextBlock Text="{Binding Distance}" HorizontalAlignment="Center" Padding="5,0,5,0"
                                        ToolTip="Distance between the two stations, in km"/>
-                        </DataTemplate>
-                    </DataGridTemplateColumn.CellTemplate>
-                </DataGridTemplateColumn>
-                <!-- ADIF CREDIT_GRANTED: the awards the ARRL has granted for this QSO (e.g. DXCC:CW),
-                     filled by Statistics > Get All ARRL Granted DXCC or carried in by an import. The same
-                     field the Log Workshop shows under the same name. Appended at the far right like every
-                     new column. Blank when nothing was granted. -->
-                <DataGridTemplateColumn Header="Granted" IsReadOnly="True" SortMemberPath="CreditGranted" Width="Auto">
-                    <DataGridTemplateColumn.CellTemplate>
-                        <DataTemplate>
-                            <TextBlock Text="{Binding CreditGranted}" HorizontalAlignment="Left" Padding="5,0,5,0"
-                                       ToolTip="{Binding CreditGranted}"/>
                         </DataTemplate>
                     </DataGridTemplateColumn.CellTemplate>
                 </DataGridTemplateColumn>
