@@ -204,6 +204,24 @@ namespace HolyLogger
             int rows = NormalizeLogTableRows(Properties.Settings.Default.LogTableRows);
             double wanted = HeightForLogRows(rows);
             WindowLayoutPlan plan = PlanWindowLayout(wa, panelW, mainW, clusterW, clusterMin, MinHeight, wanted);
+
+            // THE LOG'S NARROWEST WIDTH FOLLOWS ITS HEIGHT: the pinned map is kept square
+            // (EnforceMapSquareMinWidth), so a new height gives a new MinWidth. Read at the OLD height it
+            // was 1031, the window came back 1045 at the next start and ran 14 px under the cluster
+            // (2026-12-06). So the height goes on first, the map's minimum is worked out for it, and
+            // the places are planned again with that width.
+            if (Math.Abs(Height - plan.Height) > 0.5)
+            {
+                Height = plan.Height;
+                UpdateLayout();
+                EnforceMapSquareMinWidth();
+                double newMainW = Math.Max(MinWidth, 400);
+                if (Math.Abs(newMainW - mainW) > 0.5)
+                {
+                    mainW = newMainW;
+                    plan = PlanWindowLayout(wa, panelW, mainW, clusterW, clusterMin, MinHeight, wanted);
+                }
+            }
             double top = plan.Top, height = plan.Height;
             double panelLeft = plan.PanelLeft, mainLeft = plan.MainLeft, clusterLeft = plan.ClusterLeft;
             clusterW = plan.ClusterWidth;

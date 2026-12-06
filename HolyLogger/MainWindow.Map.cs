@@ -109,7 +109,13 @@ namespace HolyLogger
             if (mapWidth <= 0 || this.ActualWidth <= 0 || double.IsNaN(mapHeight) || mapHeight <= 0)
                 return;
 
-            double overhead = this.ActualWidth - mapWidth;   // blue panel + gaps + window chrome (constant)
+            // Measured against the window's CONTENT, not the window. The window has no frame of its own
+            // (WindowStyle None), but at start it is measured once before that takes hold, with 14 px of
+            // Windows frame in ActualWidth: the floor came out 1045 instead of 1031, the window grew to
+            // it, the map was 358 x 344, and the log ran under the cluster that Reset Window Layout had
+            // put 3 px to its right (2026-12-06). The content has no frame in it at any moment.
+            double outer = this.Content is FrameworkElement root && root.ActualWidth > 0 ? root.ActualWidth : this.ActualWidth;
+            double overhead = outer - mapWidth;   // blue panel + gaps (constant)
             double squareMinWidth = Math.Ceiling(overhead + mapHeight);
             if (Math.Abs(this.MinWidth - squareMinWidth) > 0.5)
                 this.MinWidth = squareMinWidth;
