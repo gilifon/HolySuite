@@ -90,6 +90,11 @@ namespace HolyLogger
         public List<CertQso> CardsToSend = new List<CertQso>();
         public List<CertQso> PaperList = new List<CertQso>();       // the QSOs with a card, to open in Log Workshop
         public List<CertQso> ConfirmedList = new List<CertQso>();   // the confirmed QSOs that count here
+        // CONFIRMED BY LoTW (or ARRL credit) ALONE - the report's table (his rule, 2026-12-06: "a paper QSL
+        // does not mean he has a confirmation in this table"). A paper card shows in its own Paper column.
+        public Dictionary<int, int> LotwQsos = new Dictionary<int, int>();
+        public List<CertQso> LotwList = new List<CertQso>();
+        public int LotwQsosOf(int entity) => LotwQsos.TryGetValue(entity, out int n) ? n : 0;
         public bool Done => Confirmed.Count >= Needed;
 
         public int QsosOf(int entity) => Qsos.TryGetValue(entity, out int n) ? n : 0;
@@ -108,6 +113,7 @@ namespace HolyLogger
         public List<string> Notes = new List<string>();   // what was left out, and why
         public string Family = "DXCC";      // "DXCC" or "WAS": the heading it is listed under
         public bool States;                 // WAS: the rows are the 50 states, not countries
+        public bool LotwOnly;               // paper cards do not count here at all
 
         public string Units => States ? "states" : "countries";
         // What one QSO counts as here: its state's number (1-50) for WAS, its DXCC country otherwise.
@@ -278,7 +284,7 @@ namespace HolyLogger
             public string ModeName;             // Kind.OneMode: this one mode exactly (RTTY, SSTV)
         }
 
-        private const string AnyConf = "LoTW or paper QSL.";
+        private const string AnyConf = "LoTW, or a paper QSL once the ARRL has granted it.";  // an unsent card is not counted (2026-12-06)
         private const string LotwConf = "LoTW only.";
 
         private static List<Spec> Specs()
@@ -378,7 +384,7 @@ namespace HolyLogger
         private static CertResult Evaluate(Spec s, List<CertQso> qsos, string homeName)
         {
             var r = new CertResult { Id = s.Id, Name = s.Name, Rule = s.Rule, PointsNeeded = s.PointsNeeded,
-                                     States = s.States, Family = s.States ? "WAS" : "DXCC" };
+                                     States = s.States, LotwOnly = s.LotwOnly, Family = s.States ? "WAS" : "DXCC" };
             int needed = s.States ? StateCount : 100;
             var parts = new Dictionary<string, CertPart>();
             if (s.Bands != null)
@@ -440,12 +446,21 @@ namespace HolyLogger
                 var part = parts[key];
                 // "Granted" is the ARRL's DXCC credit: it says nothing for WAS.
                 bool granted = q.Granted && !s.States;
-                bool confirmed = s.LotwOnly ? (q.Lotw || granted) : (q.Lotw || q.Paper || granted);
+                // CONFIRMED = LoTW or the ARRL's credit, on every certificate (his rule, 2026-12-06). A paper
+                // card the ARRL has not seen yet is not a confirmation: it shows in the Paper column, and the
+                // report says which cards to send.
+                bool confirmed = q.Lotw || granted;
                 part.Qsos[unit] = part.QsosOf(unit) + 1;
                 if (confirmed) part.ConfirmedQsos[unit] = part.ConfirmedQsosOf(unit) + 1;
                 if (q.Paper) { part.PaperQsos[unit] = part.PaperQsosOf(unit) + 1; part.PaperList.Add(q); }
-                if (q.Lotw || granted) part.ByLotwOrArrl.Add(unit);
-                if (confirmed && q.Paper
+                if (q.Lotw || granted)
+                {
+                    part.ByLotwOrArrl.Add(unit);
+                    part.LotwQsos[unit] = part.LotwQsosOf(unit) + 1;
+                    part.LotwList.Add(q);
+                }
+                // A card worth sending: not for the LoTW-only awards, where a card never counts.
+                if (q.Paper && !s.LotwOnly
                     && (!part.PaperCard.TryGetValue(unit, out CertQso had) || string.CompareOrdinal(q.Date ?? "", had.Date ?? "") < 0))
                     part.PaperCard[unit] = q;
                 if (confirmed) part.Confirmed.Add(unit);
@@ -463,6 +478,21 @@ namespace HolyLogger
                 p.PaperOnly.ExceptWith(p.Confirmed);
                 p.CardsToSend = p.PaperCard.Where(kv => !p.ByLotwOrArrl.Contains(kv.Key)).Select(kv => kv.Value).ToList();
                 r.Parts.Add(p);
+            }
+
+            // ONLY THE CARDS THAT ARE A MUST (his rule, 2026-12-06): a card is worth sending only where the
+            // target is not reached without it. A band that already has enough by LoTW and ARRL credit alone
+            // needs none of its paper cards (5-Band: 40 m had 137 without them, 100 needed). The Challenge
+            // counts band-points over all bands, so it is the total that decides there.
+            if (s.PointsNeeded > 0)
+            {
+                if (r.Parts.Sum(p => p.ByLotwOrArrl.Count) >= s.PointsNeeded)
+                    foreach (var p in r.Parts) p.CardsToSend.Clear();
+            }
+            else
+            {
+                foreach (var p in r.Parts)
+                    if (p.ByLotwOrArrl.Count >= p.Needed) p.CardsToSend.Clear();
             }
 
             r.Qualifies = s.PointsNeeded > 0 ? r.Points >= s.PointsNeeded : r.Parts.All(p => p.Done);

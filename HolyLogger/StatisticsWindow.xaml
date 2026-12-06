@@ -937,12 +937,14 @@
                          (ARRL now, eQSL and others later), the provider's certificates down the left, and
                          the report of the certificate the mouse is on at the right. Filled in code
                          (StatisticsWindow.Certificates.cs). -->
-                    <Grid x:Name="PotentialPanel" Visibility="Collapsed" Margin="12,10,12,10">
+                    <!-- No margin on the panel itself: its rose folder colour must reach the folder's edges
+                         (his point, 2026-12-06); the space is kept by the children's margins instead. -->
+                    <Grid x:Name="PotentialPanel" Visibility="Collapsed">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>
                             <RowDefinition Height="*"/>
                         </Grid.RowDefinitions>
-                        <ListBox x:Name="LB_CertProvider" Grid.Row="0" Panel.ZIndex="1"
+                        <ListBox x:Name="LB_CertProvider" Grid.Row="0" Panel.ZIndex="1" Margin="12,10,12,0"
                                  BorderThickness="0" Background="Transparent" ClipToBounds="False"
                                  SelectionChanged="LB_CertProvider_SelectionChanged">
                             <ListBox.Template>
@@ -981,7 +983,7 @@
                                 </Style>
                             </ListBox.ItemContainerStyle>
                         </ListBox>
-                        <Border Grid.Row="1" BorderBrush="{DynamicResource AccentBrush}" BorderThickness="1"
+                        <Border Grid.Row="1" BorderBrush="{DynamicResource AccentBrush}" BorderThickness="1" Margin="12,0,12,10"
                                 Background="{DynamicResource PanelBg}" Padding="8">
                             <Grid>
                                 <Grid.ColumnDefinitions>
@@ -989,7 +991,7 @@
                                     <ColumnDefinition Width="*"/>
                                 </Grid.ColumnDefinitions>
                                 <!-- The certificates. Clicking one shows its report (pointing does nothing). -->
-                                <ListBox x:Name="LB_Certificates" Grid.Column="0" Width="250" FontSize="16"
+                                <ListBox x:Name="LB_Certificates" Grid.Column="0" Width="215" FontSize="16"
                                          BorderBrush="{DynamicResource ThemeBorderBrush}" BorderThickness="1"
                                          Background="{DynamicResource PanelBg}" Foreground="{DynamicResource TextBrush}"
                                          ScrollViewer.HorizontalScrollBarVisibility="Disabled"

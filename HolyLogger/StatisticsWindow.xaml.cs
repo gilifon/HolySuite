@@ -364,6 +364,7 @@ namespace HolyLogger
             HookQsoCollection(_allQsos, null);
             _liveRefreshTimer?.Stop();   // a quiet period still running has this window in the dispatcher queue
             _spinnerClock?.Stop();
+            _certBusy?.Shut();
             base.OnClosed(e);
         }
 
@@ -2296,6 +2297,26 @@ namespace HolyLogger
             if (PotentialPanel != null)
                 PotentialPanel.Visibility = _potentialPage ? Visibility.Visible : Visibility.Collapsed;
             ShowLeftSide(!_potentialPage);
+
+            // THE CERTIFICATES PAGE IS DRAWN FIRST, FILLED AFTER (his report, 2026-12-06: "I see the
+            // Worked page first, then it changes"). Measured on a 29,527-QSO log: the work below takes
+            // about 1.5 s, and nothing is painted until it ends - so the old page stayed on screen all
+            // that time. Now the window paints the certificates page at once, in its own colour (with a
+            // word when there is nothing to show yet), and the counting runs right after, at Background
+            // priority, which comes after the painting.
+            if (_potentialPage)
+            {
+                if (PotentialPanel != null) PotentialPanel.Background = OpenFolderTint();
+                if (_certResults == null && CertReportHead != null) CertReportHead.Children.Clear();
+                // A turning spinner rather than words alone (his wish, 2026-12-06) - see BusySpinner.
+                CertBusy.Show("Working out your certificates...");
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    try { if (_potentialPage) RefreshForSource(); }
+                    finally { CertBusy.Hide(); }
+                }), System.Windows.Threading.DispatcherPriority.Background);
+                return;
+            }
             RefreshForSource();
         }
 

@@ -53,11 +53,28 @@ namespace HolyLogger.Tests
             Check.Equal(4, part.PaperList.Count, "every QSO with a card");
         }
 
-        [Test] public static void A_paper_card_counts_but_not_for_the_LoTW_only_awards()
+        [Test] public static void No_card_is_a_must_where_LoTW_alone_reaches_the_target()
+        {
+            var qsos = Countries(100);                                                   // 100 by LoTW: done
+            qsos.Add(Q(300, lotw: false, paper: true));
+            Check.Equal(0, Get(qsos, "DXCC-MIXED").Parts[0].CardsToSend.Count, "done without it: not a must");
+
+            qsos = Countries(99);                                                        // 99 by LoTW: one short
+            qsos.Add(Q(300, lotw: false, paper: true));
+            Check.Equal(1, Get(qsos, "DXCC-MIXED").Parts[0].CardsToSend.Count, "short without it: a must");
+        }
+
+        [Test] public static void A_paper_card_counts_once_the_ARRL_credits_it_but_never_for_the_LoTW_only_awards()
         {
             var qsos = Countries(100, mode: "CW", lotw: false, paper: true);
-            Check.True(Get(qsos, "DXCC-CW").Qualifies, "CW by paper cards");
+            var cw = Get(qsos, "DXCC-CW");
+            Check.False(cw.Qualifies, "a card the ARRL has not seen is not a confirmation");
+            Check.Equal(100, cw.Parts[0].CardsToSend.Count, "so every card is one to send");
+            foreach (var q in qsos) q.Granted = true;                                  // the ARRL has seen them
+            Check.True(Get(qsos, "DXCC-CW").Qualifies, "CW by credited paper cards");
+            foreach (var q in qsos) q.Granted = false;
             var trident = Get(qsos, "DXCC-TRIDENT");
+            Check.Equal(0, trident.Parts.Sum(p => p.CardsToSend.Count), "Trident takes LoTW only: no card to send");
             Check.Equal(0, trident.Parts.Single(p => p.Label == "CW").Confirmed.Count, "Trident takes LoTW only");
             Check.True(trident.Notes.Any(n => n.Contains("paper card only")), "the report says why");
         }
@@ -237,7 +254,9 @@ namespace HolyLogger.Tests
             var qsos = new List<CertQso>();
             foreach (string mode in new[] { "CW", "SSB", "FT8" }) qsos.AddRange(AllStates(mode: mode, lotw: false, paper: true));
             Check.Equal("0/3", Get(qsos, "WAS-TRIPLE").ShortStatus, "paper cards");
-            Check.True(Get(qsos, "WAS-CW").Qualifies, "but paper cards make WAS CW");
+            var cw = Get(qsos, "WAS-CW");
+            Check.False(cw.Qualifies, "WAS CW counts a card only once the ARRL has seen it");
+            Check.Equal(50, cw.Parts[0].CardsToSend.Count, "so all 50 are cards to send");
         }
 
         [Test] public static void WAS_bands_modes_and_satellites()
