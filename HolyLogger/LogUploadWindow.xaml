@@ -6,50 +6,76 @@
         xmlns:gif="http://wpfanimatedgif.codeplex.com"
         xmlns:local="clr-namespace:HolyLogger"
         mc:Ignorable="d"
-        Title="Send Log" Height="505" MaxHeight="505" Width="433" MaxWidth="433" Icon="Images/crown.png" LocationChanged="Window_LocationChanged" MinWidth="433" MinHeight="505" KeyDown="Window_KeyDown"
+        Title="Send Log" SizeToContent="Height" ResizeMode="CanMinimize" Width="433" MinWidth="433" MaxWidth="433" Icon="Images/crown.png" LocationChanged="Window_LocationChanged" KeyDown="Window_KeyDown"
         Background="{DynamicResource WindowBg}">
-    <Grid Margin="10,10,0,0" Height="480" MinWidth="1">
-        <Grid.RowDefinitions>
-            <RowDefinition Height="*" />
-        </Grid.RowDefinitions>
-        <Label x:Name="L_Event" Content="Event" HorizontalAlignment="Left" Margin="10,10,0,0" VerticalAlignment="Top" FontSize="16"/>
-        <ComboBox x:Name="CB_Events" HorizontalAlignment="Left" Margin="107,15,0,0" VerticalAlignment="Top" Width="281" FontSize="16"></ComboBox>
+    <!-- The window's height follows what is shown: an IARC Event hides the five contest boxes
+         (Operator..Overlay) and the window is shorter by their rows. -->
+    <Grid Margin="10,10,0,0">
+        <StackPanel>
+            <Grid Height="45">
+                <Label x:Name="L_Event" Content="Event" HorizontalAlignment="Left" Margin="10,10,0,0" VerticalAlignment="Top" FontSize="16"/>
+                <ComboBox x:Name="CB_Events" HorizontalAlignment="Left" Margin="107,15,0,0" VerticalAlignment="Top" Width="281" FontSize="16"></ComboBox>
+            </Grid>
 
-        <Label x:Name="L_Operator" Content="Operator" HorizontalAlignment="Left" Margin="10,45,0,0" VerticalAlignment="Top" FontSize="16"/>
-        <ComboBox x:Name="CB_Operator" HorizontalAlignment="Left" Margin="107,50,0,0" VerticalAlignment="Top" Width="281" FontSize="16"></ComboBox>
+            <!-- IARC Event: in place of the five hidden boxes, the IARC diamond and the name of the log
+                 being sent. The same height as the boxes, so the window does not jump when the event
+                 changes. A long name wraps onto a second line and ends in "..." after that; the whole
+                 name is in the tooltip. The diamond is drawn the same way as the menu's icon: the PNG
+                 is only the shape, the colour follows the theme. -->
+            <Grid x:Name="IarcPanel" Height="175" Visibility="Collapsed" Width="378" HorizontalAlignment="Left" Margin="10,0,0,0">
+              <!-- Moved down 10: the Personal Info title sits ~18 below the top of its own area, so a
+                   plain centre looked high (17 above, 38 below in his screenshot). -->
+              <StackPanel VerticalAlignment="Center">
+                <StackPanel.RenderTransform>
+                    <TranslateTransform Y="10"/>
+                </StackPanel.RenderTransform>
+                <Rectangle Width="80" Height="110" HorizontalAlignment="Center" Fill="{DynamicResource IarcLogoBrush}">
+                    <Rectangle.OpacityMask>
+                        <ImageBrush ImageSource="Images/iarc_large.png" Stretch="Uniform"/>
+                    </Rectangle.OpacityMask>
+                </Rectangle>
+                <TextBlock x:Name="TB_LogName" Margin="0,6,0,0" FontSize="18" FontWeight="SemiBold" TextAlignment="Center"
+                           TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="50"/>
+              </StackPanel>
+            </Grid>
 
-        <Label x:Name="L_Mode" Content="Mode" HorizontalAlignment="Left" Margin="10,80,0,0" VerticalAlignment="Top" FontSize="16"/>
-        <ComboBox x:Name="CB_Mode" HorizontalAlignment="Left" Margin="107,85,0,0" VerticalAlignment="Top" Width="281" FontSize="16"></ComboBox>
+            <Grid x:Name="ContestFields" Height="175">
+                <Label x:Name="L_Operator" Content="Operator" HorizontalAlignment="Left" Margin="10,0,0,0" VerticalAlignment="Top" FontSize="16"/>
+                <ComboBox x:Name="CB_Operator" HorizontalAlignment="Left" Margin="107,5,0,0" VerticalAlignment="Top" Width="281" FontSize="16"></ComboBox>
 
-        <Label x:Name="L_Band" Content="Band" HorizontalAlignment="Left" Margin="10,115,0,0" VerticalAlignment="Top" FontSize="16"/>
-        <ComboBox x:Name="CB_Band" HorizontalAlignment="Left" Margin="107,120,0,0" VerticalAlignment="Top" Width="281" FontSize="16"></ComboBox>
+                <Label x:Name="L_Mode" Content="Mode" HorizontalAlignment="Left" Margin="10,35,0,0" VerticalAlignment="Top" FontSize="16"/>
+                <ComboBox x:Name="CB_Mode" HorizontalAlignment="Left" Margin="107,40,0,0" VerticalAlignment="Top" Width="281" FontSize="16"></ComboBox>
 
-        <Label x:Name="L_Power" Content="Power" HorizontalAlignment="Left" Margin="10,150,0,0" VerticalAlignment="Top" FontSize="16"/>
-        <ComboBox x:Name="CB_Power" HorizontalAlignment="Left" Margin="107,155,0,0" VerticalAlignment="Top" Width="281" FontSize="16"></ComboBox>
+                <Label x:Name="L_Band" Content="Band" HorizontalAlignment="Left" Margin="10,70,0,0" VerticalAlignment="Top" FontSize="16"/>
+                <ComboBox x:Name="CB_Band" HorizontalAlignment="Left" Margin="107,75,0,0" VerticalAlignment="Top" Width="281" FontSize="16"></ComboBox>
 
-        <Label x:Name="L_Overlay" Content="Overlay" HorizontalAlignment="Left" Margin="10,185,0,0" VerticalAlignment="Top" FontSize="16"/>
-        <ComboBox x:Name="CB_Overlay" HorizontalAlignment="Left" Margin="107,190,0,0" VerticalAlignment="Top" Width="281" FontSize="16"></ComboBox>
+                <Label x:Name="L_Power" Content="Power" HorizontalAlignment="Left" Margin="10,105,0,0" VerticalAlignment="Top" FontSize="16"/>
+                <ComboBox x:Name="CB_Power" HorizontalAlignment="Left" Margin="107,110,0,0" VerticalAlignment="Top" Width="281" FontSize="16"></ComboBox>
 
+                <Label x:Name="L_Overlay" Content="Overlay" HorizontalAlignment="Left" Margin="10,140,0,0" VerticalAlignment="Top" FontSize="16"/>
+                <ComboBox x:Name="CB_Overlay" HorizontalAlignment="Left" Margin="107,145,0,0" VerticalAlignment="Top" Width="281" FontSize="16"></ComboBox>
+            </Grid>
 
-        <Label x:Name="title_info" Content="Personal Info" HorizontalAlignment="Left" Margin="10,233,0,0" VerticalAlignment="Top" FontSize="16" FontWeight="Bold"/>
+            <Grid Height="245">
+                <Label x:Name="title_info" Content="Personal Info" HorizontalAlignment="Left" Margin="10,13,0,0" VerticalAlignment="Top" FontSize="16" FontWeight="Bold"/>
 
-        <Label x:Name="LCallsign" Content="Operator Callsign" HorizontalAlignment="Left" Margin="12,266,0,0" VerticalAlignment="Top" FontSize="16"/>
-        <TextBox x:Name="TB_Callsign" HorizontalAlignment="Left" Height="30" Margin="146,266,0,0" TextWrapping="Wrap" CharacterCasing="Upper" VerticalAlignment="Top" Width="242" Text="{Binding Default.PersonalInfoCallsign, Source={StaticResource Settings}}" FontSize="16"  />
+                <Label x:Name="LCallsign" Content="Operator Callsign" HorizontalAlignment="Left" Margin="12,46,0,0" VerticalAlignment="Top" FontSize="16"/>
+                <TextBox x:Name="TB_Callsign" HorizontalAlignment="Left" Height="30" Margin="146,46,0,0" TextWrapping="Wrap" CharacterCasing="Upper" VerticalAlignment="Top" Width="242" Text="{Binding Default.PersonalInfoCallsign, Source={StaticResource Settings}}" FontSize="16"  />
 
-        <Label x:Name="LHandle" Content="Name" HorizontalAlignment="Left" Margin="12,301,0,0" VerticalAlignment="Top" FontSize="16"/>
-        <TextBox x:Name="TB_Handle" HorizontalAlignment="Left" Height="30" Margin="146,301,0,0" TextWrapping="Wrap" VerticalAlignment="Top" Width="242" Text="{Binding Default.PersonalInfoName, Source={StaticResource Settings}}" FontSize="16"  />
+                <Label x:Name="LHandle" Content="Name" HorizontalAlignment="Left" Margin="12,81,0,0" VerticalAlignment="Top" FontSize="16"/>
+                <TextBox x:Name="TB_Handle" HorizontalAlignment="Left" Height="30" Margin="146,81,0,0" TextWrapping="Wrap" VerticalAlignment="Top" Width="242" Text="{Binding Default.PersonalInfoName, Source={StaticResource Settings}}" FontSize="16"  />
 
-        <Label x:Name="LEmail" Content="Email" HorizontalAlignment="Left" Margin="10,337,0,0" VerticalAlignment="Top" FontSize="16"/>
-        <TextBox x:Name="TB_MyCallsign" HorizontalAlignment="Left" Height="30" Margin="146,337,0,0" TextWrapping="Wrap" VerticalAlignment="Top" Width="242" Text="{Binding Default.PersonalInfoEmail, Source={StaticResource Settings}}" FontSize="16"  />
-        <Label x:Name="LEmail_Copy" Content="Confirm Email" HorizontalAlignment="Left" Margin="10,374,0,0" VerticalAlignment="Top" FontSize="16"/>
-        <TextBox x:Name="TB_MyCallsign_Copy" HorizontalAlignment="Left" Height="30" Margin="146,374,0,0" TextWrapping="Wrap" VerticalAlignment="Top" Width="242" Text="{Binding Default.PersonalInfoEmailConf, Source={StaticResource Settings}}" FontSize="16"  />
+                <Label x:Name="LEmail" Content="Email" HorizontalAlignment="Left" Margin="10,117,0,0" VerticalAlignment="Top" FontSize="16"/>
+                <TextBox x:Name="TB_MyCallsign" HorizontalAlignment="Left" Height="30" Margin="146,117,0,0" TextWrapping="Wrap" VerticalAlignment="Top" Width="242" Text="{Binding Default.PersonalInfoEmail, Source={StaticResource Settings}}" FontSize="16"  />
+                <Label x:Name="LEmail_Copy" Content="Confirm Email" HorizontalAlignment="Left" Margin="10,154,0,0" VerticalAlignment="Top" FontSize="16"/>
+                <TextBox x:Name="TB_MyCallsign_Copy" HorizontalAlignment="Left" Height="30" Margin="146,154,0,0" TextWrapping="Wrap" VerticalAlignment="Top" Width="242" Text="{Binding Default.PersonalInfoEmailConf, Source={StaticResource Settings}}" FontSize="16"  />
 
-        <Button x:Name="SendLogBtn" Content="Send" HorizontalAlignment="Left" Margin="313,421,0,0" VerticalAlignment="Top" Width="75" FontSize="16" Click="SendLogBtn_Click"/>
-        <Button x:Name="CancelBtn" Content="Cancel" HorizontalAlignment="Left" Margin="228,421,0,0" VerticalAlignment="Top" Width="75" FontSize="16" Click="CancelBtn_Click"/>
+                <Button x:Name="SendLogBtn" Content="Send" HorizontalAlignment="Left" Margin="313,201,0,0" VerticalAlignment="Top" Width="75" FontSize="16" Click="SendLogBtn_Click"/>
+                <Button x:Name="CancelBtn" Content="Cancel" HorizontalAlignment="Left" Margin="228,201,0,0" VerticalAlignment="Top" Width="75" FontSize="16" Click="CancelBtn_Click"/>
+            </Grid>
+        </StackPanel>
+
         <Image x:Name="Spinner" gif:ImageBehavior.AnimatedSource="Images\spinner2.gif" HorizontalAlignment="Left" Margin="297,-6,0,0" VerticalAlignment="Top" Source="Images/spinner2.gif" Height="90" Width="90" Visibility="Hidden"/>
         <Label x:Name="L_Progress"  Content="{Binding UploadProgress, RelativeSource={RelativeSource AncestorType={x:Type Window}, Mode=FindAncestor}}" HorizontalAlignment="Left" Margin="297,10,0,0" VerticalAlignment="Top" HorizontalContentAlignment="Center" VerticalContentAlignment="Center" FontSize="20" FontWeight="DemiBold" Height="59" Width="91" Visibility="Hidden"/>
-
-
-
     </Grid>
 </Window>

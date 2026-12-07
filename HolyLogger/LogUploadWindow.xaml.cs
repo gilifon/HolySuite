@@ -141,20 +141,67 @@ namespace HolyLogger
         // The event follows the open log's contest, and the boxes follow what was chosen in that log's
         // Contest Information. Only a value IARC's list actually has is picked; any other box stays
         // empty for him to choose. A log that is not a Sukkot or Holyland log (an activation, the main
-        // log) is an "IARC Event" and stores nothing else, so only the event is filled.
+        // log) is an "IARC Event".
+        // The open log's kind, as IARC's event name: "sukot", "holyland", or "iarc" for any other log.
+        private string _openLogEventType = "";
+        private string _openLogEventName = "iarc";
+
         private void PrefillFromOpenLog()
         {
-            string eventType = dal.GetLogEventType(dal.ActiveLogId);
-            string eventName = string.Equals(eventType, "SUKKOT", StringComparison.OrdinalIgnoreCase) ? "sukot"
-                             : string.Equals(eventType, "HOLYLAND", StringComparison.OrdinalIgnoreCase) ? "holyland"
-                             : "iarc";
+            string logName = dal.GetLogName(dal.ActiveLogId) ?? "";
+            TB_LogName.Text = logName;
+            TB_LogName.ToolTip = logName.Length > 0 ? logName : null;
 
-            var ev = RadioEvents.FirstOrDefault(r => string.Equals(r.Name, eventName, StringComparison.OrdinalIgnoreCase));
+            _openLogEventType = dal.GetLogEventType(dal.ActiveLogId) ?? "";
+            _openLogEventName = string.Equals(_openLogEventType, "SUKKOT", StringComparison.OrdinalIgnoreCase) ? "sukot"
+                              : string.Equals(_openLogEventType, "HOLYLAND", StringComparison.OrdinalIgnoreCase) ? "holyland"
+                              : "iarc";
+
+            var ev = RadioEvents.FirstOrDefault(r => string.Equals(r.Name, _openLogEventName, StringComparison.OrdinalIgnoreCase));
             if (ev == null) return;
-            CB_Events.SelectedItem = ev;     // also loads the Mode list for this event
-            if (eventName == "iarc") return;
+            CB_Events.SelectedItem = ev;     // CB_Events_SelectionChanged shows and fills the boxes
+        }
 
-            var info = Contests.ContestHeaderStore.Load(eventType.ToUpperInvariant());
+        // ── THE EVENT DECIDES THE BOXES ─────────────────────────────────────────────────────────
+        //
+        // IARC Event (a regular log): IARC does not use Operator, Mode, Band, Power or Overlay, so the
+        // five boxes are hidden and hold fixed values - SINGLE-OP, MIX, ALL, LOW, NONE - the operator
+        // fills only Personal Info. A contest event (Sukot, Holyland): the boxes are shown. They start
+        // from the open log's Contest Information when the log is that contest; otherwise they start
+        // empty for him to choose, never another log's details.
+        private void ApplyEventToBoxes()
+        {
+            string name = selectedRadioEvent?.Name ?? "";
+            bool isIarc = string.Equals(name, "iarc", StringComparison.OrdinalIgnoreCase);
+
+            CB_Operator.SelectedItem = null;
+            CB_Band.SelectedItem = null;
+            CB_Power.SelectedItem = null;
+            CB_Overlay.SelectedItem = null;     // Mode was just reloaded for this event and is empty
+
+            IarcPanel.Visibility = isIarc ? Visibility.Visible : Visibility.Collapsed;
+            if (isIarc)
+            {
+                ContestFields.Visibility = Visibility.Collapsed;
+                Pick(CB_Operator, Operators, "SINGLE-OP");
+                Pick(CB_Mode, Modes, "MIX");
+                Pick(CB_Band, Bands, "ALL");
+                Pick(CB_Power, Power, "LOW");
+                Pick(CB_Overlay, Overlay, "NONE");
+                return;
+            }
+
+            ContestFields.Visibility = Visibility.Visible;
+            if (string.Equals(name, _openLogEventName, StringComparison.OrdinalIgnoreCase))
+            {
+                try { FillFromContestInfo(_openLogEventName); }
+                catch (Exception ex) { Log.Swallow(ex); }
+            }
+        }
+
+        private void FillFromContestInfo(string eventName)
+        {
+            var info = Contests.ContestHeaderStore.Load(_openLogEventType.ToUpperInvariant());
             string V(string tag) => info != null && info.TryGetValue(tag, out string v) ? (v ?? "").Trim() : "";
 
             Pick(CB_Operator, Operators, V("CATEGORY-OPERATOR"));
@@ -191,6 +238,7 @@ namespace HolyLogger
             int eid = selectedRadioEvent.id;
 
             init_mode_list(eid);
+            ApplyEventToBoxes();
         }
 
         private void init_mode_list(int eid)

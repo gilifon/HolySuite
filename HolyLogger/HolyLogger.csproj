@@ -1240,6 +1240,7 @@
     <Resource Include="Images\openrouter_copykey.png" />
     <Resource Include="Images\upload_log.png" />
     <Resource Include="Images\iarc.png" />
+    <Resource Include="Images\iarc_large.png" />
     <Resource Include="Images\qrz_mini_icon.png" />
     <Resource Include="Images\sign.png" />
     <Resource Include="Images\empty20.png" />
