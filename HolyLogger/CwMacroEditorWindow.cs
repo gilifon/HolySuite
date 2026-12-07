@@ -432,9 +432,13 @@ namespace HolyLogger
                 Foreground = Brushes.Gray
             };
 
+            // GONE WHILE HE TYPES IN THE BOX (2026-12-07: a click on "Txt 1" changed nothing he could see - the
+            // grey hint stayed and the caret hid behind it). Back when he leaves the box still empty.
             TextChangedEventHandler show = (s2, e2) =>
-                hint.Visibility = string.IsNullOrEmpty(box.Text) ? Visibility.Visible : Visibility.Collapsed;
+                hint.Visibility = string.IsNullOrEmpty(box.Text) && !box.IsKeyboardFocused ? Visibility.Visible : Visibility.Collapsed;
             box.TextChanged += show;
+            box.GotKeyboardFocus += (s2, e2) => show(box, null);
+            box.LostKeyboardFocus += (s2, e2) => show(box, null);
             show(box, null);
 
             var cell = new Grid();
@@ -458,6 +462,7 @@ namespace HolyLogger
         private static readonly Brush KeyFaceBrush = FrozenBrush(Color.FromRgb(0x7F, 0xFE, 0xFF));
         private static readonly Brush KeyEdgeBrush = FrozenBrush(Color.FromRgb(0x00, 0xCC, 0xFF));
         private static readonly Brush KeyBottomBrush = FrozenBrush(Color.FromRgb(0x00, 0x99, 0xCC));
+        private static readonly Brush KeyTypingBrush = FrozenBrush(Color.FromRgb(0x0D, 0x47, 0xA1));   // the key being typed on
 
         private static Brush FrozenBrush(Color colour)
         {
@@ -696,11 +701,15 @@ namespace HolyLogger
                 if (key == null) continue;
                 key.Cursor = System.Windows.Input.Cursors.SizeNS;
                 key.ForceCursor = true;
-                if (key.ToolTip == null) key.ToolTip = "Drag up or down to move this row.";
+                // AND THAT ITS TEXT CAN BE CHANGED (2026-12-07: he edited it only after being told how - "the
+                // program did not give me any hint"). The tip says both, and a click on the key marks the
+                // whole text (see the mouse-up below), so he sees it is ready for typing.
+                if (key.ToolTip == null) key.ToolTip = "Click to change the text.\nDrag up or down to move this row.";
             }
 
             Point? start = null;
             int from = -1;
+            bool wasInBox = false;   // the press landed in a name box that already had the caret
 
             // THE TEXTS MOVE WHILE HE DRAGS, not only the red frame (his request, 2026-12-01: a frame
             // moving over texts that stay put "is not intuitive at all"). The texts as they were when the
@@ -737,6 +746,7 @@ namespace HolyLogger
                 {
                     start = p;
                     from = r - 1;
+                    wasInBox = columns[0][from].IsKeyboardFocused;
                     // THE FRAME AT ONCE, on the press (his request, 2026-12-01) - before any move, so he
                     // sees the row is taken hold of. Gone again if he lets go without dragging.
                     Grid.SetRow(marker, r);
@@ -749,6 +759,18 @@ namespace HolyLogger
                 if (start == null) return;
                 start = null;
                 marker.Visibility = Visibility.Collapsed;
+                // A CLICK, NOT A DRAG: the whole text marked, ready to be typed over - the first click only; a
+                // second click in the same box puts the caret where he clicks, as in any text box. After the
+                // box's own handling of the click, which would put a bare caret there.
+                if (!wasInBox && from >= 0 && from < rows)
+                {
+                    var box = columns[0][from];
+                    grid.Dispatcher.BeginInvoke(new Action(() =>
+                    {
+                        if (!box.IsKeyboardFocused) box.Focus();
+                        box.SelectAll();
+                    }), System.Windows.Threading.DispatcherPriority.Input);
+                }
             };
 
             grid.PreviewMouseMove += (s, e) =>
@@ -1021,6 +1043,10 @@ namespace HolyLogger
             Grid.SetColumn(content, 0);
             Grid.SetRow(content, 0);
             face.Child = content;
+            // THE KEY BEING TYPED ON IS FRAMED (2026-12-07: "the program did not give me any hint that the text
+            // is editable"): a thick dark-blue edge while its name box has the caret, the thin one again after.
+            box.GotKeyboardFocus += (s, e) => { face.BorderBrush = KeyTypingBrush; face.BorderThickness = new Thickness(2); };
+            box.LostKeyboardFocus += (s, e) => { face.BorderBrush = KeyEdgeBrush; face.BorderThickness = new Thickness(1); };
             return key;
         }
 
