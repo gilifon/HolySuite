@@ -732,7 +732,17 @@ namespace HolyLogger
                 // AND THAT ITS TEXT CAN BE CHANGED (2026-12-07: he edited it only after being told how - "the
                 // program did not give me any hint"). The tip says both, and a click on the key marks the
                 // whole text (see the mouse-up below), so he sees it is ready for typing.
-                if (key.ToolTip == null) key.ToolTip = "Click to change the text.\nDrag up or down to move this row.";
+                // "Click" and "Drag" in bold (his request, 2026-12-08): the two things he can do, seen first.
+                if (key.ToolTip == null)
+                {
+                    var tip = new TextBlock();
+                    tip.Inlines.Add(new System.Windows.Documents.Bold(new System.Windows.Documents.Run("Click")));
+                    tip.Inlines.Add(new System.Windows.Documents.Run(" to change the text."));
+                    tip.Inlines.Add(new System.Windows.Documents.LineBreak());
+                    tip.Inlines.Add(new System.Windows.Documents.Bold(new System.Windows.Documents.Run("Drag")));
+                    tip.Inlines.Add(new System.Windows.Documents.Run(" up or down to move this row."));
+                    key.ToolTip = tip;
+                }
             }
 
             Point? start = null;
