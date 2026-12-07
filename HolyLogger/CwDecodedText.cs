@@ -92,10 +92,23 @@ namespace HolyLogger
         // in what he sent. Black on orange, and never an offer: no double-click, no QRZ check - a man does
         // not log himself.
         internal static readonly Brush OwnCallInk = Brushes.Black;
-        internal static readonly Brush OwnCallPatch = Frozen(Color.FromRgb(0xFF, 0x98, 0x00));
+        internal static readonly Brush OwnCallPatch = Frozen(Color.FromRgb(247, 160, 138));   // his pick 2026-12-06 (243,109,75), then "lighter" (was FF9800)
 
+        // WHAT THE STATION CALLSIGN BOX SHOWS (his screen, 2026-12-06): with a 4X1ZQ log open he typed 4Z5SL
+        // in the box; the change guard kept the saved setting at 4X1ZQ, so his 4Z5SL came out green, not
+        // orange. Orange follows the box he sees; the saved setting only when the box can't be read here.
         static string MyCall()
         {
+            try
+            {
+                var main = System.Windows.Application.Current?.MainWindow as MainWindow;
+                if (main != null && main.Dispatcher.CheckAccess())
+                {
+                    string box = main.CurrentStationCallsign;
+                    if (box.Length > 0) return box;
+                }
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
             try { return (Properties.Settings.Default.my_callsign ?? string.Empty).Trim(); }
             catch (Exception swallowed) { Log.Swallow(swallowed); return string.Empty; }
         }
@@ -539,10 +552,7 @@ namespace HolyLogger
             if (!CouldStartACallsign(call)) return false;
             if (!HasRealPrefix(call)) return false;
 
-            string mine = null;
-            try { mine = Properties.Settings.Default.my_callsign; }
-            catch (Exception swallowed) { Log.Swallow(swallowed); }
-
+            string mine = MyCall();
             return string.IsNullOrWhiteSpace(mine) || !CallsignIdentity.Same(call, mine);
         }
 
