@@ -46,10 +46,23 @@
             <ComboBoxItem Content="Miles"/>
         </ComboBox>
         <GroupBox x:Name="groupBox" Header="When 'Enter' is pressed" Height="90" Margin="0,344,0,0" VerticalAlignment="Top" Width="360" FontSize="16" HorizontalAlignment="Left">
+            <Grid>
+            <!-- The key itself, at the right: the tall ISO Enter key, so it is plain which key this is
+                 about (his word, 2026-12-07). Drawn, not a picture, so it is sharp at any size. -->
+            <Canvas Width="66" Height="56" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,6,0"
+                    ToolTip="The Enter key on your keyboard">
+                <Path Data="M 3,0 L 63,0 Q 66,0 66,3 L 66,53 Q 66,56 63,56 L 17,56 Q 14,56 14,53 L 14,31 Q 14,28 11,28 L 3,28 Q 0,28 0,25 L 0,3 Q 0,0 3,0 Z"
+                      Fill="#D6D6D6" Stroke="#555555" StrokeThickness="1.5"/>
+                <Path Data="M 6,3 L 60,3 Q 62,3 62,5 L 62,49 Q 62,51 60,51 L 20,51 Q 18,51 18,49 L 18,28 Q 18,25 15,25 L 6,25 Q 4,25 4,23 L 4,5 Q 4,3 6,3 Z"
+                      Fill="#F4F4F4"/>
+                <TextBlock Canvas.Left="12" Canvas.Top="3" Text="Enter" FontSize="16" FontWeight="SemiBold" Foreground="#333333"/>
+                <TextBlock Canvas.Left="28" Canvas.Top="20" Text="&#x21B5;" FontSize="28" FontWeight="Bold" Foreground="#333333"/>
+            </Canvas>
             <StackPanel>
                 <RadioButton x:Name="DoNothing_RB" HorizontalAlignment="Left" Margin="0,8,0,0" VerticalAlignment="Top" Content="Do Nothing" Click="HasChanged_Click" IsChecked="{Binding Default.DoNothing, Mode=TwoWay, Source={StaticResource Settings}}" FontSize="16"/>
                 <RadioButton x:Name="AddQSO_RB" HorizontalAlignment="Left" Margin="0,8,0,0" VerticalAlignment="Top" Content="Add QSO" Click="HasChanged_Click" IsChecked="{Binding Default.AddQSOWithEnter, Mode=TwoWay, Source={StaticResource Settings}}" FontSize="16"/>
             </StackPanel>
+            </Grid>
         </GroupBox>
         <!-- Placed below the Color Theme box; the options pages sit in a ScrollViewer, so content
              past the design height is reachable rather than cut off. -->
