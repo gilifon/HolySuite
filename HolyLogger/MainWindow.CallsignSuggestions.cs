@@ -178,6 +178,7 @@ namespace HolyLogger
 
             LB_DXCallsignSuggestions.ItemsSource = matches;
             LB_DXCallsignSuggestions.SelectedIndex = matches.Count > 0 ? 0 : -1;
+            _suggestionPickedByUser = false;   // the first line is lit, but he has not chosen it
 
             // ONE SWITCH FOR THE DROPDOWN, and it is the Suggest button on the main window. There used
             // to be a second in Options doing the same job, so a man could turn it on at the button and
@@ -214,6 +215,12 @@ namespace HolyLogger
             }
             return true;
         }
+
+        // Has he moved to a line of the list himself (arrow keys, the mouse)? Only then does Enter take
+        // that line. The first line is lit on its own as the list fills, and Enter used to take it
+        // too: after a whole callsign was typed the first Enter only closed the list (or swapped the
+        // call for the first line) and a second Enter was needed to log (his report, 2026-12-07).
+        private bool _suggestionPickedByUser;
 
         private void ApplySelectedCallsignSuggestion()
         {
@@ -256,6 +263,7 @@ namespace HolyLogger
                 if (!Equals(LB_DXCallsignSuggestions.SelectedItem, hovered))
                 {
                     LB_DXCallsignSuggestions.SelectedItem = hovered;
+                    _suggestionPickedByUser = true;
                     // Mouse hover only highlights; do not auto-fill the textbox
                 }
             }

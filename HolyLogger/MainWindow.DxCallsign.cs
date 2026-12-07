@@ -45,6 +45,7 @@ namespace HolyLogger
             if (e.Key == Key.Down && CallsignSuggestionsPopup.IsOpen && LB_DXCallsignSuggestions.Items.Count > 0)
             {
                 LB_DXCallsignSuggestions.SelectedIndex = Math.Min(LB_DXCallsignSuggestions.SelectedIndex + 1, LB_DXCallsignSuggestions.Items.Count - 1);
+                _suggestionPickedByUser = true;
                 LB_DXCallsignSuggestions.ScrollIntoView(LB_DXCallsignSuggestions.SelectedItem);
                 // Arrow keys only navigate; do not auto-fill the textbox
                 e.Handled = true;
@@ -52,23 +53,29 @@ namespace HolyLogger
             else if (e.Key == Key.Up && CallsignSuggestionsPopup.IsOpen && LB_DXCallsignSuggestions.Items.Count > 0)
             {
                 LB_DXCallsignSuggestions.SelectedIndex = Math.Max(LB_DXCallsignSuggestions.SelectedIndex - 1, 0);
+                _suggestionPickedByUser = true;
                 LB_DXCallsignSuggestions.ScrollIntoView(LB_DXCallsignSuggestions.SelectedItem);
                 // Arrow keys only navigate; do not auto-fill the textbox
                 e.Handled = true;
             }
             else if (e.Key == Key.Enter)
             {
-                if (CallsignSuggestionsPopup.IsOpen)
+                // A line he moved to himself: Enter takes it into the box, and that is all.
+                if (CallsignSuggestionsPopup.IsOpen && _suggestionPickedByUser)
                 {
                     ApplySelectedCallsignSuggestion();
                     e.Handled = true;
+                    return;
                 }
+                // Otherwise the list just closes and Enter goes on to do its normal work below - the
+                // callsign he typed stays as he typed it.
+                if (CallsignSuggestionsPopup.IsOpen) CallsignSuggestionsPopup.IsOpen = false;
 
                 // ESM IS ASKED HERE TOO, not only in Window_KeyDown. This box handles Enter itself
                 // and marks the key handled, so the window's handler never sees it - and this box is
                 // exactly where a contester's hands are. Below the suggestion list, which owns Enter
-                // while it is open.
-                else if (TryHandleEsmEnter())
+                // when he has moved to one of its lines.
+                if (TryHandleEsmEnter())
                 {
                     e.Handled = true;
                 }
