@@ -653,5 +653,12 @@ namespace HolyLogger
                     "My Locator does not match My Callsign");
             }
         }
+
+        // Tools > Setup Wizard (his decision 2026-12-07). The wizard itself is a later project; until then
+        // the item says so. Kept here, beside My Station, until it gets its own file.
+        private void SetupWizardMenuItem_Click(object sender, RoutedEventArgs e)
+        {
+            HolyMessageBox.Show("The Setup Wizard is coming in a later version.", "Setup Wizard", HolyMsgType.Info, this);
+        }
     }
 }

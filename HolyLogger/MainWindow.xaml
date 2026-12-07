@@ -829,6 +829,11 @@
                     </MenuItem>
                 </MenuItem>
                 <MenuItem Header="Tools" FontSize="16" SubmenuOpened="ToolsMenu_SubmenuOpened">
+                    <!-- THE SETUP WIZARD (his decision 2026-12-07: Tools menu, at the top). Only the menu item
+                         for now - the wizard itself, step by step with Skip, is a later project. -->
+                    <MenuItem x:Name="SetupWizardMenuItem" Header="Setup Wizard" Click="SetupWizardMenuItem_Click"
+                              ToolTip="Set up everything HolyLogger needs, step by step"/>
+                    <Separator />
                     <!-- FIRST IN THE MENU. Picking the radio and its COM port is what an operator does
                          before anything else works, and it was sitting two thirds of the way down. -->
                     <MenuItem x:Name="OpenOmniRigMenuItem" Header="Open OmniRig" Click="OpenOmniRigMenuItem_Click"
