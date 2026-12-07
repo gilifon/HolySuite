@@ -794,7 +794,7 @@ namespace HolyLogger.Properties {
         
         [global::System.Configuration.UserScopedSettingAttribute()]
         [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
-        [global::System.Configuration.DefaultSettingValueAttribute("True")]
+        [global::System.Configuration.DefaultSettingValueAttribute("False")]
         public bool IsParseDuplicates {
             get {
                 return ((bool)(this["IsParseDuplicates"]));
@@ -915,7 +915,7 @@ namespace HolyLogger.Properties {
 
         [global::System.Configuration.UserScopedSettingAttribute()]
         [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
-        [global::System.Configuration.DefaultSettingValueAttribute("False")]
+        [global::System.Configuration.DefaultSettingValueAttribute("True")]
         public bool EnableUDPClient {
             get {
                 return ((bool)(this["EnableUDPClient"]));
@@ -1131,7 +1131,7 @@ namespace HolyLogger.Properties {
 
         [global::System.Configuration.UserScopedSettingAttribute()]
         [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
-        [global::System.Configuration.DefaultSettingValueAttribute("Chime")]
+        [global::System.Configuration.DefaultSettingValueAttribute("Ring08.wav")]
         public string ClusterUnconfirmedSound {
             get {
                 return ((string)(this["ClusterUnconfirmedSound"]));
@@ -1311,7 +1311,7 @@ namespace HolyLogger.Properties {
 
         [global::System.Configuration.UserScopedSettingAttribute()]
         [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
-        [global::System.Configuration.DefaultSettingValueAttribute("True")]
+        [global::System.Configuration.DefaultSettingValueAttribute("False")]
         public bool UseLotwService {
             get {
                 return ((bool)(this["UseLotwService"]));
@@ -1323,7 +1323,7 @@ namespace HolyLogger.Properties {
 
         [global::System.Configuration.UserScopedSettingAttribute()]
         [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
-        [global::System.Configuration.DefaultSettingValueAttribute("True")]
+        [global::System.Configuration.DefaultSettingValueAttribute("False")]
         public bool UseEqslService {
             get {
                 return ((bool)(this["UseEqslService"]));
@@ -1335,7 +1335,7 @@ namespace HolyLogger.Properties {
 
         [global::System.Configuration.UserScopedSettingAttribute()]
         [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
-        [global::System.Configuration.DefaultSettingValueAttribute("True")]
+        [global::System.Configuration.DefaultSettingValueAttribute("False")]
         public bool UseQrzLogbook {
             get {
                 return ((bool)(this["UseQrzLogbook"]));
@@ -1407,7 +1407,7 @@ namespace HolyLogger.Properties {
 
         [global::System.Configuration.UserScopedSettingAttribute()]
         [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
-        [global::System.Configuration.DefaultSettingValueAttribute("False")]
+        [global::System.Configuration.DefaultSettingValueAttribute("True")]
         public bool MapBlackWhite {
             get {
                 return ((bool)(this["MapBlackWhite"]));
@@ -1443,7 +1443,7 @@ namespace HolyLogger.Properties {
         
         [global::System.Configuration.UserScopedSettingAttribute()]
         [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
-        [global::System.Configuration.DefaultSettingValueAttribute("False")]
+        [global::System.Configuration.DefaultSettingValueAttribute("True")]
         public bool AddQSOWithEnter {
             get {
                 return ((bool)(this["AddQSOWithEnter"]));
@@ -1551,7 +1551,7 @@ namespace HolyLogger.Properties {
         
         [global::System.Configuration.UserScopedSettingAttribute()]
         [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
-        [global::System.Configuration.DefaultSettingValueAttribute("False")]
+        [global::System.Configuration.DefaultSettingValueAttribute("True")]
         public bool EnableN1MMUDPClient {
             get {
                 return ((bool)(this["EnableN1MMUDPClient"]));
@@ -2153,7 +2153,7 @@ namespace HolyLogger.Properties {
 
         [global::System.Configuration.UserScopedSettingAttribute()]
         [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
-        [global::System.Configuration.DefaultSettingValueAttribute("True")]
+        [global::System.Configuration.DefaultSettingValueAttribute("False")]
         public bool ClusterHoverPopupEnabled {
             get {
                 return ((bool)(this["ClusterHoverPopupEnabled"]));
@@ -2165,7 +2165,7 @@ namespace HolyLogger.Properties {
 
         [global::System.Configuration.UserScopedSettingAttribute()]
         [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
-        [global::System.Configuration.DefaultSettingValueAttribute("60")]
+        [global::System.Configuration.DefaultSettingValueAttribute("15")]
         public int ClusterLastMinutesFilter {
             get {
                 return ((int)(this["ClusterLastMinutesFilter"]));
@@ -2297,7 +2297,7 @@ namespace HolyLogger.Properties {
 
         [global::System.Configuration.UserScopedSettingAttribute()]
         [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
-        [global::System.Configuration.DefaultSettingValueAttribute("True")]
+        [global::System.Configuration.DefaultSettingValueAttribute("False")]
         public bool ClusterAutoFillDxCall {
             get {
                 return ((bool)(this["ClusterAutoFillDxCall"]));
@@ -2357,7 +2357,7 @@ namespace HolyLogger.Properties {
 
         [global::System.Configuration.UserScopedSettingAttribute()]
         [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
-        [global::System.Configuration.DefaultSettingValueAttribute("160,80,60,40,30,20,17,15,12,10,6,VHF,UHF,SHF")]
+        [global::System.Configuration.DefaultSettingValueAttribute("80,40,20,17,15,12,10")]
         public string ClusterEnabledBands {
             get {
                 return ((string)(this["ClusterEnabledBands"]));
@@ -2369,7 +2369,7 @@ namespace HolyLogger.Properties {
 
         [global::System.Configuration.UserScopedSettingAttribute()]
         [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
-        [global::System.Configuration.DefaultSettingValueAttribute("False")]
+        [global::System.Configuration.DefaultSettingValueAttribute("True")]
         public bool ClusterUseActiveBand {
             get {
                 return ((bool)(this["ClusterUseActiveBand"]));
@@ -2381,7 +2381,7 @@ namespace HolyLogger.Properties {
 
         [global::System.Configuration.UserScopedSettingAttribute()]
         [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
-        [global::System.Configuration.DefaultSettingValueAttribute("False")]
+        [global::System.Configuration.DefaultSettingValueAttribute("True")]
         public bool ClusterLiveScaleOn {
             get {
                 return ((bool)(this["ClusterLiveScaleOn"]));
@@ -2393,7 +2393,7 @@ namespace HolyLogger.Properties {
 
         [global::System.Configuration.UserScopedSettingAttribute()]
         [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
-        [global::System.Configuration.DefaultSettingValueAttribute("PreSelected")]
+        [global::System.Configuration.DefaultSettingValueAttribute("Active")]
         public string ClusterBandFilterMode {
             get {
                 return ((string)(this["ClusterBandFilterMode"]));
@@ -2405,7 +2405,7 @@ namespace HolyLogger.Properties {
 
         [global::System.Configuration.UserScopedSettingAttribute()]
         [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
-        [global::System.Configuration.DefaultSettingValueAttribute("PreSelected")]
+        [global::System.Configuration.DefaultSettingValueAttribute("Active")]
         public string ClusterPreferredBandMode {
             get {
                 return ((string)(this["ClusterPreferredBandMode"]));
@@ -2417,7 +2417,7 @@ namespace HolyLogger.Properties {
 
         [global::System.Configuration.UserScopedSettingAttribute()]
         [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
-        [global::System.Configuration.DefaultSettingValueAttribute("CW,DIGI,SSB,FM,FT8,RTTY,AM")]
+        [global::System.Configuration.DefaultSettingValueAttribute("SSB")]
         public string ClusterEnabledModes {
             get {
                 return ((string)(this["ClusterEnabledModes"]));
@@ -2429,7 +2429,7 @@ namespace HolyLogger.Properties {
 
         [global::System.Configuration.UserScopedSettingAttribute()]
         [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
-        [global::System.Configuration.DefaultSettingValueAttribute("")]
+        [global::System.Configuration.DefaultSettingValueAttribute("{\"160\":\"#156184\",\"80\":\"#903727\",\"60\":\"#152F47\",\"40\":\"#18A018\",\"30\":\"#ECCB0F\",\"20\":\"#DC2828\",\"17\":\"#751F6B\",\"15\":\"#1515CB\",\"12\":\"#47DFF0\",\"10\":\"#E87421\",\"6\":\"#FF61EA\",\"VHF\":\"#5EFFA0\",\"UHF\":\"#5ECFFF\",\"SHF\":\"#A07CFF\"}")]
         public string ClusterBandColors {
             get {
                 return ((string)(this["ClusterBandColors"]));
@@ -2981,7 +2981,7 @@ namespace HolyLogger.Properties {
 
         [global::System.Configuration.UserScopedSettingAttribute()]
         [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
-        [global::System.Configuration.DefaultSettingValueAttribute("True")]
+        [global::System.Configuration.DefaultSettingValueAttribute("False")]
         public bool ClusterNewCountrySoundOn {
             get {
                 return ((bool)(this["ClusterNewCountrySoundOn"]));
@@ -2993,7 +2993,7 @@ namespace HolyLogger.Properties {
 
         [global::System.Configuration.UserScopedSettingAttribute()]
         [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
-        [global::System.Configuration.DefaultSettingValueAttribute("Chime")]
+        [global::System.Configuration.DefaultSettingValueAttribute("Alarm08.wav")]
         public string ClusterNewCountrySound {
             get {
                 return ((string)(this["ClusterNewCountrySound"]));
@@ -3065,7 +3065,7 @@ namespace HolyLogger.Properties {
 
         [global::System.Configuration.UserScopedSettingAttribute()]
         [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
-        [global::System.Configuration.DefaultSettingValueAttribute("True")]
+        [global::System.Configuration.DefaultSettingValueAttribute("False")]
         public bool ClusterAlertCallSoundOn {
             get {
                 return ((bool)(this["ClusterAlertCallSoundOn"]));
@@ -3077,7 +3077,7 @@ namespace HolyLogger.Properties {
 
         [global::System.Configuration.UserScopedSettingAttribute()]
         [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
-        [global::System.Configuration.DefaultSettingValueAttribute("Exclamation")]
+        [global::System.Configuration.DefaultSettingValueAttribute("Alarm05.wav")]
         public string ClusterAlertCallSound {
             get {
                 return ((string)(this["ClusterAlertCallSound"]));
@@ -3161,7 +3161,7 @@ namespace HolyLogger.Properties {
 
         [global::System.Configuration.UserScopedSettingAttribute()]
         [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
-        [global::System.Configuration.DefaultSettingValueAttribute("False")]
+        [global::System.Configuration.DefaultSettingValueAttribute("True")]
         public bool ClusterLatestPerCallsign {
             get {
                 return ((bool)(this["ClusterLatestPerCallsign"]));
@@ -3508,7 +3508,7 @@ namespace HolyLogger.Properties {
 
         [global::System.Configuration.UserScopedSettingAttribute()]
         [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
-        [global::System.Configuration.DefaultSettingValueAttribute("False")]
+        [global::System.Configuration.DefaultSettingValueAttribute("True")]
         public bool CwMsgAnswerSet {
             get {
                 return ((bool)(this["CwMsgAnswerSet"]));
@@ -3652,7 +3652,7 @@ namespace HolyLogger.Properties {
 
         [global::System.Configuration.UserScopedSettingAttribute()]
         [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
-        [global::System.Configuration.DefaultSettingValueAttribute("True")]
+        [global::System.Configuration.DefaultSettingValueAttribute("False")]
         public bool CwKeyerQrlOn {
             get {
                 return ((bool)(this["CwKeyerQrlOn"]));
@@ -4228,7 +4228,7 @@ namespace HolyLogger.Properties {
         
         [global::System.Configuration.UserScopedSettingAttribute()]
         [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
-        [global::System.Configuration.DefaultSettingValueAttribute("False")]
+        [global::System.Configuration.DefaultSettingValueAttribute("True")]
         public bool CwAutoSnap {
             get {
                 return ((bool)(this["CwAutoSnap"]));

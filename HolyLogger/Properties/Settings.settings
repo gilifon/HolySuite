@@ -195,7 +195,7 @@
       <Value Profile="(Default)">True</Value>
     </Setting>
     <Setting Name="IsParseDuplicates" Type="System.Boolean" Scope="User">
-      <Value Profile="(Default)">True</Value>
+      <Value Profile="(Default)">False</Value>
     </Setting>
     <Setting Name="IsSatelliteMode" Type="System.Boolean" Scope="User">
       <Value Profile="(Default)">False</Value>
@@ -225,7 +225,7 @@
       <Value Profile="(Default)">0</Value>
     </Setting>
     <Setting Name="EnableUDPClient" Type="System.Boolean" Scope="User">
-      <Value Profile="(Default)">False</Value>
+      <Value Profile="(Default)">True</Value>
     </Setting>
     <Setting Name="UDPPort" Type="System.Int32" Scope="User">
       <Value Profile="(Default)">2333</Value>
@@ -276,7 +276,7 @@
       <Value Profile="(Default)">False</Value>
     </Setting>
     <Setting Name="ClusterUnconfirmedSound" Type="System.String" Scope="User">
-      <Value Profile="(Default)">Chime</Value>
+      <Value Profile="(Default)">Ring08.wav</Value>
     </Setting>
     <Setting Name="HolyClusterUDPPort" Type="System.Int32" Scope="User">
       <Value Profile="(Default)">2237</Value>
@@ -324,13 +324,13 @@
       <Value Profile="(Default)" />
     </Setting>
     <Setting Name="UseLotwService" Type="System.Boolean" Scope="User">
-      <Value Profile="(Default)">True</Value>
+      <Value Profile="(Default)">False</Value>
     </Setting>
     <Setting Name="UseEqslService" Type="System.Boolean" Scope="User">
-      <Value Profile="(Default)">True</Value>
+      <Value Profile="(Default)">False</Value>
     </Setting>
     <Setting Name="UseQrzLogbook" Type="System.Boolean" Scope="User">
-      <Value Profile="(Default)">True</Value>
+      <Value Profile="(Default)">False</Value>
     </Setting>
     <Setting Name="MapBeforeSukkot" Type="System.Int32" Scope="User">
       <Value Profile="(Default)">-1</Value>
@@ -348,7 +348,7 @@
       <Value Profile="(Default)">True</Value>
     </Setting>
     <Setting Name="MapBlackWhite" Type="System.Boolean" Scope="User">
-      <Value Profile="(Default)">False</Value>
+      <Value Profile="(Default)">True</Value>
     </Setting>
     <Setting Name="NonEnglishKeyBeep" Type="System.Boolean" Scope="User">
       <Value Profile="(Default)">True</Value>
@@ -357,7 +357,7 @@
       <Value Profile="(Default)" />
     </Setting>
     <Setting Name="AddQSOWithEnter" Type="System.Boolean" Scope="User">
-      <Value Profile="(Default)">False</Value>
+      <Value Profile="(Default)">True</Value>
     </Setting>
     <Setting Name="DoNothing" Type="System.Boolean" Scope="User">
       <Value Profile="(Default)">True</Value>
@@ -384,7 +384,7 @@
       <Value Profile="(Default)">True</Value>
     </Setting>
     <Setting Name="EnableN1MMUDPClient" Type="System.Boolean" Scope="User">
-      <Value Profile="(Default)">False</Value>
+      <Value Profile="(Default)">True</Value>
     </Setting>
     <Setting Name="N1MMUDPPort" Type="System.Int32" Scope="User">
       <Value Profile="(Default)">12060</Value>
@@ -474,25 +474,25 @@
       <Value Profile="(Default)">NaN</Value>
     </Setting>
     <Setting Name="ClusterEnabledBands" Type="System.String" Scope="User">
-      <Value Profile="(Default)">160,80,60,40,30,20,17,15,12,10,6,VHF,UHF,SHF</Value>
+      <Value Profile="(Default)">80,40,20,17,15,12,10</Value>
     </Setting>
     <Setting Name="ClusterUseActiveBand" Type="System.Boolean" Scope="User">
-      <Value Profile="(Default)">False</Value>
+      <Value Profile="(Default)">True</Value>
     </Setting>
     <Setting Name="ClusterLiveScaleOn" Type="System.Boolean" Scope="User">
-      <Value Profile="(Default)">False</Value>
+      <Value Profile="(Default)">True</Value>
     </Setting>
     <Setting Name="ClusterBandFilterMode" Type="System.String" Scope="User">
-      <Value Profile="(Default)">PreSelected</Value>
+      <Value Profile="(Default)">Active</Value>
     </Setting>
     <Setting Name="ClusterPreferredBandMode" Type="System.String" Scope="User">
-      <Value Profile="(Default)">PreSelected</Value>
+      <Value Profile="(Default)">Active</Value>
     </Setting>
     <Setting Name="ClusterEnabledModes" Type="System.String" Scope="User">
-      <Value Profile="(Default)">CW,DIGI,SSB,FM,FT8,RTTY,AM</Value>
+      <Value Profile="(Default)">SSB</Value>
     </Setting>
     <Setting Name="ClusterBandColors" Type="System.String" Scope="User">
-      <Value Profile="(Default)"></Value>
+      <Value Profile="(Default)">{"160":"#156184","80":"#903727","60":"#152F47","40":"#18A018","30":"#ECCB0F","20":"#DC2828","17":"#751F6B","15":"#1515CB","12":"#47DFF0","10":"#E87421","6":"#FF61EA","VHF":"#5EFFA0","UHF":"#5ECFFF","SHF":"#A07CFF"}</Value>
     </Setting>
     <Setting Name="ChannelsWindowPinned" Type="System.Boolean" Scope="User">
       <Value Profile="(Default)">False</Value>
@@ -558,10 +558,10 @@
       <Value Profile="(Default)">False</Value>
     </Setting>
     <Setting Name="ClusterHoverPopupEnabled" Type="System.Boolean" Scope="User">
-      <Value Profile="(Default)">True</Value>
+      <Value Profile="(Default)">False</Value>
     </Setting>
     <Setting Name="ClusterLastMinutesFilter" Type="System.Int32" Scope="User">
-      <Value Profile="(Default)">60</Value>
+      <Value Profile="(Default)">15</Value>
     </Setting>
     <Setting Name="ClusterCountryColumnWidth" Type="System.Double" Scope="User">
       <Value Profile="(Default)">100</Value>
@@ -594,7 +594,7 @@
       <Value Profile="(Default)">NaN</Value>
     </Setting>
     <Setting Name="ClusterAutoFillDxCall" Type="System.Boolean" Scope="User">
-      <Value Profile="(Default)">True</Value>
+      <Value Profile="(Default)">False</Value>
     </Setting>
     <Setting Name="ClusterMapEnabled" Type="System.Boolean" Scope="User">
       <Value Profile="(Default)">True</Value>
@@ -747,10 +747,10 @@
       <Value Profile="(Default)" />
     </Setting>
     <Setting Name="ClusterNewCountrySoundOn" Type="System.Boolean" Scope="User">
-      <Value Profile="(Default)">True</Value>
+      <Value Profile="(Default)">False</Value>
     </Setting>
     <Setting Name="ClusterNewCountrySound" Type="System.String" Scope="User">
-      <Value Profile="(Default)">Chime</Value>
+      <Value Profile="(Default)">Alarm08.wav</Value>
     </Setting>
     <Setting Name="ClusterVoiceName" Type="System.String" Scope="User">
       <Value Profile="(Default)" />
@@ -768,10 +768,10 @@
       <Value Profile="(Default)" />
     </Setting>
     <Setting Name="ClusterAlertCallSoundOn" Type="System.Boolean" Scope="User">
-      <Value Profile="(Default)">True</Value>
+      <Value Profile="(Default)">False</Value>
     </Setting>
     <Setting Name="ClusterAlertCallSound" Type="System.String" Scope="User">
-      <Value Profile="(Default)">Exclamation</Value>
+      <Value Profile="(Default)">Alarm05.wav</Value>
     </Setting>
     <Setting Name="ClusterAlertsWindowLeft" Type="System.Double" Scope="User">
       <Value Profile="(Default)">NaN</Value>
@@ -792,7 +792,7 @@
       <Value Profile="(Default)">NaN</Value>
     </Setting>
     <Setting Name="ClusterLatestPerCallsign" Type="System.Boolean" Scope="User">
-      <Value Profile="(Default)">False</Value>
+      <Value Profile="(Default)">True</Value>
     </Setting>
     <Setting Name="SoundOutputDevice" Type="System.String" Scope="User">
       <Value Profile="(Default)" />
@@ -879,7 +879,7 @@
       <Value Profile="(Default)" />
     </Setting>
     <Setting Name="CwMsgAnswerSet" Type="System.Boolean" Scope="User">
-      <Value Profile="(Default)">False</Value>
+      <Value Profile="(Default)">True</Value>
     </Setting>
     <Setting Name="CwMsgAnsTextsJson" Type="System.String" Scope="User">
       <Value Profile="(Default)" />
@@ -915,7 +915,7 @@
       <Value Profile="(Default)" />
     </Setting>
     <Setting Name="CwKeyerQrlOn" Type="System.Boolean" Scope="User">
-      <Value Profile="(Default)">True</Value>
+      <Value Profile="(Default)">False</Value>
     </Setting>
     <Setting Name="CwKeyerHoldForEnter" Type="System.Boolean" Scope="User">
       <Value Profile="(Default)">False</Value>
@@ -1056,7 +1056,7 @@
       <Value Profile="(Default)">True</Value>
     </Setting>
     <Setting Name="CwAutoSnap" Type="System.Boolean" Scope="User">
-      <Value Profile="(Default)">False</Value>
+      <Value Profile="(Default)">True</Value>
     </Setting>
     <Setting Name="RttyKeyPort" Type="System.String" Scope="User">
       <Value Profile="(Default)" />

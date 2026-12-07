@@ -876,10 +876,67 @@ namespace HolyLogger
             catch (Exception swallowed) { Log.Swallow(swallowed); return true; }   // unsure: leave him as he is
         }
 
+        // HIS CHOICES WIN OVER AN OLD VERSION'S (his rule, 2026-12-07): a friend who uninstalled version 8
+        // and installed 10.0.6 got version 8's ticks back, carried over from its user.config. These
+        // settings start as his - their defaults in Settings.settings are his values - for a new install
+        // and for anyone coming from before 10. Coming from 10.x, the operator's own values stay.
+        // Not in the list: anything personal (callsign, keys, paths), one-time markers, isLocked (it
+        // locks the My Station boxes), and which windows are open - the layout below decides those.
+        private static readonly string[] InstallDefaultSettings =
+        {
+            "AddQSOWithEnter", "CwAutoSnap", "CwMsgAnswerSet", "CwKeyerQrlOn", "EnableN1MMUDPClient",
+            "EnableUDPClient", "MapBlackWhite", "IsParseDuplicates", "UseEqslService", "UseLotwService",
+            "UseQrzLogbook",
+            "ClusterEnabledModes", "ClusterEnabledBands", "ClusterLatestPerCallsign", "ClusterLiveScaleOn",
+            "ClusterUseActiveBand", "ClusterBandFilterMode", "ClusterPreferredBandMode", "ClusterBandColors",
+            "ClusterLastMinutesFilter", "ClusterAutoFillDxCall", "ClusterHoverPopupEnabled",
+            "ClusterNewCountrySoundOn", "ClusterNewCountrySound", "ClusterAlertCallSoundOn",
+            "ClusterAlertCallSound", "ClusterUnconfirmedSoundOn", "ClusterUnconfirmedSound",
+        };
+
+        private static void ResetToInstallDefaults()
+        {
+            var s = Properties.Settings.Default;
+            foreach (string name in InstallDefaultSettings)
+            {
+                try
+                {
+                    var p = s.Properties[name];
+                    if (p == null) { Log.Warn("FIRST START: no setting " + name); continue; }
+                    s[name] = System.ComponentModel.TypeDescriptor.GetConverter(p.PropertyType)
+                                  .ConvertFromInvariantString((p.DefaultValue as string) ?? "");
+                }
+                catch (Exception swallowed) { Log.Swallow(swallowed); }
+            }
+            Log.Warn("FIRST START: " + InstallDefaultSettings.Length + " settings set to the install defaults.");
+        }
+
+        // The same arrangement as View > Window Layout > Factory Layout, once the log, the Radio Control
+        // Panel and the Cluster are on the screen (they open on the log's first paint).
+        private void RunFactoryLayoutWhenShown()
+        {
+            EventHandler once = null;
+            once = (s, e) =>
+            {
+                ContentRendered -= once;
+                var wait = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+                wait.Tick += (s2, e2) =>
+                {
+                    wait.Stop();
+                    try { ResetWindowLayout(); }
+                    catch (Exception swallowed) { Log.Swallow(swallowed); }
+                };
+                wait.Start();
+            };
+            ContentRendered += once;
+        }
+
         private void ApplyFirstStartLayoutIfNeeded()
         {
             if (CameFromA10Release()) return;
             _firstStartLayout = true;
+            ResetToInstallDefaults();
+            RunFactoryLayoutWhenShown();
             try
             {
                 var s = Properties.Settings.Default;
