@@ -50,6 +50,10 @@ namespace HolyLogger
     {
         public int Entity;            // ARRL DXCC number; 0 = not a DXCC country
         public bool DeletedEntity;
+        // A DELETED country the QSO was made AFTER it ended (his check, 2026-12-07: a deleted country
+        // counts only for a QSO made while it still existed). The country is picked by the QSO's date,
+        // so this should never happen - it guards against a wrong country in an imported log.
+        public bool CountryGone;
         public string Band;           // "20", "6", "70cm" ... as StatisticsWindow.NormalizeBand gives it
         public string Mode;           // as logged
         public string State;          // ADIF STATE, for Worked All States ("CA", "NY" ...)
@@ -408,6 +412,7 @@ namespace HolyLogger
                 // (another country, or the USA with no state saved) is simply not part of a WAS award.
                 int unit = r.UnitOf(q);
                 if (unit == 0) continue;
+                if (q.CountryGone) continue;   // a deleted country, worked after it had ended: counts nowhere
 
                 // 60 m never counts, for DXCC (Rule 6) or for WAS.
                 if (q.Band == "60") { sixty++; continue; }

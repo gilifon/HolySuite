@@ -183,6 +183,7 @@ namespace HolyLogger
                 {
                     Entity = code,
                     DeletedEntity = IsDeletedEntityCode(code),
+                    CountryGone = IsDeletedEntityCode(code) && CountryEndedBefore(code, q.Date),
                     Band = NormalizeBand(q.Band),
                     Mode = q.Mode,
                     State = q.State,
@@ -198,6 +199,15 @@ namespace HolyLogger
                 });
             }
             return list;
+        }
+
+        // True when a deleted country had already ended on the QSO's date (Club Log keeps the day each
+        // deleted country ended). A QSO with no date cannot be judged, so it is not held against.
+        private static bool CountryEndedBefore(int code, string adifDate)
+        {
+            if (string.IsNullOrWhiteSpace(adifDate) || adifDate.Trim().Length < 8) return false;
+            try { return CountryLookup.Shared.EntityHadCeasedBy(code, CountryLookup.QsoDate(adifDate)); }
+            catch (Exception swallowed) { Log.Swallow(swallowed); return false; }
         }
 
         private static int CodeOfDxcc(DXCC d)

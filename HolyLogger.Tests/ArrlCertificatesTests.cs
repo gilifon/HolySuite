@@ -66,6 +66,17 @@ namespace HolyLogger.Tests
             Check.Equal(0, challenge.DeletedConfirmed, "so none is counted there");
         }
 
+        [Test] public static void A_deleted_country_worked_after_it_ended_counts_nowhere()
+        {
+            var qsos = Countries(99);
+            qsos.Add(new CertQso { Entity = 500, Band = "20", Mode = "SSB", Date = "20200101", Lotw = true,
+                                   DeletedEntity = true, CountryGone = true });
+            var mixed = Get(qsos, "DXCC-MIXED");
+            Check.Equal(99, mixed.Parts[0].Confirmed.Count, "not confirmed");
+            Check.False(mixed.Parts[0].WorkedNotConfirmed.Contains(500), "and not worked either");
+            Check.Equal(0, mixed.DeletedConfirmed, "and not among the deleted ones");
+        }
+
         [Test] public static void No_card_is_a_must_where_LoTW_alone_reaches_the_target()
         {
             var qsos = Countries(100);                                                   // 100 by LoTW: done
