@@ -410,7 +410,16 @@ namespace HolyLogger
             // A MACRO CELL IS HELD TO WHAT A KEYER CAN SEND, exactly as the single-text editor holds
             // its box - typing filtered, a paste cleaned rather than refused. A name is not: it is
             // written on the keycap and never goes near the radio, so it can say whatever he likes.
-            if (maxLength == MacroLength) MainWindow.CwMacroText.Guard(box);
+            if (maxLength == MacroLength)
+            {
+                MainWindow.CwMacroText.Guard(box);
+
+                // THE BOX HE IS TYPING IN IS PALE YELLOW (his question, 2026-12-08: "how can we give a
+                // more clear indication in which text box he is in?"). A whole box in color is seen at
+                // a glance where the theme's thin focus line was not; back to white when he leaves.
+                box.GotKeyboardFocus += (s, e) => box.Background = TypingBoxBrush;
+                box.LostKeyboardFocus += (s, e) => box.ClearValue(Control.BackgroundProperty);
+            }
 
             return box;
         }
@@ -462,7 +471,8 @@ namespace HolyLogger
         private static readonly Brush KeyFaceBrush = FrozenBrush(Color.FromRgb(0x7F, 0xFE, 0xFF));
         private static readonly Brush KeyEdgeBrush = FrozenBrush(Color.FromRgb(0x00, 0xCC, 0xFF));
         private static readonly Brush KeyBottomBrush = FrozenBrush(Color.FromRgb(0x00, 0x99, 0xCC));
-        private static readonly Brush KeyTypingBrush = FrozenBrush(Color.FromRgb(0x0D, 0x47, 0xA1));   // the key being typed on
+        private static readonly Brush TypingBoxBrush = FrozenBrush(Color.FromRgb(0xFF, 0xF5, 0x9D));  // the macro box being typed in
+        private static readonly Brush KeyTypingBrush =FrozenBrush(Color.FromRgb(0x0D, 0x47, 0xA1));   // the key being typed on
 
         private static Brush FrozenBrush(Color colour)
         {
@@ -1596,7 +1606,68 @@ namespace HolyLogger
                 };
                 Grid.SetRow(frame, Grid.GetRow(box));
                 Grid.SetColumn(frame, Grid.GetColumn(box));
+
+                // A PALE RED-ORANGE FLASH over the whole box while it blinks - a big area catches the
+                // eye where a thin line did not (his words, 2026-12-08: "it did not catch my eye").
+                // See-through, so the macro text stays readable under it; gone when the blinking ends.
+                var glow = new System.Windows.Shapes.Rectangle
+                {
+                    Fill = new SolidColorBrush(Color.FromArgb(0x90, 0xFF, 0x8A, 0x65)),
+                    RadiusX = 3,
+                    RadiusY = 3,
+                    Margin = frame.Margin,
+                    IsHitTestVisible = false,
+                    Opacity = 0
+                };
+                Grid.SetRow(glow, Grid.GetRow(box));
+                Grid.SetColumn(glow, Grid.GetColumn(box));
+                grid.Children.Add(glow);
                 grid.Children.Add(frame);
+
+                // THE FRAME GOES once he moves to another box (his report, 2026-12-08: it stayed round
+                // TU while he was editing QSO B4). Any other text box taking the caret removes it.
+                System.Windows.Input.KeyboardFocusChangedEventHandler leave = null;
+                leave = (s, e) =>
+                {
+                    if (!(e.NewFocus is TextBox other) || ReferenceEquals(other, box)) return;
+                    PreviewGotKeyboardFocus -= leave;
+                    frame.BeginAnimation(UIElement.OpacityProperty, null);
+                    glow.BeginAnimation(UIElement.OpacityProperty, null);
+                    grid.Children.Remove(frame);
+                    grid.Children.Remove(glow);
+                };
+                PreviewGotKeyboardFocus += leave;
+
+                // IT BLINKS FOR 2.5 SECONDS when the window is up, one on-off beat a second (his request:
+                // 2 s fast, then 5 s slower, then 2026-12-08 with the flash "too long", 2 s, then 2.5 s). While it blinks the frame is a
+                // solid 4 px line; after it, the thin broken frame stays.
+                Loaded += (s, e) =>
+                {
+                    try
+                    {
+                        frame.StrokeThickness = 4;
+                        frame.StrokeDashArray = null;
+
+                        System.Windows.Media.Animation.DoubleAnimation Blink() =>
+                            new System.Windows.Media.Animation.DoubleAnimation(1, 0, TimeSpan.FromMilliseconds(500))
+                            {
+                                AutoReverse = true,
+                                RepeatBehavior = new System.Windows.Media.Animation.RepeatBehavior(TimeSpan.FromSeconds(2.5)),
+                                FillBehavior = System.Windows.Media.Animation.FillBehavior.Stop
+                            };
+
+                        var frameBlink = Blink();
+                        frameBlink.Completed += (s2, e2) =>
+                        {
+                            frame.StrokeThickness = 2;
+                            frame.StrokeDashArray = new DoubleCollection { 3, 2 };
+                            grid.Children.Remove(glow);
+                        };
+                        frame.BeginAnimation(UIElement.OpacityProperty, frameBlink);
+                        glow.BeginAnimation(UIElement.OpacityProperty, Blink());
+                    }
+                    catch (Exception swallowed) { Log.Swallow(swallowed); }
+                };
             }
 
             // Once the window is laid out: then the box can be scrolled to and take the caret.
