@@ -560,9 +560,9 @@ namespace HolyLogger
                 {
                     Child = Text,
                     Background = new SolidColorBrush(Color.FromRgb(0xFF, 0xFD, 0xE7)),
-                    BorderBrush = new SolidColorBrush(Color.FromRgb(0x9E, 0x9E, 0x9E)),
-                    BorderThickness = new Thickness(1),
-                    CornerRadius = new CornerRadius(3),
+                    BorderBrush = Brushes.Black,                 // a black frame, his request 2026-12-07 (was light grey)
+                    BorderThickness = new Thickness(1.5),
+                    CornerRadius = new CornerRadius(4),
                     Padding = new Thickness(4, 0, 4, 1)
                 };
                 AddVisualChild(Strip);
@@ -570,6 +570,20 @@ namespace HolyLogger
 
             protected override int VisualChildrenCount { get { return 1; } }
             protected override Visual GetVisualChild(int index) { return Strip; }
+
+            // Seven characters of the box's own writing, after its edge and padding (and the text box's own 2).
+            private double SevenCharacters(Control box)
+            {
+                if (box == null) return 0;
+                try
+                {
+                    var face = new Typeface(box.FontFamily, box.FontStyle, box.FontWeight, box.FontStretch);
+                    double text = new FormattedText("0000000", System.Globalization.CultureInfo.CurrentCulture, FlowDirection.LeftToRight,
+                                                    face, box.FontSize, Brushes.Black, VisualTreeHelper.GetDpi(box).PixelsPerDip).Width;
+                    return Math.Min(box.ActualWidth / 2, box.BorderThickness.Left + box.Padding.Left + 2 + text);
+                }
+                catch (Exception swallowed) { Log.Swallow(swallowed); return 0; }
+            }
 
             protected override Size MeasureOverride(Size constraint)
             {
@@ -580,9 +594,13 @@ namespace HolyLogger
             protected override Size ArrangeOverride(Size finalSize)
             {
                 var box = (FrameworkElement)AdornedElement;
-                double w = Math.Max(Strip.DesiredSize.Width, box.ActualWidth);
                 double h = Strip.DesiredSize.Height;
-                Strip.Arrange(new Rect(0, _above ? -h - 1 : box.ActualHeight + 1, w, h));
+                // SEVEN CHARACTERS IN FROM THE BOX'S LEFT EDGE (his request, 2026-12-07): starting at the left it
+                // hid the whole row under it, and he could not see that row or tell he could click it; from the
+                // middle was "too much to the right". About seven characters of the row under it stay in sight.
+                double x = SevenCharacters(box as Control);
+                double w = Math.Max(Strip.DesiredSize.Width, box.ActualWidth - x);
+                Strip.Arrange(new Rect(x, _above ? -h - 1 : box.ActualHeight + 1, w, h));
                 return finalSize;
             }
         }
