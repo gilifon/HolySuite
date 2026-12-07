@@ -1,4 +1,7 @@
 using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -34,6 +37,167 @@ namespace HolyLogger
         {
             try { ResetWindowLayout(); }
             catch (Exception swallowed) { Log.Swallow(swallowed); }
+        }
+
+        // ── MY LAYOUT ────────────────────────────────────────────────────────────────────────────
+        //
+        // His own arrangement beside the factory one (his word, 2026-12-07): View > Window Layout >
+        // Save My Layout remembers where the Radio Control Panel, the log, the Cluster and the CW
+        // decoder are now and their sizes; My Layout puts them back. One setting, MyWindowLayout,
+        // kept out of profiles like every other window place - it belongs to this computer's screens.
+        // A window whose saved place is on no screen now (a monitor taken away) is left where it is.
+        internal static readonly string[] MyLayoutWindows = { "Panel", "Main", "Cluster", "CwDecode" };
+
+        internal static string FormatMyLayout(IDictionary<string, Rect> places)
+        {
+            var parts = new List<string>();
+            foreach (string key in MyLayoutWindows)
+            {
+                if (!places.TryGetValue(key, out Rect r) || r.IsEmpty || !IsReal(r.Left) || !IsReal(r.Top)) continue;
+                parts.Add(key + "=" + string.Join(",", new[] { r.Left, r.Top, r.Width, r.Height }
+                    .Select(v => Math.Round(v).ToString(CultureInfo.InvariantCulture))));
+            }
+            return string.Join(";", parts);
+        }
+
+        internal static Dictionary<string, Rect> ParseMyLayout(string text)
+        {
+            var places = new Dictionary<string, Rect>(StringComparer.Ordinal);
+            if (string.IsNullOrWhiteSpace(text)) return places;
+            foreach (string part in text.Split(';'))
+            {
+                int eq = part.IndexOf('=');
+                if (eq <= 0) continue;
+                string[] n = part.Substring(eq + 1).Split(',');
+                if (n.Length != 4) continue;
+                var v = new double[4];
+                bool ok = true;
+                for (int i = 0; i < 4; i++)
+                    ok &= double.TryParse(n[i], NumberStyles.Float, CultureInfo.InvariantCulture, out v[i]) && IsReal(v[i]);
+                if (!ok || v[2] < 0 || v[3] < 0) continue;
+                places[part.Substring(0, eq)] = new Rect(v[0], v[1], v[2], v[3]);
+            }
+            return places;
+        }
+
+        private static bool IsReal(double d) => !double.IsNaN(d) && !double.IsInfinity(d);
+
+        private static Rect PlaceOf(Window w)
+        {
+            if (w == null) return Rect.Empty;
+            return w.WindowState == WindowState.Normal
+                ? new Rect(w.Left, w.Top, w.ActualWidth, w.ActualHeight)
+                : w.RestoreBounds;
+        }
+
+        private void SaveMyLayoutMenuItem_Click(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                var s = Properties.Settings.Default;
+                var places = new Dictionary<string, Rect>(StringComparer.Ordinal)
+                {
+                    ["Main"] = PlaceOf(this),
+                    ["Panel"] = radioPanel != null ? PlaceOf(radioPanel) : new Rect(s.RadioPanelWindowLeft, s.RadioPanelWindowTop, 0, 0),
+                    ["Cluster"] = clusterWindow != null ? PlaceOf(clusterWindow)
+                                  : new Rect(s.ClusterWindowLeft, s.ClusterWindowTop, Math.Max(0, s.ClusterWindowWidth), Math.Max(0, s.ClusterWindowHeight)),
+                };
+                if (cwDecodeWindow != null) places["CwDecode"] = PlaceOf(cwDecodeWindow);
+                else if (WindowBounds.TryGetSaved("CwDecode", out Rect cw)) places["CwDecode"] = cw;
+
+                s.MyWindowLayout = FormatMyLayout(places);
+                s.Save();
+                Log.Warn("MY LAYOUT saved: " + s.MyWindowLayout);
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+        }
+
+        private void MyLayoutMenuItem_Click(object sender, RoutedEventArgs e)
+        {
+            try { ApplyMyLayout(); }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+        }
+
+        // "My Layout" can only be chosen once there is one.
+        private void WindowLayoutMenuItem_SubmenuOpened(object sender, RoutedEventArgs e)
+        {
+            try { MyLayoutMenuItem.IsEnabled = ParseMyLayout(Properties.Settings.Default.MyWindowLayout).Count > 0; }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+        }
+
+        private void ApplyMyLayout()
+        {
+            var s = Properties.Settings.Default;
+            var places = ParseMyLayout(s.MyWindowLayout);
+            var skipped = new List<string>();
+            Rect r;
+
+            if (places.TryGetValue("Main", out r))
+            {
+                if (!IsPositionOnScreen(r.Left, r.Top)) skipped.Add("log");
+                else
+                {
+                    if (WindowState != WindowState.Normal) WindowState = WindowState.Normal;
+                    Left = r.Left; Top = r.Top;
+                    if (r.Width > 0) Width = Math.Max(r.Width, MinWidth);
+                    if (r.Height > 0) Height = Math.Max(r.Height, MinHeight);
+                    s.MainWindowLeft = Left; s.MainWindowTop = Top; s.MainWindowWidth = Width; s.MainWindowHeight = Height;
+                }
+            }
+
+            // The panel sizes itself to its buttons: only its place.
+            if (places.TryGetValue("Panel", out r))
+            {
+                if (!IsPositionOnScreen(r.Left, r.Top)) skipped.Add("panel");
+                else
+                {
+                    s.RadioPanelWindowLeft = r.Left; s.RadioPanelWindowTop = r.Top;
+                    if (radioPanel != null)
+                    {
+                        if (radioPanel.WindowState != WindowState.Normal) radioPanel.WindowState = WindowState.Normal;
+                        radioPanel.Left = r.Left; radioPanel.Top = r.Top;
+                    }
+                }
+            }
+
+            if (places.TryGetValue("Cluster", out r))
+            {
+                if (!IsPositionOnScreen(r.Left, r.Top)) skipped.Add("cluster");
+                else
+                {
+                    s.ClusterWindowLeft = r.Left; s.ClusterWindowTop = r.Top;
+                    if (r.Width > 0) s.ClusterWindowWidth = r.Width;
+                    if (r.Height > 0) s.ClusterWindowHeight = r.Height;
+                    if (clusterWindow != null)
+                    {
+                        if (clusterWindow.WindowState != WindowState.Normal) clusterWindow.WindowState = WindowState.Normal;
+                        clusterWindow.Left = r.Left; clusterWindow.Top = r.Top;
+                        if (r.Width > 0) clusterWindow.Width = Math.Max(r.Width, clusterWindow.MinWidth);
+                        if (r.Height > 0) clusterWindow.Height = Math.Max(r.Height, clusterWindow.MinHeight);
+                    }
+                }
+            }
+
+            // Shut, the CW decoder opens there next time.
+            if (places.TryGetValue("CwDecode", out r) && r.Width > 0 && r.Height > 0)
+            {
+                if (!IsPositionOnScreen(r.Left, r.Top)) skipped.Add("CW decoder");
+                else
+                {
+                    if (cwDecodeWindow != null)
+                    {
+                        if (cwDecodeWindow.WindowState != WindowState.Normal) cwDecodeWindow.WindowState = WindowState.Normal;
+                        cwDecodeWindow.Left = r.Left; cwDecodeWindow.Top = r.Top;
+                        cwDecodeWindow.Width = Math.Max(r.Width, cwDecodeWindow.MinWidth);
+                        cwDecodeWindow.Height = Math.Max(r.Height, cwDecodeWindow.MinHeight);
+                    }
+                    WindowBounds.SaveRect("CwDecode", r);
+                }
+            }
+
+            s.Save();
+            Log.Warn("MY LAYOUT put back: " + s.MyWindowLayout
+                     + (skipped.Count > 0 ? "; left alone, on no screen now: " + string.Join(", ", skipped) : ""));
         }
 
         internal sealed class WindowLayoutPlan

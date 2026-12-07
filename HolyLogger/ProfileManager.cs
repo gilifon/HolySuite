@@ -108,6 +108,8 @@ namespace HolyLogger
         {
             if (string.IsNullOrEmpty(name)) return false;
             if (string.Equals(name, "WindowBoundsJson", StringComparison.OrdinalIgnoreCase)) return true;
+            // View > Window Layout > Save My Layout: places on THIS computer's screens, like the rest.
+            if (string.Equals(name, "MyWindowLayout", StringComparison.OrdinalIgnoreCase)) return true;
             // Where the QSO editor sits, written when it closes. A window position like any other; it
             // is only spelled differently - one setting holding "left,top" instead of two.
             if (string.Equals(name, "QsoEditWindowPos", StringComparison.OrdinalIgnoreCase)) return true;

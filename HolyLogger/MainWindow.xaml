@@ -685,8 +685,9 @@
                     <!-- Populated in code from ThemePalette.Schemes (one radio-checked item per
                          scheme), so adding a scheme to the palette automatically adds it here. -->
                     <MenuItem x:Name="ColorSchemeMenuItem" Header="Color Scheme" ToolTip="Choose the application's color scheme"/>
-                    <!-- Radio Control Panel, log and Cluster side by side, one top line - see MainWindow.WindowLayout.cs. -->
-                    <MenuItem x:Name="ResetWindowLayoutMenuItem" Header="Reset Window Layout" ToolTip="Put the Radio Control Panel, the log and the Cluster side by side" Click="ResetWindowLayoutMenuItem_Click">
+                    <!-- Factory layout (Radio Control Panel, log and Cluster side by side, one top line) and
+                         his own saved one - see MainWindow.WindowLayout.cs. -->
+                    <MenuItem x:Name="WindowLayoutMenuItem" Header="Window Layout" SubmenuOpened="WindowLayoutMenuItem_SubmenuOpened">
                         <MenuItem.Icon>
                             <!-- The layout itself: the panel, the log and the cluster, each with its blue title bar,
                                  side by side on one line - drawn here, like the CW Keyer's key. -->
@@ -699,6 +700,10 @@
                                 <Rectangle Canvas.Left="12" Canvas.Top="3" Width="4" Height="2.5" Fill="#1565C0"/>
                             </Canvas>
                         </MenuItem.Icon>
+                        <MenuItem x:Name="ResetWindowLayoutMenuItem" Header="Factory Layout" ToolTip="Put the Radio Control Panel, the log and the Cluster side by side" Click="ResetWindowLayoutMenuItem_Click"/>
+                        <MenuItem x:Name="MyLayoutMenuItem" Header="My Layout" ToolTip="Put the windows back where you saved them" Click="MyLayoutMenuItem_Click"/>
+                        <Separator/>
+                        <MenuItem x:Name="SaveMyLayoutMenuItem" Header="Save My Layout" ToolTip="Remember where the Radio Control Panel, the log, the Cluster and the CW decoder are now" Click="SaveMyLayoutMenuItem_Click"/>
                     </MenuItem>
                     <Separator/>
                     <MenuItem x:Name="SignboardMenuItem" Header="Signboard" ToolTip="Open a Signboard with your callsign and square" Click="SignboardMenuItem_Click">

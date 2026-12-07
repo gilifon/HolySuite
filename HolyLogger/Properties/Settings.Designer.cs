@@ -2126,6 +2126,18 @@ namespace HolyLogger.Properties {
                 this["WindowBoundsJson"] = value;
             }
         }
+        
+        [global::System.Configuration.UserScopedSettingAttribute()]
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
+        [global::System.Configuration.DefaultSettingValueAttribute("")]
+        public string MyWindowLayout {
+            get {
+                return ((string)(this["MyWindowLayout"]));
+            }
+            set {
+                this["MyWindowLayout"] = value;
+            }
+        }
 
         [global::System.Configuration.UserScopedSettingAttribute()]
         [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
