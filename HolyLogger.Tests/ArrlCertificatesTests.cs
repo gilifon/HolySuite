@@ -27,6 +27,32 @@ namespace HolyLogger.Tests
             Check.Equal("99/100", r.ShortStatus);
         }
 
+        // HONOR ROLL: the current DXCC list less 9; #1 Honor Roll: all of it. Deleted countries never count.
+        [Test] public static void Honor_Roll_needs_the_current_list_less_9_and_number_1_needs_all()
+        {
+            var qsos = Countries(331);
+            Check.True(ArrlCertificates.Evaluate(qsos, "Israel", 340).Single(r => r.Id == "HR-MIXED").Qualifies, "331 of 340");
+            var top = ArrlCertificates.Evaluate(qsos, "Israel", 340).Single(r => r.Id == "HR1-MIXED");
+            Check.False(top.Qualifies, "#1 needs all 340");
+            Check.Equal(340, top.Parts[0].Needed, "#1 target");
+            Check.True(top.Rule.Contains("All 340 current countries"), "rule names the number: " + top.Rule);
+
+            var short1 = Countries(330);
+            short1.Add(Q(900, deleted: true));                                 // a deleted country does not help
+            var hr = ArrlCertificates.Evaluate(short1, "Israel", 340).Single(r => r.Id == "HR-MIXED");
+            Check.False(hr.Qualifies, "330 current + 1 deleted is not the Honor Roll");
+            Check.Equal(331, hr.Parts[0].Needed, "Honor Roll target");
+            Check.True(hr.Rule.StartsWith("331 current countries"), "rule: " + hr.Rule);
+            Check.False(hr.TakesDeleted, "no deleted countries for the Honor Roll");
+
+            Check.Equal(332, ArrlCertificates.Evaluate(qsos, "Israel", 341).Single(r => r.Id == "HR-MIXED").Parts[0].Needed,
+                        "the number follows the list");
+            var cw = ArrlCertificates.Evaluate(Countries(331, mode: "CW", date: "19740601"), "Israel", 340).Single(r => r.Id == "HR-CW");
+            Check.False(cw.Qualifies, "CW QSOs before 1975 do not count for Honor Roll CW");
+            Check.True(Get(Countries(331, mode: "CW"), "HR-CW").Qualifies, "Honor Roll CW");
+            Check.False(Get(Countries(331), "HR-CW").Qualifies, "SSB is not CW");
+        }
+
         [Test] public static void A_worked_country_without_LoTW_or_card_is_not_confirmed()
         {
             var qsos = Countries(99);

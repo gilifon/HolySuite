@@ -61,7 +61,8 @@ namespace HolyLogger
             if (_certResults == null)
             {
                 List<CertQso> qsos = CertQsos(out string home);
-                _certResults = ArrlCertificates.Evaluate(qsos, home);
+                // The Honor Roll needs the current DXCC list less 9 - counted from the same list as every "/ 340" here.
+                _certResults = ArrlCertificates.Evaluate(qsos, home, ActiveEntityCount());
                 _certHome = HomeLatLng(home);
                 _certUsaNoState = ArrlCertificates.ConfirmedUsaWithoutState(qsos);
             }
@@ -101,7 +102,7 @@ namespace HolyLogger
                 row.Children.Add(status);
                 // The list is narrow (his wish, 2026-12-06): a name that does not fit ends in "..." and
                 // shows whole when pointed at.
-                row.Children.Add(new TextBlock { Text = r.Name, TextTrimming = TextTrimming.CharacterEllipsis, ToolTip = r.Name });
+                row.Children.Add(new TextBlock { Text = r.ListName ?? r.Name, TextTrimming = TextTrimming.CharacterEllipsis, ToolTip = r.Name });
 
                 var item = new ListBoxItem { Content = row, Tag = r, HorizontalContentAlignment = HorizontalAlignment.Stretch };
                 LB_Certificates.Items.Add(item);

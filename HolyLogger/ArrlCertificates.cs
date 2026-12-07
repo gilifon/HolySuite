@@ -110,6 +110,7 @@ namespace HolyLogger
     {
         public string Id;
         public string Name;
+        public string ListName;             // the name in the narrow list (Honor Roll: the mode alone)
         public string Rule;                 // one plain sentence: what it takes
         public List<CertPart> Parts = new List<CertPart>();
         public int PointsNeeded;            // the Challenge counts band-points, not parts
@@ -290,6 +291,11 @@ namespace HolyLogger
             public int PointsNeeded;
             public bool States;                 // Worked All States: counts states, 50 needed
             public string ModeName;             // Kind.OneMode: this one mode exactly (RTTY, SSTV)
+            // HONOR ROLL: the number needed follows the current DXCC list - all its countries less
+            // BelowAll (9 for the Honor Roll, 0 for #1 Honor Roll). -1 = not an Honor Roll award.
+            public int BelowAll = -1;
+            public string Family;               // the heading it is listed under; null = DXCC or WAS
+            public string ListName;             // a shorter name for the narrow list; null = Name
         }
 
         private const string AnyConf = "LoTW, or a paper QSL once the ARRL has granted it.";  // an unsent card is not counted (2026-12-06)
@@ -342,6 +348,34 @@ namespace HolyLogger
                 Start = TridentStart, StartText = "1 November 1976", CurrentOnly = true, LotwOnly = true,
                 Rule = "100 current countries confirmed on each of CW, Phone and Digital. QSOs from 1 November 1976. No satellite. " + LotwConf,
             });
+            // ---- DXCC Honor Roll (his request, 2026-12-07). arrl.org/dxcc-rules Rule 1(x)/(y) and
+            // arrl.org/dxcc-award-information: the Honor Roll is the current DXCC list less 9 (340 less 9 =
+            // 331 in December 2026), #1 Honor Roll is every current country; deleted countries do not
+            // count; Mixed, Phone, CW and Digital only. Dates, modes and "no satellite" as the basic
+            // award of the same mode. ----
+            // The four Honor Roll ones first, then the four #1 Honor Roll ones. In the narrow list they
+            // go by their mode alone ("Mixed", "#1 Mixed"): the heading above them says Honor Roll.
+            foreach (int below in new[] { 9, 0 })
+            foreach (var hr in new[]
+            {
+                new { Id = "MIXED", Word = "Mixed", Kind = Kind.Any, Mode = CertModeGroup.Other, Start = DxccStart, StartText = "15 November 1945", How = "any mode" },
+                new { Id = "PHONE", Word = "Phone", Kind = Kind.Mode, Mode = CertModeGroup.Phone, Start = DxccStart, StartText = "15 November 1945", How = "on Phone" },
+                new { Id = "CW", Word = "CW", Kind = Kind.Mode, Mode = CertModeGroup.Cw, Start = CwStart, StartText = "1 January 1975", How = "on CW" },
+                new { Id = "DIGITAL", Word = "Digital", Kind = Kind.Mode, Mode = CertModeGroup.Digital, Start = DxccStart, StartText = "15 November 1945", How = "on digital modes" },
+            })
+            {
+                bool top = below == 0;
+                list.Add(new Spec
+                {
+                    Id = (top ? "HR1-" : "HR-") + hr.Id, Name = (top ? "#1 Honor Roll " : "Honor Roll ") + hr.Word,
+                    ListName = (top ? "#1 " : "") + hr.Word, Kind = hr.Kind, Mode = hr.Mode, Family = "DXCC Honor Roll",
+                    Start = hr.Start, StartText = hr.StartText, CurrentOnly = true, BelowAll = below,
+                    Rule = (top ? "All {ALL} current countries confirmed " + hr.How + "."
+                                : "{N} current countries confirmed " + hr.How + " (all {ALL} current countries less 9).")
+                           + " Deleted countries do not count. QSOs from " + hr.StartText + ". " + AnyConf,
+                });
+            }
+
             // ---- Worked All States. No start date (Start = "") except Triple Play. ----
             const string all50 = "All 50 states confirmed";
             list.Add(new Spec { Id = "WAS-MIXED", Name = "WAS Mixed", Kind = Kind.Any, States = true, Start = "",
@@ -382,18 +416,25 @@ namespace HolyLogger
         private static string ModeLabel(CertModeGroup g)
             => g == CertModeGroup.Cw ? "CW" : g == CertModeGroup.Phone ? "Phone" : "Digital";
 
+        // The countries on the current DXCC list (December 2026, arrl.org). Used when the window cannot
+        // count them itself (no Club Log file); the Honor Roll's number follows it.
+        public const int CurrentDxccCountries = 340;
+
         // homeName: the log's own country, for the note about QSOs made somewhere else.
-        public static List<CertResult> Evaluate(IEnumerable<CertQso> qsos, string homeName)
+        // currentCountries: the countries on the current DXCC list, for the Honor Roll's number.
+        public static List<CertResult> Evaluate(IEnumerable<CertQso> qsos, string homeName, int currentCountries = CurrentDxccCountries)
         {
             var all = (qsos ?? Enumerable.Empty<CertQso>()).Where(q => q != null && q.Entity != 0).ToList();
-            return Specs().Select(s => Evaluate(s, all, homeName)).ToList();
+            if (currentCountries <= 100) currentCountries = CurrentDxccCountries;
+            return Specs().Select(s => Evaluate(s, all, homeName, currentCountries)).ToList();
         }
 
-        private static CertResult Evaluate(Spec s, List<CertQso> qsos, string homeName)
+        private static CertResult Evaluate(Spec s, List<CertQso> qsos, string homeName, int currentCountries)
         {
-            var r = new CertResult { Id = s.Id, Name = s.Name, Rule = s.Rule, PointsNeeded = s.PointsNeeded,
-                                     States = s.States, LotwOnly = s.LotwOnly, Family = s.States ? "WAS" : "DXCC" };
-            int needed = s.States ? StateCount : 100;
+            int needed = s.States ? StateCount : s.BelowAll >= 0 ? currentCountries - s.BelowAll : 100;
+            string rule = s.Rule.Replace("{N}", needed.ToString()).Replace("{ALL}", currentCountries.ToString());
+            var r = new CertResult { Id = s.Id, Name = s.Name, ListName = s.ListName ?? s.Name, Rule = rule, PointsNeeded = s.PointsNeeded,
+                                     States = s.States, LotwOnly = s.LotwOnly, Family = s.Family ?? (s.States ? "WAS" : "DXCC") };
             var parts = new Dictionary<string, CertPart>();
             if (s.Bands != null)
                 foreach (string b in s.Bands) parts[b] = new CertPart { Label = BandLabel(b), Needed = needed };
@@ -508,7 +549,7 @@ namespace HolyLogger
 
             // What was left out, so the numbers above can be believed.
             if (early > 0) r.Notes.Add(Qsos(early) + " from before " + s.StartText + " " + DoNot(early) + " count.");
-            if (sat > 0) r.Notes.Add(Qsos(sat) + " through a satellite " + DoNot(sat) + " count here (" + (sat == 1 ? "it counts" : "they count") + " for " + r.Family + " Satellite).");
+            if (sat > 0) r.Notes.Add(Qsos(sat) + " through a satellite " + DoNot(sat) + " count here (" + (sat == 1 ? "it counts" : "they count") + " for " + (s.States ? "WAS" : "DXCC") + " Satellite).");
             if (abroad > 0) r.Notes.Add(Qsos(abroad) + " made from another country " + DoNot(abroad) + " count. "
                                         + "All QSOs must be made from " + (string.IsNullOrEmpty(homeName) ? "one country" : homeName) + ".");
             if (deleted > 0) r.Notes.Add(Qsos(deleted) + " with deleted countries " + DoNot(deleted) + " count for this award.");
@@ -516,7 +557,7 @@ namespace HolyLogger
                 r.Notes.Add(Qsos(otherMode) + " in SSTV or other picture modes, or with no mode, " + IsNot(otherMode) + " counted: "
                             + "the ARRL rules do not say if those are Phone or Digital.");
             if (noDate > 0) r.Notes.Add(Qsos(noDate) + " with no date " + IsNot(noDate) + " counted.");
-            if (sixty > 0 && (s.Kind == Kind.Any || s.Kind == Kind.Mode)) r.Notes.Add(Qsos(sixty) + " on 60 m " + DoNot(sixty) + " count for " + r.Family + ".");
+            if (sixty > 0 && (s.Kind == Kind.Any || s.Kind == Kind.Mode)) r.Notes.Add(Qsos(sixty) + " on 60 m " + DoNot(sixty) + " count for " + (s.States ? "WAS" : "DXCC") + ".");
             int paperOnly = r.Parts.Sum(p => p.PaperOnly.Count);
             if (paperOnly > 0)
                 r.Notes.Add((r.Parts.Count == 1 ? "" : "Altogether ") + (s.States ? StatesAre(paperOnly) : Countries(paperOnly))
