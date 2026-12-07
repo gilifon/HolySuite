@@ -101,6 +101,38 @@ namespace HolyLogger
             catch { return false; }
         }
 
+        // A SETTING NOT IN THE FILE YET GETS ITS DEFAULT AS TEXT, as the stock provider gives it.
+        //
+        // It was left with no text at all. The value still read as the default, but a bool, number or
+        // date that was never changed then had NO text form - so the next save wrote "" into
+        // settings.json, and a profile saved from it held "" too: at every start "my regular" hit
+        // "is not a valid value for Boolean" ten times and skipped those settings (2026-12-07:
+        // TopmostCwDecoder, the Split ranges, ClusterAlertDxpedition...). A "" already stored for a
+        // setting that is not text is read as "not there", so those files mend themselves.
+        internal static string StoredOrDefault(SettingsProperty prop, string stored)
+        {
+            if (stored != null && (stored.Length > 0 || prop.PropertyType == typeof(string))) return stored;
+            return prop.DefaultValue as string ?? string.Empty;
+        }
+
+        // The text a value is saved as. Never "" for a setting that is not text: the value itself is
+        // turned into text instead (see StoredOrDefault).
+        internal static string SerializedText(SettingsPropertyValue value)
+        {
+            object serialized = value.SerializedValue;
+            string text = serialized == null ? string.Empty : serialized.ToString();
+            if (text.Length > 0 || value.Property.PropertyType == typeof(string)) return text;
+            try
+            {
+                object v = value.PropertyValue;
+                var conv = System.ComponentModel.TypeDescriptor.GetConverter(value.Property.PropertyType);
+                if (v != null && conv.CanConvertFrom(typeof(string)))   // bool, int, double, DateTime...
+                    return conv.ConvertToInvariantString(v) ?? string.Empty;
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+            return value.Property.DefaultValue as string ?? string.Empty;
+        }
+
         // The per-copy flag is stored under a name that carries this copy's location and version.
         private static string KeyFor(string name)
         {
@@ -123,8 +155,8 @@ namespace HolyLogger
             {
                 var value = new SettingsPropertyValue(prop);
                 string text;
-                if (stored.TryGetValue(KeyFor(prop.Name), out text))
-                    value.SerializedValue = text;   // not there -> the setting's own default
+                stored.TryGetValue(KeyFor(prop.Name), out text);
+                value.SerializedValue = StoredOrDefault(prop, text);
                 value.IsDirty = false;
                 result.Add(value);
             }
@@ -142,8 +174,7 @@ namespace HolyLogger
                 var stored = ReadFile();
                 foreach (SettingsPropertyValue value in collection)
                 {
-                    object serialized = value.SerializedValue;
-                    stored[KeyFor(value.Name)] = serialized == null ? string.Empty : serialized.ToString();
+                    stored[KeyFor(value.Name)] = SerializedText(value);
                     value.IsDirty = false;
                 }
                 WriteFile(stored);

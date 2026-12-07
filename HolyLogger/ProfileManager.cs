@@ -232,7 +232,7 @@ namespace HolyLogger
             foreach (System.Configuration.SettingsPropertyValue v in Properties.Settings.Default.PropertyValues)
             {
                 if (Excluded.Contains(v.Name) || IsWindowLayoutSetting(v.Name)) continue;
-                values[v.Name] = v.SerializedValue?.ToString() ?? string.Empty;
+                values[v.Name] = SharedSettingsProvider.SerializedText(v);   // never "" for a bool or number
             }
             return values;
         }
@@ -287,7 +287,7 @@ namespace HolyLogger
 
                 var saved = JsonConvert.DeserializeObject<Dictionary<string, string>>(
                     File.ReadAllText(PathFor(name))) ?? new Dictionary<string, string>();
-                string now = value.SerializedValue?.ToString() ?? string.Empty;
+                string now = SharedSettingsProvider.SerializedText(value);
                 if (saved.TryGetValue(settingName, out string old) && string.Equals(old, now, StringComparison.Ordinal))
                     return;
 
@@ -448,6 +448,10 @@ namespace HolyLogger
                     {
                         var prop = s.Properties[kv.Key];
                         if (prop == null) continue;   // setting removed/renamed since the profile was made
+                        // "" for a bool or number: a profile saved before 2026-12-07 (see
+                        // SharedSettingsProvider.StoredOrDefault). Nothing to put back - the setting
+                        // keeps what it has, and the next save of the profile writes the real value.
+                        if (string.IsNullOrEmpty(kv.Value) && prop.PropertyType != typeof(string)) continue;
                         s[kv.Key] = System.ComponentModel.TypeDescriptor
                             .GetConverter(prop.PropertyType)
                             .ConvertFromInvariantString(kv.Value);
