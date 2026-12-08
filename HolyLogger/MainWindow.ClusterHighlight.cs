@@ -93,6 +93,7 @@ namespace HolyLogger
             {
                 try
                 {
+                    UpdateClusterAlertsCount();   // the bell counts the watched certificates
                     if (clusterAllSpots == null) return;
                     foreach (var spot in clusterAllSpots)
                         spot.NeededFor = CertificateWatch.NeededFor(spot.DXCallsign, spot.BandText, spot.Mode);

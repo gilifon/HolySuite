@@ -289,12 +289,52 @@ namespace HolyLogger
 
             // The name, and at the right end of the same line how old the LoTW confirmations are (his
             // wish, 2026-12-08: there is room up there).
-            var titleRow = new DockPanel { LastChildFill = true };
+            // THE LoTW CHECK BUTTON sits at the far right of this line, so it is in the same place in
+            // every report (his wish, 2026-12-08: it used to move with the bar or the answer line).
+            // The button always has its room, whatever the name: a long name wraps onto a second line,
+            // and the LoTW line is held to two short lines (his note, 2026-12-08: names can be long).
+            var titleRow = new Grid();
+            titleRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            titleRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            titleRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            var name = new TextBlock { Text = r.Name, FontSize = 22, FontWeight = FontWeights.Bold, Foreground = accent,
+                                       VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap };
             var age = LotwAge(accent, muted);
-            DockPanel.SetDock(age, Dock.Right);
+            age.VerticalAlignment = VerticalAlignment.Center;
+            age.TextWrapping = TextWrapping.Wrap;
+            age.Margin = new Thickness(16, 0, 0, 0);
+            var check = LotwCheckButton();
+            check.Margin = new Thickness(12, 0, 0, 0);
+            check.VerticalAlignment = VerticalAlignment.Center;
+            titleRow.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            titleRow.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            Grid.SetColumn(age, 1);
+            Grid.SetColumn(check, 2);
+            titleRow.Children.Add(name);
             titleRow.Children.Add(age);
-            titleRow.Children.Add(new TextBlock { Text = r.Name, FontSize = 22, FontWeight = FontWeights.Bold, Foreground = accent,
-                                                  VerticalAlignment = VerticalAlignment.Top });
+            titleRow.Children.Add(check);
+            // Where the LoTW line goes, by the room there is: on one line between the name and the button;
+            // else on two short lines there; else on its own line under the name, at the right.
+            double placedFor = -1;
+            titleRow.SizeChanged += (s, e) =>
+            {
+                double width = titleRow.ActualWidth;
+                if (width <= 0 || Math.Abs(width - placedFor) < 1) return;
+                placedFor = width;
+                var inf = new Size(double.PositiveInfinity, double.PositiveInfinity);
+                name.Measure(inf); check.Measure(inf);
+                age.MaxWidth = double.PositiveInfinity; age.Measure(inf);
+                double room = width - name.DesiredSize.Width - check.DesiredSize.Width;
+                bool below;
+                if (age.DesiredSize.Width <= room) below = false;
+                else if (AgeTwoLines + 16 <= room) { age.MaxWidth = AgeTwoLines; below = false; }
+                else below = true;
+                Grid.SetRow(age, below ? 1 : 0);
+                Grid.SetColumn(age, below ? 0 : 1);
+                Grid.SetColumnSpan(age, below ? 3 : 1);
+                age.HorizontalAlignment = below ? HorizontalAlignment.Right : HorizontalAlignment.Stretch;
+                age.Margin = below ? new Thickness(0, 2, 0, 0) : new Thickness(16, 0, 0, 0);
+            };
             head.Children.Add(titleRow);
             head.Children.Add(Para(r.Rule, muted, 2));
 
@@ -378,28 +418,7 @@ namespace HolyLogger
                 bar = Bar(r.Points, r.Parts.Sum(x => x.WorkedNotConfirmed.Count), r.PointsNeeded, "points",
                           () => OpenConfirmedInWorkshop(r.Parts.SelectMany(x => x.ConfirmedList), r.Name + ", confirmed"));
 
-            // THE LoTW CHECK BUTTON, always there, to the right of the bar so it takes no row of its
-            // own (his wish, 2026-12-08). A report with no bar (one with many bands) has it to the right
-            // of the answer line instead.
-            var check = LotwCheckButton();
-            var beside = new StackPanel { Orientation = Orientation.Horizontal };
-            if (bar != null)
-            {
-                check.Margin = new Thickness(16, 4, 0, 0);
-                beside.Children.Add(bar);
-                beside.Children.Add(check);
-                head.Children.Add(beside);
-            }
-            else
-            {
-                int at = head.Children.IndexOf(status);
-                head.Children.RemoveAt(at);
-                check.Margin = new Thickness(16, 4, 0, 0);
-                status.VerticalAlignment = VerticalAlignment.Center;
-                beside.Children.Add(status);
-                beside.Children.Add(check);
-                head.Children.Insert(at, beside);
-            }
+            if (bar != null) head.Children.Add(bar);
 
             // WHAT TO DO NEXT (his idea, 2026-12-08): the report ends its top part with the steps that
             // bring the certificate closer - send the paper cards, get the worked ones confirmed, work the
@@ -1071,7 +1090,9 @@ namespace HolyLogger
         // log checked only before that has the day of its newest LoTW QSL instead ("LotwLastQsl") - the
         // check was on that day or later, so the age shown is never too young. Over 30 days, or never: the
         // line turns orange. The "Check LoTW Updates" button beside the bar is there either way.
-        private FrameworkElement LotwAge(Brush accent, Brush muted)
+        private const double AgeTwoLines = 340;   // the LoTW line's width when it takes two lines beside the name
+
+        private TextBlock LotwAge(Brush accent, Brush muted)
         {
             string day = LogState("LotwLastDownload");
             if (day.Length == 0) day = LogState("LotwLastQsl");
@@ -1109,9 +1130,13 @@ namespace HolyLogger
                 var lotw = LB_Source.Items.Cast<ListBoxItem>().FirstOrDefault(i => Equals(i.Tag, ConfSource.Lotw));
                 if (lotw == null) return;
                 LB_Source.SelectedItem = lotw;
-                // The check starts once the LoTW folder is up, as if its own button were pressed.
-                Dispatcher.BeginInvoke(new Action(() => BTN_CheckLotw_Click(BTN_CheckLotw, new RoutedEventArgs())),
-                                       System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+                // The check starts once the LoTW folder is up, as if its own button were pressed, and
+                // comes back to this certificate when it has finished.
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    _lotwCheckFromCertificate = true;
+                    BTN_CheckLotw_Click(BTN_CheckLotw, new RoutedEventArgs());
+                }), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
             };
             return get;
         }
@@ -1235,14 +1260,31 @@ namespace HolyLogger
             // green frame in the cluster. Not for WAS (a spot has no state) or Satellite.
             if (CertificateWatch.CanWatch(r) && !r.Qualifies)
             {
-                var watch = new CheckBox
+                // A green box that catches the eye (his wish, 2026-12-08), not a small tick: green
+                // frame and green words while off, white on green while on.
+                bool on = CertificateWatch.Ticked(StateLogId).Contains(r.Id);
+                var words = new TextBlock { FontSize = 16, FontWeight = FontWeights.Bold };
+                var watch = new Border
                 {
-                    Content = "Alert me in the cluster", FontSize = 16, VerticalAlignment = VerticalAlignment.Center,
-                    IsChecked = CertificateWatch.Ticked(StateLogId).Contains(r.Id),
+                    Child = words, CornerRadius = new CornerRadius(6), BorderThickness = new Thickness(2),
+                    BorderBrush = CertGreen, Padding = new Thickness(12, 5, 12, 5), Cursor = Cursors.Hand,
+                    VerticalAlignment = VerticalAlignment.Center,
                     ToolTip = "A spot of a country this certificate still needs gets a green frame round its callsign in the cluster, and rings",
                 };
-                watch.Checked += (s, e) => { CertificateWatch.SetTicked(StateLogId, r.Id, true); SaveClusterWatch(); };
-                watch.Unchecked += (s, e) => { CertificateWatch.SetTicked(StateLogId, r.Id, false); SaveClusterWatch(); };
+                Action paint = () =>
+                {
+                    words.Text = on ? "🔔 Cluster alert ON ✓" : "🔔 Alert me in the cluster";
+                    words.Foreground = on ? Brushes.White : CertGreen;
+                    watch.Background = on ? CertGreen : Brushes.Transparent;
+                };
+                paint();
+                watch.MouseLeftButtonUp += (s, e) =>
+                {
+                    on = !on;
+                    CertificateWatch.SetTicked(StateLogId, r.Id, on);
+                    SaveClusterWatch();
+                    paint();
+                };
                 Grid.SetColumn(watch, 2);
                 box.Children.Add(watch);
             }

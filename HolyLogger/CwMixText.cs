@@ -535,7 +535,10 @@ namespace HolyLogger
             int nOld = old.Count, nNew = fresh.Count;
             Func<Entry, Entry, bool> same = (o, f) =>
                 ReferenceEquals(o.Run, f.Run)                                          // a grey letter, kept as it is
-                || (o.Break == null && f.Break == null && !o.Doubted && o.Text == f.Text && double.IsNaN(o.T) == double.IsNaN(f.T));
+                // A grey letter matches only its own Run: matched by its text to another letter, two entries shared one
+                // Run, and the grey one took it off the screen and put it "after" itself - "'Run' PreviousSibling does
+                // not belong to this TextElementCollection" (his screen, 2026-12-08).
+                || (o.Break == null && f.Break == null && !o.Doubted && !f.Doubted && o.Text == f.Text && double.IsNaN(o.T) == double.IsNaN(f.T));
             var common = new int[nOld + 1, nNew + 1];
             for (int i = nOld - 1; i >= 0; i--)
                 for (int j = nNew - 1; j >= 0; j--)
@@ -577,19 +580,19 @@ namespace HolyLogger
                 if (!freshKept[k])
                 {
                     if (e.Run.Parent != null) _paragraph.Inlines.Remove(e.Run);     // a grey letter moving along
-                    if (previous != null) _paragraph.Inlines.InsertAfter(previous, e.Run);
+                    if (previous != null && previous.Parent == _paragraph && !ReferenceEquals(previous, e.Run)) _paragraph.Inlines.InsertAfter(previous, e.Run);
                     else
                     {
                         Inline next = anchor;
                         for (int j = k + 1; j < nNew; j++) if (freshKept[j]) { next = fresh[j].Run; break; }
-                        if (next != null) _paragraph.Inlines.InsertBefore(next, e.Run); else _paragraph.Inlines.Add(e.Run);
+                        if (next != null && next.Parent == _paragraph) _paragraph.Inlines.InsertBefore(next, e.Run); else _paragraph.Inlines.Add(e.Run);
                     }
                 }
                 previous = e.Run;
                 if (e.Break != null)
                 {
                     if (e.Break.Parent != null) _paragraph.Inlines.Remove(e.Break);
-                    _paragraph.Inlines.InsertAfter(e.Run, e.Break);
+                    if (e.Run.Parent == _paragraph) _paragraph.Inlines.InsertAfter(e.Run, e.Break); else _paragraph.Inlines.Add(e.Break);
                     previous = e.Break;
                 }
             }

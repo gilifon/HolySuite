@@ -141,8 +141,10 @@ namespace HolyLogger
 
             // Callsigns and ticked modes alike (user, 2026-10-26): a bell reading 0 while CW is ticked
             // under Mode alert says nothing is watched, which is not so.
+            // And the certificates watched (2026-12-08), listed in the same window.
             int count = GetClusterAlertCallSet().Count + GetClusterAlertModes().Count
-                        + (ClusterAlertOnDxpeditions ? 1 : 0);
+                        + (ClusterAlertOnDxpeditions ? 1 : 0)
+                        + CertificateWatch.Ticked(CertificateWatch.ActiveLogId()).Count;
             clusterAlertsCountText.Text = count.ToString(CultureInfo.InvariantCulture);
 
             // The bell's body is thirteen pixels across at its widest, so two digits at the one-digit

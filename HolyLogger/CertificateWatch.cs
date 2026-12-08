@@ -23,9 +23,11 @@ namespace HolyLogger
     {
         private const string TickedKey = "CertClusterWatch";    // the ticked certificates' Ids
         private const string NeedsKey = "CertClusterNeeds";     // what they still need (JSON)
+        private const string NamesKey = "CertClusterNames";     // the ticked certificates' names (JSON), for the Alerts window
 
         public sealed class Need
         {
+            public string Id;                   // the certificate's Id
             public string Name;                 // the certificate's name, as the cluster says it
             public string Band;                 // null = any band
             public CertModeGroup? ModeGroup;    // null = any mode
@@ -69,12 +71,14 @@ namespace HolyLogger
             var ticked = Ticked(logId);
             var needs = new List<Need>();
             var all = current.ToList();
+            var names = results.Where(x => ticked.Contains(x.Id) && CanWatch(x)).ToDictionary(x => x.Id, x => x.Name);
+            State(logId, NamesKey, names.Count == 0 ? "" : JsonConvert.SerializeObject(names));
             foreach (var r in results.Where(x => ticked.Contains(x.Id) && CanWatch(x) && !x.Qualifies))
             {
                 var open = r.IsPoints ? r.Parts : r.Parts.Where(p => !p.Done).ToList();
                 foreach (var p in open)
                 {
-                    var need = new Need { Name = r.Name, Band = p.Band, ModeGroup = p.ModeGroup, ModeName = p.ModeName };
+                    var need = new Need { Id = r.Id, Name = r.Name, Band = p.Band, ModeGroup = p.ModeGroup, ModeName = p.ModeName };
                     foreach (int code in all)
                         if (!p.Qsos.ContainsKey(code))
                         {
@@ -87,6 +91,49 @@ namespace HolyLogger
             State(logId, NeedsKey, needs.Count == 0 ? "" : JsonConvert.SerializeObject(needs));
             lock (Gate) { _needs = needs; _loadedFor = logId; }
             Changed?.Invoke();
+        }
+
+        // ---- the cluster's Alerts window ----
+
+        // The ticked certificates, Id and name, in name order.
+        public static List<KeyValuePair<string, string>> Watched(long logId)
+        {
+            var names = new Dictionary<string, string>();
+            try
+            {
+                string json = State(logId, NamesKey);
+                if (json.Length > 0) names = JsonConvert.DeserializeObject<Dictionary<string, string>>(json) ?? names;
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+            return Ticked(logId)
+                .Select(id => new KeyValuePair<string, string>(id, names.TryGetValue(id, out string n) ? n : id))
+                .OrderBy(x => x.Value, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+        }
+
+        // Removed in the Alerts window: off, so the report shows it off next time.
+        public static void Stop(long logId, string id)
+        {
+            SetTicked(logId, id, false);
+            List<Need> needs = logId == ActiveLogId() ? Current() : LoadNeeds(logId);
+            string name = null;
+            try
+            {
+                string json = State(logId, NamesKey);
+                if (json.Length > 0) JsonConvert.DeserializeObject<Dictionary<string, string>>(json)?.TryGetValue(id, out name);
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+            List<Need> kept;
+            lock (Gate) kept = needs.Where(n => n.Id != null ? n.Id != id : n.Name != name).ToList();
+            State(logId, NeedsKey, kept.Count == 0 ? "" : JsonConvert.SerializeObject(kept));
+            lock (Gate) { if (_loadedFor == logId) _needs = kept; }
+            Changed?.Invoke();
+        }
+
+        public static long ActiveLogId()
+        {
+            try { return DataAccess.GetInstance()?.ActiveLogId ?? 0; }
+            catch (Exception swallowed) { Log.Swallow(swallowed); return 0; }
         }
 
         // ---- the cluster's questions ----
@@ -168,15 +215,20 @@ namespace HolyLogger
             {
                 if (_loadedFor == logId) return _needs;
             }
-            var loaded = new List<Need>();
+            var loaded = LoadNeeds(logId);
+            lock (Gate) { _needs = loaded; _loadedFor = logId; }
+            return loaded;
+        }
+
+        private static List<Need> LoadNeeds(long logId)
+        {
             try
             {
                 string json = State(logId, NeedsKey);
-                if (json.Length > 0) loaded = JsonConvert.DeserializeObject<List<Need>>(json) ?? new List<Need>();
+                if (json.Length > 0) return JsonConvert.DeserializeObject<List<Need>>(json) ?? new List<Need>();
             }
             catch (Exception swallowed) { Log.Swallow(swallowed); }
-            lock (Gate) { _needs = loaded; _loadedFor = logId; }
-            return loaded;
+            return new List<Need>();
         }
 
         private static string State(long logId, string key)

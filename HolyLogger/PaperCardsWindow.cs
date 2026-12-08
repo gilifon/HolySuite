@@ -34,7 +34,6 @@ namespace HolyLogger
                                 Action save, Action showInWorkshop)
         {
             Title = title;
-            Width = 780;
             Height = 600;
             MinWidth = 560;
             MinHeight = 360;
@@ -98,11 +97,13 @@ namespace HolyLogger
             grid.SetResourceReference(DataGrid.BackgroundProperty, "PanelBg");
             grid.SetResourceReference(DataGrid.RowBackgroundProperty, "PanelBg");
             grid.SetResourceReference(DataGrid.AlternatingRowBackgroundProperty, "PanelBg");
+            double fixedColumns = 0;
             void Col(string header, string path, double width, bool bold = false)
             {
                 // A column nobody filled (a "not worked" list has no dates or calls) is left out.
                 var prop = typeof(PaperCardRow).GetProperty(path);
                 if (path != "Place" && rows.TrueForAll(x => string.IsNullOrEmpty((string)prop.GetValue(x)))) return;
+                fixedColumns += width;
                 var style = new Style(typeof(TextBlock));
                 style.Setters.Add(new Setter(FrameworkElement.MarginProperty, new Thickness(6, 2, 6, 2)));
                 if (bold) style.Setters.Add(new Setter(TextBlock.FontWeightProperty, FontWeights.Bold));
@@ -121,7 +122,12 @@ namespace HolyLogger
             root.Children.Add(grid);
 
             Content = root;
-            WindowBounds.Attach(this, "PaperCardsToSend");
+            // THE WIDTH FITS THE COLUMNS (his wish, 2026-12-08: the "not worked" list, Country and Band,
+            // at 560 wide). A list with no calls (countries only) keeps its own size, so making it narrow
+            // does not make the QSO lists narrow too.
+            Width = Math.Max(MinWidth, fixedColumns + 330);
+            bool qsos = grid.Columns.Count > 2;
+            WindowBounds.Attach(this, qsos ? "PaperCardsToSend" : "CertCountryList");
         }
     }
 }

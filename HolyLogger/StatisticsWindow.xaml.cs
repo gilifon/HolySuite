@@ -4507,6 +4507,9 @@ namespace HolyLogger
         // cards and marking WITHOUT a reset - a partial answer must only ever add.
         private async void BTN_CheckLotw_Click(object sender, RoutedEventArgs e)
         {
+            // Taken at once, so a check that stops early (no login...) leaves no flag for the next one.
+            bool fromCertificate = _lotwCheckFromCertificate;
+            _lotwCheckFromCertificate = false;
             if (_source == ConfSource.Qrz) { await RunQrzCheck(incremental: true); return; }
             if (_source == ConfSource.Eqsl) { await RunEqslCheck(incremental: true); return; }
 
@@ -4556,6 +4559,7 @@ namespace HolyLogger
             string sinceQuery = incremental ? MarkerDate(LotwLastQsl) : "1970-01-01";
             string sinceDisplay = incremental ? PrettySince(LotwLastQsl) : string.Empty;
 
+            bool lotwCheckDone = false;
             BTN_CheckLotw.IsEnabled = false;
             LB_Source.IsEnabled = false;   // no folder switching mid-download/mark (it would block the UI)
             _checkCts = new System.Threading.CancellationTokenSource();
@@ -4884,6 +4888,7 @@ namespace HolyLogger
                 // is told what the check did before being asked anything.
                 await OfferLotwRestore(result.MissingFromLog);
                 OfferLotwDifferences(result.NearMisses);
+                lotwCheckDone = true;
             }
             catch (OperationCanceledException)
             {
@@ -4904,8 +4909,19 @@ namespace HolyLogger
                 LB_Source.IsEnabled = true;
                 _checkCts?.Dispose();
                 _checkCts = null;
+                // BACK TO THE CERTIFICATE (his report, 2026-12-08): a check started from a certificate
+                // report returns to that report once it has finished - with its new numbers. A stopped
+                // or failed check stays here, where its message is.
+                if (fromCertificate && lotwCheckDone)
+                {
+                    var potential = LB_Source.Items.Cast<ListBoxItem>().FirstOrDefault(i => Equals(i.Tag, ConfSource.Potential));
+                    if (potential != null) LB_Source.SelectedItem = potential;
+                }
             }
         }
+
+        // Set by "Check LoTW Updates" on a certificate report, so the check returns there.
+        private bool _lotwCheckFromCertificate;
 
         // The QRZ side of the confirmation feature, triggered by the Check QRZ button next to Check LoTW.
         // QRZ's confirmed set is a DIFFERENT, usually larger universe than LoTW's (QRZ confirms a contact

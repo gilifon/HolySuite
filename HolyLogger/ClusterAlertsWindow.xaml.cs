@@ -43,6 +43,8 @@ namespace HolyLogger
 
             GRD_Calls.ItemsSource = _calls;
             BuildModeBoxes();
+            CertificateWatch.Changed += CertificateWatch_Changed;
+            Closed += (a, b) => CertificateWatch.Changed -= CertificateWatch_Changed;
 
             // Set before the handler can fire, so filling the box in does not count as a change.
             if (_main != null) CHK_Dxpedition.IsChecked = _main.ClusterAlertOnDxpeditions;
@@ -51,6 +53,11 @@ namespace HolyLogger
             // also take the blank line away, so one is put back.
             _calls.CollectionChanged += (a, b) =>
             {
+                // A certificate line removed (Remove, the right-click menu or the Delete key) turns
+                // that certificate's alert off; its report shows it off next time.
+                if (!_loading && b.OldItems != null)
+                    foreach (var gone in b.OldItems.OfType<AlertCall>().Where(r => r.IsCertificate))
+                        CertificateWatch.Stop(CertificateWatch.ActiveLogId(), gone.CertId);
                 SaveList();
                 Dispatcher.BeginInvoke(new Action(TidyBlankLines),
                                        System.Windows.Threading.DispatcherPriority.Background);
@@ -99,7 +106,36 @@ namespace HolyLogger
                     Add(new AlertCall { Call = call, Mode = NameOfMode(mode) });
                 }
             }
+            LoadCertificateRows();
             EnsureTrailingEmptyLine();
+        }
+
+        // THE CERTIFICATES ARE IN THE SAME LIST, in green, at the top (his wish, 2026-12-08: "one window
+        // with alerts info no matter if it is a callsign or certificate"). They are the ones turned on
+        // in a certificate report ("Alert me in the cluster"); a line cannot be typed in, only removed.
+        private void LoadCertificateRows()
+        {
+            bool was = _loading;
+            _loading = true;
+            try
+            {
+                for (int i = _calls.Count - 1; i >= 0; i--)
+                    if (_calls[i].IsCertificate) _calls.RemoveAt(i);
+                int at = 0;
+                foreach (var cert in CertificateWatch.Watched(CertificateWatch.ActiveLogId()))
+                    _calls.Insert(at++, AlertCall.ForCertificate(cert.Key, cert.Value));
+            }
+            finally { _loading = was; }
+        }
+
+        // The list changed elsewhere (a report turned one on, or this window took one off).
+        private void CertificateWatch_Changed()
+            => Dispatcher.BeginInvoke(new Action(LoadCertificateRows));
+
+        // A certificate line is not typed in.
+        private void Calls_BeginningEdit(object sender, DataGridBeginningEditEventArgs e)
+        {
+            if (e.Row != null && e.Row.Item is AlertCall row && row.IsCertificate) e.Cancel = true;
         }
 
         // The stored mode is upper case; the box offers the words as they are written in it.
@@ -125,7 +161,7 @@ namespace HolyLogger
 
         private static bool IsBlank(AlertCall row)
         {
-            return row == null || (row.Call ?? string.Empty).Trim().Length == 0;
+            return row == null || (!row.IsCertificate && (row.Call ?? string.Empty).Trim().Length == 0);
         }
 
         // ONE EMPTY LINE, NEVER TWO. Typing opens a fresh line below; rubbing the callsign out again has
@@ -249,7 +285,7 @@ namespace HolyLogger
                 e.Handled = true;
                 return;
             }
-            MNU_Remove.Header = "Remove " + (_rightClicked.Call ?? string.Empty).Trim();
+            MNU_Remove.Header = "Remove " + (_rightClicked.IsCertificate ? _rightClicked.Country : (_rightClicked.Call ?? string.Empty).Trim());
         }
 
         private static DataGridCell FindParentCell(DependencyObject from)
@@ -320,7 +356,8 @@ namespace HolyLogger
             var odd = new List<AlertCall>();
             foreach (var row in _calls)
             {
-                string call = ((row == null ? null : row.Call) ?? string.Empty).Trim();
+                if (row == null || row.IsCertificate) continue;
+                string call = (row.Call ?? string.Empty).Trim();
                 if (call.Length == 0) continue;
                 if (_keptAsTyped.Contains(call)) continue;
                 if (CallsignIdentity.HasOnlyCallsignCharacters(call) &&
@@ -445,7 +482,8 @@ namespace HolyLogger
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var row in _calls)
             {
-                string call = ((row == null ? null : row.Call) ?? string.Empty).Trim();
+                if (row == null || row.IsCertificate) continue;   // kept by CertificateWatch, not here
+                string call = (row.Call ?? string.Empty).Trim();
                 if (call.Length == 0) continue;
                 if (!seen.Add(call)) continue;
                 list.Add(call);
@@ -463,6 +501,15 @@ namespace HolyLogger
         // as the callsign is written rather than at some later moment nobody can predict.
         public sealed class AlertCall : INotifyPropertyChanged
         {
+            // A CERTIFICATE LINE: the word "Certificate" where a callsign goes, its name where a
+            // country goes, no flag and no mode.
+            public string CertId { get; private set; }
+            public bool IsCertificate => CertId != null;
+            public Visibility ModeVisibility => IsCertificate ? Visibility.Collapsed : Visibility.Visible;
+
+            public static AlertCall ForCertificate(string id, string name)
+                => new AlertCall { CertId = id, _call = "Certificate", _country = name ?? id };
+
             // THE MODE THIS CALLSIGN IS WANTED ON. "Any" - how every line starts, and how the watch list
             // behaved before the column existed - alerts whatever it is spotted on. One mode alerts on
             // that mode alone, whether or not the cluster window is showing it.
