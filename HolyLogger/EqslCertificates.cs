@@ -48,6 +48,7 @@ namespace HolyLogger
             return i < 0 ? 0 : i + 1;
         }
 
+        public static string ContinentCode(int index) => index >= 1 && index <= ContinentCodes.Length ? ContinentCodes[index - 1] : "";
         public static string ContinentName(int index) => index >= 1 && index <= ContinentCodes.Length ? ContinentNames[index - 1] : "";
         public static string ZoneName(int zone) => "Zone " + zone;
 

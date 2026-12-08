@@ -477,6 +477,8 @@
     <Compile Include="ArrlCertificates.cs" />
     <Compile Include="EqslCertificates.cs" />
     <Compile Include="QrzCertificates.cs" />
+    <Compile Include="VuccCertificates.cs" />
+    <Compile Include="SpotHome.cs" />
     <Compile Include="PolarMapPainter.cs" />
     <Compile Include="TimerWindow.xaml.cs">
       <DependentUpon>TimerWindow.xaml</DependentUpon>

@@ -86,6 +86,8 @@ namespace HolyLogger
                 List<CertQso> qsos = CertQsos(out string home);
                 // The Honor Roll needs the current DXCC list less 9 - counted from the same list as every "/ 340" here.
                 _certResults = ArrlCertificates.Evaluate(qsos, home, ActiveEntityCount());
+                // VUCC, in the ARRL's list after WAS (his request, 2026-12-08).
+                _certResults.AddRange(VuccCertificates.Evaluate(qsos));
                 // eQSL's are counted with them, though shown on their own tab: the cluster watch is
                 // saved from all of them at once.
                 _certResults.AddRange(EqslCertificates.Evaluate(qsos, home, _certAgKnown));
@@ -256,6 +258,7 @@ namespace HolyLogger
                     Lotw = q.LotwQslRcvd == 1,
                     Paper = q.PaperQslRcvd == 1,
                     Granted = ArrlCertificates.HasDxccCredit(q.CreditGranted),
+                    VuccGranted = ArrlCertificates.HasCredit(q.CreditGranted, "VUCC"),
                     FromHome = fromHome,
                     Source = q,
                 });
@@ -796,7 +799,7 @@ namespace HolyLogger
                     cells[i].PaperFg = sendHere ? accent : CertGreen;
                     cells[i].PaperBg = sendHere ? CertCyan : null;
                     cells[i].PaperTip = pp == 0 ? "No paper card on " + p.Label
-                        : (sendHere ? "No LoTW confirmation on " + p.Label + ": send one of these cards to the ARRL."
+                        : (sendHere ? "No LoTW confirmation on " + p.Label + ": send one of these cards to " + r.CardsTo + "."
                                     : pp + (pp == 1 ? " QSO" : " QSOs") + " on " + p.Label + (pp == 1 ? " has" : " have") + " a paper card.")
                           + "\nClick to open " + (pp == 1 ? "it" : "them") + " in Log Workshop.";
                 }
@@ -809,7 +812,7 @@ namespace HolyLogger
                                        PaperBg = send ? CertCyan : null,
                                        PaperWeight = FontWeights.Bold,
                                        PaperTip = paper == 0 ? "No paper card"
-                                                : (send ? "No LoTW confirmation: send one of these cards to the ARRL."
+                                                : (send ? "No LoTW confirmation: send one of these cards to " + r.CardsTo + "."
                                                         : paper + (paper == 1 ? " QSO has" : " QSOs have") + " a paper card.")
                                                   + "\nClick to open " + (paper == 1 ? "it" : "them") + " in Log Workshop." });
             }
@@ -1386,7 +1389,7 @@ namespace HolyLogger
                 if (cards.Count > 0)
                     steps.Add(new CertStep
                     {
-                        Text = (cards.Count == 1 ? "Send your paper QSL" : "Send your " + cards.Count + " paper QSLs") + " to the ARRL. "
+                        Text = (cards.Count == 1 ? "Send your paper QSL" : "Send your " + cards.Count + " paper QSLs") + " to " + r.CardsTo + ". "
                                + (cards.Count == 1 ? "It is from a " + unitOne + " that has" : "They are from " + r.Units + " that have")
                                + " no LoTW confirmation" + (r.States ? "" : " or ARRL grant") + " yet.",
                         Button = cards.Count == 1 ? "Show this QSL" : "Show these " + cards.Count + " QSLs",
@@ -1485,9 +1488,7 @@ namespace HolyLogger
                     Child = words, CornerRadius = new CornerRadius(6), BorderThickness = new Thickness(2),
                     BorderBrush = CertGreen, Padding = new Thickness(12, 5, 12, 5), Cursor = Cursors.Hand,
                     VerticalAlignment = VerticalAlignment.Center,
-                    ToolTip = r.Unit == CertUnit.Zone
-                        ? "A spot from a zone not confirmed yet for this certificate gets a green frame round its callsign in the cluster, and rings. Only for countries that lie in one zone."
-                        : "A spot of a country not confirmed yet for this certificate gets a green frame round its callsign in the cluster, and rings",
+                    ToolTip = CertificateWatch.Tip(r),
                 };
                 Action paint = () =>
                 {
@@ -1505,6 +1506,16 @@ namespace HolyLogger
                 };
                 Grid.SetColumn(watch, 2);
                 box.Children.Add(watch);
+            }
+            else if (!r.Qualifies)
+            {
+                // EVERY CERTIFICATE SAYS IT (his rule, 2026-12-08): where a spot cannot tell, why there is
+                // no alert, in the button's place.
+                var why = new TextBlock { Text = CertificateWatch.WhyNot(r), Foreground = (Brush)FindResource("MutedTextBrush"),
+                                          TextWrapping = TextWrapping.Wrap, MaxWidth = 300, VerticalAlignment = VerticalAlignment.Center,
+                                          Margin = new Thickness(12, 0, 0, 0) };
+                Grid.SetColumn(why, 2);
+                box.Children.Add(why);
             }
             for (int i = 0; i < steps.Count; i++)
             {
@@ -1542,7 +1553,7 @@ namespace HolyLogger
         {
             List<PaperCardRow> rows = CardRows(r, cards);
             ShowCertList(r, "Paper cards to send", rows,
-                         (rows.Count == 1 ? "1 paper card" : rows.Count + " paper cards") + " to send to the ARRL",
+                         (rows.Count == 1 ? "1 paper card" : rows.Count + " paper cards") + " to send to " + r.CardsTo,
                          "No LoTW confirmation" + (r.States ? "" : " or ARRL grant") + " yet, and " + r.Name + " needs them. One card for each line.",
                          "paper cards to send", rows.Count == 1 ? "1 card." : rows.Count + " cards.", cards);
         }

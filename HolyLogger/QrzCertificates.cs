@@ -183,6 +183,7 @@ namespace HolyLogger
             {
                 Id = s.Id, Name = s.Name, ListName = s.ListName ?? s.Name, Rule = s.Rule, Family = s.Family, FamilyTitle = s.FamilyTitle,
                 Provider = Provider, ApplyNote = ApplyNote, TakesDeleted = s.Kind == Kind.Credits,
+                WindowStart = s.Start, WindowEnd = s.End,
             };
             switch (s.Kind)
             {
@@ -275,10 +276,7 @@ namespace HolyLogger
                         break;
                     case Kind.UsStations:
                         if (UsaEntities.Contains(q.UsEntity > 0 ? q.UsEntity : q.Entity) || UsaEntities.Contains(q.Entity))
-                        {
-                            string call = CallsignIdentity.Base((q.Call ?? "").Trim().ToUpperInvariant());
-                            if (call.Length > 0 && q.Band != null) name = call + " on " + (q.Band.EndsWith("cm") ? q.Band.Replace("cm", " cm") : q.Band + " m");
-                        }
+                            name = StationKey(q.Call, q.Band);
                         break;
                     case Kind.Grids:
                     {
@@ -399,11 +397,28 @@ namespace HolyLogger
             string c = (q.County ?? "").Trim();
             int comma = c.IndexOf(',');
             if (comma < 1 || comma >= c.Length - 1) return null;
-            string st = c.Substring(0, comma).Trim().ToUpperInvariant();
-            string name = string.Join(" ", c.Substring(comma + 1).Trim().Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries));
+            return CountyKey(c.Substring(0, comma), c.Substring(comma + 1));
+        }
+
+        // The one way a county is written, from its state and name: "CA, Los Angeles". Null = not a
+        // county of one of the 50 states. The cluster alert writes a QRZ record's county the same way.
+        public static string CountyKey(string state, string county)
+        {
+            string st = (state ?? "").Trim().ToUpperInvariant();
+            string name = string.Join(" ", (county ?? "").Trim().Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries));
             if (name.Length == 0 || st == "DC" || ArrlCertificates.StateIndexOf(st) == 0) return null;
             return st + ", " + CultureInfo.InvariantCulture.TextInfo.ToTitleCase(name.ToLowerInvariant());
         }
+
+        // "W1AW on 20 m": the 250th Anniversary's row for a station and band. The cluster alert too.
+        public static string StationKey(string callsign, string band)
+        {
+            string call = CallsignIdentity.Base((callsign ?? "").Trim().ToUpperInvariant());
+            if (call.Length == 0 || string.IsNullOrEmpty(band)) return null;
+            return call + " on " + (band.EndsWith("cm") ? band.Replace("cm", " cm") : band + " m");
+        }
+
+        public static bool IsUsa250Entity(int entity) => UsaEntities.Contains(entity);
 
         private static string QsoName(CertQso q)
         {

@@ -71,9 +71,9 @@ namespace HolyLogger.Tests
         {
             var all = EqslCertificates.Evaluate(Countries(5), "Israel", true);
             Check.True(CertificateWatch.CanWatch(all.Single(r => r.Id == "EQSL-EDX100")), "eDX100");
-            Check.False(CertificateWatch.CanWatch(all.Single(r => r.Id == "EQSL-EWAS")), "eWAS: a spot does not say its state");
+            Check.True(CertificateWatch.CanWatch(all.Single(r => r.Id == "EQSL-EWAS")), "eWAS: the state from QRZ (his rule, 2026-12-08)");
             Check.True(CertificateWatch.CanWatch(all.Single(r => r.Id == "EQSL-EZ40")), "eZ40, for one-zone countries");
-            Check.False(CertificateWatch.CanWatch(all.Single(r => r.Id == "EQSL-EWAC")), "eWAC: not asked for");
+            Check.True(CertificateWatch.CanWatch(all.Single(r => r.Id == "EQSL-EWAC")), "eWAC: every certificate (his rule, 2026-12-08)");
             Check.Equal(0, CertificateWatch.ZoneForSure("4X/W1AW"), "a stroke call: zone not sure");
         }
     }

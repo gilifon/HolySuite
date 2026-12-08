@@ -30,6 +30,21 @@ namespace HolyLogger.Tests
             Check.True(All(Countries(1)).All(r => r.ApplyNote.Contains("QRZ member")), "membership said");
         }
 
+        // EVERY CERTIFICATE HAS THE CLUSTER ALERT, or says why not (his rule, 2026-12-08).
+        [Test] public static void Every_award_has_a_cluster_alert_or_says_why_not()
+        {
+            var all = All(Countries(1));
+            foreach (var r in all)
+                Check.True(CertificateWatch.CanWatch(r) || CertificateWatch.WhyNot(r).Length > 0, r.Id);
+            Check.False(CertificateWatch.CanWatch(all.Single(r => r.Id == "QRZ-QRZ30")), "any QSO counts: every spot would ring");
+            Check.False(CertificateWatch.CanWatch(all.Single(r => r.Id == "QRZ-12DQ25")), "any QSO counts");
+            foreach (string id in new[] { "QRZ-DXWA", "QRZ-MRCEU", "QRZ-WCA", "QRZ-USA", "QRZ-USCA", "QRZ-USA250", "QRZ-GSA" })
+                Check.True(CertificateWatch.CanWatch(all.Single(r => r.Id == id)), id);
+            Check.Equal("CA, Los Angeles", QrzCertificates.CountyKey("ca", "LOS  ANGELES"), "a QRZ county, written as the log's");
+            Check.Equal("K0ABC on 20 m", QrzCertificates.StationKey("k0abc/p", "20"), "a station once per band");
+            Check.Equal("20260101", all.Single(r => r.Id == "QRZ-USA250").WindowStart, "the alert knows 2026");
+        }
+
         [Test] public static void Only_QRZ_Logbook_confirmations_count()
         {
             Check.True(Get(Countries(100), "QRZ-DXWA").Qualifies, "100 countries");

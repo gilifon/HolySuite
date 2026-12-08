@@ -102,6 +102,7 @@ namespace HolyLogger
         public string County;         // ADIF CNTY, "ST,Name"
         public string Call;           // the other station's callsign
         public string CountryName;    // the other station's country, for the notes
+        public bool VuccGranted;      // the ARRL has credited it toward VUCC (CREDIT_GRANTED VUCC_...)
     }
 
     public enum CertModeGroup { Phone, Cw, Digital, Other }
@@ -169,6 +170,8 @@ namespace HolyLogger
         public List<CertPart> Parts = new List<CertPart>();
         public int PointsNeeded;            // the Challenge counts band-points, not parts
         public string PointsWord = "points";   // QRZ calls them "credits"
+        public string CardsTo = "the ARRL";
+        public string WindowStart, WindowEnd;  // yyyyMMdd, End not included: the days the award's QSOs must be on (QRZ)    // where paper cards go to be checked (VUCC: an awards manager)
         // ROWS OF THEIR OWN (the QRZ awards' counties, stations, grid squares, QSOs, days): each counted
         // QSO's row number, and each row's name. Null for countries, states, continents and zones.
         public Dictionary<CertQso, int> UnitKeys;
@@ -295,11 +298,14 @@ namespace HolyLogger
             return c.EndsWith("/MM", StringComparison.OrdinalIgnoreCase) || c.EndsWith("/AM", StringComparison.OrdinalIgnoreCase);
         }
 
-        public static bool HasDxccCredit(string creditGranted)
+        public static bool HasDxccCredit(string creditGranted) => HasCredit(creditGranted, "DXCC");
+
+        // ADIF CREDIT_GRANTED holds the award's credits, "DXCC_BAND,VUCC_SAT,...".
+        public static bool HasCredit(string creditGranted, string award)
         {
             if (string.IsNullOrWhiteSpace(creditGranted)) return false;
             foreach (string token in creditGranted.Split(','))
-                if (token.Trim().StartsWith("DXCC", StringComparison.OrdinalIgnoreCase))
+                if (token.Trim().StartsWith(award, StringComparison.OrdinalIgnoreCase))
                     return true;
             return false;
         }

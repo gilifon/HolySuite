@@ -102,6 +102,31 @@ namespace HolyLogger
             }));
         }
 
+        // A SPOTTED STATION'S QRZ RECORD CAME (SpotHome, for the certificates that count states,
+        // counties or grid squares): its spots are asked again, and one that is needed now rings - the
+        // same tests as a spot that was needed when it arrived (fresh, a band and mode he follows, the
+        // cluster window open). Only that callsign's spots: not the whole table at every answer.
+        private void CertificateWatch_LookedUp(string callsign)
+        {
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                try
+                {
+                    if (clusterAllSpots == null || string.IsNullOrEmpty(callsign)) return;
+                    bool ring = false;
+                    foreach (var spot in clusterAllSpots)
+                    {
+                        if (!string.Equals((spot.DXCallsign ?? "").Trim(), callsign, StringComparison.OrdinalIgnoreCase)) continue;
+                        bool before = spot.NeededFor != null;
+                        spot.NeededFor = CertificateWatch.NeededFor(spot.DXCallsign, spot.BandText, spot.Mode);
+                        if (!before && spot.NeededFor != null && ClusterSpotQualifiesForCertificateAlert(spot)) ring = true;
+                    }
+                    if (ring && clusterWindow != null) PlayCertificateSpotAlert();
+                }
+                catch (Exception swallowed) { Log.Swallow(swallowed); }
+            }));
+        }
+
         private void AddWorkedCountryAndRefreshCluster(string dxCallsign)
         {
             if (string.IsNullOrWhiteSpace(dxCallsign) || clusterWorkedCountries == null)
