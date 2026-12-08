@@ -80,7 +80,15 @@ namespace HolyLogger
             _summaryWorkedRow = new DockPanel();
             DockPanel.SetDock(tiles, Dock.Left);
             _summaryWorkedRow.Children.Add(tiles);
-            SummaryContent.Children.Add(SummarySection("Worked", _summaryWorkedRow, "#2563EB"));
+            // THE LOG'S NAME (his request, 2026-12-09): in the middle of the Worked card's title line, written
+            // as at the window's top left ("Log file:" in grey, the name in blue; "Filtered list:" there).
+            var logLine = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+            logLine.Children.Add(new TextBlock { Text = TB_LogLabel.Text, FontSize = 16, FontWeight = FontWeights.Bold, Margin = new Thickness(0, 0, 7, 0),
+                                                 VerticalAlignment = VerticalAlignment.Center, Foreground = (Brush)FindResource("MutedTextBrush") });
+            logLine.Children.Add(new TextBlock { Text = TB_LogName.Text, FontSize = 16, FontWeight = FontWeights.Bold, MaxWidth = 420,
+                                                 TextTrimming = TextTrimming.CharacterEllipsis, ToolTip = TB_LogName.ToolTip ?? TB_LogName.Text,
+                                                 VerticalAlignment = VerticalAlignment.Center, Foreground = (Brush)FindResource("AccentBrush") });
+            SummaryContent.Children.Add(SummarySection("Worked", _summaryWorkedRow, "#2563EB", logLine));
         }
 
         private DockPanel _summaryWorkedRow;   // the tiles' row; the headline goes at its right
@@ -487,15 +495,19 @@ namespace HolyLogger
         // ---- building blocks ----
 
         // A card: rounded, a soft shadow, and its title beside a short bar in the section's own colour.
-        private FrameworkElement SummarySection(string title, UIElement body, string color)
+        // centre: shown in the middle of the title line (the Worked card's log name).
+        private FrameworkElement SummarySection(string title, UIElement body, string color, UIElement centre = null)
         {
-            var head = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 8) };
-            head.Children.Add(new Border { Width = 6, Height = 24, CornerRadius = new CornerRadius(3), Background = HexBrushStatic(color), Margin = new Thickness(0, 0, 8, 0) });
-            head.Children.Add(new TextBlock
+            var titleRow = new StackPanel { Orientation = Orientation.Horizontal };
+            titleRow.Children.Add(new Border { Width = 6, Height = 24, CornerRadius = new CornerRadius(3), Background = HexBrushStatic(color), Margin = new Thickness(0, 0, 8, 0) });
+            titleRow.Children.Add(new TextBlock
             {
                 Text = title, FontSize = 20, FontWeight = FontWeights.Bold, VerticalAlignment = VerticalAlignment.Center,
                 Foreground = HexBrushStatic(color),
             });
+            var head = new Grid { Margin = new Thickness(0, 0, 0, 8) };   // one cell: the title left, the centre piece over the middle
+            head.Children.Add(titleRow);
+            if (centre != null) head.Children.Add(centre);
             var panel = new DockPanel();   // the body takes the rest of the card's height
             DockPanel.SetDock(head, Dock.Top);
             panel.Children.Add(head);
