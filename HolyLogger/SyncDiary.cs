@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Data.SQLite;
 using System.IO;
@@ -113,7 +113,15 @@ namespace HolyLogger
                 long bytes = 0;
                 try { var f = new FileInfo(DiaryPath()); if (f.Exists) bytes = f.Length; } catch (Exception) { }
                 TimeSpan limit = uploadLimit ?? TimeSpan.FromSeconds(60 + bytes / (100 * 1024));
-                if (GoogleDrive.UploadDiary(DiaryPath(), limit)) ReportContact(null);
+                if (!GoogleDrive.Registered || !GoogleDrive.SignedIn) return;
+                // IN PIECES (2026-12-08): only what changed goes up; the whole diary only while another
+                // computer still has a HolyLogger that cannot read pieces (DiaryPieces)
+                var files = GoogleDrive.ListFolder(uploadLimit ?? TimeSpan.FromSeconds(60));
+                string path = DiaryPath();
+                ISyncDrive drive = closing ? GoogleDrive.DriveUntil(DateTime.UtcNow + uploadLimit.Value) : GoogleDrive.Drive;
+                if (DiaryPieces.Send(drive, files, path, ComputerId(), DiaryGen(),
+                                     () => GoogleDrive.UploadDiary(path, limit)))
+                    ReportContact(null);
             }
             catch (Exception ex)
             {
@@ -482,90 +490,19 @@ namespace HolyLogger
                 if (ReadDump(dal, file, mine)) touched = true;
             }
 
-            foreach (var file in files)
-            {
-                if (!file.Name.EndsWith(".diary", StringComparison.OrdinalIgnoreCase) || file.Name == mine) continue;
-                string readKey = "sync_read_" + file.Name;
-                string genKey = "sync_read_gen_" + file.Name;
-                long.TryParse(dal.GetDbState(readKey), out long offset);
-                if (file.Size < offset) offset = 0;   // shorter than what was read: that diary started again
-                // MADE SHORT on its computer (MakeDiaryShort): a new mark on the Drive file means it is a
-                // new, short diary - read from its start, whatever its length (2026-11-24)
-                string theirGen = file.Gen ?? "";
-                if (theirGen != (dal.GetDbState(genKey) ?? "")) offset = 0;
-                List<string> waiting = dal.ReadWaitingSyncLines(file.Name);
-                if (file.Size == offset && waiting.Count == 0) continue;
-
-                // NEVER THE WHOLE DIARY IN MEMORY (2026-11-24): what is new goes to a file on the disk and
-                // is read from there 2,000 lines at a time - a 463 MB diary ran a 32-bit program out of memory.
-                string part = Path.Combine(Folder, "read.diary.part");
-                Directory.CreateDirectory(Folder);
-                long next = offset;
-                string machine = dal.GetDbState("sync_machine_" + file.Name);
-                bool theyWin = TheyWinTies(file.Name, mine);
-                int applied = 0, older = 0, skipped = 0;
-                var stillWaiting = new List<string>();
-                var batch = new List<DataAccess.SyncLine>();
-                Action apply = () =>
-                {
-                    if (batch.Count == 0) return;
-                    string who = string.IsNullOrEmpty(machine) ? Path.GetFileNameWithoutExtension(file.Name) : machine;
-                    DataAccess.SyncApplyResult r;
-                    lock (Gate)
-                    {
-                        Flush();   // this computer's own latest changes first, so their times are known
-                        r = dal.ApplySyncLines(batch, who, theyWin);
-                    }
-                    applied += r.Applied; older += r.Older; skipped += r.Skipped - r.NoLog.Count;
-                    stillWaiting.AddRange(r.NoLog.Select(l => l.Raw));
-                    if (r.ActiveLogTouched) touched = true;
-                    batch.Clear();
-                };
-                Action<string> take = rawLine =>
-                {
-                    string raw = rawLine.Trim();
-                    if (raw.Length == 0) return;
-                    DataAccess.SyncLine line = ParseLine(raw, file.Name, ref machine, dal);
-                    if (line != null) batch.Add(line);
-                    if (batch.Count >= 2000) apply();
-                };
-                try
-                {
-                    // the lines still waiting for their log first, then what is new in the diary
-                    foreach (string w in waiting) take(w);
-                    if (file.Size > offset)
-                    {
-                        // a slow line gets longer for a big diary: two minutes plus a minute per 6 MB
-                        var limit = TimeSpan.FromSeconds(120 + (file.Size - offset) / (100 * 1024));
-                        GoogleDrive.DownloadToFile(file.Id, part, null, limit, offset);
-                        // only whole lines: a line still being written is read next time
-                        long whole = WholeLinesLength(part);
-                        if (whole > 0)
+            // each other computer's diary - whole, or in pieces (DiaryPieces) - read on from where this one stopped
+            string part = Path.Combine(Folder, "read.diary.part");
+            foreach (DiaryPieces.Source src in DiaryPieces.Sources(files, ComputerId()))
+                if (ReadSource(dal, GoogleDrive.Drive, src, mine, part,
+                        (batch, who, theyWin) =>
                         {
-                            using (var fs = new FileStream(part, FileMode.Open, FileAccess.Read))
-                            using (var rd = new StreamReader(new LimitedStream(fs, whole), new UTF8Encoding(false)))
+                            lock (Gate)
                             {
-                                string raw;
-                                while ((raw = rd.ReadLine()) != null) take(raw);
+                                Flush();   // this computer's own latest changes first, so their times are known
+                                return dal.ApplySyncLines(batch, who, theyWin);
                             }
-                            next = offset + whole;
-                        }
-                    }
-                    if (string.IsNullOrEmpty(machine)) machine = Path.GetFileNameWithoutExtension(file.Name);
-                    apply();
-                }
-                finally { try { File.Delete(part); } catch (Exception swallowed) { Log.Swallow(swallowed); } }
-
-                if (next == offset && waiting.Count == 0) continue;
-                dal.SetWaitingSyncLines(file.Name, stillWaiting);
-                dal.SetDbState(readKey, next.ToString());
-                dal.SetDbState(genKey, theirGen);
-                // the same waiting lines tried again every minute are not told each time
-                if (next != offset || applied > 0)
-                    Log.Warn("Sync: from " + machine + ": " + applied + " change(s) made, " + older
-                             + " older than what is here, " + skipped + " skipped"
-                             + (stillWaiting.Count > 0 ? ", " + stillWaiting.Count + " QSO(s) waiting for their log" : "") + ".");
-            }
+                        }))
+                    touched = true;
 
             if (touched)
             {
@@ -577,6 +514,92 @@ namespace HolyLogger
                 }));
             }
             return true;
+        }
+
+        // Reads what is new in one other computer's diary and makes it here. The place reached and the
+        // "made short" mark are kept under the diary's own name (sync_read_<id>.diary), whether it was read
+        // whole or in pieces - both are the same bytes, so a computer can go from one to the other and go
+        // on where it was. apply = make these lines here (Pull: under Gate, own changes written first).
+        // true = the open log changed.
+        internal static bool ReadSource(DataAccess dal, ISyncDrive drive, DiaryPieces.Source src, string mine, string part,
+                                        Func<List<DataAccess.SyncLine>, string, bool, DataAccess.SyncApplyResult> applyLines)
+        {
+            string fileName = src.FileName;
+            string readKey = "sync_read_" + fileName;
+            string genKey = "sync_read_gen_" + fileName;
+            long.TryParse(dal.GetDbState(readKey), out long offset);
+            if (src.Size < offset) offset = 0;   // shorter than what was read: that diary started again
+            // MADE SHORT on its computer (MakeDiaryShort): a new mark means it is a new, short diary - read
+            // from its start, whatever its length (2026-11-24)
+            string theirGen = src.Gen ?? "";
+            if (theirGen != (dal.GetDbState(genKey) ?? "")) offset = 0;
+            List<string> waiting = dal.ReadWaitingSyncLines(fileName);
+            if (src.Size == offset && waiting.Count == 0) return false;
+
+            // NEVER THE WHOLE DIARY IN MEMORY (2026-11-24): what is new goes to a file on the disk and
+            // is read from there 2,000 lines at a time - a 463 MB diary ran a 32-bit program out of memory.
+            Directory.CreateDirectory(Path.GetDirectoryName(part));
+            bool touched = false;
+            long next = offset;
+            string machine = dal.GetDbState("sync_machine_" + fileName);
+            bool theyWin = TheyWinTies(fileName, mine);
+            int applied = 0, older = 0, skipped = 0;
+            var stillWaiting = new List<string>();
+            var batch = new List<DataAccess.SyncLine>();
+            Action apply = () =>
+            {
+                if (batch.Count == 0) return;
+                string who = string.IsNullOrEmpty(machine) ? Path.GetFileNameWithoutExtension(fileName) : machine;
+                DataAccess.SyncApplyResult r = applyLines(batch, who, theyWin);
+                applied += r.Applied; older += r.Older; skipped += r.Skipped - r.NoLog.Count;
+                stillWaiting.AddRange(r.NoLog.Select(l => l.Raw));
+                if (r.ActiveLogTouched) touched = true;
+                batch.Clear();
+            };
+            Action<string> take = rawLine =>
+            {
+                string raw = rawLine.Trim();
+                if (raw.Length == 0) return;
+                DataAccess.SyncLine line = ParseLine(raw, fileName, ref machine, dal);
+                if (line != null) batch.Add(line);
+                if (batch.Count >= 2000) apply();
+            };
+            try
+            {
+                // the lines still waiting for their log first, then what is new in the diary
+                foreach (string w in waiting) take(w);
+                if (src.Size > offset)
+                {
+                    DiaryPieces.Fetch(drive, src, offset, part);
+                    // only whole lines: a line still being written is read next time
+                    long whole = WholeLinesLength(part);
+                    if (whole > 0)
+                    {
+                        using (var fs = new FileStream(part, FileMode.Open, FileAccess.Read))
+                        using (var rd = new StreamReader(new LimitedStream(fs, whole), new UTF8Encoding(false)))
+                        {
+                            string raw;
+                            while ((raw = rd.ReadLine()) != null) take(raw);
+                        }
+                        next = offset + whole;
+                    }
+                }
+                if (string.IsNullOrEmpty(machine)) machine = Path.GetFileNameWithoutExtension(fileName);
+                apply();
+            }
+            finally { try { File.Delete(part); } catch (Exception swallowed) { Log.Swallow(swallowed); } }
+
+            if (next == offset && waiting.Count == 0) return touched;
+            dal.SetWaitingSyncLines(fileName, stillWaiting);
+            dal.SetDbState(readKey, next.ToString());
+            dal.SetDbState(genKey, theirGen);
+            // the same waiting lines tried again every minute are not told each time
+            if (next != offset || applied > 0)
+                Log.Warn("Sync: from " + machine + ": " + applied + " change(s) made, " + older
+                         + " older than what is here, " + skipped + " skipped"
+                         + (src.Parts.Count > 1 || src.InPieces ? " (read in pieces)" : "")
+                         + (stillWaiting.Count > 0 ? ", " + stillWaiting.Count + " QSO(s) waiting for their log" : "") + ".");
+            return touched;
         }
 
         // A tie (the same time on both sides) goes to the computer whose diary name sorts first, on
@@ -899,9 +922,28 @@ namespace HolyLogger
         {
             var dal = DataAccess.GetInstance();
             if (dal == null) return;
-            string path = DiaryPath();
+            MakeDiaryShortIfDue(dal, DiaryPath());
+        }
+
+        // ONCE MORE AFTER THE UPDATE (2026-12-08). The trim learned to leave out the QSOs of deleted logs
+        // (5905543), but by the old rule a diary made short before is made short again only once it has
+        // doubled - his 561 MB diary, last made short at 354 MB, would have waited until 708 MB. So the
+        // first time this version looks, a diary past 5 MB is made short at once, whatever its size;
+        // sync_diary_trim_v2 remembers that it was done.
+        internal static void MakeDiaryShortIfDue(DataAccess dal, string path)
+        {
             var fi = new FileInfo(path);
-            if (!fi.Exists || fi.Length < ShortFromBytes) return;
+            if (!fi.Exists || fi.Length < ShortFromBytes)
+            {
+                if (dal.GetDbState("sync_diary_trim_v2") != "1") dal.SetDbState("sync_diary_trim_v2", "1");
+                return;
+            }
+            if (dal.GetDbState("sync_diary_trim_v2") != "1")
+            {
+                MakeDiaryShort(dal, path);
+                dal.SetDbState("sync_diary_trim_v2", "1");
+                return;
+            }
             long.TryParse(dal.GetDbState("sync_diary_short_bytes"), out long lastShort);
             if (lastShort > 0 && fi.Length < 2 * lastShort) return;
             MakeDiaryShort(dal, path);
@@ -1370,6 +1412,85 @@ namespace HolyLogger
             }
         }
 
+        // ── the folder as DiaryPieces sees it ───────────────────────────────────────────────────────
+        // Small files only (a piece is 1 MB); each call gets a minute.
+        public static readonly ISyncDrive Drive = new GoogleSyncDrive(null);
+
+        // The same, with every call ending by `until` at the latest - for the send as HolyLogger closes,
+        // which must never hold the program up waiting for the internet.
+        public static ISyncDrive DriveUntil(DateTime untilUtc) { return new GoogleSyncDrive(untilUtc); }
+
+        private sealed class GoogleSyncDrive : ISyncDrive
+        {
+            readonly DateTime? _until;
+            public GoogleSyncDrive(DateTime? untilUtc) { _until = untilUtc; }
+
+            TimeSpan Limit
+            {
+                get
+                {
+                    var minute = TimeSpan.FromSeconds(60);
+                    if (!_until.HasValue) return minute;
+                    var left = _until.Value - DateTime.UtcNow;
+                    return left < TimeSpan.FromMilliseconds(1) ? TimeSpan.FromMilliseconds(1) : left < minute ? left : minute;
+                }
+            }
+
+            public List<DriveFile> List() { return ListFolder(Limit); }
+
+            public string Create(string name, byte[] data, IDictionary<string, string> props)
+            {
+                using (var cts = new CancellationTokenSource(Limit))
+                {
+                    State st = Load();
+                    if (string.IsNullOrEmpty(st.FolderId)) { st.FolderId = FindOrMakeFolder(cts.Token); Save(st); }
+                    var meta = new JObject { ["name"] = name, ["parents"] = new JArray(st.FolderId), ["mimeType"] = "text/plain" };
+                    if (props != null && props.Count > 0) meta["appProperties"] = JObject.FromObject(props);
+                    string id = (string)PostJson("https://www.googleapis.com/drive/v3/files?fields=id", meta, cts.Token)["id"];
+                    Put(id, data, cts.Token);
+                    return id;
+                }
+            }
+
+            public void Replace(string fileId, byte[] data)
+            {
+                using (var cts = new CancellationTokenSource(Limit)) Put(fileId, data, cts.Token);
+            }
+
+            void Put(string fileId, byte[] data, CancellationToken ct)
+            {
+                var req = new HttpRequestMessage(new HttpMethod("PATCH"),
+                    "https://www.googleapis.com/upload/drive/v3/files/" + fileId + "?uploadType=media")
+                { Content = new ByteArrayContent(data) };
+                req.Content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("text/plain");
+                Check(Send(req, ct));
+            }
+
+            public void SetProps(string fileId, IDictionary<string, string> props)
+            {
+                using (var cts = new CancellationTokenSource(Limit))
+                {
+                    var req = new HttpRequestMessage(new HttpMethod("PATCH"), "https://www.googleapis.com/drive/v3/files/" + fileId)
+                    { Content = new StringContent(new JObject { ["appProperties"] = JObject.FromObject(props) }.ToString(Formatting.None), Encoding.UTF8, "application/json") };
+                    Check(Send(req, cts.Token));
+                }
+            }
+
+            public void ReadTo(string fileId, long offset, string path, bool append)
+            {
+                DownloadToFile(fileId, path, null, _until.HasValue ? Limit : TimeSpan.FromSeconds(120), offset, append);
+            }
+
+            public void Delete(string fileId)
+            {
+                using (var cts = new CancellationTokenSource(Limit))
+                {
+                    HttpResponseMessage res = Send(new HttpRequestMessage(HttpMethod.Delete, "https://www.googleapis.com/drive/v3/files/" + fileId), cts.Token);
+                    if (res.StatusCode != HttpStatusCode.NotFound) Check(res);
+                }
+            }
+        }
+
         // The diary is no longer in Drive: the next send sends it whole, into a file found or made anew.
         public static void ForgetDiaryUpload()
         {
@@ -1460,6 +1581,7 @@ namespace HolyLogger
             public string Machine;   // the computer that made it (appProperties; diaries from 9.1.4)
             public long? Qsos;       // a whole copy: the QSOs in it; a diary: the QSOs on its computer; null = not said
             public string Gen;       // a diary: its "made short" mark (from 9.1.12); null = never made short
+            public bool ReadsPieces; // a diary: its computer reads other diaries in pieces (DiaryPieces, 2026-12-08)
         }
 
         // The files in the HolyLogger Sync folder: every computer's diary (drive.file still shows them,
@@ -1473,8 +1595,15 @@ namespace HolyLogger
             {
                 if (string.IsNullOrEmpty(st.FolderId)) { st.FolderId = FindOrMakeFolder(cts.Token); Save(st); }
                 string q = "'" + st.FolderId + "' in parents and trashed = false";
-                JObject found = Get("https://www.googleapis.com/drive/v3/files?pageSize=1000&fields=files(id,name,size,modifiedTime,appProperties)&q="
-                                    + Uri.EscapeDataString(q), cts.Token).GetAwaiter().GetResult();
+                // EVERY PAGE (2026-12-08): with the diaries in pieces a folder can pass the 1,000 files of
+                // one page, and a piece left out would look missing
+                string pageToken = null;
+                do
+                {
+                JObject found = Get("https://www.googleapis.com/drive/v3/files?pageSize=1000&fields=nextPageToken,files(id,name,size,modifiedTime,appProperties)&q="
+                                    + Uri.EscapeDataString(q) + (pageToken != null ? "&pageToken=" + Uri.EscapeDataString(pageToken) : ""),
+                                    cts.Token).GetAwaiter().GetResult();
+                pageToken = (string)found["nextPageToken"];
                 if (found["files"] is JArray files)
                     foreach (JToken f in files)
                     {
@@ -1492,9 +1621,11 @@ namespace HolyLogger
                             df.Machine = (string)ap["machine"];
                             if (long.TryParse((string)ap["qsos"], out long qn)) df.Qsos = qn;
                             df.Gen = (string)ap["gen"];
+                            df.ReadsPieces = (string)ap["pieces"] == "1";
                         }
                         list.Add(df);
                     }
+                } while (!string.IsNullOrEmpty(pageToken));
             }
             return list;
         }
@@ -1605,7 +1736,8 @@ namespace HolyLogger
         // The whole file, written to `path` as it arrives (never all in memory), telling `progress`
         // how far it has got: (bytes so far, bytes in all - or -1 when Google did not say).
         // offset > 0: from that byte to the end (a diary read on from where it was left).
-        public static void DownloadToFile(string fileId, string path, Action<long, long> progress, TimeSpan limit, long offset = 0)
+        public static void DownloadToFile(string fileId, string path, Action<long, long> progress, TimeSpan limit, long offset = 0,
+                                          bool append = false)
         {
             using (var cts = new CancellationTokenSource(limit))
             {
@@ -1620,7 +1752,7 @@ namespace HolyLogger
                     long skip = offset > 0 && res.StatusCode == HttpStatusCode.OK ? offset : 0;
                     long total = res.Content.Headers.ContentLength ?? -1;
                     using (Stream s = res.Content.ReadAsStreamAsync().GetAwaiter().GetResult())
-                    using (var f = File.Create(path))
+                    using (var f = append ? new FileStream(path, FileMode.Append, FileAccess.Write) : File.Create(path))
                     {
                         var buf = new byte[1024 * 1024];
                         long done = 0;
@@ -1772,6 +1904,216 @@ namespace HolyLogger
         private static string Base64Url(byte[] b)
         {
             return Convert.ToBase64String(b).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+        }
+    }
+
+    // The Google Drive folder, as the diary pieces use it. GoogleDrive.Drive is the real one; the sync
+    // simulation (HolyLogger.Tests) has one of its own in memory.
+    public interface ISyncDrive
+    {
+        List<GoogleDrive.DriveFile> List();
+        string Create(string name, byte[] data, IDictionary<string, string> props);   // the new file's id
+        void Replace(string fileId, byte[] data);
+        void SetProps(string fileId, IDictionary<string, string> props);
+        void ReadTo(string fileId, long offset, string path, bool append);              // from offset to its end
+        void Delete(string fileId);
+    }
+
+    // ── THE DIARY IN PIECES ON GOOGLE DRIVE (2026-12-08) ─────────────────────────────────────────────
+    //
+    // Google Drive cannot add to the end of a file, so the diary went up WHOLE after every change: a
+    // friend's 561 MB diary was sent again after each QSO he logged. Now Drive holds it in pieces of
+    // 1 MB - <id>.<mark>.<piece size>.<00000>.diarypart, <mark> being the diary's "made short" mark (0 =
+    // never made short). Piece k is bytes k*size to (k+1)*size of the diary on its own computer, cut anywhere, even
+    // in a line. A full piece is sent once and never again; only the last piece, still filling, is sent
+    // again when it grew. Nothing is ever glued on Drive: a reading computer takes the pieces in order
+    // from the place it reached, which gives exactly the bytes of the whole diary - so the place it keeps
+    // (sync_read_<id>.diary) means the same whether it read whole or in pieces.
+    //
+    // OLDER VERSIONS read only <id>.diary, so it is still sent whole while ANY other computer in the
+    // folder may be one: every computer this version runs on marks its own .diary on Drive ("pieces"
+    // = "1"), and a computer seen in the folder (by any of its files) without that mark is taken to
+    // be older. Once all of them are marked, the whole file stops being sent; should an older computer
+    // turn up again, it is sent again, whole and up to date, and that computer goes on where it was.
+    // A computer that reads chooses, for each other computer, the newest mark, and for the same mark
+    // whichever of the whole file or the pieces holds more.
+    public static class DiaryPieces
+    {
+        // 1 MB: a minute with a new QSO sends at most this much (the last piece). The size is written in
+        // every piece's NAME, and a reader takes it from there, never from its own copy of this number -
+        // so a later version may choose another size and still read, and be read by, this one. The sync
+        // simulation sets it to a few hundred bytes, so its diaries are cut into many pieces, mostly in
+        // the middle of a line.
+        public static long PieceBytes { get; internal set; } = 1024L * 1024;
+        const string Ext = ".diarypart";
+        // <computer>.<mark>.<piece size>.<number>.diarypart
+        static readonly System.Text.RegularExpressions.Regex PieceName =
+            new System.Text.RegularExpressions.Regex("^([^.]+)\\.([0-9]+)\\.([0-9]+)\\.([0-9]{5})\\.diarypart$");
+
+        static string Token(string gen) { return string.IsNullOrEmpty(gen) ? "0" : gen; }
+        static string GenOf(string token) { return token == "0" ? "" : token; }
+
+        public static string NameOf(string computerId, string gen, int k)
+        {
+            return computerId + "." + Token(gen) + "." + PieceBytes + "." + k.ToString("00000") + Ext;
+        }
+
+        static bool TryPiece(string name, out string id, out string token, out long unit, out int k)
+        {
+            id = token = null; k = -1; unit = 0;
+            var m = PieceName.Match(name ?? "");
+            if (!m.Success || !long.TryParse(m.Groups[3].Value, out unit) || unit <= 0) return false;
+            id = m.Groups[1].Value; token = m.Groups[2].Value; k = int.Parse(m.Groups[4].Value);
+            return true;
+        }
+
+        // The computer a file in the folder belongs to; null for a file that is none of ours.
+        static string ComputerOf(string name)
+        {
+            if (string.IsNullOrEmpty(name)) return null;
+            if (TryPiece(name, out string id, out _, out _, out _)) return id;
+            foreach (string ext in new[] { ".diary", ".dump", ".snapshot" })
+                if (name.EndsWith(ext, StringComparison.OrdinalIgnoreCase)) return name.Substring(0, name.Length - ext.Length);
+            return null;
+        }
+
+        // Another computer in the folder that may still read only whole diaries.
+        public static bool SomeoneNeedsWhole(List<GoogleDrive.DriveFile> files, string myId)
+        {
+            foreach (string id in files.Select(f => ComputerOf(f.Name)).Where(x => x != null && x != myId).Distinct())
+            {
+                var diary = files.FirstOrDefault(f => f.Name == id + ".diary");
+                if (diary == null || !diary.ReadsPieces) return true;
+            }
+            return false;
+        }
+
+        // SENDING. Marks this computer's own .diary, sends the pieces that changed (in order, so a reader
+        // never sees a piece before the full ones in front of it), takes away pieces of an older mark,
+        // and sends the whole diary only when someone needs it. true = something was sent.
+        public static bool Send(ISyncDrive drive, List<GoogleDrive.DriveFile> files, string path, string myId, string gen, Func<bool> sendWhole)
+        {
+            bool sent = false;
+            var mine = files.FirstOrDefault(f => f.Name == myId + ".diary");
+            if (mine == null || SomeoneNeedsWhole(files, myId))
+                sent |= sendWhole();   // the whole file, for older versions - and so that there is one to mark
+            if (mine != null && !mine.ReadsPieces)
+                drive.SetProps(mine.Id, new Dictionary<string, string> { ["pieces"] = "1" });
+
+            long length = File.Exists(path) ? new FileInfo(path).Length : 0;
+            int count = (int)((length + PieceBytes - 1) / PieceBytes);
+            string token = Token(gen);
+            var pieces = new List<KeyValuePair<int, GoogleDrive.DriveFile>>();
+            var stale = new List<GoogleDrive.DriveFile>();
+            foreach (var f in files)
+            {
+                if (!TryPiece(f.Name, out string id, out string t, out long unit, out int k) || id != myId) continue;
+                // the same piece twice (made again while Drive did not list it yet): the bigger one stays.
+                // A piece of another mark or another piece size is old: it goes.
+                bool current = t == token && unit == PieceBytes && k < count;
+                var twin = pieces.Where(p => p.Key == k).Select(p => p.Value).FirstOrDefault();
+                if (current && twin == null) pieces.Add(new KeyValuePair<int, GoogleDrive.DriveFile>(k, f));
+                else if (current && f.Size > twin.Size)
+                {
+                    stale.Add(twin);
+                    pieces.RemoveAll(p => p.Key == k);
+                    pieces.Add(new KeyValuePair<int, GoogleDrive.DriveFile>(k, f));
+                }
+                else stale.Add(f);
+            }
+            if (count > 0)
+                using (var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+                    for (int k = 0; k < count; k++)
+                    {
+                        long want = Math.Min(PieceBytes, length - k * PieceBytes);
+                        var have = pieces.Where(p => p.Key == k).Select(p => p.Value).FirstOrDefault();
+                        if (have != null && have.Size == want) continue;
+                        var data = new byte[want];
+                        fs.Position = k * PieceBytes;
+                        int n = 0;
+                        while (n < data.Length) { int r = fs.Read(data, n, data.Length - n); if (r <= 0) break; n += r; }
+                        if (n < data.Length) Array.Resize(ref data, n);
+                        if (have == null) drive.Create(NameOf(myId, gen, k), data, new Dictionary<string, string> { ["machine"] = Environment.MachineName });
+                        else drive.Replace(have.Id, data);
+                        sent = true;
+                    }
+            foreach (var f in stale) drive.Delete(f.Id);
+            return sent;
+        }
+
+        // WHAT TO READ of one other computer's diary.
+        public sealed class Source
+        {
+            public string Computer, Gen;
+            public long Size;
+            public bool InPieces;
+            public List<KeyValuePair<string, long>> Parts = new List<KeyValuePair<string, long>>();   // file id, its first byte in the diary
+            public string FileName { get { return Computer + ".diary"; } }
+        }
+
+        public static List<Source> Sources(List<GoogleDrive.DriveFile> files, string myId)
+        {
+            var result = new List<Source>();
+            var ids = files.Select(f => ComputerOf(f.Name)).Where(x => x != null && x != myId).Distinct().ToList();
+            foreach (string id in ids)
+            {
+                var choices = new List<Source>();
+                var whole = files.FirstOrDefault(f => f.Name == id + ".diary");
+                if (whole != null)
+                {
+                    var s = new Source { Computer = id, Gen = whole.Gen ?? "", Size = whole.Size };
+                    s.Parts.Add(new KeyValuePair<string, long>(whole.Id, 0));
+                    choices.Add(s);
+                }
+                // the pieces of one mark and one piece size go together
+                var sets = new Dictionary<string, List<KeyValuePair<int, GoogleDrive.DriveFile>>>();
+                var setOf = new Dictionary<string, KeyValuePair<string, long>>();   // set -> its mark token, its piece size
+                foreach (var f in files)
+                {
+                    if (!TryPiece(f.Name, out string pid, out string t, out long unit, out int k) || pid != id) continue;
+                    string key = t + "." + unit;
+                    if (!sets.TryGetValue(key, out var list)) { sets[key] = list = new List<KeyValuePair<int, GoogleDrive.DriveFile>>(); setOf[key] = new KeyValuePair<string, long>(t, unit); }
+                    list.Add(new KeyValuePair<int, GoogleDrive.DriveFile>(k, f));
+                }
+                foreach (var kv in sets)
+                {
+                    long unit = setOf[kv.Key].Value;
+                    // the pieces in order from the first, as far as they run on without a gap: a piece
+                    // short of the piece size is the last one that counts (the next may not be all there
+                    // yet). Piece k starts at byte k x piece size - the size its NAME gives.
+                    var s = new Source { Computer = id, Gen = GenOf(setOf[kv.Key].Key), InPieces = true };
+                    // the same piece twice: each is the start of the same bytes, so the bigger one is right
+                    var byK = kv.Value.GroupBy(p => p.Key).ToDictionary(g => g.Key, g => g.OrderByDescending(p => p.Value.Size).First().Value);
+                    for (int k = 0; byK.TryGetValue(k, out var piece); k++)
+                    {
+                        if (piece.Size > unit) break;   // cannot be: never read past it
+                        s.Parts.Add(new KeyValuePair<string, long>(piece.Id, k * unit));
+                        s.Size = k * unit + piece.Size;
+                        if (piece.Size < unit) break;
+                    }
+                    if (s.Parts.Count > 0) choices.Add(s);
+                }
+                if (choices.Count == 0) continue;
+                result.Add(choices.OrderByDescending(c => c.Gen, StringComparer.Ordinal).ThenByDescending(c => c.Size).First());
+            }
+            return result;
+        }
+
+        // The diary's bytes from `offset` on, into `part` (the pieces one after the other).
+        public static void Fetch(ISyncDrive drive, Source src, long offset, string part)
+        {
+            bool first = true;
+            if (File.Exists(part)) File.Delete(part);
+            for (int i = 0; i < src.Parts.Count; i++)
+            {
+                long start = src.Parts[i].Value;
+                long end = i + 1 < src.Parts.Count ? src.Parts[i + 1].Value : long.MaxValue;
+                if (end <= offset) continue;
+                drive.ReadTo(src.Parts[i].Key, Math.Max(0, offset - start), part, !first);
+                first = false;
+                if (!src.InPieces) break;
+            }
+            if (first) File.WriteAllBytes(part, new byte[0]);
         }
     }
 }

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Data.SQLite;
 using System.IO;
@@ -129,7 +129,7 @@ namespace HolyLogger.Tests
 
         // ── what a computer holds ──────────────────────────────────────────────────────────────────
 
-        static SQLiteConnection Con(DataAccess dal)
+        internal static SQLiteConnection Con(DataAccess dal)
         {
             return (SQLiteConnection)typeof(DataAccess).GetField("con", Hidden).GetValue(dal);
         }
@@ -311,6 +311,61 @@ namespace HolyLogger.Tests
             Check.Equal(0, Differences(before, after), "a reader from before and a new one hold the same");
         }
 
+        // His diary was last made short at 354 MB; by the old rule the next trim would wait for 708 MB.
+        // The first look after the update makes it short at once - and only that once.
+        [Test] public static void Sync_the_first_look_after_the_update_trims_once()
+        {
+            Pc a = NewPc("A", 1);
+            long tmp = a.Dal.CreateLog("TMP3", "");
+            Add(a, tmp, Enumerable.Range(0, 9000).Select(i => Q("W" + i + "GG", "a comment long enough to make the line a little longer")));
+            Add(a, a.Main, Enumerable.Range(0, 100).Select(i => Q("JA" + i + "HH")));
+            Write(a);   // the QSOs go into the diary first, as on his computer
+            Tick();
+            a.Dal.DeleteLog(tmp);
+            Write(a);
+            long before = new FileInfo(a.Diary).Length;
+            Check.True(before > 5L * 1024 * 1024, "the diary is past 5 MB (" + before + " bytes)");
+            a.Dal.SetDbState("sync_diary_short_bytes", (354L * 1024 * 1024).ToString());   // as on his computer
+
+            Thread.Sleep(1100);
+            SyncDiary.MakeDiaryShortIfDue(a.Dal, a.Diary);
+            string gen1 = a.Dal.GetDbState("sync_diary_gen");
+            long after = new FileInfo(a.Diary).Length;
+            Thread.Sleep(1100);
+            SyncDiary.MakeDiaryShortIfDue(a.Dal, a.Diary);
+            string gen2 = a.Dal.GetDbState("sync_diary_gen");
+            Console.WriteLine("      " + before / 1024 + " KB -> " + after / 1024 + " KB; second look trimmed again: " + (gen1 != gen2));
+
+            Check.True(!string.IsNullOrEmpty(gen1), "made short at the first look");
+            Check.Equal(100, Lines(a, "\"what\":\"qso\""), "only Main's QSOs are left");
+            Check.Equal(gen1, gen2, "not made short again at the second look");
+        }
+
+        // Two computers change the same QSO at the very same millisecond: a delete against an edit (the
+        // delete wins on both), and two edits (the same side wins on both). Both must end the same.
+        [Test] public static void Sync_the_same_millisecond_on_two_computers_ends_the_same()
+        {
+            foreach (string kind in new[] { "delete vs edit", "edit vs edit" })
+            {
+                Pc a = NewPc("A", 1), b = NewPc("B", 2);
+                Add(a, a.Main, new[] { Q("TIE1"), Q("TIE2") });
+                SettleAll(a, b);
+                long xa = Ids(a, "SELECT Id FROM qso WHERE dx_callsign = 'TIE1'")[0];
+                long xb = Ids(b, "SELECT Id FROM qso WHERE dx_callsign = 'TIE1'")[0];
+                if (kind == "delete vs edit") a.Dal.Delete((int)xa);
+                else Exec(a, "UPDATE qso SET comment = 'from A' WHERE Id = @0", xa);
+                Exec(b, "UPDATE qso SET comment = 'from B' WHERE Id = @0", xb);
+                const string T = "2026-12-08T20:00:00.000Z";
+                Exec(a, "UPDATE sync_journal SET at_utc = @0 WHERE seq = (SELECT max(seq) FROM sync_journal)", T);
+                Exec(b, "UPDATE sync_journal SET at_utc = @0 WHERE seq = (SELECT max(seq) FROM sync_journal)", T);
+                SettleAll(a, b);
+                Console.WriteLine("      " + kind + ": A has " + Ids(a, "SELECT Id FROM qso").Count + " QSOs, B has " + Ids(b, "SELECT Id FROM qso").Count
+                                  + ", differences " + Differences(a, b));
+                Check.Equal(0, Differences(a, b), kind + ": A and B the same");
+                if (kind == "delete vs edit") Check.Equal(1, Ids(b, "SELECT Id FROM qso").Count, "the delete won");
+            }
+        }
+
         // A full eQSL check that finds what the log already says writes nothing.
         [Test] public static void Sync_a_full_check_that_changes_nothing_writes_nothing()
         {
@@ -435,7 +490,9 @@ namespace HolyLogger.Tests
             System.IO.File.Copy(path, writer.Diary, true);
 
             // reading it whole takes most of an hour: what that gives is kept beside the diary and reused
-            string cache = path + ".whole-state.txt";
+            // one row per line: a line break inside a field (a comment, an address) is written as \n
+            string cache = path + ".whole-state-v2.txt";
+            Func<string, string> oneLine = x => x.Replace("\\", "\\\\").Replace("\r", "\\r").Replace("\n", "\\n");
             Pc whole = null;
             List<string> wholeState;
             var clock = System.Diagnostics.Stopwatch.StartNew();
@@ -448,7 +505,7 @@ namespace HolyLogger.Tests
             {
                 whole = NewPc("Whole", 1);
                 Read(whole, writer);
-                wholeState = State(whole);
+                wholeState = State(whole).Select(oneLine).ToList();
                 System.IO.File.WriteAllLines(cache, wholeState);
                 Console.WriteLine("      read whole: " + new FileInfo(writer.Diary).Length / 1048576 + " MB in " + clock.Elapsed.TotalSeconds.ToString("0") + " s, "
                                   + TestDb.Scalar(whole.Dal, "SELECT count(*) FROM qso") + " QSOs, waiting " + Waiting(whole));
@@ -468,7 +525,7 @@ namespace HolyLogger.Tests
                 Read(whole, writer);
                 Check.Equal(0, Differences(whole, trimmed), "the reader from before, after reading the trimmed diary");
             }
-            var t = State(trimmed);
+            var t = State(trimmed).Select(oneLine).ToList();
             int diff = wholeState.Except(t).Count() + t.Except(wholeState).Count();
             Console.WriteLine("      differences whole vs trimmed: " + diff + "; trimmed diary " + Lines(writer, "\"what\":\"qso\"") + " QSO lines");
             Check.Equal(0, diff, "the same logs and QSOs either way");

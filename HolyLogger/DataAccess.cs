@@ -4355,7 +4355,14 @@ Environment.NewLine +
                             string localAt = LocalSyncTime(l.What, timeId, localId, seqBefore, tx);
                             int newer = localAt == null ? 1 : string.CompareOrdinal(l.At, localAt);
                             bool tie = newer == 0 && l.Op == "put" && localId.HasValue;
-                            if (newer < 0 || (newer == 0 && !tie)) { r.Older++; continue; }
+                            // A DELETE WINS A TIE (2026-12-08, found by the sync simulation): one computer
+                            // deleted a row and another changed it at the very same millisecond - each kept
+                            // its own, and the two logs stayed different for good. Now the delete is done
+                            // here too, and the other side already skips a put at the time of its delete, so
+                            // both end without the row. The same holds for a row put and deleted at one
+                            // millisecond on one computer.
+                            bool delTie = newer == 0 && l.Op == "del" && localId.HasValue;
+                            if (newer < 0 || (newer == 0 && !tie && !delTie)) { r.Older++; continue; }
 
                             if (l.Op == "del")
                             {
