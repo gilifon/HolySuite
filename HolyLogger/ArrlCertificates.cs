@@ -77,6 +77,21 @@ namespace HolyLogger
     public sealed class CertPart
     {
         public string Label;
+        // WHICH QSOs THIS PART TAKES, for the cluster (his idea, 2026-12-08): its band, or its mode
+        // group, or its one mode by name; none of them = any band and mode.
+        public string Band;
+        public CertModeGroup? ModeGroup;
+        public string ModeName;
+
+        // True when a QSO on this band and mode would count in this part (60 m never does).
+        public bool Takes(string band, string mode)
+        {
+            if (band == "60") return false;
+            if (Band != null && !string.Equals(Band, band, StringComparison.OrdinalIgnoreCase)) return false;
+            if (ModeGroup != null && ArrlCertificates.ModeGroupOf(mode) != ModeGroup.Value) return false;
+            if (ModeName != null && !string.Equals(ModeName, (mode ?? "").Trim(), StringComparison.OrdinalIgnoreCase)) return false;
+            return true;
+        }
         public int Needed;
         public HashSet<int> Confirmed = new HashSet<int>();
         public HashSet<int> WorkedNotConfirmed = new HashSet<int>();
@@ -94,6 +109,7 @@ namespace HolyLogger
         public List<CertQso> CardsToSend = new List<CertQso>();
         public List<CertQso> PaperList = new List<CertQso>();       // the QSOs with a card, to open in Log Workshop
         public List<CertQso> ConfirmedList = new List<CertQso>();   // the confirmed QSOs that count here
+        public List<CertQso> CountedList = new List<CertQso>();     // every QSO that counts here (the "what to do" lists)
         // CONFIRMED BY LoTW (or ARRL credit) ALONE - the report's table (his rule, 2026-12-06: "a paper QSL
         // does not mean he has a confirmation in this table"). A paper card shows in its own Paper column.
         public Dictionary<int, int> LotwQsos = new Dictionary<int, int>();
@@ -119,6 +135,7 @@ namespace HolyLogger
         public string Family = "DXCC";      // "DXCC" or "WAS": the heading it is listed under
         public bool States;                 // WAS: the rows are the 50 states, not countries
         public bool LotwOnly;               // paper cards do not count here at all
+        public bool Satellite;              // through satellites only (no cluster alert for these)
         // DELETED COUNTRIES (his rule, 2026-12-06): where the award takes them, the report says how many
         // of the confirmed countries are deleted ones; where it does not, it says none was counted.
         public bool TakesDeleted;           // false for 5-Band, Challenge, Trident - and for WAS (no countries)
@@ -436,12 +453,18 @@ namespace HolyLogger
             var r = new CertResult { Id = s.Id, Name = s.Name, ListName = s.ListName ?? s.Name, Rule = rule, PointsNeeded = s.PointsNeeded,
                                      States = s.States, LotwOnly = s.LotwOnly, Family = s.Family ?? (s.States ? "WAS" : "DXCC") };
             var parts = new Dictionary<string, CertPart>();
+            r.Satellite = s.Kind == Kind.Satellite;
             if (s.Bands != null)
-                foreach (string b in s.Bands) parts[b] = new CertPart { Label = BandLabel(b), Needed = needed };
+                foreach (string b in s.Bands) parts[b] = new CertPart { Label = BandLabel(b), Needed = needed, Band = b };
             else if (s.Modes != null)
-                foreach (var m in s.Modes) parts[m.ToString()] = new CertPart { Label = ModeLabel(m), Needed = needed };
+                foreach (var m in s.Modes) parts[m.ToString()] = new CertPart { Label = ModeLabel(m), Needed = needed, ModeGroup = m };
             else
-                parts[""] = new CertPart { Label = s.Name, Needed = needed };
+                parts[""] = new CertPart
+                {
+                    Label = s.Name, Needed = needed,
+                    ModeGroup = s.Kind == Kind.Mode ? s.Mode : (CertModeGroup?)null,
+                    ModeName = s.Kind == Kind.OneMode ? s.ModeName : null,
+                };
             if (s.PointsNeeded > 0)
                 foreach (var p in parts.Values) p.Needed = 0;   // no minimum per band (Challenge)
 
@@ -501,6 +524,7 @@ namespace HolyLogger
                 // report says which cards to send.
                 bool confirmed = q.Lotw || granted;
                 part.Qsos[unit] = part.QsosOf(unit) + 1;
+                part.CountedList.Add(q);
                 if (confirmed) part.ConfirmedQsos[unit] = part.ConfirmedQsosOf(unit) + 1;
                 if (q.Paper) { part.PaperQsos[unit] = part.PaperQsosOf(unit) + 1; part.PaperList.Add(q); }
                 if (q.Lotw || granted)

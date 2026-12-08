@@ -197,8 +197,32 @@ namespace HolyLogger
 
             static readonly Brush DxpeditionBorderBrush = MakeFrozenBrush(Color.FromRgb(0xFF, 0xC1, 0x07));
 
-            public Brush DxpeditionBrush => IsDxpedition ? DxpeditionBorderBrush : Brushes.Transparent;
-            public Thickness DxpeditionThickness => IsDxpedition ? new Thickness(2) : new Thickness(0);
+            // NEEDED FOR A CERTIFICATE the operator ticked "Alert me in the cluster" on (his idea,
+            // 2026-12-08): the certificates' names, or null. A GREEN frame round the callsign - the
+            // cluster window is often too narrow to show a comment - and the names when pointed at.
+            // It wins the frame over the DXpedition yellow: it is about HIS awards.
+            private string _neededFor;
+            public string NeededFor
+            {
+                get => _neededFor;
+                set
+                {
+                    if (_neededFor == value) return;
+                    _neededFor = value;
+                    PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(NeededFor)));
+                    PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(NeededForTip)));
+                    PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(DxpeditionBrush)));
+                    PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(DxpeditionThickness)));
+                }
+            }
+            public string NeededForTip => _neededFor == null ? null : "Needed for " + _neededFor;
+
+            static readonly Brush NeededForBorderBrush = MakeFrozenBrush(Color.FromRgb(0x1E, 0xB0, 0x3C));
+
+            // The frame round the callsign: green when a ticked certificate needs it, else yellow for a
+            // DXpedition. (The names stay as they were: the cell binds to them.)
+            public Brush DxpeditionBrush => _neededFor != null ? NeededForBorderBrush : IsDxpedition ? DxpeditionBorderBrush : Brushes.Transparent;
+            public Thickness DxpeditionThickness => _neededFor != null || IsDxpedition ? new Thickness(2) : new Thickness(0);
 
             private bool _isOnFrequency;
             public bool IsOnFrequency

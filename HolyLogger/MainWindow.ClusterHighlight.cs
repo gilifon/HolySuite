@@ -85,6 +85,22 @@ namespace HolyLogger
             }));
         }
 
+        // THE CERTIFICATE WATCH CHANGED (a tick in a report, a new count, a QSO logged): every spot is
+        // asked again whether a ticked certificate needs it. Raised on any thread.
+        private void CertificateWatch_Changed()
+        {
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                try
+                {
+                    if (clusterAllSpots == null) return;
+                    foreach (var spot in clusterAllSpots)
+                        spot.NeededFor = CertificateWatch.NeededFor(spot.DXCallsign, spot.BandText, spot.Mode);
+                }
+                catch (Exception swallowed) { Log.Swallow(swallowed); }
+            }));
+        }
+
         private void AddWorkedCountryAndRefreshCluster(string dxCallsign)
         {
             if (string.IsNullOrWhiteSpace(dxCallsign) || clusterWorkedCountries == null)

@@ -53,6 +53,23 @@ namespace HolyLogger.Tests
             Check.False(Get(Countries(331), "HR-CW").Qualifies, "SSB is not CW");
         }
 
+        // THE CLUSTER WATCH asks each part whether a spot's band and mode would count there.
+        [Test] public static void Each_part_says_which_band_and_mode_it_takes()
+        {
+            var five = Get(Countries(10), "DXCC-5B");
+            var p80 = five.Parts.Single(p => p.Band == "80");
+            Check.True(p80.Takes("80", "FT8"), "80 m takes any mode");
+            Check.False(p80.Takes("40", "CW"), "not another band");
+            var cw = Get(Countries(10), "DXCC-CW").Parts[0];
+            Check.True(cw.Takes("20", "CW"), "CW on any band");
+            Check.False(cw.Takes("20", "SSB"), "not SSB");
+            var mixed = Get(Countries(10), "DXCC-MIXED").Parts[0];
+            Check.True(mixed.Takes("17", "FT4"), "Mixed takes anything");
+            Check.False(mixed.Takes("60", "SSB"), "but never 60 m");
+            Check.True(Get(Countries(10), "DXCC-SAT").Satellite, "Satellite is marked, so the cluster leaves it out");
+            Check.False(CertificateWatch.CanWatch(Get(Countries(10), "DXCC-SAT")), "no cluster alert for Satellite");
+        }
+
         [Test] public static void A_worked_country_without_LoTW_or_card_is_not_confirmed()
         {
             var qsos = Countries(99);

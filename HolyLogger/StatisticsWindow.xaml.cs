@@ -4839,6 +4839,9 @@ namespace HolyLogger
                     // confirmation into its QSO, so from this day on the WAS reports have the states
                     // (see ShowCertReport, which asks for a full check while this is empty).
                     if (!incremental) LogState("LotwStatesRead", DateTime.UtcNow.ToString("yyyy-MM-dd"));
+                    // The day of the last download of any kind (his point, 2026-12-08): a certificate report
+                    // says how old the log's LoTW confirmations are, and asks for a new download when old.
+                    LogState("LotwLastDownload", DateTime.UtcNow.ToString("yyyy-MM-dd"));
 
                     // Confirmed DELETED entities, by DXCC code. Full run replaces the set; an incremental
                     // run adds to it (a deleted entity newly confirmed since last check). Stored as codes so

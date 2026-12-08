@@ -159,6 +159,34 @@ namespace HolyLogger
         private bool ClusterSpotQualifiesForNewCountryAlert(ClusterSpotViewItem item)
         {
             if (item == null || !item.IsNeededCountry) return false;
+            return ClusterSpotPassesNewCountryGates(item);
+        }
+
+        // NEEDED FOR A TICKED CERTIFICATE (his idea, 2026-12-08): rings like a new country - the same
+        // on/off switch, the same band and mode gates - since a country a certificate needs is news of
+        // the same kind.
+        private bool ClusterSpotQualifiesForCertificateAlert(ClusterSpotViewItem item)
+        {
+            if (item == null || item.NeededFor == null) return false;
+            return ClusterSpotPassesNewCountryGates(item);
+        }
+
+        // The new-country sound - unless that sound is the spoken "New country", which would be a
+        // wrong word here; then the plain Windows chime.
+        private void PlayCertificateSpotAlert()
+        {
+            string sound = Properties.Settings.Default.ClusterNewCountrySound;
+            var now = DateTime.UtcNow;
+            if ((now - _lastNewCountryAlertUtc).TotalSeconds < 3) return;
+            _lastNewCountryAlertUtc = now;
+            if (VoiceAlerts.IsVoiceName(sound)) System.Media.SystemSounds.Asterisk.Play();
+            else PlayClusterAlertSound(sound);
+        }
+
+        // The tests every new-country-sound spot must pass: the switch is on, the mode and band are
+        // ones he follows, and the spot is fresh and arrived while connected.
+        private bool ClusterSpotPassesNewCountryGates(ClusterSpotViewItem item)
+        {
             if (!Properties.Settings.Default.ClusterNewCountrySoundOn) return false;
             if (!IsClusterModeEnabled(item.Mode)) return false;
             if (!ClusterSpotArrivedWhileConnected(item)) return false;

@@ -319,6 +319,7 @@ namespace HolyLogger
             var dxFrameFactory = new FrameworkElementFactory(typeof(Border));
             dxFrameFactory.SetBinding(Border.BorderBrushProperty, new System.Windows.Data.Binding("DxpeditionBrush"));
             dxFrameFactory.SetBinding(Border.BorderThicknessProperty, new System.Windows.Data.Binding("DxpeditionThickness"));
+            dxFrameFactory.SetBinding(FrameworkElement.ToolTipProperty, new System.Windows.Data.Binding("NeededForTip"));
             dxFrameFactory.SetValue(Border.CornerRadiusProperty, new CornerRadius(2));
             dxFrameFactory.SetValue(Border.PaddingProperty, new Thickness(2, 0, 2, 0));
             dxFrameFactory.SetValue(Border.HorizontalAlignmentProperty, HorizontalAlignment.Left);

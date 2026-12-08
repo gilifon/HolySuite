@@ -412,6 +412,7 @@ namespace HolyLogger
                         IsLotwUser = LotwUserService.IsLotwUser(dx),
                         IsDxpedition = isDxpedition,
                         IsAlertCallsign = IsClusterAlertSpot(dx, mode, isDxpedition),
+                        NeededFor = CertificateWatch.NeededFor(dx, bandText, mode),
                         SpotKey = key
                     };
 
@@ -451,6 +452,8 @@ namespace HolyLogger
                             PlayAlertCallsignAlert();
                         else if (newItems.Any(ClusterSpotQualifiesForNewCountryAlert))
                             PlayNewCountrySpotAlert();
+                        else if (newItems.Any(ClusterSpotQualifiesForCertificateAlert))
+                            PlayCertificateSpotAlert();
                         else if (newItems.Any(ClusterSpotQualifiesForUnconfirmedAlert))
                             PlayUnconfirmedSpotAlert();
                     }

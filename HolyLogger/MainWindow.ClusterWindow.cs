@@ -257,6 +257,9 @@ namespace HolyLogger
             clusterWindow.PreviewKeyDown += ForwardGlobalFunctionKeys;
 
             clusterWorkedCountries = GetWorkedCountriesFromLog();
+            // Once per program: the certificates' needs mark the spots (see CertificateWatch).
+            CertificateWatch.Changed -= CertificateWatch_Changed;
+            CertificateWatch.Changed += CertificateWatch_Changed;
             Log.Warn("STARTUP " + Log.SinceLaunch() + "  cluster window: showing");
             clusterWindow.Show();
             ApplyAlwaysOnTop();   // Options > User Interface > Always on top

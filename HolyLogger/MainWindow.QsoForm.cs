@@ -335,6 +335,7 @@ namespace HolyLogger
                             QSODataGrid.ScrollIntoView(QSODataGrid.Items[0]);
 
                         AddWorkedCountryAndRefreshCluster(qso.DXCall);
+                        CertificateWatch.Worked(qso.DXCall, qso.Band, qso.Mode);   // no longer needed there
 
                         // He was on the Try Again list and he is in the log now, so he comes off it.
                         RemoveFromTryAgainAfterLogging(qso.DXCall);

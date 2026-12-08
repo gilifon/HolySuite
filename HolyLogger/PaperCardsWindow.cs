@@ -24,11 +24,16 @@ namespace HolyLogger
     // without it (only the cards that are a must), so it counts only once the ARRL has seen the card.
     // The window only shows; saving the list and opening the QSOs are the Statistics window's own work,
     // handed in as the two actions.
+    //
+    // Since the "What to do next" box (2026-12-08) the same table also shows the QSOs waiting for a
+    // confirmation and the countries not worked yet: the caller gives the words, a column with nothing
+    // in it is left out, and with no QSOs to open (showInWorkshop null) there is no Log Workshop button.
     public class PaperCardsWindow : Window
     {
-        public PaperCardsWindow(string certificate, bool states, List<PaperCardRow> rows, Action save, Action showInWorkshop)
+        public PaperCardsWindow(string title, string heading, string explain, bool states, List<PaperCardRow> rows,
+                                Action save, Action showInWorkshop)
         {
-            Title = "Paper cards to send - " + certificate;
+            Title = title;
             Width = 780;
             Height = 600;
             MinWidth = 560;
@@ -42,7 +47,7 @@ namespace HolyLogger
             DockPanel.SetDock(head, Dock.Top);
             head.Children.Add(new TextBlock
             {
-                Text = certificate + ": " + (rows.Count == 1 ? "1 paper card" : rows.Count + " paper cards") + " to send to the ARRL",
+                Text = heading,
                 FontSize = 20,
                 FontWeight = FontWeights.Bold,
                 Foreground = ThemeManager.Brush("AccentBrush"),
@@ -50,8 +55,7 @@ namespace HolyLogger
             });
             head.Children.Add(new TextBlock
             {
-                Text = "No LoTW confirmation" + (states ? "" : " or ARRL grant") + " yet, and " + certificate
-                       + " needs them. One card for each line.",
+                Text = explain,
                 FontSize = 16,
                 Foreground = ThemeManager.Brush("MutedTextBrush"),
                 TextWrapping = TextWrapping.Wrap,
@@ -73,7 +77,7 @@ namespace HolyLogger
             close.Click += (s, e) => Close();
             DockPanel.SetDock(close, Dock.Right);
             buttons.Children.Add(saveBtn);
-            buttons.Children.Add(workshop);
+            if (showInWorkshop != null) buttons.Children.Add(workshop);
             buttons.Children.Add(close);
             root.Children.Add(buttons);
 
@@ -96,6 +100,9 @@ namespace HolyLogger
             grid.SetResourceReference(DataGrid.AlternatingRowBackgroundProperty, "PanelBg");
             void Col(string header, string path, double width, bool bold = false)
             {
+                // A column nobody filled (a "not worked" list has no dates or calls) is left out.
+                var prop = typeof(PaperCardRow).GetProperty(path);
+                if (path != "Place" && rows.TrueForAll(x => string.IsNullOrEmpty((string)prop.GetValue(x)))) return;
                 var style = new Style(typeof(TextBlock));
                 style.Setters.Add(new Setter(FrameworkElement.MarginProperty, new Thickness(6, 2, 6, 2)));
                 if (bold) style.Setters.Add(new Setter(TextBlock.FontWeightProperty, FontWeights.Bold));

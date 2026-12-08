@@ -25,6 +25,7 @@ namespace HolyLogger
         private Dispatcher _spinnerThread;
         private TextBlock _text;
         private Border _box;
+        private Grid _root;
         private Storyboard _turn;
         private DispatcherTimer _delay;
 
@@ -50,6 +51,7 @@ namespace HolyLogger
                 _spinnerThread.BeginInvoke(new Action(() =>
                 {
                     _text.Text = words;
+                    _root.UpdateLayout();                 // the frame fits the new words
                     _box.Opacity = 0;
                     _turn.Begin(_box, true);
                     _delay.Stop();
@@ -110,7 +112,9 @@ namespace HolyLogger
         }
 
         // Built on the spinner's thread: its brushes and shapes belong to that thread.
-        private Border Build()
+        // THE FRAME FITS ITS WORDS (his wish, 2026-12-08: "the frame is much wider than the text"): the
+        // frame is as wide as the ring and the words need, centred in the spinner's fixed place.
+        private Grid Build()
         {
             var accent = new SolidColorBrush(Color.FromRgb(0x1E, 0x6F, 0xD0));
             var track = new SolidColorBrush(Color.FromRgb(0xD6, 0xE4, 0xF5));
@@ -139,7 +143,8 @@ namespace HolyLogger
 
             _box = new Border
             {
-                Width = W, Height = H, Padding = new Thickness(16, 0, 16, 0), CornerRadius = new CornerRadius(8),
+                Height = H, MaxWidth = W, HorizontalAlignment = HorizontalAlignment.Center,
+                Padding = new Thickness(18, 0, 22, 0), CornerRadius = new CornerRadius(8),
                 Background = Brushes.White, BorderBrush = accent, BorderThickness = new Thickness(1.5),
                 Child = row, Opacity = 0,
             };
@@ -155,9 +160,11 @@ namespace HolyLogger
             _delay = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
             _delay.Tick += (s, e) => { _delay.Stop(); _box.Opacity = 1; };
 
-            _box.Measure(new Size(W, H));
-            _box.Arrange(new Rect(0, 0, W, H));
-            return _box;
+            _root = new Grid { Width = W, Height = H };
+            _root.Children.Add(_box);
+            _root.Measure(new Size(W, H));
+            _root.Arrange(new Rect(0, 0, W, H));
+            return _root;
         }
 
         // Lets a VisualTarget take a tree of elements: lays the tree out when it is set.

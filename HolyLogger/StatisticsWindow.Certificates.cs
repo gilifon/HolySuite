@@ -63,6 +63,7 @@ namespace HolyLogger
                 List<CertQso> qsos = CertQsos(out string home);
                 // The Honor Roll needs the current DXCC list less 9 - counted from the same list as every "/ 340" here.
                 _certResults = ArrlCertificates.Evaluate(qsos, home, ActiveEntityCount());
+                SaveClusterWatch();
                 _certHome = HomeLatLng(home);
                 _certUsaNoState = ArrlCertificates.ConfirmedUsaWithoutState(qsos);
             }
@@ -286,7 +287,15 @@ namespace HolyLogger
             Brush muted = (Brush)FindResource("MutedTextBrush");
             Brush accent = (Brush)FindResource("AccentBrush");
 
-            head.Children.Add(new TextBlock { Text = r.Name, FontSize = 22, FontWeight = FontWeights.Bold, Foreground = accent });
+            // The name, and at the right end of the same line how old the LoTW confirmations are (his
+            // wish, 2026-12-08: there is room up there).
+            var titleRow = new DockPanel { LastChildFill = true };
+            var age = LotwAge(accent, muted);
+            DockPanel.SetDock(age, Dock.Right);
+            titleRow.Children.Add(age);
+            titleRow.Children.Add(new TextBlock { Text = r.Name, FontSize = 22, FontWeight = FontWeights.Bold, Foreground = accent,
+                                                  VerticalAlignment = VerticalAlignment.Top });
+            head.Children.Add(titleRow);
             head.Children.Add(Para(r.Rule, muted, 2));
 
             // THE STATES MAY NOT HAVE BEEN READ YET (his idea, 2026-12-06). The LoTW check saves each
@@ -358,55 +367,44 @@ namespace HolyLogger
             }
 
             // THE BAR: green confirmed, amber waiting for a QSL, red still to work.
+            FrameworkElement bar = null;
             if (single)
             {
                 var one = r.Parts[0];
-                head.Children.Add(Bar(one.Confirmed.Count, one.WorkedNotConfirmed.Count, one.Needed, r.Units,
-                                      () => OpenConfirmedInWorkshop(one.ConfirmedList, r.Name + ", confirmed")));
-
+                bar = Bar(one.Confirmed.Count, one.WorkedNotConfirmed.Count, one.Needed, r.Units,
+                          () => OpenConfirmedInWorkshop(one.ConfirmedList, r.Name + ", confirmed"));
             }
             else if (r.IsPoints)
-                head.Children.Add(Bar(r.Points, r.Parts.Sum(x => x.WorkedNotConfirmed.Count), r.PointsNeeded, "points",
-                                      () => OpenConfirmedInWorkshop(r.Parts.SelectMany(x => x.ConfirmedList), r.Name + ", confirmed")));
+                bar = Bar(r.Points, r.Parts.Sum(x => x.WorkedNotConfirmed.Count), r.PointsNeeded, "points",
+                          () => OpenConfirmedInWorkshop(r.Parts.SelectMany(x => x.ConfirmedList), r.Name + ", confirmed"));
 
-            // The paper cards that still have to reach the ARRL (his idea, 2026-12-06). A click opens
-            // them in Log Workshop - one QSO per country (and band or mode) - so the cards can be found.
-            var cardsToSend = r.Parts.SelectMany(x => x.CardsToSend).ToList();
-            int cards = cardsToSend.Count;
-            if (cards > 0)
+            // THE LoTW CHECK BUTTON, always there, to the right of the bar so it takes no row of its
+            // own (his wish, 2026-12-08). A report with no bar (one with many bands) has it to the right
+            // of the answer line instead.
+            var check = LotwCheckButton();
+            var beside = new StackPanel { Orientation = Orientation.Horizontal };
+            if (bar != null)
             {
-                // It says WHY to send them (his point, 2026-12-06: "it does not explain what for"): a card
-                // the ARRL has not seen does not count toward the certificate.
-                // ...and WHICH cards: those of a country with no LoTW confirmation yet, the ones that add
-                // to the confirmed count (his words, 2026-12-06: "point the QSLs that can increase the
-                // number of confirmed countries").
-                // His wording (2026-12-06): counted in QSOs, one per country (and band), with no list of
-                // bands - the cyan cells and the "Show list" table show those, and the line stays short
-                // however many bands there are. Only the cards that are a MUST are counted: see
-                // ArrlCertificates.Evaluate. WAS has no ARRL grant, so it says LoTW only.
-                string unitOne = r.States ? "state" : "country";
-                string text = (cards == 1 ? "1 QSO is with a " + unitOne + " that has"
-                                          : cards + " QSOs are with " + r.Units + " that have")
-                              + " no LoTW confirmation" + (r.States ? "" : " or ARRL grant") + " yet"
-                              + (single ? "" : " on that band") + ".\n"   // "You have..." on a line of its own (his wish)
-                              + (cards == 1 ? "You have its paper QSL and can send it to the ARRL for confirmation."
-                                            : "You have their paper QSLs and can send them to the ARRL for confirmation.");
-                // The sentence only informs; the button opens the cards' table (his wish, 2026-12-06:
-                // the sentence and a link both did the same, so one is words and one is a button).
-                var send = Para(text, accent, 6);
-                send.FontWeight = FontWeights.Bold;
-                send.HorizontalAlignment = HorizontalAlignment.Left;
-                head.Children.Add(send);
-                var showList = new Button
-                {
-                    Content = "Show list of these " + cards + (cards == 1 ? " QSL" : " QSLs"),
-                    FontSize = 16, Height = 36, Padding = new Thickness(14, 0, 14, 0),
-                    HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 6, 0, 0),
-                    ToolTip = "A table of these cards, which you can save to a file",
-                };
-                showList.Click += (s, e) => ShowCardsToSend(r, cardsToSend);
-                head.Children.Add(showList);
+                check.Margin = new Thickness(16, 4, 0, 0);
+                beside.Children.Add(bar);
+                beside.Children.Add(check);
+                head.Children.Add(beside);
             }
+            else
+            {
+                int at = head.Children.IndexOf(status);
+                head.Children.RemoveAt(at);
+                check.Margin = new Thickness(16, 4, 0, 0);
+                status.VerticalAlignment = VerticalAlignment.Center;
+                beside.Children.Add(status);
+                beside.Children.Add(check);
+                head.Children.Insert(at, beside);
+            }
+
+            // WHAT TO DO NEXT (his idea, 2026-12-08): the report ends its top part with the steps that
+            // bring the certificate closer - send the paper cards, get the worked ones confirmed, work the
+            // rest - each with its list. It took over the paper-card sentence of 2026-12-06.
+            head.Children.Add(WhatToDo(r, single));
 
             // What the marks mean, and for a many-column table the switch for complete rows.
             var legend = new WrapPanel { Margin = new Thickness(0, 8, 0, 0) };
@@ -1047,23 +1045,267 @@ namespace HolyLogger
             return new DataTemplate { VisualTree = both };
         }
 
-        // THE CARDS TO SEND, IN A TABLE (his wish, 2026-12-06), with Save and Log Workshop there.
-        private void ShowCardsToSend(CertResult r, List<CertQso> cards)
+        // ---- the cluster watch ----
+
+        // What the ticked certificates still need, for the cluster (see CertificateWatch).
+        private void SaveClusterWatch()
         {
             try
             {
-                List<PaperCardRow> rows = CardRows(r, cards);
+                if (_certResults == null) return;
+                EnsureEntityTable();
+                CertificateWatch.Save(StateLogId, _certResults, _activeCodes,
+                                      code => CertificateWatch.KeyOf(code, EntityNameOf(code)));
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+        }
+
+        // ---- how old the LoTW confirmations are ----
+
+        // Older than this, a report asks for a new LoTW download.
+        private const int LotwOldDays = 30;
+
+        // HOW OLD ARE THE CONFIRMATIONS (his point, 2026-12-08: "if he did not update his confirmation
+        // status for a long time, he may have confirmations that are not yet stored in his log"). The
+        // day of the last LoTW download ("LotwLastDownload", saved by every check since 2026-12-08). A
+        // log checked only before that has the day of its newest LoTW QSL instead ("LotwLastQsl") - the
+        // check was on that day or later, so the age shown is never too young. Over 30 days, or never: the
+        // line turns orange. The "Check LoTW Updates" button beside the bar is there either way.
+        private FrameworkElement LotwAge(Brush accent, Brush muted)
+        {
+            string day = LogState("LotwLastDownload");
+            if (day.Length == 0) day = LogState("LotwLastQsl");
+            DateTime when = DateTime.MinValue;
+            bool known = System.Text.RegularExpressions.Regex.IsMatch(day, @"^\d{4}-\d{2}-\d{2}")
+                         && DateTime.TryParseExact(day.Substring(0, 10), "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture,
+                                                   System.Globalization.DateTimeStyles.None, out when);
+            int days = known ? Math.Max(0, (int)(DateTime.UtcNow.Date - when.Date).TotalDays) : -1;
+            bool old = !known || days > LotwOldDays;
+
+            string text = !known ? "Your LoTW confirmations were never downloaded into this log."
+                        : "LoTW confirmations last downloaded " + (days == 0 ? "today" : days == 1 ? "yesterday" : days + " days ago")
+                          + " (" + when.ToString("yyyy-MM-dd") + ").";   // orange and the button say the rest
+            var line = Para(text, old ? CertAmber : muted, 0);
+            line.TextAlignment = TextAlignment.Right;
+            line.Margin = new Thickness(16, 6, 0, 0);
+            if (old) line.FontWeight = FontWeights.Bold;
+            return line;
+        }
+
+        // The LoTW folder's own "Check LoTW Updates", in every report: it opens the LoTW folder and
+        // starts the check there.
+        private Button LotwCheckButton()
+        {
+            var get = new Button
+            {
+                Content = "Check LoTW Updates", FontSize = 16, Height = 36, Padding = new Thickness(14, 0, 14, 0),
+                HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top,
+                // White on green (his wish, 2026-12-08).
+                Foreground = Brushes.White, Background = CertGreen, BorderBrush = CertGreen,
+                ToolTip = "Opens the LoTW folder and downloads your new confirmations",
+            };
+            get.Click += (s, e) =>
+            {
+                var lotw = LB_Source.Items.Cast<ListBoxItem>().FirstOrDefault(i => Equals(i.Tag, ConfSource.Lotw));
+                if (lotw == null) return;
+                LB_Source.SelectedItem = lotw;
+                // The check starts once the LoTW folder is up, as if its own button were pressed.
+                Dispatcher.BeginInvoke(new Action(() => BTN_CheckLotw_Click(BTN_CheckLotw, new RoutedEventArgs())),
+                                       System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+            };
+            return get;
+        }
+
+        // ---- what to do next ----
+
+        // One step of the "What to do next" box: the words, and a button that opens its list (or none).
+        private sealed class CertStep
+        {
+            public string Text;
+            public string Button;
+            public Action Click;
+        }
+
+        // WHAT TO DO NEXT (his idea, 2026-12-08: "give a summary of recommendation what he shall do").
+        // Only the steps that apply, the quickest first:
+        //   - qualified: apply to the ARRL;
+        //   - paper cards that are a must: send them to the ARRL (the old paper-card sentence);
+        //   - worked but not confirmed on LoTW: ask those stations to confirm;
+        //   - not worked yet: work them.
+        // Each step counts in the same numbers as the bar above it, and only on the bands (or modes)
+        // still short - a band that is done needs nothing more.
+        private FrameworkElement WhatToDo(CertResult r, bool single)
+        {
+            Brush accent = (Brush)FindResource("AccentBrush");
+            var steps = new List<CertStep>();
+            string unitOne = r.States ? "state" : "country";
+            if (r.Qualifies)
+                steps.Add(new CertStep { Text = "You have all you need. Apply to the ARRL for this award." });
+            else
+            {
+                // The parts still short. The Challenge counts points over all its bands, so all of them.
+                var open = r.IsPoints ? r.Parts : r.Parts.Where(p => !p.Done).ToList();
+
+                // 1. The paper cards that are a must.
+                var cards = r.Parts.SelectMany(x => x.CardsToSend).ToList();
+                if (cards.Count > 0)
+                    steps.Add(new CertStep
+                    {
+                        Text = (cards.Count == 1 ? "Send your paper QSL" : "Send your " + cards.Count + " paper QSLs") + " to the ARRL. "
+                               + (cards.Count == 1 ? "It is from a " + unitOne + " that has" : "They are from " + r.Units + " that have")
+                               + " no LoTW confirmation" + (r.States ? "" : " or ARRL grant") + " yet.",
+                        Button = cards.Count == 1 ? "Show this QSL" : "Show these " + cards.Count + " QSLs",
+                        Click = () => ShowCardsToSend(r, cards),
+                    });
+
+                // 2. Worked, but no confirmation yet - and no paper card to send for it.
+                var waitQsos = new List<CertQso>();
+                int waitUnits = 0;
+                foreach (var p in open)
+                {
+                    var carded = new HashSet<int>(p.CardsToSend.Select(r.UnitOf));
+                    var units = new HashSet<int>(p.WorkedNotConfirmed.Where(u => !carded.Contains(u)));
+                    waitUnits += units.Count;
+                    waitQsos.AddRange(p.CountedList.Where(q => units.Contains(r.UnitOf(q))));
+                }
+                if (waitUnits > 0)
+                    steps.Add(new CertStep
+                    {
+                        Text = "You worked " + (waitUnits == 1 ? "1 " + unitOne : waitUnits + " " + r.Units)
+                               + (single ? "" : " on these bands") + " with no LoTW confirmation yet. Ask "
+                               + (waitQsos.Count == 1 ? "that station" : "those stations") + " to confirm on LoTW.",
+                        Button = waitQsos.Count == 1 ? "Show this QSO" : "Show these " + waitQsos.Count + " QSOs",
+                        Click = () => ShowCertList(r, "Waiting for a confirmation", CardRows(r, waitQsos),
+                                                   (waitQsos.Count == 1 ? "1 QSO" : waitQsos.Count + " QSOs") + " waiting for a confirmation",
+                                                   "Worked, but no LoTW confirmation yet. Ask these stations to confirm on LoTW.",
+                                                   "QSOs waiting for a confirmation", waitQsos.Count == 1 ? "1 QSO." : waitQsos.Count + " QSOs.",
+                                                   waitQsos),
+                    });
+
+                // 3. Not worked yet.
+                var notWorked = new List<PaperCardRow>();
+                IEnumerable<int> all = r.States ? Enumerable.Range(1, ArrlCertificates.StateCount) : _activeCodes;
+                string Place(int unit) => (r.States ? ArrlCertificates.StateName(unit) : EntityNameOf(unit)) ?? "";
+                if (r.IsPoints)
+                {
+                    int toWork = r.PointsNeeded - r.Points - r.Parts.Sum(p => p.WorkedNotConfirmed.Count);
+                    if (toWork > 0)
+                        steps.Add(new CertStep { Text = "Work " + toWork + " more " + (toWork == 1 ? unitOne : r.Units)
+                                                        + " on bands where you do not have them yet." });
+                }
+                else
+                {
+                    var perPart = new List<string>();
+                    foreach (var p in open)
+                    {
+                        int toWork = p.Needed - p.Confirmed.Count - p.WorkedNotConfirmed.Count;
+                        if (toWork <= 0) continue;
+                        perPart.Add(toWork + " on " + p.Label);
+                        foreach (int unit in all.Where(u => !p.Qsos.ContainsKey(u)))
+                            notWorked.Add(new PaperCardRow { Place = Place(unit), Band = single ? "" : p.Label });
+                    }
+                    if (perPart.Count > 0)
+                    {
+                        int total = open.Sum(p => Math.Max(0, p.Needed - p.Confirmed.Count - p.WorkedNotConfirmed.Count));
+                        notWorked = notWorked.OrderBy(x => x.Place).ToList();   // stable: the bands stay in order
+                        string listOf = single ? (notWorked.Count == 1 ? "1 " + unitOne : notWorked.Count + " " + r.Units)
+                                               : notWorked.Count + " " + r.Units + " and bands";
+                        steps.Add(new CertStep
+                        {
+                            Text = single ? "Work " + total + " more " + (total == 1 ? unitOne : r.Units) + "."
+                                          : "Work more " + r.Units + ": " + string.Join(", ", perPart) + ".",
+                            Button = "Show the " + notWorked.Count + " not worked",
+                            Click = () => ShowCertList(r, "Not worked yet", notWorked, listOf + " not worked yet",
+                                                       "You have no QSO that counts here with these yet.",
+                                                       "not worked yet", notWorked.Count + (notWorked.Count == 1 ? " line." : " lines."), null),
+                        });
+                    }
+                }
+            }
+
+            var box = new Grid();
+            box.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            box.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            box.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            box.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            var title = new TextBlock { Text = "What to do next", FontSize = 18, FontWeight = FontWeights.Bold, Foreground = accent };
+            Grid.SetColumnSpan(title, 2);
+            box.Children.Add(title);
+            // THE CLUSTER TICK (his idea, 2026-12-08): the countries this certificate still needs get a
+            // green frame in the cluster. Not for WAS (a spot has no state) or Satellite.
+            if (CertificateWatch.CanWatch(r) && !r.Qualifies)
+            {
+                var watch = new CheckBox
+                {
+                    Content = "Alert me in the cluster", FontSize = 16, VerticalAlignment = VerticalAlignment.Center,
+                    IsChecked = CertificateWatch.Ticked(StateLogId).Contains(r.Id),
+                    ToolTip = "A spot of a country this certificate still needs gets a green frame round its callsign in the cluster, and rings",
+                };
+                watch.Checked += (s, e) => { CertificateWatch.SetTicked(StateLogId, r.Id, true); SaveClusterWatch(); };
+                watch.Unchecked += (s, e) => { CertificateWatch.SetTicked(StateLogId, r.Id, false); SaveClusterWatch(); };
+                Grid.SetColumn(watch, 2);
+                box.Children.Add(watch);
+            }
+            for (int i = 0; i < steps.Count; i++)
+            {
+                box.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                int row = i + 1;
+                var num = new TextBlock { Text = (i + 1) + ".", FontWeight = FontWeights.Bold, Margin = new Thickness(0, 8, 8, 0) };
+                var text = new TextBlock { Text = steps[i].Text, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 12, 0),
+                                           VerticalAlignment = VerticalAlignment.Center };
+                Grid.SetRow(num, row); Grid.SetRow(text, row); Grid.SetColumn(text, 1);
+                box.Children.Add(num); box.Children.Add(text);
+                if (steps[i].Button != null)
+                {
+                    var b = new Button
+                    {
+                        Content = steps[i].Button, FontSize = 16, Height = 36, Padding = new Thickness(14, 0, 14, 0),
+                        Margin = new Thickness(0, 6, 0, 0), VerticalAlignment = VerticalAlignment.Center,
+                        ToolTip = "A table you can save to a file",
+                    };
+                    Action click = steps[i].Click;
+                    b.Click += (s, e) => click();
+                    Grid.SetRow(b, row); Grid.SetColumn(b, 2);
+                    box.Children.Add(b);
+                }
+            }
+            return new Border
+            {
+                Child = box, BorderBrush = accent, BorderThickness = new Thickness(1.5), CornerRadius = new CornerRadius(6),
+                Padding = new Thickness(12, 8, 12, 10), Margin = new Thickness(0, 10, 0, 0),
+                HorizontalAlignment = HorizontalAlignment.Left, MaxWidth = 900,
+            };
+        }
+
+        // THE CARDS TO SEND, IN A TABLE (his wish, 2026-12-06), with Save and Log Workshop there.
+        private void ShowCardsToSend(CertResult r, List<CertQso> cards)
+        {
+            List<PaperCardRow> rows = CardRows(r, cards);
+            ShowCertList(r, "Paper cards to send", rows,
+                         (rows.Count == 1 ? "1 paper card" : rows.Count + " paper cards") + " to send to the ARRL",
+                         "No LoTW confirmation" + (r.States ? "" : " or ARRL grant") + " yet, and " + r.Name + " needs them. One card for each line.",
+                         "paper cards to send", rows.Count == 1 ? "1 card." : rows.Count + " cards.", cards);
+        }
+
+        // One table window for every list of the report: the paper cards to send, the QSOs waiting for a
+        // confirmation, the countries not worked yet. Save writes it as a text file; "Show them in Log
+        // Workshop" is there when the lines are QSOs.
+        private void ShowCertList(CertResult r, string what, List<PaperCardRow> rows, string heading, string explain,
+                                  string fileWhat, string countLine, List<CertQso> qsos)
+        {
+            try
+            {
                 PaperCardsWindow win = null;
-                win = new PaperCardsWindow(r.Name, r.States, rows,
-                                           () => SaveCardsToSend(r, rows, win),
-                                           () => OpenConfirmedInWorkshop(cards, r.Name + ", paper cards to send"))
+                win = new PaperCardsWindow(what + " - " + r.Name, r.Name + ": " + heading, explain, r.States, rows,
+                                           () => SaveCertList(r, rows, win, what, fileWhat, explain, countLine),
+                                           qsos == null ? (Action)null : () => OpenConfirmedInWorkshop(qsos, r.Name + ", " + fileWhat))
                       { Owner = this };
                 win.Show();
             }
             catch (Exception swallowed) { Log.Swallow(swallowed); }
         }
 
-        // One line per card - the country, the band and mode, the date and time and the call - so the
+        // One line per QSO - the country, the band and mode, the date and time and the call - so the
         // cards can be found in the box. Sorted by country, then date.
         private List<PaperCardRow> CardRows(CertResult r, List<CertQso> cards)
         {
@@ -1083,8 +1325,9 @@ namespace HolyLogger
             }).OrderBy(x => x.Place).ThenBy(x => x.Date).ThenBy(x => x.Time).ToList();
         }
 
-        // THE CARDS TO SEND, AS A TEXT FILE: to keep, print or take to the card box.
-        private void SaveCardsToSend(CertResult r, List<PaperCardRow> rows, Window owner)
+        // A LIST AS A TEXT FILE: to keep, print or take to the card box.
+        private void SaveCertList(CertResult r, List<PaperCardRow> rows, Window owner, string what, string fileWhat,
+                                  string explain, string countLine)
         {
             owner = owner ?? this;
             try
@@ -1094,15 +1337,15 @@ namespace HolyLogger
                 {
                     Filter = "Text file|*.txt",
                     DefaultExt = "txt",
-                    Title = "Save the list of paper cards to send",
-                    FileName = safe + " - paper cards to send.txt",
+                    Title = "Save the list",
+                    FileName = safe + " - " + fileWhat + ".txt",
                     InitialDirectory = ExportedLogsFolder.Current,
                 };
                 if (save.ShowDialog(owner) != true) return;
-                System.IO.File.WriteAllText(save.FileName, CardsToSendText(r, rows), Encoding.UTF8);
+                System.IO.File.WriteAllText(save.FileName, CertListText(r, rows, fileWhat, explain, countLine), Encoding.UTF8);
                 ExportedLogsFolder.Remember(save.FileName);
 
-                if (HolyMessageBox.ShowConfirm("The list is saved:\n" + save.FileName, "Paper cards to send", HolyMsgType.Info, owner,
+                if (HolyMessageBox.ShowConfirm("The list is saved:\n" + save.FileName, what, HolyMsgType.Info, owner,
                                                yesText: "Open the list", noText: "Close"))
                     System.Diagnostics.Process.Start(save.FileName);
             }
@@ -1110,26 +1353,33 @@ namespace HolyLogger
             {
                 HolyMessageBox.ShowError("The list could not be saved.\n\n" + ex.Message
                                          + "\n\nIf the file is open in another program, close it and try again.",
-                                         "Paper cards to send", owner);
+                                         what, owner);
             }
         }
 
-        private string CardsToSendText(CertResult r, List<PaperCardRow> rows)
+        // The text file: only the columns the list has (a "not worked" list has no dates or calls).
+        private string CertListText(CertResult r, List<PaperCardRow> rows, string fileWhat, string explain, string countLine)
         {
-                int w = Math.Max(r.States ? 5 : 7, rows.Select(x => x.Place.Length).DefaultIfEmpty(0).Max()) + 2;
-                var sb = new StringBuilder();
-                sb.AppendLine(r.Name + " - paper cards to send to the ARRL");
-                sb.AppendLine("Log: " + (TB_LogName?.Text ?? "") + "    Made: " + DateTime.Now.ToString("yyyy-MM-dd"));
-                sb.AppendLine("No LoTW confirmation" + (r.States ? "" : " or ARRL grant") + " yet, and " + r.Name + " needs them. Send these paper QSLs to the ARRL.");
-                sb.AppendLine();
-                string Line(string a, string b, string m, string d, string t, string c)
-                    => a.PadRight(w) + b.PadRight(8) + m.PadRight(9) + d.PadRight(12) + t.PadRight(7) + c;
-                sb.AppendLine(Line(r.States ? "State" : "Country", "Band", "Mode", "Date", "UTC", "Call"));
-                sb.AppendLine(new string('-', w + 8 + 9 + 12 + 7 + 12));
-                foreach (var x in rows) sb.AppendLine(Line(x.Place, x.Band, x.Mode, x.Date, x.Time, x.Call));
-                sb.AppendLine();
-                sb.AppendLine(rows.Count == 1 ? "1 card." : rows.Count + " cards.");
-                return sb.ToString();
+            var cols = new List<(string head, Func<PaperCardRow, string> get)>
+            {
+                (r.States ? "State" : "Country", x => x.Place), ("Band", x => x.Band), ("Mode", x => x.Mode),
+                ("Date", x => x.Date), ("UTC", x => x.Time), ("Call", x => x.Call),
+            };
+            cols = cols.Where((c, i) => i == 0 || rows.Any(x => !string.IsNullOrEmpty(c.get(x)))).ToList();
+            var widths = cols.Select(c => Math.Max(c.head.Length, rows.Select(x => (c.get(x) ?? "").Length).DefaultIfEmpty(0).Max()) + 2).ToList();
+            string Line(Func<int, string> cell) => string.Concat(cols.Select((c, i) => (cell(i) ?? "").PadRight(widths[i]))).TrimEnd();
+
+            var sb = new StringBuilder();
+            sb.AppendLine(r.Name + " - " + fileWhat);
+            sb.AppendLine("Log: " + (TB_LogName?.Text ?? "") + "    Made: " + DateTime.Now.ToString("yyyy-MM-dd"));
+            sb.AppendLine(explain);
+            sb.AppendLine();
+            sb.AppendLine(Line(i => cols[i].head));
+            sb.AppendLine(new string('-', widths.Sum()));
+            foreach (var x in rows) sb.AppendLine(Line(i => cols[i].get(x)));
+            sb.AppendLine();
+            sb.AppendLine(countLine);
+            return sb.ToString();
         }
 
         private static TextBlock Para(string text, Brush fg, double top)
