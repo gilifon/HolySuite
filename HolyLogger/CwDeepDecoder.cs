@@ -89,6 +89,7 @@ namespace HolyLogger
                     Log.Warn("CW AI: " + WeakFileName + " does not fit " + CwDeepNet.WeightsFileName + " - not used");
                     return null;
                 }
+                Log.Warn("CW AI: two networks - " + CwDeepNet.WeightsFileName + " for strong signals, " + WeakFileName + " for weak ones (under " + StrongDb + " dB).");
                 return net;
             }
             catch (Exception swallowed) { Log.Swallow(swallowed); return null; }
