@@ -441,12 +441,14 @@ namespace HolyLogger
             // break stays, before the first letter at or after the Plain letter it stood in front of.
             var grey = new List<Entry>();
             var breaks = new List<KeyValuePair<double, Entry>>();
+            var old = new List<Entry>();
             for (int k = first; k <= last; k++)
             {
                 Entry e = _entries[k];
-                _paragraph.Inlines.Remove(e.Run);
+                old.Add(new Entry { Text = e.Text, T = e.T, Run = e.Run, Break = e.Break, Doubted = e.Doubted });
                 if (e.Break != null)
                 {
+                    // Line breaks come off at once, as before: one may be moved into settled text (MoveToSilence).
                     if (e.Break.Parent != null) _paragraph.Inlines.Remove(e.Break);
                     double at = to;
                     for (int j = k + 1; j <= last; j++) if (!double.IsNaN(_entries[j].T)) { at = _entries[j].T; break; }
@@ -522,11 +524,74 @@ namespace HolyLogger
             }
             if (waiting != null) fresh.Add(waiting);
 
-            Run anchor = first < _entries.Count ? _entries[first].Run : null;
-            foreach (Entry e in fresh)
+            // WHAT READS THE SAME STAYS ON THE SCREEN (his idea, 2026-12-08: "the jump happens only in the line being
+            // printed ... a section of the line remains as it was, so there is no reason to print it again"). Every
+            // letter of the stretch used to be taken off the screen and put back, so the whole row was laid out anew
+            // each time the network caught up. Now every letter and space the network reads the same as Plain - in
+            // the same order, wherever it is in the stretch (the longest run of them in common) - keeps its own Run,
+            // only turned bold as the network's letters are; only what differs comes off or goes in. And his second
+            // case, the same day: a row Plain started on a new line that the network joins to the row above - the
+            // letters that stay the same stay put there too; only the line break and the changed letters move.
+            int nOld = old.Count, nNew = fresh.Count;
+            Func<Entry, Entry, bool> same = (o, f) =>
+                ReferenceEquals(o.Run, f.Run)                                          // a grey letter, kept as it is
+                || (o.Break == null && f.Break == null && !o.Doubted && o.Text == f.Text && double.IsNaN(o.T) == double.IsNaN(f.T));
+            var common = new int[nOld + 1, nNew + 1];
+            for (int i = nOld - 1; i >= 0; i--)
+                for (int j = nNew - 1; j >= 0; j--)
+                    common[i, j] = same(old[i], fresh[j]) ? common[i + 1, j + 1] + 1 : Math.Max(common[i + 1, j], common[i, j + 1]);
+            var oldKept = new bool[nOld];
+            var freshKept = new bool[nNew];
+            for (int i = 0, j = 0; i < nOld && j < nNew; )
             {
-                if (anchor != null) _paragraph.Inlines.InsertBefore(anchor, e.Run); else _paragraph.Inlines.Add(e.Run);
-                if (e.Break != null) _paragraph.Inlines.InsertAfter(e.Run, e.Break);
+                if (same(old[i], fresh[j]) && common[i, j] == common[i + 1, j + 1] + 1)
+                {
+                    oldKept[i] = freshKept[j] = true;
+                    if (!ReferenceEquals(old[i].Run, fresh[j].Run))
+                    {
+                        Run r = old[i].Run;                                    // Plain's letter, the same as the network's
+                        r.Text = fresh[j].Run.Text;
+                        r.FontWeight = fresh[j].Run.FontWeight;
+                        r.ClearValue(TextElement.ForegroundProperty);
+                        r.ClearValue(TextElement.BackgroundProperty);
+                        r.ClearValue(FrameworkContentElement.CursorProperty);
+                        r.ClearValue(FrameworkContentElement.ToolTipProperty);
+                        r.Tag = null;
+                        fresh[j].Run = r;
+                    }
+                    i++; j++;
+                }
+                else if (common[i + 1, j] >= common[i, j + 1]) i++;
+                else j++;
+            }
+            for (int k = 0; k < nOld; k++)
+                if (!oldKept[k] && old[k].Run.Parent != null) _paragraph.Inlines.Remove(old[k].Run);
+
+            // Each new letter goes in just after the one before it (after its line break, if it has one); a new
+            // letter at the very start goes in front of the first kept one, or of the text after the stretch.
+            Run anchor = first < _entries.Count ? _entries[first].Run : null;
+            Inline previous = null;
+            for (int k = 0; k < nNew; k++)
+            {
+                Entry e = fresh[k];
+                if (!freshKept[k])
+                {
+                    if (e.Run.Parent != null) _paragraph.Inlines.Remove(e.Run);     // a grey letter moving along
+                    if (previous != null) _paragraph.Inlines.InsertAfter(previous, e.Run);
+                    else
+                    {
+                        Inline next = anchor;
+                        for (int j = k + 1; j < nNew; j++) if (freshKept[j]) { next = fresh[j].Run; break; }
+                        if (next != null) _paragraph.Inlines.InsertBefore(next, e.Run); else _paragraph.Inlines.Add(e.Run);
+                    }
+                }
+                previous = e.Run;
+                if (e.Break != null)
+                {
+                    if (e.Break.Parent != null) _paragraph.Inlines.Remove(e.Break);
+                    _paragraph.Inlines.InsertAfter(e.Run, e.Break);
+                    previous = e.Break;
+                }
             }
             _entries.InsertRange(first, fresh);
             if (fresh.Count > 0 || last >= first) _changed = true;
@@ -878,7 +943,27 @@ namespace HolyLogger
             _changed = false;
             bool newLetter = _newLetter;
             _newLetter = false;
-            if (newLetter || _box.VerticalOffset + _box.ViewportHeight >= _box.ExtentHeight - 30) _box.ScrollToEnd();
+            if (newLetter || _box.VerticalOffset + _box.ViewportHeight >= _box.ExtentHeight - 30) ScrollToEndInFrame();
+        }
+
+        // THE SCROLL MUST NOT LAY THE TEXT OUT BY ITSELF (2026-12-08, his report for days: "the already printed part
+        // of a line is re-printed", "all lines jump"). RichTextBox.ScrollToEnd lays the whole document out on the
+        // spot - here, inside the 50 ms screen timer. Laying out takes the changed rows' old drawings off the screen
+        // at once, but their new drawings only go to the screen with the next frame. The filter waterfall sends
+        // something to the screen on every frame, so that half-done state went out too: rows already printed were
+        // blank for one to three frames (16-50 ms; longer in his Debug build), then back - on every pass of the
+        // network that changed a row. Found by filming the real window off the screen (Research/CwDecode/tools/
+        // HybridLive.cs: 13-15 blanks in 100 s of a recording at 3x; none without the filter waterfall, and none
+        // with this). The box's own scroller is asked instead: it only notes the wish and scrolls when the next
+        // frame lays the text out, so the old rows leave and the new ones arrive in the same frame.
+        ScrollViewer _scroller;
+
+        void ScrollToEndInFrame()
+        {
+            if (_scroller == null && _box.Template != null)
+                _scroller = _box.Template.FindName("PART_ContentHost", _box) as ScrollViewer;
+            if (_scroller != null) _scroller.ScrollToEnd();
+            else _box.ScrollToEnd();        // not drawn yet: nothing on the screen to go blank
         }
     }
 }
