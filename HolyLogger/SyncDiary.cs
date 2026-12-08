@@ -118,9 +118,16 @@ namespace HolyLogger
                 // computer still has a HolyLogger that cannot read pieces (DiaryPieces)
                 var files = GoogleDrive.ListFolder(uploadLimit ?? TimeSpan.FromSeconds(60));
                 string path = DiaryPath();
-                ISyncDrive drive = closing ? GoogleDrive.DriveUntil(DateTime.UtcNow + uploadLimit.Value) : GoogleDrive.Drive;
-                if (DiaryPieces.Send(drive, files, path, ComputerId(), DiaryGen(),
-                                     () => GoogleDrive.UploadDiary(path, limit)))
+                DateTime until = DateTime.UtcNow + (uploadLimit ?? TimeSpan.Zero);
+                ISyncDrive drive = closing ? GoogleDrive.DriveUntil(until) : GoogleDrive.Drive;
+                // when closing, the whole file gets only the time the pieces left
+                Func<bool> sendWhole = () =>
+                {
+                    TimeSpan left = closing ? until - DateTime.UtcNow : limit;
+                    if (left <= TimeSpan.FromSeconds(1)) { Log.Warn("Google Drive: no time left to send the whole diary while closing."); return false; }
+                    return GoogleDrive.UploadDiary(path, left);
+                };
+                if (DiaryPieces.Send(drive, files, path, ComputerId(), DiaryGen(), sendWhole))
                     ReportContact(null);
             }
             catch (Exception ex)
@@ -1995,8 +2002,6 @@ namespace HolyLogger
         {
             bool sent = false;
             var mine = files.FirstOrDefault(f => f.Name == myId + ".diary");
-            if (mine == null || SomeoneNeedsWhole(files, myId))
-                sent |= sendWhole();   // the whole file, for older versions - and so that there is one to mark
             if (mine != null && !mine.ReadsPieces)
                 drive.SetProps(mine.Id, new Dictionary<string, string> { ["pieces"] = "1" });
 
@@ -2038,6 +2043,11 @@ namespace HolyLogger
                         sent = true;
                     }
             foreach (var f in stale) drive.Delete(f.Id);
+            // THE WHOLE FILE LAST (2026-12-09): for older versions, and so that there is one to mark. It
+            // is big and slow; sent first, it took all of the few seconds the program has when closing,
+            // and the small pieces were never sent (his close waited 11 s on 81 MB, then gave up).
+            if (mine == null || SomeoneNeedsWhole(files, myId))
+                sent |= sendWhole();
             return sent;
         }
 

@@ -22,6 +22,7 @@ namespace HolyLogger.Tests
             readonly Dictionary<string, F> _files = new Dictionary<string, F>();
             int _next;
             public long BytesUp;
+            public readonly List<string> Writes = new List<string>();   // names sent, in order
 
             // BAD INTERNET: a call fails now and then - half of them after Drive already did it (the answer
             // was lost on the way back) - and a file just made is sometimes not listed yet.
@@ -62,6 +63,7 @@ namespace HolyLogger.Tests
                     _files[f.Id] = f;
                     _fresh.Add(f.Id);
                     BytesUp += data.Length;
+                    Writes.Add(name);
                     return f.Id;
                 });
             }
@@ -72,7 +74,7 @@ namespace HolyLogger.Tests
                 return f;
             }
 
-            public void Replace(string fileId, byte[] data) { Maybe(() => { Get(fileId).Data = (byte[])data.Clone(); BytesUp += data.Length; return 0; }); }
+            public void Replace(string fileId, byte[] data) { Maybe(() => { var f = Get(fileId); f.Data = (byte[])data.Clone(); BytesUp += data.Length; Writes.Add(f.Name); return 0; }); }
             public void SetProps(string fileId, IDictionary<string, string> props) { Maybe(() => { foreach (var kv in props) Get(fileId).Props[kv.Key] = kv.Value; return 0; }); }
             public void Delete(string fileId) { Maybe(() => _files.Remove(fileId)); }
 
@@ -268,6 +270,25 @@ namespace HolyLogger.Tests
             Console.WriteLine("      after B updated: A's whole diary up to date on Drive: " + drive.HasWholeFresh(a));
             Same(a, b, c);
             Check.False(drive.HasWholeFresh(a), "nobody older is left: the whole diary is no longer sent");
+        }
+
+        // The small pieces go up BEFORE the big whole file, so that a close with little time still sends them.
+        [Test] public static void Pieces_go_up_before_the_whole_diary()
+        {
+            DiaryPieces.PieceBytes = 509;
+            Older.Clear();
+            var drive = new FakeDrive();
+            Pc a = NewPc("A", 1), b = NewPc("B", 2);
+            Older.Add(b);
+            Settle(drive, a, b);
+            Add(a, a.Main, Enumerable.Range(0, 30).Select(i => Q("ORD" + i)));
+            drive.Writes.Clear();
+            Upload(drive, a);
+            int lastPiece = drive.Writes.FindLastIndex(n => n.EndsWith(".diarypart"));
+            int whole = drive.Writes.IndexOf(a.File);
+            Console.WriteLine("      " + drive.Writes.Count + " files sent; last piece at " + lastPiece + ", whole diary at " + whole);
+            Check.True(lastPiece >= 0 && whole > lastPiece, "the pieces first, the whole diary last");
+            DiaryPieces.PieceBytes = 1024L * 1024;
         }
 
         // An older computer that turns up AFTER the whole diary had stopped going up gets it again, whole
