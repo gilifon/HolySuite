@@ -4934,11 +4934,14 @@ namespace HolyLogger
         }
 
         // incremental=true adds MODSINCE, asking only for what changed since the last check.
+        private bool _qrzCheckOk;   // the last QRZ check finished (the certificates' Check QRZ Updates goes back to them)
+
         private async System.Threading.Tasks.Task RunQrzCheck(bool incremental)
         {
             // QRZ used to miss this case completely: the key's own logbook downloaded happily, every
             // confirmation was then discarded for belonging to another callsign, and the operator was told
             // the check had succeeded.
+            _qrzCheckOk = false;
             if (BlockedAsAnotherStationsLog("QRZ.com")) return;
 
             string since = incremental ? LogState("QrzLastCheck") : string.Empty;
@@ -5134,6 +5137,7 @@ namespace HolyLogger
                         : confirmations.Count;
                 }
                 LogState("QrzLastCheck", stampedAt);
+                _qrzCheckOk = true;
                 qs.Save();
 
                 // Re-read the log so the QSO confirmation flags (which the zone lists use) are live, then

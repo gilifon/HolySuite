@@ -63,6 +63,8 @@ namespace HolyLogger
                     LB_CertProvider.Items.Add(new ListBoxItem { Content = "ARRL", Tag = "ARRL" });
                     // eQSL's eAwards (his request, 2026-12-08), in the same layout as the ARRL's.
                     LB_CertProvider.Items.Add(new ListBoxItem { Content = "eQSL", Tag = EqslCertificates.Provider });
+                    // QRZ's Operating Awards (his request, 2026-12-08), the same way.
+                    LB_CertProvider.Items.Add(new ListBoxItem { Content = "QRZ", Tag = QrzCertificates.Provider });
                     LB_CertProvider.SelectedIndex = 0;   // fires LB_CertProvider_SelectionChanged
                     return;
                 }
@@ -87,6 +89,8 @@ namespace HolyLogger
                 // eQSL's are counted with them, though shown on their own tab: the cluster watch is
                 // saved from all of them at once.
                 _certResults.AddRange(EqslCertificates.Evaluate(qsos, home, _certAgKnown));
+                EnsureEntityTable();
+                _certResults.AddRange(QrzCertificates.Evaluate(qsos, home, _activeCodes));
                 SaveClusterWatch();
                 _certHome = HomeLatLng(home);
                 _certUsaNoState = ArrlCertificates.ConfirmedUsaWithoutState(qsos);
@@ -232,6 +236,11 @@ namespace HolyLogger
                     CqZone = zone,
                     Internet = prop == "INTERNET" || prop == "ECH" || prop == "IRL",
                     MyLocator = q.MyLocator,
+                    Qrz = q.QrzQslRcvd == 1,
+                    Grid = q.DXLocator,
+                    County = q.Cnty,
+                    Call = call,
+                    CountryName = EntityNameOf(code),
                     Repeater = prop == "RPT",
                     ShipOrAir = ArrlCertificates.IsShipOrAircraft(call),
                     Entity = code,
@@ -350,11 +359,11 @@ namespace HolyLogger
             titleRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             var name = new TextBlock { Text = r.Name, FontSize = 22, FontWeight = FontWeights.Bold, Foreground = accent,
                                        VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap };
-            var age = r.IsEqsl ? EqslAge(muted) : LotwAge(accent, muted);
+            var age = r.IsEqsl ? EqslAge(muted) : r.IsQrz ? QrzAge(muted) : LotwAge(accent, muted);
             age.VerticalAlignment = VerticalAlignment.Center;
             age.TextWrapping = TextWrapping.Wrap;
             age.Margin = new Thickness(16, 0, 0, 0);
-            var check = r.IsEqsl ? EqslCheckButton() : LotwCheckButton();
+            var check = r.IsEqsl ? EqslCheckButton() : r.IsQrz ? QrzCheckButton() : LotwCheckButton();
             check.Margin = new Thickness(12, 0, 0, 0);
             check.VerticalAlignment = VerticalAlignment.Center;
             titleRow.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -388,10 +397,10 @@ namespace HolyLogger
             };
             head.Children.Add(titleRow);
             head.Children.Add(Para(r.Rule, muted, 2));
+            // Who can apply: the log cannot tell, so it is said (eQSL's rule 2, QRZ's membership).
+            if (!string.IsNullOrEmpty(r.ApplyNote)) head.Children.Add(Para(r.ApplyNote, muted, 2));
             if (r.IsEqsl)
             {
-                // Who can apply: the log cannot tell, so it is said (eQSL's rule 2).
-                if (!string.IsNullOrEmpty(r.ApplyNote)) head.Children.Add(Para(r.ApplyNote, muted, 2));
                 if (!r.AgKnown)
                 {
                     var agNote = Para("eQSL's list of stations with Authenticity Guaranteed is not downloaded yet, so every eQSL is counted here. "
@@ -432,9 +441,9 @@ namespace HolyLogger
             bool single = r.Parts.Count == 1 && !r.IsPoints;
             string answer;
             if (r.IsPoints)
-                answer = r.Qualifies ? "You qualify: " + r.Points.ToString("N0") + " points."
+                answer = r.Qualifies ? "You qualify: " + r.Points.ToString("N0") + " " + r.PointsWord + "."
                                      : "Not yet: " + r.Points.ToString("N0") + " of " + r.PointsNeeded.ToString("N0")
-                                       + " points, " + (r.PointsNeeded - r.Points).ToString("N0") + " more needed.";
+                                       + " " + r.PointsWord + ", " + (r.PointsNeeded - r.Points).ToString("N0") + " more needed.";
             else if (single)
             {
                 var one = r.Parts[0];
@@ -478,7 +487,7 @@ namespace HolyLogger
                           () => OpenConfirmedInWorkshop(one.ConfirmedList, r.Name + ", confirmed"));
             }
             else if (r.IsPoints)
-                bar = Bar(r.Points, r.Parts.Sum(x => x.WorkedNotConfirmed.Count), r.PointsNeeded, "points",
+                bar = Bar(r.Points, r.Parts.Sum(x => x.WorkedNotConfirmed.Count), r.PointsNeeded, r.PointsWord,
                           () => OpenConfirmedInWorkshop(r.Parts.SelectMany(x => x.ConfirmedList), r.Name + ", confirmed"));
 
             if (bar != null) head.Children.Add(bar);
@@ -812,7 +821,7 @@ namespace HolyLogger
             if (r.Unit == CertUnit.Country)
                 CertTable.Columns.Add(new DataGridTemplateColumn { Header = "", CellTemplate = FlagTemplate(), CanUserSort = false, Width = 34 });
             // Zones go by number, 1 to 40, not by their names' letters.
-            string nameSort = r.Unit == CertUnit.Zone ? "Code" : "Country";
+            string nameSort = r.Unit == CertUnit.Zone || r.Unit == CertUnit.Day ? "Code" : "Country";
             DataGridColumn nameCol;
             if (single)
                 CertTable.Columns.Add(nameCol = new DataGridTextColumn { Header = r.UnitHeader, Binding = new System.Windows.Data.Binding("Country"),
@@ -1260,10 +1269,62 @@ namespace HolyLogger
             return get;
         }
 
+        // ---- the same two for QRZ ----
+
+        // How old the QRZ confirmations are: the day of the last QRZ check ("QrzLastCheck", yyyy-MM-dd).
+        private TextBlock QrzAge(Brush muted)
+        {
+            string stamp = LogState("QrzLastCheck");
+            DateTime when = DateTime.MinValue;
+            bool known = stamp.Length >= 10
+                         && DateTime.TryParseExact(stamp.Substring(0, 10), "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture,
+                                                   System.Globalization.DateTimeStyles.None, out when);
+            int days = known ? Math.Max(0, (int)(DateTime.UtcNow.Date - when.Date).TotalDays) : -1;
+            bool old = !known || days > LotwOldDays;
+            string text = !known ? "Your QRZ confirmations were never downloaded into this log."
+                        : "QRZ confirmations last downloaded " + (days == 0 ? "today" : days == 1 ? "yesterday" : days + " days ago")
+                          + " (" + when.ToString("yyyy-MM-dd") + ").";
+            var line = Para(text, old ? CertAmber : muted, 0);
+            line.TextAlignment = TextAlignment.Right;
+            if (old) line.FontWeight = FontWeights.Bold;
+            return line;
+        }
+
+        // The QRZ folder's own check, in every QRZ report: it opens the QRZ folder, downloads the QRZ
+        // confirmations there, and comes back to the report when done.
+        private Button QrzCheckButton()
+        {
+            var get = new Button
+            {
+                Content = "Check QRZ Updates", FontSize = 16, Height = 36, Padding = new Thickness(14, 0, 14, 0),
+                HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top,
+                Foreground = Brushes.White, Background = CertGreen, BorderBrush = CertGreen,
+                ToolTip = "Opens the QRZ folder and downloads your QRZ confirmations",
+            };
+            get.Click += (s, e) =>
+            {
+                var qrz = LB_Source.Items.Cast<ListBoxItem>().FirstOrDefault(i => Equals(i.Tag, ConfSource.Qrz));
+                if (qrz == null) return;
+                LB_Source.SelectedItem = qrz;
+                Dispatcher.BeginInvoke(new Action(async () =>
+                {
+                    try { await RunQrzCheck(incremental: false); }
+                    catch (Exception swallowed) { Log.Swallow(swallowed); return; }
+                    if (!_qrzCheckOk) return;   // a stopped or failed check stays in the QRZ folder, where its message is
+                    var potential = LB_Source.Items.Cast<ListBoxItem>().FirstOrDefault(i => Equals(i.Tag, ConfSource.Potential));
+                    if (potential != null) LB_Source.SelectedItem = potential;
+                }), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+            };
+            return get;
+        }
+
         // ---- the rows: countries, states, continents or zones ----
 
         private IEnumerable<int> AllUnits(CertResult r)
         {
+            if (r.AllowedUnits != null) return r.AllowedUnits;
+            // Counties, stations, grid squares, QSOs and days have no list of all: only the worked ones.
+            if (r.UnitNames != null) return Enumerable.Empty<int>();
             switch (r.Unit)
             {
                 case CertUnit.State: return Enumerable.Range(1, ArrlCertificates.StateCount);
@@ -1275,6 +1336,7 @@ namespace HolyLogger
 
         private string UnitName(CertResult r, int unit)
         {
+            if (r.UnitNames != null) return r.UnitNames.TryGetValue(unit, out string own) ? own : "";
             switch (r.Unit)
             {
                 case CertUnit.State: return ArrlCertificates.StateName(unit);
@@ -1312,6 +1374,7 @@ namespace HolyLogger
             string countsHere = r.IsEqsl ? " that counts" : "";
             if (r.Qualifies)
                 steps.Add(new CertStep { Text = r.IsEqsl ? "You have all you need. Apply for this award on eQSL, under My Awards."
+                                              : r.IsQrz ? "You have all you need. Apply for this award in your QRZ Logbook, under Awards."
                                                          : "You have all you need. Apply to the ARRL for this award." });
             else
             {
@@ -1391,7 +1454,8 @@ namespace HolyLogger
                         {
                             Text = single ? "Work " + total + " more " + (total == 1 ? unitOne : r.Units) + "."
                                           : "Work more " + r.Units + ": " + string.Join(", ", perPart) + ".",
-                            Button = "Show the " + notWorked.Count + " not worked",
+                            // Grid squares, counties, QSOs ... have no list of the ones not worked.
+                            Button = notWorked.Count == 0 ? null : "Show the " + notWorked.Count + " not worked",
                             Click = () => ShowCertList(r, "Not worked yet", notWorked, listOf + " not worked yet",
                                                        "You have no QSO that counts here with these yet.",
                                                        "not worked yet", notWorked.Count + (notWorked.Count == 1 ? " line." : " lines."), null),

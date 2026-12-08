@@ -104,7 +104,7 @@ namespace HolyLogger
                     }
                     else
                         foreach (int code in all)
-                            if (!p.Confirmed.Contains(code))
+                            if (!p.Confirmed.Contains(code) && (r.AllowedUnits == null || r.AllowedUnits.Contains(code)))
                             {
                                 string key = keyOf(code);
                                 if (key != null) need.Countries.Add(key);

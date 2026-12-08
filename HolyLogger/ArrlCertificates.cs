@@ -96,12 +96,19 @@ namespace HolyLogger
         public int CqZone;            // 1-40; 0 = not known
         public bool Internet;         // made over the Internet (EchoLink, IRLP...): not for the ARRL
         public string MyLocator;      // where the QSO was made from (WAS: within 50 miles)
+        // For the QRZ awards (QrzCertificates).
+        public bool Qrz;              // confirmed by the QRZ Logbook
+        public string Grid;           // the other station's grid locator
+        public string County;         // ADIF CNTY, "ST,Name"
+        public string Call;           // the other station's callsign
+        public string CountryName;    // the other station's country, for the notes
     }
 
     public enum CertModeGroup { Phone, Cw, Digital, Other }
 
-    // What a certificate counts: countries, US states, continents or CQ zones.
-    public enum CertUnit { Country, State, Continent, Zone }
+    // What a certificate counts: countries, US states, continents or CQ zones. The QRZ awards also
+    // count US counties, US stations (once per band), grid squares, QSOs and days.
+    public enum CertUnit { Country, State, Continent, Zone, County, Station, Grid, Qso, Day }
 
     // One band or mode of a certificate. A plain certificate has one part; 5-Band DXCC has five.
     public sealed class CertPart
@@ -161,6 +168,15 @@ namespace HolyLogger
         public string Rule;                 // one plain sentence: what it takes
         public List<CertPart> Parts = new List<CertPart>();
         public int PointsNeeded;            // the Challenge counts band-points, not parts
+        public string PointsWord = "points";   // QRZ calls them "credits"
+        // ROWS OF THEIR OWN (the QRZ awards' counties, stations, grid squares, QSOs, days): each counted
+        // QSO's row number, and each row's name. Null for countries, states, continents and zones.
+        public Dictionary<CertQso, int> UnitKeys;
+        public Dictionary<int, string> UnitNames;
+        // The rows a certificate can have, where not every country (or every continent) can count:
+        // QRZ's Master of Radio Communications (one continent's countries), World Continents (not
+        // Antarctica). Null = all of them.
+        public HashSet<int> AllowedUnits;
         public bool Qualifies;
         public List<string> Notes = new List<string>();   // what was left out, and why
         public string Family = "DXCC";      // "DXCC" or "WAS": the heading it is listed under
@@ -171,29 +187,44 @@ namespace HolyLogger
         // WAS: the rows are the 50 states, not countries.
         public bool States { get => Unit == CertUnit.State; set => Unit = value ? CertUnit.State : CertUnit.Country; }
         public bool IsEqsl => Provider == EqslCertificates.Provider;
-        public string Confirmer => IsEqsl ? "eQSL" : "LoTW";
+        public bool IsQrz => Provider == QrzCertificates.Provider;
+        public string Confirmer => IsEqsl ? "eQSL" : IsQrz ? "QRZ" : "LoTW";
         public bool AgKnown = true;         // eQSL: the AG list was there to check against
         public int NotAgUnits;              // eQSL: units confirmed only by stations without AG
         public string ApplyNote;            // eQSL: who can apply, as the award's page says
         public bool LotwOnly;               // paper cards do not count here at all
         // The paper-card column: the ARRL's awards that take cards.
-        public bool ShowsPaper => !IsEqsl && !LotwOnly;
+        public bool ShowsPaper => Provider == "ARRL" && !LotwOnly;
         public bool Satellite;              // through satellites only (no cluster alert for these)
         // DELETED COUNTRIES (his rule, 2026-12-06): where the award takes them, the report says how many
         // of the confirmed countries are deleted ones; where it does not, it says none was counted.
         public bool TakesDeleted;           // false for 5-Band, 10-Band, Challenge, Trident - and for WAS (no countries)
         public int DeletedConfirmed;        // confirmed deleted countries, summed over the parts
 
-        public string Units => Unit == CertUnit.State ? "states" : Unit == CertUnit.Continent ? "continents"
-                             : Unit == CertUnit.Zone ? "zones" : "countries";
-        public string UnitOne => Unit == CertUnit.State ? "state" : Unit == CertUnit.Continent ? "continent"
-                               : Unit == CertUnit.Zone ? "zone" : "country";
-        public string UnitHeader => Unit == CertUnit.State ? "State" : Unit == CertUnit.Continent ? "Continent"
-                                  : Unit == CertUnit.Zone ? "CQ zone" : "Country";
+        public string Units => Pick("states", "continents", "zones", "counties", "stations", "grid squares", "QSOs", "days", "countries");
+        public string UnitOne => Pick("state", "continent", "zone", "county", "station", "grid square", "QSO", "day", "country");
+        public string UnitHeader => Pick("State", "Continent", "CQ zone", "County", "Station and band", "Grid square", "QSO", "Day", "Country");
+        private string Pick(string state, string continent, string zone, string county, string station, string grid,
+                            string qso, string day, string country)
+        {
+            switch (Unit)
+            {
+                case CertUnit.State: return state;
+                case CertUnit.Continent: return continent;
+                case CertUnit.Zone: return zone;
+                case CertUnit.County: return county;
+                case CertUnit.Station: return station;
+                case CertUnit.Grid: return grid;
+                case CertUnit.Qso: return qso;
+                case CertUnit.Day: return day;
+                default: return country;
+            }
+        }
         // What one QSO counts as here: its state's number (1-50) for WAS, its DXCC country otherwise.
         // eQSL: its continent (1-7) or its CQ zone (1-40) too.
         public int UnitOf(CertQso q)
         {
+            if (UnitKeys != null) return q != null && UnitKeys.TryGetValue(q, out int key) ? key : 0;
             switch (Unit)
             {
                 case CertUnit.State: return ArrlCertificates.StateIndex(q);
@@ -525,11 +556,11 @@ namespace HolyLogger
             return Specs().Select(s => Evaluate(s, all, homeName, currentCountries, place, main)).ToList();
         }
 
-        private enum Place { Near, Far, NotKnown }
+        internal enum Place { Near, Far, NotKnown }
 
         // WAS RULE 4: where each QSO was made, against the log's main place (see the top).
         public const double WasRadiusKm = 35;
-        private static Dictionary<CertQso, Place> WasPlaces(List<CertQso> qsos, out string main)
+        internal static Dictionary<CertQso, Place> WasPlaces(List<CertQso> qsos, out string main)
         {
             var known = qsos.Select(q => (q.MyLocator ?? "").Trim().ToUpperInvariant())
                             .Where(l => l.Length >= 6 && HolyParser.MaidenheadLocator.IsValidLocator(l)).ToList();
