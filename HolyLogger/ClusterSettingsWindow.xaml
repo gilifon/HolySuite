@@ -64,7 +64,7 @@
                 <StackPanel Orientation="Horizontal" Margin="0,4">
                     <CheckBox x:Name="CBX_NewCountrySound" VerticalAlignment="Center" FontSize="16"
                               Checked="Setting_Changed" Unchecked="Setting_Changed">
-                        <TextBlock Text="New-country spot" VerticalAlignment="Center" Width="170" FontSize="16"/>
+                        <TextBlock Text="New-entity spot" VerticalAlignment="Center" Width="170" FontSize="16"/>
                     </CheckBox>
                     <ComboBox x:Name="CB_NewCountrySound" Width="200" Margin="8,0,0,0" VerticalAlignment="Center" FontSize="16"
                               IsEnabled="{Binding ElementName=CBX_NewCountrySound, Path=IsChecked}"

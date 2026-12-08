@@ -75,7 +75,7 @@ namespace HolyLogger
                 HorizontalAlignment = HorizontalAlignment.Left,
                 VerticalAlignment = VerticalAlignment.Top
             };
-            newCountryRow.Children.Add(BuildClusterLegendItem(Brushes.Red, "New Country", false, new Thickness(0, 0, 0, 0)));
+            newCountryRow.Children.Add(BuildClusterLegendItem(Brushes.Red, "New Entity", false, new Thickness(0, 0, 0, 0)));
             newCountryRow.Children.Add(newCountryCountText);
             legendPanel.Children.Add(newCountryRow);
 
@@ -106,7 +106,7 @@ namespace HolyLogger
             // Slightly tighter gaps (3 instead of 5) on the remaining lines so the new line barely moves
             // anything below the legend.
             legendPanel.Children.Add(BuildClusterLegendItem(new SolidColorBrush(Color.FromRgb(0x00, 0x7A, 0xCC)), "Worked Before", false, new Thickness(0, 2, 0, 0)));
-            legendPanel.Children.Add(BuildClusterLegendItem(ThemeManager.Brush("TextBrush"), "Worked Country", false, new Thickness(0, 2, 0, 0)));
+            legendPanel.Children.Add(BuildClusterLegendItem(ThemeManager.Brush("TextBrush"), "Worked Entity", false, new Thickness(0, 2, 0, 0)));
 
             var onMyFreqLegend = BuildClusterLegendItem(new SolidColorBrush(Color.FromRgb(0x90, 0xEE, 0x90)), "On My Radio Freq", true, new Thickness(0, 2, 0, 0));
             onMyFreqLegend.HorizontalAlignment = HorizontalAlignment.Left;
@@ -326,7 +326,7 @@ namespace HolyLogger
                 // the "New Country" text, so the gap to Worked Before matches the others (5px).
                 Margin = new Thickness(0, 8, 0, -6)
             };
-            row.Children.Add(BuildClusterLegendItem(Brushes.Red, "New Country", false, new Thickness(0, 0, 6, 0)));
+            row.Children.Add(BuildClusterLegendItem(Brushes.Red, "New Entity", false, new Thickness(0, 0, 6, 0)));
 
             var countText = new TextBlock
             {
@@ -381,7 +381,7 @@ namespace HolyLogger
             };
             itemPanel.Children.Add(itemText);
 
-            if (string.Equals(text, "New Country", StringComparison.Ordinal))
+            if (string.Equals(text, "New Entity", StringComparison.Ordinal))
             {
                 clusterNewCountryLegendText = itemText;
             }
@@ -392,17 +392,17 @@ namespace HolyLogger
             // than being spread over five call sites.
             switch (text)
             {
-                case "New Country":
-                    itemPanel.ToolTip = "Red: a country you have never worked.";
+                case "New Entity":
+                    itemPanel.ToolTip = "Red: an entity you have never worked.";
                     break;
                 case "Unconfirmed":
-                    itemPanel.ToolTip = "Orange: you have worked the country, but nobody has confirmed it.";
+                    itemPanel.ToolTip = "Orange: you have worked the entity, but nobody has confirmed it.";
                     break;
                 case "Worked Before":
                     itemPanel.ToolTip = "Blue: you have worked this callsign before.";
                     break;
-                case "Worked Country":
-                    itemPanel.ToolTip = "Plain text: the country is worked and confirmed.";
+                case "Worked Entity":
+                    itemPanel.ToolTip = "Plain text: the entity is worked and confirmed.";
                     break;
                 case "On My Radio Freq":
                     itemPanel.ToolTip = "Green background: the spot is on the frequency your radio is tuned to now.";

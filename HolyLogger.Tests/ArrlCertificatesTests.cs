@@ -35,14 +35,14 @@ namespace HolyLogger.Tests
             var top = ArrlCertificates.Evaluate(qsos, "Israel", 340).Single(r => r.Id == "HR1-MIXED");
             Check.False(top.Qualifies, "#1 needs all 340");
             Check.Equal(340, top.Parts[0].Needed, "#1 target");
-            Check.True(top.Rule.Contains("All 340 current countries"), "rule names the number: " + top.Rule);
+            Check.True(top.Rule.Contains("All 340 current entities"), "rule names the number: " + top.Rule);
 
             var short1 = Countries(330);
             short1.Add(Q(900, deleted: true));                                 // a deleted country does not help
             var hr = ArrlCertificates.Evaluate(short1, "Israel", 340).Single(r => r.Id == "HR-MIXED");
             Check.False(hr.Qualifies, "330 current + 1 deleted is not the Honor Roll");
             Check.Equal(331, hr.Parts[0].Needed, "Honor Roll target");
-            Check.True(hr.Rule.StartsWith("331 current countries"), "rule: " + hr.Rule);
+            Check.True(hr.Rule.StartsWith("331 current entities"), "rule: " + hr.Rule);
             Check.False(hr.TakesDeleted, "no deleted countries for the Honor Roll");
 
             Check.Equal(332, ArrlCertificates.Evaluate(qsos, "Israel", 341).Single(r => r.Id == "HR-MIXED").Parts[0].Needed,
@@ -205,7 +205,7 @@ namespace HolyLogger.Tests
             qsos[0].FromHome = false;
             var r = Get(qsos, "DXCC-MIXED");
             Check.False(r.Qualifies, "one QSO from abroad");
-            Check.True(r.Notes.Any(n => n.Contains("another country") && n.Contains("Israel")), "the report says why");
+            Check.True(r.Notes.Any(n => n.Contains("another entity") && n.Contains("Israel")), "the report says why");
         }
 
         [Test] public static void Deleted_countries_count_for_Mixed_but_not_for_5_Band()

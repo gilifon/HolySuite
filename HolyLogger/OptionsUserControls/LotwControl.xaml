@@ -35,7 +35,7 @@
         <TextBlock Text="LoTW Web Login" FontSize="16" FontWeight="SemiBold"
                    Margin="2,8,0,2"/>
         <TextBlock Margin="2,0,8,4" TextWrapping="Wrap" FontSize="16" Foreground="#555555"
-                   Text="This is your LoTW website login (lotw.arrl.org) — NOT the TQSL certificate password below. Needed to download your confirmed QSOs (used for the Statistics 'Confirmed countries' highlight and to fill missing Band / Mode). Uploads do not use this login."/>
+                   Text="This is your LoTW website login (lotw.arrl.org) — NOT the TQSL certificate password below. Needed to download your confirmed QSOs (used for the Statistics 'Confirmed entities' highlight and to fill missing Band / Mode). Uploads do not use this login."/>
 
         <Grid Margin="0,2,0,0" HorizontalAlignment="Left">
             <Grid.ColumnDefinitions>

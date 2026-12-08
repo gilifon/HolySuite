@@ -1102,7 +1102,7 @@ namespace HolyLogger
             Put(tbl, 1, 2, 1, 1, MkCell("CW", headerBg, gridLine, bold: true));
             Put(tbl, 1, 3, 1, 1, MkCell("DIGI", headerBg, gridLine, bold: true));
             Put(tbl, 1, 4, 1, 1, MkCell("FM", headerBg, gridLine, bold: true));
-            Put(tbl, 1, 5, 1, 1, VL(MkCell("countries", headerBg, gridLine, bold: true)));
+            Put(tbl, 1, 5, 1, 1, VL(MkCell("entities", headerBg, gridLine, bold: true)));
 
             void BandRow(string label, int r, Brush bg, bool topLine)
             {
@@ -1140,7 +1140,7 @@ namespace HolyLogger
             ApplyUniqueTile();
 
             if (TB_CountryPivotHeader != null)
-                TB_CountryPivotHeader.Text = "Countries by Bands & Mode — " + LeftSourceTitle()
+                TB_CountryPivotHeader.Text = "Entities by Bands & Mode — " + LeftSourceTitle()
                                              + "\n(" + grand.Count.ToString("N0") + ")";
 
             // An empty table is not a fault - it means that service has confirmed nothing in this log -
@@ -1148,7 +1148,7 @@ namespace HolyLogger
             if (TB_CountryPivotNote != null)
                 TB_CountryPivotNote.Text = grand.Count == 0
                     ? "Nothing is marked as confirmed by " + SourceTitle(_source) + " in this log, so there is nothing to count yet."
-                    : "A country counts once in every cell it belongs to, so the rows and columns do not add up to the total — one country worked on two bands is still one country.";
+                    : "An entity counts once in every cell it belongs to, so the rows and columns do not add up to the total — one entity worked on two bands is still one entity.";
         }
 
         // WHAT the left-hand table counts. The source strip opposite says WHICH SOURCE; this one says
@@ -1261,7 +1261,7 @@ namespace HolyLogger
             // opposite are measured against the 340 that exist today and leave the deleted out. Two honest
             // numbers, and the sum between them never worked (326 confirmed + 2 unconfirmed against 331
             // here). Saying "incl. deleted" is what makes 331 = 326 + 5 readable instead of a puzzle.
-            TB_UniqueCallsLabel.Text = qso ? "Unique Calls" : "Countries";
+            TB_UniqueCallsLabel.Text = qso ? "Unique Calls" : "Entities";
             TB_UniqueCalls.Text = qso ? _uniqueCallsText : _countryCountText;
 
             // The tile is a FIXED width on both folders, so the left page - and the source folders beyond
@@ -1354,7 +1354,7 @@ namespace HolyLogger
             // The CURRENT entities only, so this header, the table under it and the tile above it are one
             // number - the same 326 that "326 / 340" prints. It used to count deleted entities too, and a
             // header reading 333 sat directly beneath a tile reading 326.
-            TB_WorkedHeader.Text = $"Worked Active Countries ({_workedList.Count(c => !c.IsDeletedEntity)})";
+            TB_WorkedHeader.Text = $"Worked Active Entities ({_workedList.Count(c => !c.IsDeletedEntity)})";
 
             // The Missing list is source-aware, so it is built in its own method that the folder switch
             // also calls. The tiles are set by ApplyConfirmedHighlight from the same _missingList.
@@ -1404,7 +1404,7 @@ namespace HolyLogger
                 })
                 .ToList();
 
-            TB_MissingHeader.Text = $"Missing Countries\n({_missingList.Count})";
+            TB_MissingHeader.Text = $"Missing Entities\n({_missingList.Count})";
             ApplyMissingSort();
         }
 
@@ -1476,7 +1476,7 @@ namespace HolyLogger
             if (rows.Count == 0)
             {
                 HolyMessageBox.Show(
-                    "Every current DXCC country in this log is confirmed here.\n\nNothing left to chase.",
+                    "Every current DXCC entity in this log is confirmed here.\n\nNothing left to chase.",
                     SourceName, HolyMsgType.Info, this);
                 return;
             }
@@ -1494,7 +1494,7 @@ namespace HolyLogger
             };
             grid.ColumnHeaderStyle = MainWindow.BuildLogTableHeaderStyle();
             ScrollViewer.SetVerticalScrollBarVisibility(grid, ScrollBarVisibility.Auto);
-            grid.Columns.Add(new DataGridTextColumn { Header = "Country", Binding = new System.Windows.Data.Binding("Name"), Width = new DataGridLength(1, DataGridLengthUnitType.Star) });
+            grid.Columns.Add(new DataGridTextColumn { Header = "Entity", Binding = new System.Windows.Data.Binding("Name"), Width = new DataGridLength(1, DataGridLengthUnitType.Star) });
             // THE ENTITY NUMBER, in the header the rest of the program already uses for it: "Country"
             // over "Code", 12pt on a 12.5px line with 3px of negative margin top and bottom. The margin
             // gives back the header style's padding, so the two lines have the whole bar to live in and
@@ -1504,7 +1504,7 @@ namespace HolyLogger
             {
                 Header = new TextBlock
                 {
-                    Text = "Country\nCode",
+                    Text = "Entity\nCode",
                     FontSize = 12,
                     FontWeight = FontWeights.Bold,
                     LineHeight = 12.5,
@@ -1551,7 +1551,7 @@ namespace HolyLogger
                            : "not confirmed by " + SourceName;
             var explain = new TextBlock
             {
-                Text = $"These countries are {notWhat}. The last column shows where else they are confirmed.",
+                Text = $"These entities are {notWhat}. The last column shows where else they are confirmed.",
                 FontSize = 16,
                 TextWrapping = TextWrapping.Wrap,
                 Margin = new Thickness(0, 0, 0, 8),
@@ -1770,7 +1770,7 @@ namespace HolyLogger
             // "Confirmed by" can read "LoTW, Paper QSL, ARRL credit" and was cut to "LoTW, Paper QSL, ARR",
             // and Country - the whole point of the table - was squeezed to a single letter. Auto measures
             // the header AND the cells, so nothing is cut and nothing is padded out either.
-            grid.Columns.Add(new DataGridTextColumn { Header = "Country", Binding = new System.Windows.Data.Binding("Name"), Width = DataGridLength.Auto, MinWidth = 140 });
+            grid.Columns.Add(new DataGridTextColumn { Header = "Entity", Binding = new System.Windows.Data.Binding("Name"), Width = DataGridLength.Auto, MinWidth = 140 });
             // The ARRL entity number - the same number LoTW puts in a confirmation's DXCC field, and the
             // one that identifies the entity when its NAME has been written three different ways over
             // fifty years. Blank when the log has nothing but our own internal id for it.
@@ -1784,7 +1784,7 @@ namespace HolyLogger
             {
                 Header = new TextBlock
                 {
-                    Text = "Country\nCode",
+                    Text = "Entity\nCode",
                     FontSize = 12,
                     FontWeight = FontWeights.Bold,
                     LineHeight = 12.5,
@@ -2774,12 +2774,12 @@ namespace HolyLogger
                 // "Active", like the two tiles beside it and the one on every confirmation folder. The
                 // number counts only entities that still exist, and the label now says so rather than
                 // leaving the reader to work out why it is not the log's whole country total.
-                TB_WorkedTileLabel.Text = "Worked Active Countries";
+                TB_WorkedTileLabel.Text = "Worked Active Entities";
                 // Set here too, or the confirmation folders' tooltip ("...but this source has not
                 // confirmed") stays attached to a tile that no longer means that after a folder switch.
-                TB_WorkedTileLabel.ToolTip = "Countries that still exist as DXCC entities and appear in this log";
+                TB_WorkedTileLabel.ToolTip = "Entities that are still on the DXCC list and appear in this log";
                 TB_UniqueCountries.Text = $"{workedActive} / {totalDxcc}";
-                TB_MissingTileLabel.Text = "Missing Active Countries";
+                TB_MissingTileLabel.Text = "Missing Active Entities";
                 SetMissingTile(missingCount, totalDxcc);
 
                 // The deleted entities this log has worked, stated plainly - the Worked folder had no line
@@ -2821,16 +2821,16 @@ namespace HolyLogger
                 // the source name is dropped here because the folder tab (and status line) already show it.
                 // The ARRL folder says "granted": what it counts is credit the ARRL has granted.
                 bool granted = _source == ConfSource.Award;
-                TB_ConfirmedTileLabel.Text = granted ? "Granted Active Countries" : "Confirmed Active Countries";
+                TB_ConfirmedTileLabel.Text = granted ? "Granted Active Entities" : "Confirmed Active Entities";
                 // Two lines, because the label area is a fixed 44px shared by all three tiles: the full
                 // sentence needed three and the first one was cut off. The tooltip carries the long form.
                 // "Countries" spelled out, like the two tiles beside it; the labels are 180 wide so
                 // "Worked Active Countries," fits on the first line and the rest on the second.
-                TB_WorkedTileLabel.Text = granted ? "Worked Active Countries, not granted" : "Worked Active Countries, not confirmed";
+                TB_WorkedTileLabel.Text = granted ? "Worked Active Entities, not granted" : "Worked Active Entities, not confirmed";
                 TB_WorkedTileLabel.ToolTip = granted
-                    ? "Countries that still exist as DXCC entities, which you have worked but the ARRL has not granted"
-                    : "Countries that still exist as DXCC entities, which you have worked but this source has not confirmed";
-                TB_MissingTileLabel.Text = "Missing Active Countries";
+                    ? "Entities that are still on the DXCC list, which you have worked but the ARRL has not granted"
+                    : "Entities that are still on the DXCC list, which you have worked but this source has not confirmed";
+                TB_MissingTileLabel.Text = "Missing Active Entities";
                 TB_ConfirmedDxcc.Text = $"{confirmedActive} / {totalDxcc}";
                 // ACTIVE only, like the two tiles beside it. It used to be worked-minus-confirmed over
                 // every entity, deleted ones included, so a deleted entity confirmed somewhere else (this
@@ -2850,7 +2850,7 @@ namespace HolyLogger
                 if (clickable) TB_UniqueCountries.MouseLeftButtonUp += WorkedNotConfirmedTile_MouseUp;
                 TB_UniqueCountries.Cursor = clickable ? System.Windows.Input.Cursors.Hand : null;
                 TB_UniqueCountries.TextDecorations = clickable ? System.Windows.TextDecorations.Underline : null;
-                TB_UniqueCountries.ToolTip = clickable ? "Click to see which countries, and what confirms them" : null;
+                TB_UniqueCountries.ToolTip = clickable ? "Click to see which entities, and what confirms them" : null;
                 SetMissingTile(missingCount, totalDxcc);
             }
 
@@ -3133,7 +3133,7 @@ namespace HolyLogger
                 HolyMessageBox.Show(
                     granted == null
                         ? "There is no list from the ARRL yet.\n\nPress \"Get All ARRL Granted DXCC\" to get it."
-                        : "Your last download kept only the countries, not the QSOs.\n\nPress \"Get All ARRL Granted DXCC\" once more to get the list.",
+                        : "Your last download kept only the entities, not the QSOs.\n\nPress \"Get All ARRL Granted DXCC\" once more to get the list.",
                     "ARRL Granted DXCC", HolyMsgType.Info, this);
                 return;
             }
@@ -3209,7 +3209,7 @@ namespace HolyLogger
                 img.SetValue(Image.WidthProperty, 24.0);
                 img.SetValue(Image.HeightProperty, 16.0);
                 grid.Columns.Add(new DataGridTemplateColumn { Header = "", Width = 34, CanUserSort = false, CellTemplate = new DataTemplate { VisualTree = img } });
-                col($"Country ({countries:N0})", "Country", 280);
+                col($"Entity ({countries:N0})", "Country", 280);
                 col("Credit", "Credit", new DataGridLength(1, DataGridLengthUnitType.Star));
 
                 // THE SORTING TRIANGLE is written into the header text (as in the Statistics tables), so it
@@ -3225,14 +3225,14 @@ namespace HolyLogger
                 view.SortDescriptions.Add(new System.ComponentModel.SortDescription("Date", System.ComponentModel.ListSortDirection.Ascending));
                 view.SortDescriptions.Add(new System.ComponentModel.SortDescription("Time", System.ComponentModel.ListSortDirection.Ascending));
                 grid.ItemsSource = view;
-                baseHeader.Keys.First(c => baseHeader[c].StartsWith("Country")).SortDirection = System.ComponentModel.ListSortDirection.Ascending;
+                baseHeader.Keys.First(c => baseHeader[c].StartsWith("Entity")).SortDirection = System.ComponentModel.ListSortDirection.Ascending;
                 showArrows();
                 // The grid sets the new direction after this event, so the headers are redrawn just after.
                 grid.Sorting += (s, ev) => grid.Dispatcher.BeginInvoke(showArrows, System.Windows.Threading.DispatcherPriority.Background);
 
                 var brush = new SolidColorBrush(color);
                 var panel = new DockPanel { Background = brush };
-                var line = new TextBlock { Text = what + $". ({countries:N0} {(countries == 1 ? "country" : "countries")})", FontSize = 16, Margin = new Thickness(6, 6, 0, 8), TextWrapping = TextWrapping.Wrap };
+                var line = new TextBlock { Text = what + $". ({countries:N0} {(countries == 1 ? "entity" : "entities")})", FontSize = 16, Margin = new Thickness(6, 6, 0, 8), TextWrapping = TextWrapping.Wrap };
                 DockPanel.SetDock(line, Dock.Top);
                 panel.Children.Add(line);
                 grid.Margin = new Thickness(6, 0, 6, 6);
@@ -3677,10 +3677,10 @@ namespace HolyLogger
             var newCountryQsos = list?.Where(q => q.IsNewCountry).ToList() ?? new List<LotwNewQso>();
             if (newCountryQsos.Count == 0)
             {
-                HolyMessageBox.Show("There are no new-country QSOs to show.", "LoTW", HolyMsgType.Info, this);
+                HolyMessageBox.Show("There are no new-entity QSOs to show.", "LoTW", HolyMsgType.Info, this);
                 return;
             }
-            ShowNewConfirmationsWindow(newCountryQsos, $"New countries ({newCountryQsos.Count})");
+            ShowNewConfirmationsWindow(newCountryQsos, $"New entities ({newCountryQsos.Count})");
         }
 
         // The new confirmations as a regular table: one row per QSO, every ADIF field a column, in the
@@ -3854,7 +3854,7 @@ namespace HolyLogger
                 bool review = HolyMessageBox.ShowConfirm(
                     "LoTW has " + n + (nearMisses.Count == 1 ? " confirmation" : " confirmations")
                     + " for stations that ARE in this log, but the band, the mode, the date or the "
-                    + "country does not match what LoTW holds.\n\n"
+                    + "entity does not match what LoTW holds.\n\n"
                     + "Nothing is missing here — these are contacts you already have, with one detail "
                     + "that the two of you recorded differently.\n\n"
                     + "Look at them in the Log Fixer?",
@@ -3864,7 +3864,7 @@ namespace HolyLogger
                 int rows = LogVerifierWindow.ShowLotwDifferences(this, _allQsos, nearMisses);
                 if (rows == 0)
                     HolyMessageBox.Show(
-                        "Nothing to show: every one of them agrees with the log on band, mode, date and country. "
+                        "Nothing to show: every one of them agrees with the log on band, mode, date and entity. "
                         + "They differ only in which of your callsigns was used, which is not something "
                         + "to change from here.",
                         "Where LoTW disagrees with this log", HolyMsgType.Info, this);
@@ -6340,14 +6340,14 @@ namespace HolyLogger
             var bold = new Typeface(header.FontFamily, FontStyles.Normal, FontWeights.Bold, FontStretches.Normal);
             Func<string, Typeface, double> measure = (s, t) => new FormattedText(s ?? "", System.Globalization.CultureInfo.CurrentCulture,
                 FlowDirection.LeftToRight, t, 16, Brushes.Black, dpi).WidthIncludingTrailingWhitespace;
-            double w = measure($"Country ({rowCount}) ▲", bold);
+            double w = measure($"Entity ({rowCount}) ▲", bold);
             foreach (var r in rows) w = Math.Max(w, measure(r.Name, face));
             return Math.Ceiling(w) + 6;
         }
 
         private void UpdateWorkedSortHeaders()
         {
-            string workedName = $"Country ({_workedRowCount})";
+            string workedName = $"Entity ({_workedRowCount})";
             TB_SortWorkedName.Text  = _workedSort == WorkedSort.NameAsc  ? workedName + " ▲"
                                     : _workedSort == WorkedSort.NameDesc ? workedName + " ▼"
                                     :                                       workedName;
@@ -6356,9 +6356,9 @@ namespace HolyLogger
                                     :                                        "QSOs";
             // Two lines: "Country" over "Code", the sort arrow beside the second. \n in a TextBlock's Text
             // is a line break, so the header can still be assigned as one string from here.
-            TB_SortWorkedCode.Text  = _workedSort == WorkedSort.CodeAsc  ? "Country\nCode ▲"
-                                    : _workedSort == WorkedSort.CodeDesc ? "Country\nCode ▼"
-                                    :                                      "Country\nCode";
+            TB_SortWorkedCode.Text  = _workedSort == WorkedSort.CodeAsc  ? "Entity\nCode ▲"
+                                    : _workedSort == WorkedSort.CodeDesc ? "Entity\nCode ▼"
+                                    :                                      "Entity\nCode";
             // Blank on the Worked folder (no confirmation source), so there is no "Conf." header over an
             // empty column.
             // "Granted" on the ARRL folder: what it marks there is a GRANTED credit, not a confirmation.
@@ -6374,13 +6374,13 @@ namespace HolyLogger
 
         private void UpdateMissingSortHeaders()
         {
-            string missingName = $"Country ({_missingRowCount})";
+            string missingName = $"Entity ({_missingRowCount})";
             TB_SortMissingName.Text = _missingSort == MissingSort.NameAsc  ? missingName + " ▲"
                                     : _missingSort == MissingSort.NameDesc ? missingName + " ▼"
                                     :                                        missingName;
-            TB_SortMissingCode.Text = _missingSort == MissingSort.CodeAsc  ? "Country\nCode ▲"
-                                    : _missingSort == MissingSort.CodeDesc ? "Country\nCode ▼"
-                                    :                                        "Country\nCode";
+            TB_SortMissingCode.Text = _missingSort == MissingSort.CodeAsc  ? "Entity\nCode ▲"
+                                    : _missingSort == MissingSort.CodeDesc ? "Entity\nCode ▼"
+                                    :                                        "Entity\nCode";
         }
 
         // A COUNTRY THAT HAS NO FLAG FILE IS REMEMBERED TOO. Only successes used to be cached, so every

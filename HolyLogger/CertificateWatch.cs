@@ -198,13 +198,13 @@ namespace HolyLogger
             const string byQrz = " The place is the station's home on its QRZ page (QRZ subscription needed); calls with a / are left out.";
             switch (r.Unit)
             {
-                case CertUnit.Zone: return "A spot from a zone not confirmed yet for this certificate" + frame + " Only for countries that lie in one zone.";
+                case CertUnit.Zone: return "A spot from a zone not confirmed yet for this certificate" + frame + " Only for " + (r.SaysCountry ? "countries" : "entities") + " that lie in one zone.";
                 case CertUnit.Continent: return "A spot from a continent not confirmed yet for this certificate" + frame;
                 case CertUnit.State: return "A spot from a state not confirmed yet for this certificate" + frame + byQrz;
                 case CertUnit.County: return "A spot from a US county not confirmed yet for this certificate" + frame + byQrz;
                 case CertUnit.Grid: return "A spot from a grid square not confirmed yet for this certificate" + frame + byQrz;
                 case CertUnit.Station: return "A spot of a US station not confirmed yet on that band" + frame;
-                default: return "A spot of a country not confirmed yet for this certificate" + frame;
+                default: return "A spot of " + (r.SaysCountry ? "a country" : "an entity") + " not confirmed yet for this certificate" + frame;
             }
         }
 

@@ -369,7 +369,7 @@
                                 <!-- Wrapped and capped at the width of the tables below: this heading
                                      carries the source name ("… — Club Log"), and left free to grow it
                                      would widen the whole left column and move the source folders. -->
-                                <TextBlock x:Name="TB_CountryPivotHeader" Text="Countries by Bands &amp; Mode" FontSize="16" FontWeight="Bold"
+                                <TextBlock x:Name="TB_CountryPivotHeader" Text="Entities by Bands &amp; Mode" FontSize="16" FontWeight="Bold"
                                            TextWrapping="Wrap" MaxWidth="390" HorizontalAlignment="Left"
                                            Height="76" Margin="0" Foreground="{DynamicResource AccentBrush}"/>
                                 <Border x:Name="CountryPivotOuterBorder" HorizontalAlignment="Left"
@@ -418,7 +418,7 @@
                                 <Border x:Name="TileConfirmed" Margin="0,0,14,0" Padding="18,8" VerticalAlignment="Top" Background="{DynamicResource PanelBg}" BorderBrush="#2E9E4F" BorderThickness="1">
                                     <StackPanel>
                                         <Grid Height="44">
-                                            <TextBlock x:Name="TB_ConfirmedTileLabel" Text="Confirmed Active Countries" Width="180" TextWrapping="Wrap" TextAlignment="Center" VerticalAlignment="Center" FontSize="16" Foreground="{DynamicResource MutedTextBrush}"/>
+                                            <TextBlock x:Name="TB_ConfirmedTileLabel" Text="Confirmed Active Entities" Width="180" TextWrapping="Wrap" TextAlignment="Center" VerticalAlignment="Center" FontSize="16" Foreground="{DynamicResource MutedTextBrush}"/>
                                         </Grid>
                                         <!-- Fixed 44, the same as the Missing tile beside it, which now
                                              carries two lines. Without it these tiles would be 4px
@@ -432,7 +432,7 @@
                                 <Border Margin="0,0,14,0" Padding="18,8" VerticalAlignment="Top" Background="{DynamicResource PanelBg}" BorderBrush="{DynamicResource AccentBrush}" BorderThickness="1">
                                     <StackPanel>
                                         <Grid Height="44">
-                                            <TextBlock x:Name="TB_WorkedTileLabel" Text="Worked Active Countries, not confirmed" Width="180" TextWrapping="Wrap" TextAlignment="Center" VerticalAlignment="Center" FontSize="16" Foreground="{DynamicResource MutedTextBrush}"/>
+                                            <TextBlock x:Name="TB_WorkedTileLabel" Text="Worked Active Entities, not confirmed" Width="180" TextWrapping="Wrap" TextAlignment="Center" VerticalAlignment="Center" FontSize="16" Foreground="{DynamicResource MutedTextBrush}"/>
                                         </Grid>
                                         <Grid Height="44">
                                             <TextBlock x:Name="TB_UniqueCountries" FontSize="30" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
@@ -442,7 +442,7 @@
                                 <Border Padding="18,8" VerticalAlignment="Top" Background="{DynamicResource PanelBg}" BorderBrush="{DynamicResource Danger}" BorderThickness="1">
                                     <StackPanel>
                                         <Grid Height="44">
-                                            <TextBlock x:Name="TB_MissingTileLabel" Text="Missing Active Countries" Width="180" TextWrapping="Wrap" TextAlignment="Center" VerticalAlignment="Center" FontSize="16" Foreground="{DynamicResource MutedTextBrush}"/>
+                                            <TextBlock x:Name="TB_MissingTileLabel" Text="Missing Active Entities" Width="180" TextWrapping="Wrap" TextAlignment="Center" VerticalAlignment="Center" FontSize="16" Foreground="{DynamicResource MutedTextBrush}"/>
                                         </Grid>
                                         <!-- TWO answers, not one: how many entities are missing out of the
                                              340 that exist, and how many are missing for the DXCC Honor
@@ -537,12 +537,12 @@
                                                    VerticalAlignment="Center"><Hyperlink x:Name="LNK_NewQsls" Click="NewQsls_Click"
                                                    ToolTip="Click to see the new confirmations"><Run x:Name="TB_SumNewQsls" FontWeight="Bold"/></Hyperlink><Run x:Name="TB_SumSince" FontSize="16" Foreground="{DynamicResource MutedTextBrush}"/></TextBlock>
 
-                                        <TextBlock Grid.Row="3" Grid.Column="0" x:Name="TB_NewCountriesLabel" Text="New countries" FontSize="16"
+                                        <TextBlock Grid.Row="3" Grid.Column="0" x:Name="TB_NewCountriesLabel" Text="New entities" FontSize="16"
                                                    Margin="0,0,18,0" VerticalAlignment="Center"
                                                    Foreground="{DynamicResource MutedTextBrush}"/>
                                         <TextBlock Grid.Row="3" Grid.Column="1" x:Name="TB_NewCountriesValue" FontSize="16" Margin="0,0,0,0"
                                                    VerticalAlignment="Center"><Hyperlink x:Name="LNK_NewCountries" Click="NewCountries_Click"
-                                                   ToolTip="Click to see the QSOs that gave a new country"><Run x:Name="TB_SumNewCountries" FontWeight="Bold"/></Hyperlink></TextBlock>
+                                                   ToolTip="Click to see the QSOs that gave a new entity"><Run x:Name="TB_SumNewCountries" FontWeight="Bold"/></Hyperlink></TextBlock>
 
                                         <!-- The source's full-download button lives in the frame; only the one for the
                                              current folder is shown. (LoTW also keeps "Check LoTW Updates" in the header.) -->
@@ -616,7 +616,7 @@
                                      button on one row; the status wraps on its own line below. -->
                                 <StackPanel Height="76">
                                     <StackPanel Orientation="Horizontal" Margin="0,0,0,2" VerticalAlignment="Center">
-                                        <TextBlock x:Name="TB_WorkedHeader" Text="Worked Active Countries"
+                                        <TextBlock x:Name="TB_WorkedHeader" Text="Worked Active Entities"
                                                    FontSize="16" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}"
                                                    VerticalAlignment="Center" Margin="0,0,12,0"/>
                                         <Button x:Name="BTN_CheckLotw" Content="Check LoTW Updates" FontSize="16" Padding="8,3"
@@ -655,13 +655,13 @@
                                                      the second half of "Country Code" only when it lines
                                                      up under it. Right-aligned, "Code" hung off to the
                                                      right on its own. -->
-                                                <TextBlock x:Name="TB_SortWorkedCode" Text="Country&#10;Code"
+                                                <TextBlock x:Name="TB_SortWorkedCode" Text="Entity&#10;Code"
                                                            Width="60" FontSize="16" FontWeight="Bold" Margin="0,0,8,0"
                                                            Cursor="Hand" TextAlignment="Left" VerticalAlignment="Center"
                                                            Foreground="{DynamicResource TextBrush}"
                                                            ToolTip="The ARRL DXCC entity number — click to sort by it"/>
                                                 <TextBlock Width="30"/>
-                                                <TextBlock x:Name="TB_SortWorkedName" Text="Country ▲"
+                                                <TextBlock x:Name="TB_SortWorkedName" Text="Entity ▲"
                                                            Width="{DynamicResource WorkedNameWidth}" FontSize="16" FontWeight="Bold"
                                                            VerticalAlignment="Center"
                                                            Cursor="Hand" Foreground="{DynamicResource TextBrush}"/>
@@ -705,7 +705,7 @@
                                                         <Border BorderBrush="{DynamicResource GridLine}" BorderThickness="0,0,0,1"
                                                                 Background="{Binding RowBg}"
                                                                 Cursor="Hand" MouseLeftButtonUp="WorkedCountry_Click"
-                                                                ToolTip="Click to see all QSOs with this country">
+                                                                ToolTip="Click to see all QSOs with this entity">
                                                             <StackPanel Orientation="Horizontal" Margin="4,1,4,1">
                                                                 <!-- 46 + 22 comes to the same 68 as the header's
                                                                      60 + 8, so the number moves left and opens a
@@ -794,7 +794,7 @@
 
                             <!-- Missing Countries -->
                             <StackPanel VerticalAlignment="Top">
-                                <TextBlock x:Name="TB_MissingHeader" Text="Missing Active Countries" Height="76"
+                                <TextBlock x:Name="TB_MissingHeader" Text="Missing Active Entities" Height="76"
                                            FontSize="16" FontWeight="Bold" Foreground="{DynamicResource Danger}"/>
                                 <Border BorderBrush="{DynamicResource ThemeBorderBrush}" BorderThickness="0,0,2,2">
                                     <Border BorderBrush="{DynamicResource AccentBrush}" BorderThickness="1,1,0,0">
@@ -803,13 +803,13 @@
                                                 BorderBrush="{DynamicResource ThemeBorderBrush}" BorderThickness="0,0,0,1">
                                             <!-- Country code first, two-line header - see the Worked table. -->
                                             <StackPanel Orientation="Horizontal" Margin="4,3">
-                                                <TextBlock x:Name="TB_SortMissingCode" Text="Country&#10;Code"
+                                                <TextBlock x:Name="TB_SortMissingCode" Text="Entity&#10;Code"
                                                            Width="60" FontSize="16" FontWeight="Bold" Margin="0,0,8,0"
                                                            Cursor="Hand" TextAlignment="Left" VerticalAlignment="Center"
                                                            Foreground="{DynamicResource TextBrush}"
                                                            ToolTip="The ARRL DXCC entity number — click to sort by it"/>
                                                 <TextBlock Width="30"/>
-                                                <TextBlock x:Name="TB_SortMissingName" Text="Country ▲"
+                                                <TextBlock x:Name="TB_SortMissingName" Text="Entity ▲"
                                                            Width="{DynamicResource MissingNameWidth}" FontSize="16" FontWeight="Bold"
                                                            VerticalAlignment="Center"
                                                            Cursor="Hand" Foreground="{DynamicResource TextBrush}"/>

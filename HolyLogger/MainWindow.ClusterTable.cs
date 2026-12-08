@@ -339,7 +339,7 @@ namespace HolyLogger
 
             // Spotter / Country columns
             var spotterColumn = new DataGridTextColumn { Header = "Spotter", HeaderStyle = HeaderStyleWithTip(clusterColumnHeaderStyle, "Who reported the spot."), Binding = new System.Windows.Data.Binding("SpotterCallsign"), Width = new DataGridLength(61) };
-            var countryColumn = new DataGridTextColumn { Header = "Country", HeaderStyle = HeaderStyleWithTip(clusterColumnHeaderStyle, "Where the spotted station is."), Binding = new System.Windows.Data.Binding("Country"), Width = new DataGridLength(76) };
+            var countryColumn = new DataGridTextColumn { Header = "Entity", HeaderStyle = HeaderStyleWithTip(clusterColumnHeaderStyle, "Where the spotted station is."), Binding = new System.Windows.Data.Binding("Country"), Width = new DataGridLength(76) };
 
             // Freq column with band color
             var freqHeaderStyle = new Style(typeof(DataGridColumnHeader), clusterColumnHeaderStyle);
@@ -409,7 +409,7 @@ namespace HolyLogger
             flagImageFactory.SetValue(System.Windows.Controls.Image.StretchProperty, System.Windows.Media.Stretch.Uniform);
             flagImageFactory.SetValue(System.Windows.Controls.Image.HorizontalAlignmentProperty, HorizontalAlignment.Center);
             flagTemplate.VisualTree = flagImageFactory;
-            flagHeaderStyle = HeaderStyleWithTip(flagHeaderStyle, "The flag of the spotted station's country.");
+            flagHeaderStyle = HeaderStyleWithTip(flagHeaderStyle, "The flag of the spotted station's entity.");
             var flagColumn = new DataGridTemplateColumn { Header = "Flag", HeaderStyle = flagHeaderStyle, CellTemplate = flagTemplate, Width = DataGridLength.Auto, CanUserResize = false };
 
             // Store references needed by other methods

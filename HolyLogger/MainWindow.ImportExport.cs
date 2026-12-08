@@ -1116,7 +1116,7 @@ namespace HolyLogger
                 // same condition rather than to findings this window no longer works out.
                 if (result.ImportedQsoCount > 0 || result.CompletedQsoCount > 0)
                     msg += "\n\nYour file was stored exactly as it is — nothing was changed.\n\n"
-                         + "**The Log Fixer will open next** and check the whole log: countries, "
+                         + "**The Log Fixer will open next** and check the whole log: entities, "
                          + "continents, locators and duplicates. Tick the kinds of problem you want put "
                          + "right and it corrects them for you. Nothing is written until you press Fix, "
                          + "and your database is copied first.";

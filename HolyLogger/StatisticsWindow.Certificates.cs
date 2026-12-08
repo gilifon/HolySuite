@@ -486,9 +486,9 @@ namespace HolyLogger
             // says it in the line above.) WAS counts states: nothing to say.
             if (r.Unit == CertUnit.Country)
             {
-                string deletedLine = !r.TakesDeleted ? "No deleted countries are counted for this award."
+                string deletedLine = !r.TakesDeleted ? "No deleted " + r.Units + " are counted for this award."
                                    : !single && r.DeletedConfirmed > 0
-                                       ? "The band counts include " + (r.DeletedConfirmed == 1 ? "1 deleted country." : r.DeletedConfirmed + " deleted countries.")
+                                       ? "The band counts include " + (r.DeletedConfirmed == 1 ? "1 deleted " + r.UnitOne + "." : r.DeletedConfirmed + " deleted " + r.Units + ".")
                                        : null;
                 if (deletedLine != null) head.Children.Add(Para(deletedLine, muted, 2));
             }

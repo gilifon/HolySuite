@@ -281,20 +281,20 @@ namespace HolyLogger
                         return "**cty.dat** and **Club Log** {{g:agree}}. The country in the log is wrong — safe to accept HolyLogger's recommendation";
                     case CountryNeedsDecision:
                         return "**cty.dat** and **Club Log** {{r:do not agree}}. The country in the log may be wrong — press ? on a row before you tick it";
-                    case "Different country":
-                        return "The country code in the log is wrong, so the QSO counts as the wrong country";
+                    case "Different entity":
+                        return "The country code in the log is wrong, so the QSO counts as the wrong entity";
                     case "No country code":
                         return "The fix will add the missing country code";
                     case "No country":
                         return "The fix will add the country and its code";
                     case "Wrong country name":
-                        return "The country code is right — only the name belongs to another country";
+                        return "The country code is right — only the name belongs to another entity";
                     case WrongCountryCode:
-                        return "The country name is right — only its code is wrong, so the QSO counts for another country";
+                        return "The country name is right — only its code is wrong, so the QSO counts for another entity";
                     case "Country spelled differently":
-                        return "The same country in other words — nothing counts wrongly";
+                        return "The same entity in other words — nothing counts wrongly";
                     case "Wrong continent":
-                        return "The continent does not match the country the QSO counts for";
+                        return "The continent does not match the entity the QSO counts for";
                 }
                 return "";
             }
@@ -628,7 +628,7 @@ namespace HolyLogger
                     // in the same words as the tally he was shown when the run finished.
                     string who = aiSide == AiSide.Now ? "your log is correct"
                                : aiSide == AiSide.Then ? "HolyLogger's correction is right"
-                               : aiSide == AiSide.Neither ? "neither country is right"
+                               : aiSide == AiSide.Neither ? "neither entity is right"
                                : "no answer";
 
                     return AiReason.Length > 0 ? who + " - " + AiReason : who;
@@ -935,9 +935,9 @@ namespace HolyLogger
                 return;   // no boundary held for this entity - stay silent rather than guess
 
             if (distanceKm > toleranceKm)
-                findings.Add(Fyi(q, "DX Locator does not match the country", grid,
+                findings.Add(Fyi(q, "DX Locator does not match the entity", grid,
                                  "it is about " + Math.Round(distanceKm) + " km from " + country +
-                                 " - the grid or the country is wrong",
+                                 " - the grid or the entity is wrong",
                                  "the log", "DX Locator"));
         }
 
@@ -1120,7 +1120,7 @@ namespace HolyLogger
                     // The NAME goes in the Country cell and the NUMBER in the Country Code cell beside
                     // it - the table already pairs the two for a country correction, so putting the
                     // number inside the name as well would print it twice.
-                    Finding f = Difference(q, "LoTW logged another country", "Country",
+                    Finding f = Difference(q, "LoTW logged another entity", "Country",
                                            Text(q.Country), Text(c.Country));
                     // The number, continent and zones travel with the name, exactly as they do when the
                     // country databases propose a correction. A log left saying one country while
@@ -1208,7 +1208,7 @@ namespace HolyLogger
                     + ex.Message + "\n\n"
                     + "HolyLogger fetches cty.dat and the Club Log file itself. Close it, make sure "
                     + "you are online, and open it again.",
-                    "Why this country?", this);
+                    "Why this entity?", this);
                 return;
             }
 
@@ -1226,7 +1226,7 @@ namespace HolyLogger
             string said = AiParagraph(row);
             if (said.Length > 0) text = text.TrimEnd() + Environment.NewLine + Environment.NewLine + said;
 
-            HolyMessageBox.Show(text, "Why this country?", HolyMsgType.Info, this, 640);
+            HolyMessageBox.Show(text, "Why this entity?", HolyMsgType.Info, this, 640);
         }
 
         // WHAT THE AI SAID ABOUT THIS ROW, WRITTEN OUT. Empty when it was never asked, which is every
@@ -1253,7 +1253,7 @@ namespace HolyLogger
             sb.AppendLine();
 
             if (row.AiSaysNeither)
-                sb.AppendLine("It worked the country out from the callsign and the date, and it is "
+                sb.AppendLine("It worked the entity out from the callsign and the date, and it is "
                               + "NEITHER of the two on this row. What it believes is in the reason "
                               + "below. Nothing here can be ticked, because the program has no value "
                               + "it may safely write - that decision is yours.");
@@ -1285,7 +1285,7 @@ namespace HolyLogger
                 {
                     string said = v.Side == AiSide.Now ? "your log is correct"
                                 : v.Side == AiSide.Then ? "HolyLogger's correction is right"
-                                : v.Side == AiSide.Neither ? "neither country is right"
+                                : v.Side == AiSide.Neither ? "neither entity is right"
                                 : "could not tell";
                     sb.AppendLine("  " + (v.Who.Length > 0 ? v.Who : "AI") + ": " + said
                                   + (v.Reason.Length > 0 ? " - " + v.Reason : string.Empty));
@@ -2089,7 +2089,7 @@ namespace HolyLogger
                     if (named.Length == 0) named = "entity " + loggedCode;
 
                     findings.Add(Fyi(q,
-                        "Country did not exist on QSO date",
+                        "Entity did not exist on QSO date",
                         named + "  (entity " + loggedCode + ")",
                         "check what was really worked",
                         "Club Log: the entity ended " + ended.ToString("dd-MM-yyyy"),
@@ -2156,7 +2156,7 @@ namespace HolyLogger
                     // THE NAME MAY ALREADY BE RIGHT, AND THEN THIS IS NOT A DIFFERENT COUNTRY AT ALL.
                     // IZ5TJD/P7 logged as "Italy" with code 344: the word Italy is correct and only the
                     // number is not, so the QSO counts for another country while reading perfectly well.
-                    // Calling that "Different country" describes something the operator cannot see - he
+                    // Calling that "Different entity" describes something the operator cannot see - he
                     // looks at the row, reads Italy on both lines, and is asked to accept a change of
                     // country. It is the mirror of "Wrong country name", and it is named for what is
                     // actually wrong with it.
@@ -2363,7 +2363,7 @@ namespace HolyLogger
             // and that put "agreed" above the pile he actually has to work through.
             if (problem == CountryNeedsDecision) return 2;
             if (problem == CountryBothAgree) return 3;
-            if (problem == "Different country") return 3;
+            if (problem == "Different entity") return 3;
             // Right beside the two above: the QSO counts for the wrong country just the same, it only
             // says the right name while doing it.
             if (problem == WrongCountryCode) return 3;
@@ -3072,7 +3072,7 @@ namespace HolyLogger
             button.SetValue(Control.FontWeightProperty, FontWeights.Bold);
             button.SetValue(Control.PaddingProperty, new Thickness(0));
             button.SetValue(FrameworkElement.CursorProperty, System.Windows.Input.Cursors.Hand);
-            button.SetValue(FrameworkElement.ToolTipProperty, "Why this country?");
+            button.SetValue(FrameworkElement.ToolTipProperty, "Why this entity?");
             button.SetValue(FrameworkElement.HorizontalAlignmentProperty, HorizontalAlignment.Center);
             button.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
             button.SetBinding(FrameworkElement.TagProperty, new System.Windows.Data.Binding());
@@ -4201,7 +4201,7 @@ namespace HolyLogger
                 {
                     new KeyValuePair<string, int>("The AI thinks your log is correct", backedLog),
                     new KeyValuePair<string, int>("The AI suggests a correction", backedUs),
-                    new KeyValuePair<string, int>("The AI says it is a different country", neither),
+                    new KeyValuePair<string, int>("The AI says it is a different entity", neither),
                     new KeyValuePair<string, int>("The AI has no answer for you", unsure),
                 };
 
@@ -4676,14 +4676,14 @@ namespace HolyLogger
         // "Looking up the locators" - the operator still learns that the grid was fetched rather than
         // worked out, and still sees which rows rest on it, without the window advertising which service
         // this station has an account with. Asked for by the operator.
-        // The two halves of "Different country". Named here because the scan writes them, Rank orders
+        // The two halves of "Different entity". Named here because the scan writes them, Rank orders
         // them and the kinds panel explains them - three places that must never spell one differently.
         // SHORT ON THE CHIP, FULL IN THE SENTENCE BESIDE IT. The chips are sized by their longest label
-        // and sit in a column, so "Different country — cty.dat and Club Log agree" stretched the whole
+        // and sit in a column, so "Different entity — cty.dat and Club Log agree" stretched the whole
         // panel to fit one of them. The naming of the two files belongs in the explanation on the
         // right, where there is room for it.
-        private const string CountryBothAgree = "Different country — safe to accept";
-        private const string CountryNeedsDecision = "Different country — needs a decision";
+        private const string CountryBothAgree = "Different entity — safe to accept";
+        private const string CountryNeedsDecision = "Different entity — needs a decision";
 
         // The country NAME in the log is already right and only its code is not, so the QSO counts for
         // a country it does not say. Named for what is wrong, like "Wrong country name" beside it.

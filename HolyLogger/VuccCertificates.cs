@@ -151,7 +151,7 @@ namespace HolyLogger
             if (internet > 0) r.Notes.Add(Qsos(internet) + " over the Internet " + DoNot(internet) + " count.");
             if (repeater > 0) r.Notes.Add(Qsos(repeater) + " through a repeater " + DoNot(repeater) + " count.");
             if (air > 0) r.Notes.Add(Qsos(air) + " with an aircraft (/AM) " + DoNot(air) + " count.");
-            if (abroad > 0) r.Notes.Add(Qsos(abroad) + " made from another country, with no My Locator, " + DoNot(abroad) + " count.");
+            if (abroad > 0) r.Notes.Add(Qsos(abroad) + " made from another entity, with no My Locator, " + DoNot(abroad) + " count.");
             if (far > 0) r.Notes.Add(b.Shf
                 ? Qsos(far) + " made away from " + main + " " + DoNot(far) + " count. All QSOs must be made from one place."
                 : Qsos(far) + " made more than " + RadiusKm.ToString("0") + " km from " + main + " " + DoNot(far) + " count. All QSOs must be made within 200 km of each other.");

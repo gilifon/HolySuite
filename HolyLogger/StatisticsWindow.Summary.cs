@@ -74,7 +74,7 @@ namespace HolyLogger
             var tiles = new StackPanel { Orientation = Orientation.Horizontal };
             var row = tiles;
             row.Children.Add(SummaryTile("QSOs", st.QsoCount.ToString("N0"), "#2563EB", "#3B82F6"));
-            row.Children.Add(SummaryTile("Active Countries", WorkedActiveCount() + " / " + ActiveEntityCount(), "#059669", "#10B981"));
+            row.Children.Add(SummaryTile("Active Entities", WorkedActiveCount() + " / " + ActiveEntityCount(), "#059669", "#10B981"));
             row.Children.Add(SummaryTile("CQ Zones", st.CqZones.Count + " / 40", "#7C3AED", "#8B5CF6"));
             row.Children.Add(SummaryTile("ITU Zones", st.ItuZones.Count + " / 90", "#EA580C", "#F97316"));
             _summaryWorkedRow = new DockPanel();
@@ -204,7 +204,7 @@ namespace HolyLogger
                 });
                 r++;
             }
-            SummaryContent.Children.Add(SummarySection("Confirmed Active Countries", columns, "#059669"));
+            SummaryContent.Children.Add(SummarySection("Confirmed Active Entities", columns, "#059669"));
         }
 
         private static string SourceTitleShort(ConfSource s)

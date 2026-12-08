@@ -144,7 +144,7 @@
 
                 <DataGridTextColumn Binding="{Binding Country}" Width="*" IsReadOnly="True">
                     <DataGridTextColumn.Header>
-                        <TextBlock Text="Country" HorizontalAlignment="Center" VerticalAlignment="Center"
+                        <TextBlock Text="Entity" HorizontalAlignment="Center" VerticalAlignment="Center"
                                    TextAlignment="Center"/>
                     </DataGridTextColumn.Header>
                     <DataGridTextColumn.ElementStyle>

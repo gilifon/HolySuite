@@ -204,9 +204,12 @@ namespace HolyLogger
         public bool TakesDeleted;           // false for 5-Band, 10-Band, Challenge, Trident - and for WAS (no countries)
         public int DeletedConfirmed;        // confirmed deleted countries, summed over the parts
 
-        public string Units => Pick("states", "continents", "zones", "counties", "stations", "grid squares", "QSOs", "days", "countries");
-        public string UnitOne => Pick("state", "continent", "zone", "county", "station", "grid square", "QSO", "day", "country");
-        public string UnitHeader => Pick("State", "Continent", "CQ zone", "County", "Station and band", "Grid square", "QSO", "Day", "Country");
+        // ENTITY, NOT COUNTRY (his rule, 2026-12-09): the ARRL counts DXCC entities, so ARRL awards say
+        // "entity". QRZ and eQSL say "countries" in their own award rules, so theirs keep "country".
+        public bool SaysCountry => IsEqsl || IsQrz;
+        public string Units => Pick("states", "continents", "zones", "counties", "stations", "grid squares", "QSOs", "days", SaysCountry ? "countries" : "entities");
+        public string UnitOne => Pick("state", "continent", "zone", "county", "station", "grid square", "QSO", "day", SaysCountry ? "country" : "entity");
+        public string UnitHeader => Pick("State", "Continent", "CQ zone", "County", "Station and band", "Grid square", "QSO", "Day", SaysCountry ? "Country" : "Entity");
         private string Pick(string state, string continent, string zone, string county, string station, string grid,
                             string qso, string day, string country)
         {
@@ -430,16 +433,16 @@ namespace HolyLogger
             var list = new List<Spec>
             {
                 new Spec { Id = "DXCC-MIXED", Name = "DXCC Mixed", Kind = Kind.Any, Start = DxccStart, StartText = "15 November 1945",
-                           Rule = "100 countries confirmed, any mode. QSOs from 15 November 1945. " + AnyConf },
+                           Rule = "100 entities confirmed, any mode. QSOs from 15 November 1945. " + AnyConf },
                 new Spec { Id = "DXCC-PHONE", Name = "DXCC Phone", Kind = Kind.Mode, Mode = CertModeGroup.Phone, Start = DxccStart, StartText = "15 November 1945",
-                           Rule = "100 countries confirmed on Phone (SSB, AM, FM, digital voice). QSOs from 15 November 1945. " + AnyConf },
+                           Rule = "100 entities confirmed on Phone (SSB, AM, FM, digital voice). QSOs from 15 November 1945. " + AnyConf },
                 new Spec { Id = "DXCC-CW", Name = "DXCC CW", Kind = Kind.Mode, Mode = CertModeGroup.Cw, Start = CwStart, StartText = "1 January 1975",
-                           Rule = "100 countries confirmed on CW. QSOs from 1 January 1975. " + AnyConf },
+                           Rule = "100 entities confirmed on CW. QSOs from 1 January 1975. " + AnyConf },
                 new Spec { Id = "DXCC-DIGITAL", Name = "DXCC Digital", Kind = Kind.Mode, Mode = CertModeGroup.Digital, Start = DxccStart, StartText = "15 November 1945",
-                           Rule = "100 countries confirmed on digital modes (FT8, FT4, RTTY, PSK and others, not CW). QSOs from 15 November 1945. " + AnyConf },
+                           Rule = "100 entities confirmed on digital modes (FT8, FT4, RTTY, PSK and others, not CW). QSOs from 15 November 1945. " + AnyConf },
                 new Spec { Id = "DXCC-SAT", Name = "DXCC Satellite", Kind = Kind.Satellite, Start = SatelliteStart, StartText = "1 March 1965",
                            CurrentOnly = true,
-                           Rule = "100 countries confirmed through satellites. QSOs from 1 March 1965. Deleted countries do not count. " + AnyConf },
+                           Rule = "100 entities confirmed through satellites. QSOs from 1 March 1965. Deleted entities do not count. " + AnyConf },
             };
             foreach (string b in DxccBands)
             {
@@ -448,15 +451,15 @@ namespace HolyLogger
                 {
                     Id = "DXCC-" + b.ToUpperInvariant(), Name = "DXCC " + BandLabel(b), Kind = Kind.Band, Bands = new[] { b },
                     Start = DxccStart, StartText = "15 November 1945", CurrentOnly = current,
-                    Rule = "100 countries confirmed on " + BandLabel(b) + ". QSOs from 15 November 1945. "
-                           + (current ? "Deleted countries do not count. " : "") + AnyConf,
+                    Rule = "100 entities confirmed on " + BandLabel(b) + ". QSOs from 15 November 1945. "
+                           + (current ? "Deleted entities do not count. " : "") + AnyConf,
                 });
             }
             list.Add(new Spec
             {
                 Id = "DXCC-5B", Name = "5-Band DXCC", Kind = Kind.Band, Bands = FiveBands, Start = DxccStart, StartText = "15 November 1945",
                 CurrentOnly = true,
-                Rule = "100 countries confirmed on each of 80, 40, 20, 15 and 10 m. Deleted countries do not count. " + AnyConf,
+                Rule = "100 entities confirmed on each of 80, 40, 20, 15 and 10 m. Deleted entities do not count. " + AnyConf,
             });
             list.Add(new Spec
             {
@@ -464,20 +467,20 @@ namespace HolyLogger
                 // The ARRL's 10-Band page does not say whether deleted countries count; his rule
                 // (2026-12-08): "use the same rules for the 10 as for the 5" - 5-Band takes current only.
                 LotwOnly = true, CurrentOnly = true,
-                Rule = "100 countries confirmed on each of 160, 80, 40, 30, 20, 17, 15, 12, 10 and 6 m. Deleted countries do not count. " + LotwConf,
+                Rule = "100 entities confirmed on each of 160, 80, 40, 30, 20, 17, 15, 12, 10 and 6 m. Deleted entities do not count. " + LotwConf,
             });
             list.Add(new Spec
             {
                 Id = "DXCC-CHAL", Name = "DXCC Challenge", Kind = Kind.Band, Bands = TenBands, Start = DxccStart, StartText = "15 November 1945",
                 CurrentOnly = true, PointsNeeded = 1000,
-                Rule = "1,000 band-countries on 160 to 6 m (one point for each country on each band). Deleted countries do not count. " + AnyConf,
+                Rule = "1,000 band-entities on 160 to 6 m (one point for each entity on each band). Deleted entities do not count. " + AnyConf,
             });
             list.Add(new Spec
             {
                 Id = "DXCC-TRIDENT", Name = "DXCC Trident", Kind = Kind.Mode,
                 Modes = new[] { CertModeGroup.Cw, CertModeGroup.Phone, CertModeGroup.Digital },
                 Start = TridentStart, StartText = "1 November 1976", CurrentOnly = true, LotwOnly = true, NoCards = true,
-                Rule = "100 current countries confirmed on each of CW, Phone and Digital. QSOs from 1 November 1976. No satellite. LoTW only, no QSL cards.",
+                Rule = "100 current entities confirmed on each of CW, Phone and Digital. QSOs from 1 November 1976. No satellite. LoTW only, no QSL cards.",
             });
             // ---- DXCC Honor Roll (his request, 2026-12-07). arrl.org/dxcc-rules Rule 1(x)/(y) and
             // arrl.org/dxcc-award-information: the Honor Roll is the current DXCC list less 9 (340 less 9 =
@@ -501,9 +504,9 @@ namespace HolyLogger
                     Id = (top ? "HR1-" : "HR-") + hr.Id, Name = (top ? "#1 Honor Roll " : "Honor Roll ") + hr.Word,
                     ListName = (top ? "#1 " : "") + hr.Word, Kind = hr.Kind, Mode = hr.Mode, Family = "DXCC Honor Roll",
                     Start = hr.Start, StartText = hr.StartText, CurrentOnly = true, BelowAll = below,
-                    Rule = (top ? "All {ALL} current countries confirmed " + hr.How + "."
-                                : "{N} current countries confirmed " + hr.How + " (all {ALL} current countries less 9).")
-                           + " Deleted countries do not count. QSOs from " + hr.StartText + ". " + AnyConf,
+                    Rule = (top ? "All {ALL} current entities confirmed " + hr.How + "."
+                                : "{N} current entities confirmed " + hr.How + " (all {ALL} current entities less 9).")
+                           + " Deleted entities do not count. QSOs from " + hr.StartText + ". " + AnyConf,
                 });
             }
 
@@ -735,11 +738,11 @@ namespace HolyLogger
             if (early > 0) r.Notes.Add(Qsos(early) + " from before " + s.StartText + " " + DoNot(early) + " count.");
             if (sat > 0) r.Notes.Add(Qsos(sat) + " through a satellite " + DoNot(sat) + " count here (" + (sat == 1 ? "it counts" : "they count") + " for " + (s.States ? "WAS" : "DXCC") + " Satellite).");
             if (abroad > 0) r.Notes.Add(s.States
-                ? Qsos(abroad) + " made from another country, with no My Locator, " + DoNot(abroad) + " count. "
+                ? Qsos(abroad) + " made from another entity, with no My Locator, " + DoNot(abroad) + " count. "
                   + "All QSOs must be made within 50 miles (80 km) of each other."
-                : Qsos(abroad) + " made from another country " + DoNot(abroad) + " count. "
-                  + "All QSOs must be made from " + (string.IsNullOrEmpty(homeName) ? "one country" : homeName) + ".");
-            if (deleted > 0) r.Notes.Add(Qsos(deleted) + " with deleted countries " + DoNot(deleted) + " count for this award.");
+                : Qsos(abroad) + " made from another entity " + DoNot(abroad) + " count. "
+                  + "All QSOs must be made from " + (string.IsNullOrEmpty(homeName) ? "one entity" : homeName) + ".");
+            if (deleted > 0) r.Notes.Add(Qsos(deleted) + " with deleted entities " + DoNot(deleted) + " count for this award.");
             if (otherMode > 0 && s.Kind == Kind.Mode)
                 r.Notes.Add(Qsos(otherMode) + (s.States ? " in SSTV, ATV or FAX" : " in ATV or FAX") + ", or with no mode, " + IsNot(otherMode) + " counted: "
                             + "the ARRL rules do not say if those are " + (s.States ? "voice or digital." : "Phone or Digital."));
@@ -755,7 +758,7 @@ namespace HolyLogger
             if (sixty > 0 && (s.Kind == Kind.Any || s.Kind == Kind.Mode)) r.Notes.Add(Qsos(sixty) + " on 60 m " + DoNot(sixty) + " count for " + (s.States ? "WAS" : "DXCC") + ".");
             int paperOnly = r.Parts.Sum(p => p.PaperOnly.Count);
             if (paperOnly > 0)
-                r.Notes.Add((r.Parts.Count == 1 ? "" : "Altogether ") + (s.States ? StatesAre(paperOnly) : Countries(paperOnly))
+                r.Notes.Add((r.Parts.Count == 1 ? "" : "Altogether ") + (s.States ? StatesAre(paperOnly) : EntitiesAre(paperOnly))
                             + " confirmed by paper card only: this award takes LoTW only.");
             r.TakesDeleted = !s.CurrentOnly && !s.States;
             if (r.TakesDeleted)
@@ -769,7 +772,7 @@ namespace HolyLogger
         private static string Qsos(int n) => n == 1 ? "1 QSO" : n.ToString("N0") + " QSOs";
         private static string DoNot(int n) => n == 1 ? "does not" : "do not";
         private static string IsNot(int n) => n == 1 ? "is not" : "are not";
-        private static string Countries(int n) => n == 1 ? "1 country is" : n + " countries are";
+        private static string EntitiesAre(int n) => n == 1 ? "1 entity is" : n + " entities are";
         private static string StatesAre(int n) => n == 1 ? "1 state is" : n + " states are";
     }
 }
