@@ -662,6 +662,30 @@ namespace HolyLogger
                         ExplainFreqNoCatProblem(check.Message);
                     return false;
 
+                case FreqCheckKind.TwoBands:
+                    // 10116 is 30M or 3CM: he picks one, no retyping (his rule, 2026-12-08).
+                    _noCatHasProblem = true;
+                    if (deferMessage)
+                    {
+                        Dispatcher.BeginInvoke(new Action(() =>
+                        {
+                            if (_noCatHasProblem && FreqNoCatShowing && IsVisible) CommitFreqNoCat();
+                        }));
+                        return false;
+                    }
+
+                    int picked = HolyMessageBox.ShowChoice(check.Message, "Frequency", HolyMsgType.Info, this,
+                                                           yesText: FreqEntry.ChoiceText(check.Choices[0]),
+                                                           extraText: FreqEntry.ChoiceText(check.Choices[1]),
+                                                           noText: "Cancel");
+                    if (picked == 0)
+                    {
+                        RefocusFreqNoCat();
+                        return false;
+                    }
+                    AcceptFreqNoCat(check.Choices[picked == 1 ? 0 : 1]);
+                    return true;
+
                 case FreqCheckKind.OutOfBand:
                     if (askAboutBand && Properties.Settings.Default.ValidateHamFrequency
                         && check.Hz != _noCatKeptOutOfBandHz)

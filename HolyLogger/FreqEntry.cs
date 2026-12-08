@@ -6,14 +6,15 @@ using HolyParser;
 
 namespace HolyLogger
 {
-    internal enum FreqCheckKind { Empty, Ok, OutOfBand, Error }
+    internal enum FreqCheckKind { Empty, Ok, OutOfBand, Error, TwoBands }
 
     /// <summary>What a typed frequency turned out to be.</summary>
     internal sealed class FreqCheck
     {
         public FreqCheckKind Kind { get; private set; }
         public long Hz { get; private set; }          // the value read: Ok and OutOfBand
-        public string Message { get; private set; }   // what to tell the operator: Error and OutOfBand
+        public string Message { get; private set; }   // what to tell the operator: Error, OutOfBand, TwoBands
+        public long[] Choices { get; private set; }   // TwoBands: the readings he picks from, lowest first
 
         public static FreqCheck Empty() { return new FreqCheck { Kind = FreqCheckKind.Empty }; }
         public static FreqCheck Ok(long hz) { return new FreqCheck { Kind = FreqCheckKind.Ok, Hz = hz }; }
@@ -21,6 +22,10 @@ namespace HolyLogger
         public static FreqCheck OutOfBand(long hz, string message)
         {
             return new FreqCheck { Kind = FreqCheckKind.OutOfBand, Hz = hz, Message = message };
+        }
+        public static FreqCheck TwoBands(long[] choices, string message)
+        {
+            return new FreqCheck { Kind = FreqCheckKind.TwoBands, Choices = choices, Message = message };
         }
     }
 
@@ -35,7 +40,8 @@ namespace HolyLogger
     /// place and pushes the earlier ones one place left through the fixed dots - 7, then 71, 713, and
     /// 7130 reads ___.__7.130. On Enter the program decides the unit itself by where the bands are:
     /// 14 is MHz, 7130 and 144300 are kHz, 7130000 is Hz. The readings almost never land in two
-    /// bands; where they do (3500, 10100) he is asked to type the dot.
+    /// bands; where they do (3500, 10100) he is shown both and picks one - no retyping (his rule,
+    /// 2026-12-08).
     ///
     /// A DOT (or a comma) SAYS "THESE WERE MHz": the digits so far move into the MHz group
     /// (__7.___.___), and the ones after it fill kHz, then Hz, from the left; kHz moves on to Hz by
@@ -216,6 +222,12 @@ namespace HolyLogger
                    + (hz % 1000).ToString("D3", CultureInfo.InvariantCulture);
         }
 
+        /// <summary>A button's text for one reading: "10.116.000  (30M)".</summary>
+        public static string ChoiceText(long hz)
+        {
+            return Format(hz) + "  (" + BandOf(hz) + ")";
+        }
+
         /// <summary>The amateur band a frequency is in, or null.</summary>
         public static string BandOf(long hz)
         {
@@ -265,11 +277,12 @@ namespace HolyLogger
                     .Where(hz => BandOf(hz) != null)
                     .ToList();
 
+                // Fits two bands (10116: 30M or 3CM). He picks one from buttons rather than typing it
+                // again with a dot (his rule, 2026-12-08). Lowest first: the HF reading is the usual one.
                 if (readings.Count > 1)
-                    return FreqCheck.Error(Mhz + " can be read two ways:" + Environment.NewLine
-                                           + string.Join(" or ", readings.Select(hz => Format(hz) + " (" + BandOf(hz) + ")"))
-                                           + "." + Environment.NewLine + Environment.NewLine
-                                           + "Type the dot to show which one.");
+                    return FreqCheck.TwoBands(readings.OrderBy(hz => hz).ToArray(),
+                                              Mhz + " fits two bands." + Environment.NewLine + Environment.NewLine
+                                              + "Which one did you mean?");
                 if (readings.Count == 1) return FreqCheck.Ok(readings[0]);
 
                 // In no band whichever way it is read. Up to 3 digits it is taken as MHz (a short wave

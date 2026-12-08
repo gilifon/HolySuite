@@ -108,13 +108,23 @@ namespace HolyLogger.Tests
             Check.Equal(21264000L, OkHz("21264000"), "Hz 15m");
         }
 
-        [Test] public static void A_number_that_fits_two_bands_asks_for_the_dot()
+        static long[] ChoicesOf(string keys)
         {
-            string m = ErrorOf("10120");
-            Check.True(m.Contains("10.120.000 (30M)"), "30m reading: " + m);
-            Check.True(m.Contains("10120.000.000 (3CM)"), "3cm reading: " + m);
-            Check.True(ErrorOf("3500").Contains("two ways"), "3500");
-            Check.True(ErrorOf("3500000").Contains("two ways"), "3500000: Hz on 80m or kHz on 9cm");
+            FreqCheck c = Typed(keys).Check();
+            Check.Equal(FreqCheckKind.TwoBands, c.Kind, keys + " kind");
+            return c.Choices;
+        }
+
+        [Test] public static void A_number_that_fits_two_bands_offers_both()
+        {
+            long[] c = ChoicesOf("10116");
+            Check.Equal(2, c.Length, "10116 two choices");
+            Check.Equal(10116000L, c[0], "30m first");
+            Check.Equal(10116000000L, c[1], "3cm second");
+            Check.Equal("10.116.000  (30M)", FreqEntry.ChoiceText(c[0]), "button text");
+            Check.True(Typed("10116").Check().Message.Contains("10116 fits two bands"), "message");
+            Check.Equal(2, ChoicesOf("3500").Length, "3500");
+            Check.Equal(2, ChoicesOf("3500000").Length, "3500000: Hz on 80m or kHz on 9cm");
         }
 
         [Test] public static void A_long_number_in_no_band_says_only_that()
