@@ -5,6 +5,7 @@ using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using HolyParser;
 
 namespace HolyLogger
 {
@@ -499,6 +500,12 @@ namespace HolyLogger
                 menu.Items.Add(contest);
             }
 
+            // The whole log, once, into another log (his request, 2026-12-08). Segoe MDL2 "Copy".
+            var copyAll = new MenuItem { Header = "Copy whole log into…", Icon = MenuGlyph("", blue) };
+            copyAll.Click += (s, a) => Dispatcher.BeginInvoke(new Action(CopySelectedLogIntoAnother),
+                                                              System.Windows.Threading.DispatcherPriority.Background);
+            menu.Items.Add(copyAll);
+
             var rename = new MenuItem { Header = "Rename…", Icon = MenuGlyph("", blue) };   // Segoe MDL2 "Rename" - not the pencil Edit Contest Settings wears
             rename.Click += (s, a) => Dispatcher.BeginInvoke(new Action(RenameSelectedLog),
                                                              System.Windows.Threading.DispatcherPriority.Background);
@@ -535,6 +542,25 @@ namespace HolyLogger
             _dal.RenameLog(id, dlg.LogName);
             if (id == _dal.ActiveLogId) _main.UpdateActiveLogTitle();
             LoadLogs();
+        }
+
+        // COPY WHOLE LOG INTO… (right-click a log; his request, 2026-12-08). The picking, the confirm and
+        // the contest warning are CopyToLog's, shared with copying selected QSOs from a log table.
+        private async void CopySelectedLogIntoAnother()
+        {
+            if (!RequireSelection()) return;
+            long sourceId = Selected.Id;
+            string sourceName = _dal.GetLogName(sourceId) ?? Selected.Name;
+            int sourceCount = Selected.QsoCount;
+
+            if (sourceCount == 0)
+            {
+                HolyMessageBox.ShowWarning("\"" + sourceName + "\" has no QSOs to copy.", "Copy Whole Log", this);
+                return;
+            }
+
+            long targetId = await CopyToLog.Run(this, _dal, null, sourceId, sourceName, sourceCount, ShowBusy);
+            if (targetId > 0) LoadLogs(sourceId);   // the target's QSO count changed
         }
 
         // Puts the spinner up (or takes it down). The work it covers must be on another thread - an
@@ -945,6 +971,159 @@ namespace HolyLogger
             Changed = true;
             _add.Text = string.Empty;
             LoadCallsigns();
+        }
+    }
+
+    // COPYING QSOs INTO ANOTHER LOG (his request, 2026-12-08), from three places: a whole log (Log
+    // Manager, right-click a log), and one QSO or a selection (right-click in the main log table or the
+    // Log Workshop). One place for the questions so all three ask them alike:
+    //   1. which log to copy into - any log but the one the QSOs come from;
+    //   2. always a confirm before anything is written;
+    //   3. in that confirm, "Be careful" when the target is a contest log and the QSOs come from a log
+    //      that is not of that same contest: they probably lack the exchange that contest needs. Into a
+    //      general log, or between two logs of the same contest, there is nothing to warn about.
+    // The copies are independent QSOs (DataAccess.CopyQsosToLog). QSOs already in the target are skipped.
+    internal static class CopyToLog
+    {
+        // qsos: the QSOs to copy, or null with wholeLogId to copy every QSO of that log.
+        // showBusy: the caller's spinner, when it has one (null takes it down). Returns the target log's
+        // Id, or 0 when nothing was copied (cancelled, or failed and already reported).
+        public static async System.Threading.Tasks.Task<long> Run(Window owner, DataAccess dal, IList<QSO> qsos,
+            long wholeLogId, string wholeLogName, int count, Action<string> showBusy)
+        {
+            const string title = "Copy to Another Log";
+            if (dal == null || count <= 0) return 0;
+            bool whole = qsos == null;
+
+            HashSet<long> sourceLogs;
+            try { sourceLogs = whole ? new HashSet<long> { wholeLogId } : dal.GetLogIdsOfQsos(qsos); }
+            catch (Exception ex) { Log.Swallow(ex); sourceLogs = new HashSet<long>(); }
+
+            // Every log but the one the QSOs come from. (A selection drawn from several logs - possible
+            // in a Log Workshop over all logs - may go into any of them; what is already there is skipped.)
+            List<LogInfo> others = dal.GetLogs()
+                .Where(l => !(sourceLogs.Count == 1 && sourceLogs.Contains(l.Id)))
+                .ToList();
+            if (others.Count == 0)
+            {
+                HolyMessageBox.ShowWarning("There is no other log to copy into.\nCreate a new log first.", title, owner);
+                return 0;
+            }
+
+            string what = whole ? "all QSOs of " + wholeLogName
+                        : count == 1 ? "the QSO with " + (qsos[0].DXCall ?? "?")
+                        : count.ToString("N0") + " QSOs";
+            LogInfo target = PickTarget(owner, "Copy " + what + " into:", others);
+            if (target == null) return 0;
+
+            string targetEvent = target.EventType ?? string.Empty;
+            bool needsWarning = false;
+            if (targetEvent.Length > 0)
+                foreach (long id in sourceLogs.DefaultIfEmpty(0))
+                    if (!string.Equals(id > 0 ? dal.GetLogEventType(id) : string.Empty, targetEvent, StringComparison.OrdinalIgnoreCase))
+                        needsWarning = true;
+
+            string message = whole
+                ? "Copy all " + count.ToString("N0") + " QSOs of:\n**##" + wholeLogName + "##**\ninto:\n**##" + target.Name + "##**\n\n"
+                : "Copy " + (count == 1 ? "the QSO with **" + (qsos[0].DXCall ?? "?") + "**" : count.ToString("N0") + " QSOs")
+                  + " into:\n**##" + target.Name + "##**\n\n";
+            message += count == 1 ? "If it is already there, it will not be copied again."
+                                  : "QSOs that are already there will not be copied again.";
+            if (needsWarning)
+            {
+                string contestName = Contests.ContestService.FindById(targetEvent)?.Name ?? targetEvent;
+                message += "\n\n**Be careful:** " + target.Name + " is a log for the " + contestName + " contest.\n"
+                         + "The QSOs you copy may not have the exchange this contest needs.";
+            }
+            message += "\n ";   // an empty row above the buttons, as in Delete Log
+
+            if (!HolyMessageBox.ShowConfirm(message, title, needsWarning ? HolyMsgType.Warning : HolyMsgType.Info, owner,
+                                            yesText: "Copy", noText: "Cancel", fitLongestLine: true))
+                return 0;
+
+            int copied = 0, skipped = 0;
+            string error = null;
+            showBusy?.Invoke("Copying\u2026");
+            try
+            {
+                await System.Threading.Tasks.Task.Run(() =>
+                {
+                    try
+                    {
+                        copied = whole ? dal.CopyWholeLog(wholeLogId, target.Id, out skipped)
+                                       : dal.CopyQsosToLog(qsos, target.Id, out skipped);
+                    }
+                    catch (Exception ex) { error = ex.Message; Log.Warn("Copy to log " + target.Id + " FAILED: " + ex); }
+                });
+            }
+            finally { showBusy?.Invoke(null); }
+
+            if (error != null)
+            {
+                HolyMessageBox.ShowError("Nothing was copied.\n\n" + error, title, owner);
+                return 0;
+            }
+
+            // The open log just grew: show it.
+            if (target.Id == dal.ActiveLogId)
+                (Application.Current?.MainWindow as MainWindow)?.ReloadActiveLogQsos();
+
+            string done = copied.ToString("N0") + (copied == 1 ? " QSO was" : " QSOs were") + " copied into " + target.Name + ".";
+            if (skipped > 0)
+                done += "\n" + skipped.ToString("N0") + (skipped == 1 ? " QSO was" : " QSOs were")
+                      + " already there and " + (skipped == 1 ? "was" : "were") + " not copied again.";
+            HolyMessageBox.ShowSuccess(done, title, owner);
+            return target.Id;
+        }
+
+        // The small window that asks which log. Built in code: one line, one list, two buttons.
+        private static LogInfo PickTarget(Window owner, string question, List<LogInfo> logs)
+        {
+            var win = new Window
+            {
+                Title = "Copy to Another Log",
+                Width = 480,
+                SizeToContent = SizeToContent.Height,
+                ResizeMode = ResizeMode.NoResize,
+                WindowStartupLocation = WindowStartupLocation.CenterOwner,
+                ShowInTaskbar = false,
+                Owner = owner,
+            };
+            win.SetResourceReference(Control.BackgroundProperty, "WindowBg");
+            WindowBounds.Attach(win, "CopyToLog");   // remember where he put it
+
+            var panel = new StackPanel { Margin = new Thickness(22, 18, 22, 18) };
+            panel.Children.Add(new TextBlock
+            {
+                Text = question,
+                FontSize = 16,
+                FontWeight = FontWeights.Bold,
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(0, 0, 0, 8),
+            });
+
+            // Each log by name, with its contest after it, so a contest log is seen as one before choosing.
+            var items = logs.Select(l => new KeyValuePair<LogInfo, string>(l,
+                string.IsNullOrEmpty(l.EventType)
+                    ? l.Name
+                    : l.Name + "  (" + (Contests.ContestService.FindById(l.EventType)?.Name ?? l.EventType) + ")"))
+                .ToList();
+            var combo = new ComboBox { FontSize = 16, ItemsSource = items, DisplayMemberPath = "Value", SelectedIndex = 0 };
+            panel.Children.Add(combo);
+
+            var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center,
+                                           Margin = new Thickness(0, 18, 0, 0) };
+            var ok = new Button { Content = "Next", Width = 100, Height = 32, FontSize = 16, FontWeight = FontWeights.Bold,
+                                  IsDefault = true, Margin = new Thickness(0, 0, 8, 0) };
+            var cancel = new Button { Content = "Cancel", Width = 100, Height = 32, FontSize = 16, IsCancel = true };
+            ok.Click += (s, a) => { win.DialogResult = true; };
+            buttons.Children.Add(ok);
+            buttons.Children.Add(cancel);
+            panel.Children.Add(buttons);
+            win.Content = panel;
+
+            if (win.ShowDialog() != true || combo.SelectedItem == null) return null;
+            return ((KeyValuePair<LogInfo, string>)combo.SelectedItem).Key;
         }
     }
 }

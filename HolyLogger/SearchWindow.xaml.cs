@@ -509,6 +509,20 @@ namespace HolyLogger
             };
             menu.Items.Add(export);
 
+            // Into another log (his request, 2026-12-08) - the same item as in the main window's row menu.
+            var copyToLog = new MenuItem { Header = "Copy to another log…", Style = itemStyle, Icon = MakeMenuGlyph("", blue) };
+            copyToLog.Click += (s, e) =>
+            {
+                _hlKeep = true;
+                Dispatcher.BeginInvoke(new Action(async () =>
+                {
+                    try { await CopyToLog.Run(this, DataAccess.GetInstance(), new List<QSO> { qso }, 0, null, 1, null); }
+                    catch (Exception ex) { Log.Swallow(ex); }
+                    finally { _hlKeep = false; ClearHighlight(); }
+                }), System.Windows.Threading.DispatcherPriority.Background);
+            };
+            menu.Items.Add(copyToLog);
+
             // Edit / Delete are deferred until the menu has fully closed (the editor is modal; running it
             // while the menu is still dismissing and holding mouse capture leaves it unable to take the
             // click). _hlKeep keeps the row highlighted across the close.
@@ -615,6 +629,14 @@ namespace HolyLogger
             export.Click += (s, e) => Dispatcher.BeginInvoke(new Action(() => ExportQsosToAdif(picked)),
                                                              System.Windows.Threading.DispatcherPriority.Background);
             menu.Items.Add(export);
+
+            var copyToLog = new MenuItem { Header = $"Copy these {n:N0} to another log…", Style = itemStyle, Icon = MakeMenuGlyph("", blue) };
+            copyToLog.Click += (s, e) => Dispatcher.BeginInvoke(new Action(async () =>
+            {
+                try { await CopyToLog.Run(this, DataAccess.GetInstance(), picked, 0, null, picked.Count, null); }
+                catch (Exception ex) { Log.Swallow(ex); }
+            }), System.Windows.Threading.DispatcherPriority.Background);
+            menu.Items.Add(copyToLog);
 
             var clear = new MenuItem { Header = "Clear selection", Style = itemStyle, Icon = MakeMenuGlyph("", blue) };
             clear.Click += (s, e) => { ClearPicks(); UpdatePickState(); };

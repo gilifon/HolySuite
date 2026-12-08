@@ -335,6 +335,13 @@ namespace HolyLogger
                                        System.Windows.Threading.DispatcherPriority.Background);
             menu.Items.Add(exportItem);
 
+            // Into another log (his request, 2026-12-08). Deferred like Export: it opens a window.
+            var copyToLogItem = new MenuItem { Header = "Copy to another log…", Style = itemStyle, Icon = MakeMenuGlyph("", blue) };
+            copyToLogItem.Click += (s, e) =>
+                Dispatcher.BeginInvoke(new Action(() => CopyQsosToAnotherLog(new List<QSO> { qso })),
+                                       System.Windows.Threading.DispatcherPriority.Background);
+            menu.Items.Add(copyToLogItem);
+
             menu.Items.Add(new Separator { Style = sepStyle });
 
             var editItem = new MenuItem { Header = "Edit", Style = itemStyle, Icon = MakeMenuGlyph("", blue) };
@@ -420,6 +427,11 @@ namespace HolyLogger
                                                              System.Windows.Threading.DispatcherPriority.Background);
             menu.Items.Add(export);
 
+            var copyToLog = new MenuItem { Header = string.Format("Copy these {0:N0} to another log…", n), Style = itemStyle, Icon = MakeMenuGlyph("", blue) };
+            copyToLog.Click += (s, e) => Dispatcher.BeginInvoke(new Action(() => CopyQsosToAnotherLog(picked)),
+                                                                System.Windows.Threading.DispatcherPriority.Background);
+            menu.Items.Add(copyToLog);
+
             var del = new MenuItem { Header = string.Format("Delete these {0:N0} QSOs", n), Style = dangerStyle, Icon = MakeMenuGlyph("", red) };
             del.Click += (s, e) => Dispatcher.BeginInvoke(new Action(() => DeleteSelectedQsos(picked)),
                                                           System.Windows.Threading.DispatcherPriority.Background);
@@ -455,6 +467,15 @@ namespace HolyLogger
             menu.Items.Add(buttons);
 
             return menu;
+        }
+
+        // One QSO or a selection into another log: the questions are CopyToLog's (ViewLogsWindow.xaml.cs),
+        // the same ones the Log Manager asks when a whole log is copied.
+        private async void CopyQsosToAnotherLog(List<QSO> picked)
+        {
+            if (picked == null || picked.Count == 0) return;
+            try { await CopyToLog.Run(this, DataAccess.GetInstance(), picked, 0, null, picked.Count, null); }
+            catch (Exception ex) { Log.Swallow(ex); }
         }
 
         // Puts them into the chosen services' queues (status 0 = pending). Always allowed, even for a QSO

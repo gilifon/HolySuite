@@ -1282,6 +1282,82 @@ Environment.NewLine +
             }
         }
 
+        // COPY A WHOLE LOG INTO ANOTHER LOG (Log Manager, right-click a log, his request 2026-12-08).
+        // A ONE-TIME ACTION, SO THE COPIES ARE INDEPENDENT (his decision, 2026-12-08): each QSO is written
+        // into the target as a QSO of its own - everything it holds, confirmations and upload state
+        // included (RestoreQso writes the whole row) - with NO link back to the original. Editing or
+        // deleting a QSO in one log afterwards leaves the other log alone. This is unlike the live
+        // copying (InsertQsoCopy), whose copies stay linked. A QSO the target already has (same call,
+        // band, mode, date, time) is skipped, so running it twice adds nothing.
+        // Unlike the live copying, a contest log MAY be the target here - the operator chose it, after
+        // a warning in the Log Manager. One transaction: all of it lands, or none of it.
+        // Returns how many were copied; skipped = how many the target already had.
+        public int CopyWholeLog(long sourceLogId, long targetLogId, out int skipped)
+        {
+            skipped = 0;
+            if (sourceLogId <= 0 || targetLogId <= 0 || sourceLogId == targetLogId) return 0;
+
+            return CopyQsosToLog(GetQSOsForLog(sourceLogId), targetLogId, out skipped);
+        }
+
+        // COPY SOME QSOs INTO ANOTHER LOG - one QSO or a selection, from the right-click menu of the main
+        // log table or the Log Workshop (his request, 2026-12-08); also the body of CopyWholeLog above.
+        // The same independent copies and the same skip-if-already-there rule. One transaction.
+        public int CopyQsosToLog(IList<QSO> qsos, long targetLogId, out int skipped)
+        {
+            skipped = 0;
+            if (targetLogId <= 0 || qsos == null || qsos.Count == 0) return 0;
+            // The log read leaves out the carried ADIF text (extra_adif) to stay fast; a copy must carry
+            // it, or the copied QSOs would lose every field HolyLogger has no column of its own for.
+            FillCarriedAdif(qsos);
+
+            BumpContentVersion();   // this write can change who is in the log or what they are called
+            int copied = 0, already = 0;
+            RunInTransaction(() =>
+            {
+                using (var dc = new SQLiteCommand("SELECT count(*) FROM qso WHERE log_id = @lid AND dx_callsign = @c AND band = @b AND mode = @m AND date = @d AND time = @t", con))
+                {
+                    dc.Parameters.Add(new SQLiteParameter("@lid", targetLogId));
+                    foreach (var p in new[] { "@c", "@b", "@m", "@d", "@t" })
+                        dc.Parameters.Add(new SQLiteParameter(p));
+                    foreach (var q in qsos)
+                    {
+                        if (q == null || q.id <= 0) continue;
+                        dc.Parameters["@c"].Value = q.DXCall ?? string.Empty;
+                        dc.Parameters["@b"].Value = q.Band ?? string.Empty;
+                        dc.Parameters["@m"].Value = q.Mode ?? string.Empty;
+                        dc.Parameters["@d"].Value = q.Date ?? string.Empty;
+                        dc.Parameters["@t"].Value = q.Time ?? string.Empty;
+                        if (Convert.ToInt32(dc.ExecuteScalar()) > 0) { already++; continue; }
+                        if (RestoreQso(q, targetLogId) <= 0)
+                            throw new InvalidOperationException("The QSO with " + (q.DXCall ?? "?") + " could not be copied.");
+                        copied++;
+                    }
+                }
+            });
+            skipped = already;
+            return copied;
+        }
+
+        // Which logs these QSOs are stored in - for the contest warning before copying a selection.
+        public HashSet<long> GetLogIdsOfQsos(IEnumerable<QSO> qsos)
+        {
+            var result = new HashSet<long>();
+            var ids = (qsos ?? Enumerable.Empty<QSO>()).Where(q => q != null && q.id > 0).Select(q => q.id).Distinct().ToList();
+            lock (_dbLock)
+            {
+                if (con == null || con.State != ConnectionState.Open) return result;
+                for (int start = 0; start < ids.Count; start += 900)   // SQLite allows 999 terms in one statement
+                {
+                    string list = string.Join(",", ids.Skip(start).Take(900).Select(i => i.ToString(CultureInfo.InvariantCulture)));
+                    using (var cmd = new SQLiteCommand("SELECT DISTINCT log_id FROM qso WHERE log_id IS NOT NULL AND Id IN (" + list + ")", con))
+                    using (var r = cmd.ExecuteReader())
+                        while (r.Read()) result.Add(Convert.ToInt64(r[0]));
+                }
+            }
+            return result;
+        }
+
         // failed, when supplied, receives every QSO the database refused ALONG WITH what it said. The
         // count on its own told the operator that contacts had been lost without telling them which,
         // and a number is not something anyone can act on.
