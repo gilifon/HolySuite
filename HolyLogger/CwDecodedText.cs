@@ -210,7 +210,19 @@ namespace HolyLogger
                 }
             }
             Trim();
-            _box.ScrollToEnd();
+            ScrollToEndInFrame(_box);
+        }
+
+        // THE SCROLL MUST NOT LAY THE TEXT OUT BY ITSELF (2026-12-08; found in the Hybrid box, see CwMixText.Show):
+        // RichTextBox.ScrollToEnd lays the document out on the spot, inside the screen timer, which takes the
+        // changed row's old drawing off the screen a frame before its new one goes out - the row blinks when
+        // something else (the filter waterfall) sends every frame to the screen. The box's own scroller only
+        // notes the wish and scrolls when the next frame lays the text out.
+        internal static void ScrollToEndInFrame(RichTextBox box)
+        {
+            var scroller = box.Template != null ? box.Template.FindName("PART_ContentHost", box) as ScrollViewer : null;
+            if (scroller != null) scroller.ScrollToEnd();
+            else box.ScrollToEnd();         // not drawn yet: nothing on the screen to blink
         }
 
         /// <summary>A callsign the operator double-clicked, ready for the log.</summary>
@@ -389,7 +401,7 @@ namespace HolyLogger
             }
 
             Trim();
-            _box.ScrollToEnd();
+            ScrollToEndInFrame(_box);
         }
 
         // Is this a different operator from the one who was sending a moment ago? The same two

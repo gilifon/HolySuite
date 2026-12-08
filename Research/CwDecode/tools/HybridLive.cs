@@ -96,7 +96,7 @@ namespace HolyLogger
                 wait.Tick += (s2, e2) =>
                 {
                     wait.Stop();
-                    var frame = (Border)typeof(CwDecodeWindow).GetField("_mixFrame", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(win);
+                    var frame = (Border)typeof(CwDecodeWindow).GetField(a.Length > 4 && a[4].Contains("plain") ? "_mainFrame" : "_mixFrame", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(win);   // "plain": run with Data\CwDeep.bin hidden, so the Plain box is on show
                     Point at = frame.PointToScreen(new Point(0, 0));
                     area = new System.Drawing.Rectangle((int)at.X + 3, (int)at.Y + 3, (int)frame.ActualWidth - 26, (int)frame.ActualHeight - 6);
                     if (area.Width < 50 || area.Height < 20)
@@ -248,6 +248,7 @@ namespace HolyLogger
                 };
                 wait.Start();
             };
+            win.Topmost = true;        // or another window laid over it is filmed instead
             win.Show();
             app.Run();
             return 0;

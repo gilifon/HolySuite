@@ -285,7 +285,7 @@ namespace HolyLogger
                 ((Run)line.Paras[NetRow].Inlines.FirstInline).Text = new string(line.Rows[NetRow]).TrimEnd();
             }
             _restripe = false;
-            if (atEnd) { _plain.ScrollToEnd(); _net.ScrollToEnd(); }
+            if (atEnd) { CwDecodedText.ScrollToEndInFrame(_plain); CwDecodedText.ScrollToEndInFrame(_net); }   // see there: never RichTextBox.ScrollToEnd in the timer
         }
 
         // For the research harness: the lines as text.
