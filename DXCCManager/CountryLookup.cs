@@ -134,6 +134,13 @@ namespace DXCCManager
 
         public bool ClubLogAvailable => clubLog != null;
 
+        // True when Club Log lists this callsign today in a CQ zone other than its prefix's.
+        public bool HasZoneException(string callsign)
+        {
+            try { return clubLog != null && clubLog.HasZoneException(callsign, DateTime.UtcNow); }
+            catch (Exception) { return false; }
+        }
+
         public DateTime ClubLogFileDateUtc => clubLog != null ? clubLog.FileDateUtc : DateTime.MinValue;
 
         // Entities Club Log has that we could not match to a cty.dat entity (diagnostic, for Options).

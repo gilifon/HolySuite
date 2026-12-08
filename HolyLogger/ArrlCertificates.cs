@@ -15,30 +15,48 @@ namespace HolyLogger
     // - 100 countries for every initial award (Rule 1).
     // - Mixed, Phone, Digital and every band: from 15 November 1945. CW: from 1 January 1975.
     //   Satellite: from 1 March 1965, and a satellite QSO counts for Satellite ONLY (Rule 1t).
-    // - Phone is "radiotelephone", digital voice included; Digital is every digital mode except CW.
-    //   The rules never name SSTV (or other picture modes), so those are left out of Phone and Digital
-    //   rather than guessed into one of them. They still count for Mixed.
+    // - Phone is "radiotelephone", digital voice included (Rule 1d); Digital is every digital mode except
+    //   CW. SSTV COUNTS AS PHONE: arrl.org/dxcc-award-information, "SSTV mode also counts towards Phone
+    //   DXCC" (re-checked 2026-12-08). ATV and FAX are named nowhere, so they are left out of Phone and
+    //   Digital rather than guessed into one; they still count for Mixed.
+    // - Repeater QSOs do not count (Rule 6: "Contacts made through 'repeater' devices or any other power
+    //   relay methods (other than satellites for Satellite DXCC) are not valid"). Internet-linked QSOs
+    //   (EchoLink, IRLP, PROP_MODE ECH / IRL / INTERNET) are relayed too, so they do not count either
+    //   (re-checked 2026-12-08: no ARRL page names the Internet; the relay rule is the one that applies).
+    //   Ships and aircraft do not count (Rule 8: "All stations contacted must be 'land stations'") - a
+    //   call ending /MM or /AM is a ship or an aircraft.
     // - 60 m does not count for DXCC at all (Rule 6).
-    // - Deleted countries: left out ONLY where a page says so - 5-Band DXCC, the Challenge, and Trident
-    //   ("current" entities). The basic awards and 10-Band say nothing, so they are counted there, and the
-    //   10-Band report says that the page is silent.
-    // - Confirmations: LoTW or a paper card, never eQSL (Rule 2, Section IV). 10-Band and Trident take LoTW
-    //   only. A QSO the ARRL has already credited (CREDIT_GRANTED) is confirmed by definition.
+    // - Deleted countries (arrl.org/country-lists-prefixes, read 2026-12-08): "the entities on this list
+    //   can still be used towards the DXCC awards noted in Section I rule 1 (a-q)" - Mixed, Phone, CW,
+    //   Digital and the bands 160 m to 23 cm. Not named there: 13 cm (r), 3 cm (s) and Satellite (t),
+    //   so deleted countries are left out of those, as of 5-Band DXCC, the Challenge, the Honor Roll and
+    //   Trident ("current" entities). 10-Band: his rule (2026-12-08), the same as 5-Band.
+    // - Confirmations: LoTW or a paper card, never eQSL (Rule 2, Section IV). A QSO the ARRL has already
+    //   credited (CREDIT_GRANTED) is confirmed by definition. 10-Band takes LoTW only, and card credits
+    //   once they are in LoTW ("they can be credited to your LoTW account once checked by a card
+    //   checker"). Trident takes LoTW only and NO cards ("QSL cards are not accepted for this award"), so
+    //   a granted card credit does not count there.
     // - Every QSO of one award made from the same DXCC country (Rule 9a).
     //
     // WORKED ALL STATES (WAS), from arrl.org/was and arrl.org/triple-play, read 2026-12-05:
     // - All 50 states confirmed. "The District of Columbia may be counted for Maryland."
-    // - The page lists Mixed, Phone, CW, Digital, RTTY, SSTV, Satellite, single bands, 5-Band WAS
-    //   (80, 40, 20, 15, 10 m) and Triple Play (50 states on each of CW, Phone and Digital).
+    // - The page's list of WAS awards (rule 9): Mixed, Phone, CW, Digital, RTTY, Satellite, 5-Band WAS
+    //   (80, 40, 20, 15, 10 m), Triple Play, SSTV, and the bands 2190 m, 630 m, 160 m, 50 MHz (6 m),
+    //   144 MHz (2 m), 222 MHz (1.25 m), 432 MHz / 70 cm, 33 cm, 23 cm, 13 cm and 3 cm. The HF bands
+    //   80 to 10 m are only stickers on Mixed WAS, with no rule of their own, so they are not listed.
     // - "Any or all bands may be used (with the exception of 60 Meters)."
     // - No start date: "Contacts may be completed over any period." Triple Play alone has one - QSOs
-    //   from 1 January 2009 - and takes LoTW only. The page of 5-Band WAS could not be opened
-    //   (arrl.org/5bwas answered "not found"), so NO start date is applied to it rather than a guessed one.
-    // - Confirmations: LoTW or a paper card. A QSO through a repeater or other relay does not count; a
-    //   satellite QSO counts for Satellite WAS only.
-    // - Phone and Digital are split the same way as for DXCC. RTTY counts for Digital too.
-    // - All QSOs from one place (within 50 miles): the log cannot say that, so the same test as DXCC
-    //   stands in for it - QSOs made from another country are left out.
+    //   from 1 January 2009 - and takes LoTW only. 5-Band WAS has none either (the same rule 5).
+    // - Confirmations: LoTW or a paper card. A QSO through a repeater or other relay does not count, nor
+    //   one with a ship or an aircraft (rule 6); a satellite QSO counts for Satellite WAS only.
+    // - Phone WAS is "any voice mode"; Digital WAS "any digital mode", as DXCC Rule 1d defines digital.
+    //   SSTV is neither voice nor named as digital: it has its own SSTV WAS (and counts for Mixed).
+    // - All QSOs from one place: "from locations no two of which are more than 50 miles (80 kilometers)
+    //   apart" (rule 4; Triple Play the same). Checked by the QSO's own My Locator (6 characters or
+    //   more): the log's main place is its most used locator, and a QSO counts when made within 35 km of
+    //   it - 25 miles less the size of a 6-character square, so that no two QSOs that count can be more
+    //   than 50 miles apart. A QSO with no such locator cannot be checked: made from the log's own
+    //   country it counts and the report says it was not checked; made from another country it does not.
     // - THE STATE of a QSO is the QSO's own STATE field. Alaska and Hawaii are DXCC countries of their
     //   own, so a QSO with one of them needs no state. Anything else in the USA with no state cannot be
     //   counted: the LoTW check fills the state in (see DataAccess.MarkConfirmedCore).
@@ -68,10 +86,22 @@ namespace HolyLogger
         public bool Paper;
         public bool Granted;          // the ARRL has credited it toward DXCC
         public bool FromHome = true;  // made from the log's own DXCC country
+        public bool Repeater;         // through a repeater (PROP_MODE RPT): never for the ARRL
+        public bool ShipOrAir;        // with a ship or an aircraft (/MM, /AM): never for the ARRL
         public object Source;         // the log's own QSO, so the confirmed ones can be opened in Log Workshop
+        // For the eQSL awards (EqslCertificates).
+        public bool Eqsl;             // an eQSL was received
+        public bool Ag = true;        // ...from a station with Authenticity Guaranteed
+        public string Continent;      // AF AN AS EU NA OC SA, eQSL's fixed cases applied
+        public int CqZone;            // 1-40; 0 = not known
+        public bool Internet;         // made over the Internet (EchoLink, IRLP...): not for the ARRL
+        public string MyLocator;      // where the QSO was made from (WAS: within 50 miles)
     }
 
     public enum CertModeGroup { Phone, Cw, Digital, Other }
+
+    // What a certificate counts: countries, US states, continents or CQ zones.
+    public enum CertUnit { Country, State, Continent, Zone }
 
     // One band or mode of a certificate. A plain certificate has one part; 5-Band DXCC has five.
     public sealed class CertPart
@@ -82,11 +112,12 @@ namespace HolyLogger
         public string Band;
         public CertModeGroup? ModeGroup;
         public string ModeName;
+        public bool SixtyCounts;      // eQSL counts 60 m; the ARRL never does
 
-        // True when a QSO on this band and mode would count in this part (60 m never does).
+        // True when a QSO on this band and mode would count in this part.
         public bool Takes(string band, string mode)
         {
-            if (band == "60") return false;
+            if (band == "60" && !SixtyCounts) return false;
             if (Band != null && !string.Equals(Band, band, StringComparison.OrdinalIgnoreCase)) return false;
             if (ModeGroup != null && ArrlCertificates.ModeGroupOf(mode) != ModeGroup.Value) return false;
             if (ModeName != null && !string.Equals(ModeName, (mode ?? "").Trim(), StringComparison.OrdinalIgnoreCase)) return false;
@@ -133,17 +164,44 @@ namespace HolyLogger
         public bool Qualifies;
         public List<string> Notes = new List<string>();   // what was left out, and why
         public string Family = "DXCC";      // "DXCC" or "WAS": the heading it is listed under
-        public bool States;                 // WAS: the rows are the 50 states, not countries
+        public string FamilyTitle;          // the heading's words; null = Family
+        // WHO GIVES IT: "ARRL" or "eQSL" (EqslCertificates). The report says "LoTW" or "eQSL" by it.
+        public string Provider = "ARRL";
+        public CertUnit Unit = CertUnit.Country;
+        // WAS: the rows are the 50 states, not countries.
+        public bool States { get => Unit == CertUnit.State; set => Unit = value ? CertUnit.State : CertUnit.Country; }
+        public bool IsEqsl => Provider == EqslCertificates.Provider;
+        public string Confirmer => IsEqsl ? "eQSL" : "LoTW";
+        public bool AgKnown = true;         // eQSL: the AG list was there to check against
+        public int NotAgUnits;              // eQSL: units confirmed only by stations without AG
+        public string ApplyNote;            // eQSL: who can apply, as the award's page says
         public bool LotwOnly;               // paper cards do not count here at all
+        // The paper-card column: the ARRL's awards that take cards.
+        public bool ShowsPaper => !IsEqsl && !LotwOnly;
         public bool Satellite;              // through satellites only (no cluster alert for these)
         // DELETED COUNTRIES (his rule, 2026-12-06): where the award takes them, the report says how many
         // of the confirmed countries are deleted ones; where it does not, it says none was counted.
-        public bool TakesDeleted;           // false for 5-Band, Challenge, Trident - and for WAS (no countries)
+        public bool TakesDeleted;           // false for 5-Band, 10-Band, Challenge, Trident - and for WAS (no countries)
         public int DeletedConfirmed;        // confirmed deleted countries, summed over the parts
 
-        public string Units => States ? "states" : "countries";
+        public string Units => Unit == CertUnit.State ? "states" : Unit == CertUnit.Continent ? "continents"
+                             : Unit == CertUnit.Zone ? "zones" : "countries";
+        public string UnitOne => Unit == CertUnit.State ? "state" : Unit == CertUnit.Continent ? "continent"
+                               : Unit == CertUnit.Zone ? "zone" : "country";
+        public string UnitHeader => Unit == CertUnit.State ? "State" : Unit == CertUnit.Continent ? "Continent"
+                                  : Unit == CertUnit.Zone ? "CQ zone" : "Country";
         // What one QSO counts as here: its state's number (1-50) for WAS, its DXCC country otherwise.
-        public int UnitOf(CertQso q) => States ? ArrlCertificates.StateIndex(q) : q.Entity;
+        // eQSL: its continent (1-7) or its CQ zone (1-40) too.
+        public int UnitOf(CertQso q)
+        {
+            switch (Unit)
+            {
+                case CertUnit.State: return ArrlCertificates.StateIndex(q);
+                case CertUnit.Continent: return EqslCertificates.ContinentIndexOf(q.Continent);
+                case CertUnit.Zone: return q.CqZone >= 1 && q.CqZone <= EqslCertificates.ZoneCount ? q.CqZone : 0;
+                default: return q.Entity;
+            }
+        }
 
         public bool IsPoints => PointsNeeded > 0;
         public int Points => Parts.Sum(p => p.Confirmed.Count);
@@ -180,20 +238,30 @@ namespace HolyLogger
             // digital voice counts for Phone (Rule 1d); the ADIF mode and its sub-modes
             "DIGITALVOICE", "DSTAR", "C4FM", "DMR", "FREEDV", "M17",
         };
-        // Picture modes: the DXCC rules do not say which group they belong to.
+        // Picture modes the ARRL names nowhere.
         private static readonly HashSet<string> OtherModes = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
-            "SSTV", "ATV", "FAX",
+            "ATV", "FAX",
         };
 
-        public static CertModeGroup ModeGroupOf(string mode)
+        // was: Worked All States, where Phone is "any voice mode" and SSTV is an award of its own, so SSTV
+        // is in no group there. For DXCC, SSTV counts as Phone (arrl.org/dxcc-award-information).
+        public static CertModeGroup ModeGroupOf(string mode, bool was = false)
         {
             string m = (mode ?? "").Trim();
             if (m.Length == 0) return CertModeGroup.Other;
             if (m.Equals("CW", StringComparison.OrdinalIgnoreCase)) return CertModeGroup.Cw;
             if (PhoneModes.Contains(m)) return CertModeGroup.Phone;
+            if (m.Equals("SSTV", StringComparison.OrdinalIgnoreCase)) return was ? CertModeGroup.Other : CertModeGroup.Phone;
             if (OtherModes.Contains(m)) return CertModeGroup.Other;
             return CertModeGroup.Digital;
+        }
+
+        // A ship (/MM) or an aircraft (/AM): ARRL Rule 8 and WAS rule 6 count land stations only.
+        public static bool IsShipOrAircraft(string call)
+        {
+            string c = (call ?? "").Trim();
+            return c.EndsWith("/MM", StringComparison.OrdinalIgnoreCase) || c.EndsWith("/AM", StringComparison.OrdinalIgnoreCase);
         }
 
         public static bool HasDxccCredit(string creditGranted)
@@ -212,8 +280,9 @@ namespace HolyLogger
         public const int UsaEntity = 291, AlaskaEntity = 6, HawaiiEntity = 110;   // ADIF DXCC numbers
         public const int StateCount = 50;
 
+        // The WAS band awards the page lists (rule 9 i-t). 432 MHz is 70 cm, listed twice there.
         public static readonly string[] WasBands =
-            { "160", "80", "40", "30", "20", "17", "15", "12", "10", "6", "2", "1.25", "70cm" };
+            { "2190", "630", "160", "6", "2", "1.25", "70cm", "33cm", "23cm", "13cm", "3cm" };
 
         // Code, name, and roughly the middle of the state (latitude, longitude) - only for placing a dot
         // on the map when a QSO has no grid locator.
@@ -304,7 +373,8 @@ namespace HolyLogger
             public CertModeGroup Mode;          // Kind.Mode with one part
             public string[] Bands;              // Kind.Band: one or more parts
             public CertModeGroup[] Modes;       // Kind.Mode with several parts (Trident)
-            public bool CurrentOnly, LotwOnly, DeletedUnstated;
+            public bool CurrentOnly, LotwOnly;
+            public bool NoCards;                // not even a card the ARRL has granted (Trident)
             public int PointsNeeded;
             public bool States;                 // Worked All States: counts states, 50 needed
             public string ModeName;             // Kind.OneMode: this one mode exactly (RTTY, SSTV)
@@ -331,15 +401,20 @@ namespace HolyLogger
                 new Spec { Id = "DXCC-DIGITAL", Name = "DXCC Digital", Kind = Kind.Mode, Mode = CertModeGroup.Digital, Start = DxccStart, StartText = "15 November 1945",
                            Rule = "100 countries confirmed on digital modes (FT8, FT4, RTTY, PSK and others, not CW). QSOs from 15 November 1945. " + AnyConf },
                 new Spec { Id = "DXCC-SAT", Name = "DXCC Satellite", Kind = Kind.Satellite, Start = SatelliteStart, StartText = "1 March 1965",
-                           Rule = "100 countries confirmed through satellites. QSOs from 1 March 1965. " + AnyConf },
+                           CurrentOnly = true,
+                           Rule = "100 countries confirmed through satellites. QSOs from 1 March 1965. Deleted countries do not count. " + AnyConf },
             };
             foreach (string b in DxccBands)
+            {
+                bool current = b == "13cm" || b == "3cm";   // not in "rule 1 (a-q)", see the top
                 list.Add(new Spec
                 {
                     Id = "DXCC-" + b.ToUpperInvariant(), Name = "DXCC " + BandLabel(b), Kind = Kind.Band, Bands = new[] { b },
-                    Start = DxccStart, StartText = "15 November 1945",
-                    Rule = "100 countries confirmed on " + BandLabel(b) + ". QSOs from 15 November 1945. " + AnyConf,
+                    Start = DxccStart, StartText = "15 November 1945", CurrentOnly = current,
+                    Rule = "100 countries confirmed on " + BandLabel(b) + ". QSOs from 15 November 1945. "
+                           + (current ? "Deleted countries do not count. " : "") + AnyConf,
                 });
+            }
             list.Add(new Spec
             {
                 Id = "DXCC-5B", Name = "5-Band DXCC", Kind = Kind.Band, Bands = FiveBands, Start = DxccStart, StartText = "15 November 1945",
@@ -349,8 +424,10 @@ namespace HolyLogger
             list.Add(new Spec
             {
                 Id = "DXCC-10B", Name = "10-Band DXCC", Kind = Kind.Band, Bands = TenBands, Start = DxccStart, StartText = "15 November 1945",
-                LotwOnly = true, DeletedUnstated = true,
-                Rule = "100 countries confirmed on each of 160, 80, 40, 30, 20, 17, 15, 12, 10 and 6 m. " + LotwConf,
+                // The ARRL's 10-Band page does not say whether deleted countries count; his rule
+                // (2026-12-08): "use the same rules for the 10 as for the 5" - 5-Band takes current only.
+                LotwOnly = true, CurrentOnly = true,
+                Rule = "100 countries confirmed on each of 160, 80, 40, 30, 20, 17, 15, 12, 10 and 6 m. Deleted countries do not count. " + LotwConf,
             });
             list.Add(new Spec
             {
@@ -362,8 +439,8 @@ namespace HolyLogger
             {
                 Id = "DXCC-TRIDENT", Name = "DXCC Trident", Kind = Kind.Mode,
                 Modes = new[] { CertModeGroup.Cw, CertModeGroup.Phone, CertModeGroup.Digital },
-                Start = TridentStart, StartText = "1 November 1976", CurrentOnly = true, LotwOnly = true,
-                Rule = "100 current countries confirmed on each of CW, Phone and Digital. QSOs from 1 November 1976. No satellite. " + LotwConf,
+                Start = TridentStart, StartText = "1 November 1976", CurrentOnly = true, LotwOnly = true, NoCards = true,
+                Rule = "100 current countries confirmed on each of CW, Phone and Digital. QSOs from 1 November 1976. No satellite. LoTW only, no QSL cards.",
             });
             // ---- DXCC Honor Roll (his request, 2026-12-07). arrl.org/dxcc-rules Rule 1(x)/(y) and
             // arrl.org/dxcc-award-information: the Honor Roll is the current DXCC list less 9 (340 less 9 =
@@ -395,37 +472,38 @@ namespace HolyLogger
 
             // ---- Worked All States. No start date (Start = "") except Triple Play. ----
             const string all50 = "All 50 states confirmed";
+            const string onePlace = " All QSOs made within 50 miles (80 km) of each other.";
             list.Add(new Spec { Id = "WAS-MIXED", Name = "WAS Mixed", Kind = Kind.Any, States = true, Start = "",
-                                Rule = all50 + ", any mode. " + AnyConf });
+                                Rule = all50 + ", any mode." + onePlace + " " + AnyConf });
             list.Add(new Spec { Id = "WAS-PHONE", Name = "WAS Phone", Kind = Kind.Mode, Mode = CertModeGroup.Phone, States = true, Start = "",
-                                Rule = all50 + " on Phone (SSB, AM, FM, digital voice). " + AnyConf });
+                                Rule = all50 + " on Phone (SSB, AM, FM, digital voice)." + onePlace + " " + AnyConf });
             list.Add(new Spec { Id = "WAS-CW", Name = "WAS CW", Kind = Kind.Mode, Mode = CertModeGroup.Cw, States = true, Start = "",
-                                Rule = all50 + " on CW. " + AnyConf });
+                                Rule = all50 + " on CW." + onePlace + " " + AnyConf });
             list.Add(new Spec { Id = "WAS-DIGITAL", Name = "WAS Digital", Kind = Kind.Mode, Mode = CertModeGroup.Digital, States = true, Start = "",
-                                Rule = all50 + " on digital modes (FT8, FT4, RTTY, PSK and others, not CW). " + AnyConf });
+                                Rule = all50 + " on digital modes (FT8, FT4, RTTY, PSK and others, not CW)." + onePlace + " " + AnyConf });
             list.Add(new Spec { Id = "WAS-RTTY", Name = "WAS RTTY", Kind = Kind.OneMode, ModeName = "RTTY", States = true, Start = "",
-                                Rule = all50 + " on RTTY. " + AnyConf });
+                                Rule = all50 + " on RTTY." + onePlace + " " + AnyConf });
             list.Add(new Spec { Id = "WAS-SSTV", Name = "WAS SSTV", Kind = Kind.OneMode, ModeName = "SSTV", States = true, Start = "",
-                                Rule = all50 + " on SSTV. " + AnyConf });
+                                Rule = all50 + " on SSTV." + onePlace + " " + AnyConf });
             list.Add(new Spec { Id = "WAS-SAT", Name = "WAS Satellite", Kind = Kind.Satellite, States = true, Start = "",
-                                Rule = all50 + " through satellites. " + AnyConf });
+                                Rule = all50 + " through satellites." + onePlace + " " + AnyConf });
             foreach (string b in WasBands)
                 list.Add(new Spec
                 {
                     Id = "WAS-" + b.ToUpperInvariant(), Name = "WAS " + BandLabel(b), Kind = Kind.Band, Bands = new[] { b },
-                    States = true, Start = "", Rule = all50 + " on " + BandLabel(b) + ". " + AnyConf,
+                    States = true, Start = "", Rule = all50 + " on " + BandLabel(b) + "." + onePlace + " " + AnyConf,
                 });
             list.Add(new Spec
             {
                 Id = "WAS-5B", Name = "5-Band WAS", Kind = Kind.Band, Bands = FiveBands, States = true, Start = "",
-                Rule = all50 + " on each of 80, 40, 20, 15 and 10 m. " + AnyConf,
+                Rule = all50 + " on each of 80, 40, 20, 15 and 10 m." + onePlace + " " + AnyConf,
             });
             list.Add(new Spec
             {
                 Id = "WAS-TRIPLE", Name = "Triple Play WAS", Kind = Kind.Mode,
                 Modes = new[] { CertModeGroup.Cw, CertModeGroup.Phone, CertModeGroup.Digital },
                 States = true, Start = TriplePlayStart, StartText = "1 January 2009", LotwOnly = true,
-                Rule = all50 + " on each of CW, Phone and Digital. QSOs from 1 January 2009. " + LotwConf,
+                Rule = all50 + " on each of CW, Phone and Digital. QSOs from 1 January 2009." + onePlace + " " + LotwConf,
             });
             return list;
         }
@@ -443,10 +521,39 @@ namespace HolyLogger
         {
             var all = (qsos ?? Enumerable.Empty<CertQso>()).Where(q => q != null && q.Entity != 0).ToList();
             if (currentCountries <= 100) currentCountries = CurrentDxccCountries;
-            return Specs().Select(s => Evaluate(s, all, homeName, currentCountries)).ToList();
+            var place = WasPlaces(all, out string main);
+            return Specs().Select(s => Evaluate(s, all, homeName, currentCountries, place, main)).ToList();
         }
 
-        private static CertResult Evaluate(Spec s, List<CertQso> qsos, string homeName, int currentCountries)
+        private enum Place { Near, Far, NotKnown }
+
+        // WAS RULE 4: where each QSO was made, against the log's main place (see the top).
+        public const double WasRadiusKm = 35;
+        private static Dictionary<CertQso, Place> WasPlaces(List<CertQso> qsos, out string main)
+        {
+            var known = qsos.Select(q => (q.MyLocator ?? "").Trim().ToUpperInvariant())
+                            .Where(l => l.Length >= 6 && HolyParser.MaidenheadLocator.IsValidLocator(l)).ToList();
+            main = known.GroupBy(l => l.Substring(0, 6)).OrderByDescending(g => g.Count()).ThenBy(g => g.Key)
+                        .Select(g => g.Key).FirstOrDefault();
+            var place = new Dictionary<CertQso, Place>();
+            var distance = new Dictionary<string, double>();
+            foreach (var q in qsos)
+            {
+                string l = (q.MyLocator ?? "").Trim().ToUpperInvariant();
+                if (main == null || l.Length < 6 || !HolyParser.MaidenheadLocator.IsValidLocator(l)) { place[q] = Place.NotKnown; continue; }
+                if (!distance.TryGetValue(l, out double km))
+                {
+                    try { km = HolyParser.MaidenheadLocator.Distance(main, l); }
+                    catch (Exception) { km = double.NaN; }
+                    distance[l] = km;
+                }
+                place[q] = double.IsNaN(km) ? Place.NotKnown : km <= WasRadiusKm ? Place.Near : Place.Far;
+            }
+            return place;
+        }
+
+        private static CertResult Evaluate(Spec s, List<CertQso> qsos, string homeName, int currentCountries,
+                                           Dictionary<CertQso, Place> place, string mainPlace)
         {
             int needed = s.States ? StateCount : s.BelowAll >= 0 ? currentCountries - s.BelowAll : 100;
             string rule = s.Rule.Replace("{N}", needed.ToString()).Replace("{ALL}", currentCountries.ToString());
@@ -468,7 +575,8 @@ namespace HolyLogger
             if (s.PointsNeeded > 0)
                 foreach (var p in parts.Values) p.Needed = 0;   // no minimum per band (Challenge)
 
-            int early = 0, sat = 0, abroad = 0, deleted = 0, otherMode = 0, noDate = 0, sixty = 0;
+            int early = 0, sat = 0, abroad = 0, deleted = 0, otherMode = 0, noDate = 0, sixty = 0, relay = 0, notLand = 0;
+            int internet = 0, far = 0, noPlace = 0;
 
             foreach (var q in qsos)
             {
@@ -480,10 +588,14 @@ namespace HolyLogger
 
                 // 60 m never counts, for DXCC (Rule 6) or for WAS.
                 if (q.Band == "60") { sixty++; continue; }
+                // Repeaters (DXCC Rule 6, WAS rule 6) and ships or aircraft (DXCC Rule 8, WAS rule 6).
+                if (q.Repeater) { relay++; continue; }
+                if (q.Internet) { internet++; continue; }
+                if (q.ShipOrAir) { notLand++; continue; }
 
                 // Which part this QSO belongs to, by band or mode alone.
                 string key;
-                CertModeGroup group = ModeGroupOf(q.Mode);
+                CertModeGroup group = ModeGroupOf(q.Mode, s.States);
                 switch (s.Kind)
                 {
                     case Kind.Band:
@@ -507,7 +619,18 @@ namespace HolyLogger
                 if (s.Kind == Kind.Satellite) { if (!q.Satellite) continue; }
                 else if (q.Satellite) { sat++; continue; }
 
-                if (!q.FromHome) { abroad++; continue; }
+                if (s.States)
+                {
+                    // WAS rule 4: within 50 miles (see the top).
+                    Place where = place.TryGetValue(q, out Place p0) ? p0 : Place.NotKnown;
+                    if (where == Place.Far) { far++; continue; }
+                    if (where == Place.NotKnown)
+                    {
+                        if (!q.FromHome) { abroad++; continue; }
+                        noPlace++;
+                    }
+                }
+                else if (!q.FromHome) { abroad++; continue; }
                 // An award with no start date (WAS) does not need the QSO's date at all.
                 if (s.Start.Length > 0)
                 {
@@ -518,7 +641,7 @@ namespace HolyLogger
 
                 var part = parts[key];
                 // "Granted" is the ARRL's DXCC credit: it says nothing for WAS.
-                bool granted = q.Granted && !s.States;
+                bool granted = q.Granted && !s.States && !s.NoCards;
                 // CONFIRMED = LoTW or the ARRL's credit, on every certificate (his rule, 2026-12-06). A paper
                 // card the ARRL has not seen yet is not a confirmation: it shows in the Paper column, and the
                 // report says which cards to send.
@@ -574,12 +697,23 @@ namespace HolyLogger
             // What was left out, so the numbers above can be believed.
             if (early > 0) r.Notes.Add(Qsos(early) + " from before " + s.StartText + " " + DoNot(early) + " count.");
             if (sat > 0) r.Notes.Add(Qsos(sat) + " through a satellite " + DoNot(sat) + " count here (" + (sat == 1 ? "it counts" : "they count") + " for " + (s.States ? "WAS" : "DXCC") + " Satellite).");
-            if (abroad > 0) r.Notes.Add(Qsos(abroad) + " made from another country " + DoNot(abroad) + " count. "
-                                        + "All QSOs must be made from " + (string.IsNullOrEmpty(homeName) ? "one country" : homeName) + ".");
+            if (abroad > 0) r.Notes.Add(s.States
+                ? Qsos(abroad) + " made from another country, with no My Locator, " + DoNot(abroad) + " count. "
+                  + "All QSOs must be made within 50 miles (80 km) of each other."
+                : Qsos(abroad) + " made from another country " + DoNot(abroad) + " count. "
+                  + "All QSOs must be made from " + (string.IsNullOrEmpty(homeName) ? "one country" : homeName) + ".");
             if (deleted > 0) r.Notes.Add(Qsos(deleted) + " with deleted countries " + DoNot(deleted) + " count for this award.");
-            if (otherMode > 0 && s.Kind == Kind.Mode && !s.States)
-                r.Notes.Add(Qsos(otherMode) + " in SSTV or other picture modes, or with no mode, " + IsNot(otherMode) + " counted: "
-                            + "the ARRL rules do not say if those are Phone or Digital.");
+            if (otherMode > 0 && s.Kind == Kind.Mode)
+                r.Notes.Add(Qsos(otherMode) + (s.States ? " in SSTV, ATV or FAX" : " in ATV or FAX") + ", or with no mode, " + IsNot(otherMode) + " counted: "
+                            + "the ARRL rules do not say if those are " + (s.States ? "voice or digital." : "Phone or Digital."));
+            if (relay > 0) r.Notes.Add(Qsos(relay) + " through a repeater " + DoNot(relay) + " count.");
+            if (internet > 0) r.Notes.Add(Qsos(internet) + " over the Internet (EchoLink, IRLP) " + DoNot(internet) + " count.");
+            if (far > 0) r.Notes.Add(Qsos(far) + " made more than " + WasRadiusKm + " km from " + mainPlace + " " + DoNot(far)
+                                     + " count. All QSOs must be made within 50 miles (80 km) of each other.");
+            if (noPlace > 0) r.Notes.Add(Qsos(noPlace) + " with no My Locator " + (noPlace == 1 ? "was" : "were")
+                                           + " counted, but where " + (noPlace == 1 ? "it was" : "they were")
+                                           + " made from could not be checked (all QSOs within 50 miles of each other).");
+            if (notLand > 0) r.Notes.Add(Qsos(notLand) + " with a ship or an aircraft (/MM, /AM) " + DoNot(notLand) + " count.");
             if (noDate > 0) r.Notes.Add(Qsos(noDate) + " with no date " + IsNot(noDate) + " counted.");
             if (sixty > 0 && (s.Kind == Kind.Any || s.Kind == Kind.Mode)) r.Notes.Add(Qsos(sixty) + " on 60 m " + DoNot(sixty) + " count for " + (s.States ? "WAS" : "DXCC") + ".");
             int paperOnly = r.Parts.Sum(p => p.PaperOnly.Count);
@@ -591,13 +725,6 @@ namespace HolyLogger
             {
                 var deletedOnes = new HashSet<int>(qsos.Where(q => q.DeletedEntity).Select(q => q.Entity));
                 r.DeletedConfirmed = r.Parts.Sum(p => p.Confirmed.Count(deletedOnes.Contains));
-            }
-            if (s.DeletedUnstated)
-            {
-                var deletedCodes = new HashSet<int>(qsos.Where(q => q.DeletedEntity).Select(q => q.Entity));
-                int del = r.Parts.Sum(p => p.Confirmed.Count(deletedCodes.Contains));
-                if (del > 0)
-                    r.Notes.Add("Deleted countries are counted (" + del + "): the ARRL page does not say if they count for this award.");
             }
             return r;
         }

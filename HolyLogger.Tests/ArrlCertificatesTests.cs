@@ -144,6 +144,27 @@ namespace HolyLogger.Tests
             Check.Equal(0, trident.Parts.Sum(p => p.CardsToSend.Count), "Trident takes LoTW only: no card to send");
             Check.Equal(0, trident.Parts.Single(p => p.Label == "CW").Confirmed.Count, "Trident takes LoTW only");
             Check.True(trident.Notes.Any(n => n.Contains("paper card only")), "the report says why");
+            foreach (var q in qsos) q.Granted = true;                                  // "QSL cards are not accepted"
+            Check.Equal(0, Get(qsos, "DXCC-TRIDENT").Parts.Single(p => p.Label == "CW").Confirmed.Count,
+                        "Trident takes no card, not even one the ARRL has granted");
+        }
+
+        // DXCC rule 6 and WAS rule 6: no repeater QSOs. DXCC rule 8 and WAS rule 6: land stations only.
+        [Test] public static void Repeater_ship_and_aircraft_QSOs_do_not_count()
+        {
+            var qsos = Countries(100);
+            qsos[0].Repeater = true;
+            var r = Get(qsos, "DXCC-MIXED");
+            Check.False(r.Qualifies, "a repeater QSO does not count");
+            Check.True(r.Notes.Any(n => n.Contains("repeater")), "the report says why");
+            qsos[0].Repeater = false; qsos[0].ShipOrAir = true;
+            r = Get(qsos, "DXCC-MIXED");
+            Check.False(r.Qualifies, "a /MM QSO does not count");
+            Check.True(r.Notes.Any(n => n.Contains("/MM")), "the report says why");
+            Check.True(ArrlCertificates.IsShipOrAircraft("4X1ABC/MM"), "/MM");
+            Check.True(ArrlCertificates.IsShipOrAircraft("w1aw/am"), "/AM small letters");
+            Check.False(ArrlCertificates.IsShipOrAircraft("4X1ABC/M"), "/M is a land mobile");
+            Check.False(ArrlCertificates.IsShipOrAircraft("4X1ABC/P"), "/P");
         }
 
         [Test] public static void CW_counts_only_from_1975()
@@ -172,7 +193,9 @@ namespace HolyLogger.Tests
             Check.True(ArrlCertificates.ModeGroupOf("RTTY") == CertModeGroup.Digital, "RTTY");
             Check.True(ArrlCertificates.ModeGroupOf("FM") == CertModeGroup.Phone, "FM");
             Check.True(ArrlCertificates.ModeGroupOf("DIGITALVOICE") == CertModeGroup.Phone, "digital voice is Phone");
-            Check.True(ArrlCertificates.ModeGroupOf("SSTV") == CertModeGroup.Other, "SSTV is not guessed");
+            Check.True(ArrlCertificates.ModeGroupOf("SSTV") == CertModeGroup.Phone, "SSTV counts as Phone for DXCC");
+            Check.True(ArrlCertificates.ModeGroupOf("SSTV", was: true) == CertModeGroup.Other, "WAS has its own SSTV award");
+            Check.True(ArrlCertificates.ModeGroupOf("ATV") == CertModeGroup.Other, "ATV is not guessed");
             Check.True(ArrlCertificates.ModeGroupOf("cw") == CertModeGroup.Cw, "small letters");
         }
 
@@ -198,6 +221,46 @@ namespace HolyLogger.Tests
             Check.False(five.Qualifies, "5-Band: every band is one deleted country short");
             Check.Equal("0/5", five.ShortStatus);
             Check.True(five.Notes.Any(n => n.Contains("deleted")), "the report says why");
+        }
+
+        // His rule (2026-12-08): 10-Band as 5-Band - deleted countries do not count.
+        [Test] public static void Deleted_countries_do_not_count_for_10_Band()
+        {
+            var qsos = new List<CertQso>();
+            foreach (string b in ArrlCertificates.TenBands)
+                qsos.AddRange(Countries(100, band: b));
+            Check.True(Get(qsos, "DXCC-10B").Qualifies, "100 current countries on each band");
+            foreach (var q in qsos.Where(x => x.Entity == 1)) q.DeletedEntity = true;
+            var ten = Get(qsos, "DXCC-10B");
+            Check.False(ten.Qualifies, "every band is one deleted country short");
+            Check.False(ten.TakesDeleted, "10-Band takes no deleted countries");
+            Check.True(ten.Notes.Any(n => n.Contains("deleted")), "the report says why");
+        }
+
+        // Rule 6: "any other power relay methods" - the Internet (EchoLink, IRLP) is a relay too.
+        [Test] public static void Internet_QSOs_do_not_count_for_the_ARRL()
+        {
+            var qsos = Countries(100);
+            qsos[0].Internet = true;
+            var r = Get(qsos, "DXCC-MIXED");
+            Check.False(r.Qualifies, "an EchoLink QSO does not count");
+            Check.True(r.Notes.Any(n => n.Contains("Internet")), "the report says why");
+        }
+
+        // arrl.org/country-lists-prefixes: deleted countries count for "rule 1 (a-q)" - not 13 cm, 3 cm, Satellite.
+        [Test] public static void Deleted_countries_count_only_for_the_awards_of_rule_1_a_to_q()
+        {
+            foreach (string b in new[] { "23cm", "13cm", "3cm" })
+            {
+                var qsos = Countries(100, band: b);
+                qsos[0].DeletedEntity = true;
+                bool counts = b == "23cm";
+                Check.Equal(counts, Get(qsos, "DXCC-" + b.ToUpperInvariant()).Qualifies, b);
+            }
+            var sat = Enumerable.Range(1, 100).Select(e => Q(e, band: "70cm", sat: true)).ToList();
+            sat[0].DeletedEntity = true;
+            Check.False(Get(sat, "DXCC-SAT").Qualifies, "Satellite takes current countries only");
+            Check.False(Get(sat, "DXCC-SAT").TakesDeleted, "and says so");
         }
 
         [Test] public static void The_Challenge_adds_up_countries_on_each_band()
@@ -338,7 +401,7 @@ namespace HolyLogger.Tests
             var rtty = AllStates(band: "40", mode: "RTTY");
             Check.True(Get(rtty, "WAS-RTTY").Qualifies, "RTTY");
             Check.True(Get(rtty, "WAS-DIGITAL").Qualifies, "RTTY is Digital too");
-            Check.True(Get(rtty, "WAS-40").Qualifies, "40 m");
+            Check.False(Evaluate(rtty).Any(r => r.Id == "WAS-40"), "no WAS 40 m award: HF bands are stickers on Mixed");
             Check.False(Get(rtty, "WAS-CW").Qualifies, "not CW");
             Check.False(Get(AllStates(mode: "FT8"), "WAS-RTTY").Qualifies, "FT8 is not RTTY");
 
@@ -347,6 +410,40 @@ namespace HolyLogger.Tests
             Check.True(Get(five, "WAS-5B").Qualifies, "5-Band WAS");
             five.RemoveAll(q => q.Band == "80" && q.State == "WY");
             Check.Equal("4/5", Get(five, "WAS-5B").ShortStatus);
+
+            // WAS rule 9 lists these band awards.
+            foreach (string b in new[] { "2190", "630", "160", "6", "2", "1.25", "70cm", "33cm", "23cm", "13cm", "3cm" })
+                Check.True(Evaluate(new List<CertQso>()).Any(r => r.States && r.Parts.Count == 1 && r.Parts[0].Band == b), "WAS band " + b);
+            Check.True(Get(AllStates(band: "630"), "WAS-630").Qualifies, "630 m");
+            Check.True(Get(AllStates(band: "23cm"), "WAS-23CM").Qualifies, "23 cm");
+        }
+
+        static List<CertResult> Evaluate(List<CertQso> qsos) => ArrlCertificates.Evaluate(qsos, "Israel");
+
+        // WAS rule 4: "from locations no two of which are more than 50 miles (80 kilometers) apart".
+        [Test] public static void WAS_QSOs_must_be_made_within_50_miles()
+        {
+            var qsos = AllStates();
+            foreach (var q in qsos) q.MyLocator = "KM72OR";
+            Check.True(Get(qsos, "WAS-MIXED").Qualifies, "all from one place");
+            qsos[0].MyLocator = "KM72PR";                          // about 7 km away: near
+            Check.True(Get(qsos, "WAS-MIXED").Qualifies, "a few km away still counts");
+            qsos[0].MyLocator = "KM71OR";                          // about 100 km away
+            var r = Get(qsos, "WAS-MIXED");
+            Check.False(r.Qualifies, "100 km away does not count");
+            Check.True(r.Notes.Any(n => n.Contains("KM72OR")), "the report names the main place");
+
+            qsos[0].MyLocator = null;                              // no locator, from home: counted, said
+            r = Get(qsos, "WAS-MIXED");
+            Check.True(r.Qualifies, "no locator: counted");
+            Check.True(r.Notes.Any(n => n.Contains("My Locator")), "but the report says it was not checked");
+            qsos[0].FromHome = false;                              // no locator, from another country
+            Check.False(Get(qsos, "WAS-MIXED").Qualifies, "another country with no locator does not count");
+
+            var dx = Countries(100);                               // DXCC: the country rule, not 50 miles
+            foreach (var q in dx) q.MyLocator = "KM72OR";
+            dx[0].MyLocator = "KM71OR";
+            Check.True(Get(dx, "DXCC-MIXED").Qualifies, "DXCC needs one country only");
         }
     }
 }

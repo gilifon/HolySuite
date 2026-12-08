@@ -30,7 +30,7 @@ namespace HolyLogger
     // in it is left out, and with no QSOs to open (showInWorkshop null) there is no Log Workshop button.
     public class PaperCardsWindow : Window
     {
-        public PaperCardsWindow(string title, string heading, string explain, bool states, List<PaperCardRow> rows,
+        public PaperCardsWindow(string title, string heading, string explain, string placeHeader, List<PaperCardRow> rows,
                                 Action save, Action showInWorkshop)
         {
             Title = title;
@@ -113,7 +113,7 @@ namespace HolyLogger
                     Width = width > 0 ? new DataGridLength(width) : new DataGridLength(1, DataGridLengthUnitType.Star),
                 });
             }
-            Col(states ? "State" : "Country", "Place", 0);
+            Col(placeHeader, "Place", 0);   // Country, State, Continent or CQ zone
             Col("Band", "Band", 80);
             Col("Mode", "Mode", 90);
             Col("Date", "Date", 120);

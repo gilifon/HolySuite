@@ -1397,7 +1397,6 @@ namespace HolyLogger
                 foreach (QSO qso in e.NewItems)
                 {
                     AddWorkedCountryAndRefreshCluster(qso.DXCall);
-                    CertificateWatch.Worked(qso.DXCall, qso.Band, qso.Mode);
                 }
                 UpdateLotwMenuCount();
                 UpdateQrzMenuCount();

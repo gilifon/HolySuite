@@ -475,6 +475,7 @@
       <DependentUpon>StatisticsWindow.xaml</DependentUpon>
     </Compile>
     <Compile Include="ArrlCertificates.cs" />
+    <Compile Include="EqslCertificates.cs" />
     <Compile Include="PolarMapPainter.cs" />
     <Compile Include="TimerWindow.xaml.cs">
       <DependentUpon>TimerWindow.xaml</DependentUpon>

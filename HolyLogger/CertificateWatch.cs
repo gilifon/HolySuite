@@ -12,13 +12,22 @@ namespace HolyLogger
     //
     // A certificate report has a tick, "Alert me in the cluster". For every ticked certificate the
     // Statistics window saves, per log, what it still needs: for each band (or mode) still short of its
-    // target, the countries with no QSO there at all. Worked ones only wait for a confirmation, so the
-    // cluster stays quiet about them (his choice). The cluster then puts a green frame round the
-    // callsign of a spot that one of them needs, names the certificate when pointed at, and rings.
+    // target, the countries not confirmed there yet. Worked but not confirmed ones ring too (his rule,
+    // 2026-12-08: another QSO with that country may be the one that sends the QSL). The cluster then
+    // puts a green frame round the callsign of a spot that one of them needs, names the certificate
+    // when pointed at, and rings.
     //
-    // The list is made when the Statistics window counts the certificates. A QSO logged after that
-    // takes its country off the list at once (Worked), so a country just worked stops ringing.
+    // The list is made when the Statistics window counts the certificates. A new QSO does not take a
+    // country off it: only a confirmation does, at the next count.
     // WAS is not watched (a spot does not say its state), and neither is Satellite (nor its QSOs).
+    //
+    // ZONES (eQSL eZ40; his rule, 2026-12-08: "only one zone ... do not fool him"): a spot counts for a
+    // zone only when its callsign says the zone for sure - a plain home call (no stroke) of a country
+    // that lies wholly in one CQ zone, and not a call Club Log lists in a zone of its own. The
+    // countries in more than one zone, from CQ's own WAZ zone list (cqww.com/cq_waz_list.htm, "correct
+    // as of April 1, 2018") and Club Log's prefix records (checked 2026-12-08): Canada (1-5),
+    // Antarctica, Asiatic Russia (16-19, 23), European Russia (16-18), Australia (29, 30), Italy (15;
+    // IG9/IH9 in 33), USA (3-5), China (23, 24) and Yemen (21; Socotra in 37).
     public static class CertificateWatch
     {
         private const string TickedKey = "CertClusterWatch";    // the ticked certificates' Ids
@@ -32,10 +41,12 @@ namespace HolyLogger
             public string Band;                 // null = any band
             public CertModeGroup? ModeGroup;    // null = any mode
             public string ModeName;             // one mode by name, or null
+            public bool SixtyCounts;            // eQSL: 60 m counts
             public HashSet<string> Countries = new HashSet<string>();   // keys, see CountryKey
+            public HashSet<int> Zones = new HashSet<int>();             // CQ zones (eZ40)
 
             public bool Takes(string band, string mode)
-                => new CertPart { Band = Band, ModeGroup = ModeGroup, ModeName = ModeName }.Takes(band, mode);
+                => new CertPart { Band = Band, ModeGroup = ModeGroup, ModeName = ModeName, SixtyCounts = SixtyCounts }.Takes(band, mode);
         }
 
         // Raised (on the caller's thread) when the list changes: the cluster marks its spots again.
@@ -47,7 +58,13 @@ namespace HolyLogger
 
         // ---- the tick ----
 
-        public static bool CanWatch(CertResult r) => r != null && !r.States && !r.Satellite;
+        // Countries, and zones (see the top). Not states (a spot does not say its state) and not
+        // continents (not asked for).
+        public static bool CanWatch(CertResult r)
+            => r != null && (r.Unit == CertUnit.Country || r.Unit == CertUnit.Zone) && !r.Satellite;
+
+        // The countries in more than one CQ zone, by DXCC number (see the top).
+        private static readonly HashSet<int> ManyZones = new HashSet<int> { 1, 13, 15, 54, 150, 248, 291, 318, 492 };
 
         public static HashSet<string> Ticked(long logId)
         {
@@ -78,14 +95,21 @@ namespace HolyLogger
                 var open = r.IsPoints ? r.Parts : r.Parts.Where(p => !p.Done).ToList();
                 foreach (var p in open)
                 {
-                    var need = new Need { Id = r.Id, Name = r.Name, Band = p.Band, ModeGroup = p.ModeGroup, ModeName = p.ModeName };
-                    foreach (int code in all)
-                        if (!p.Qsos.ContainsKey(code))
-                        {
-                            string key = keyOf(code);
-                            if (key != null) need.Countries.Add(key);
-                        }
-                    if (need.Countries.Count > 0) needs.Add(need);
+                    var need = new Need { Id = r.Id, Name = r.Name, Band = p.Band, ModeGroup = p.ModeGroup, ModeName = p.ModeName,
+                                         SixtyCounts = p.SixtyCounts };
+                    if (r.Unit == CertUnit.Zone)
+                    {
+                        for (int z = 1; z <= EqslCertificates.ZoneCount; z++)
+                            if (!p.Confirmed.Contains(z)) need.Zones.Add(z);
+                    }
+                    else
+                        foreach (int code in all)
+                            if (!p.Confirmed.Contains(code))
+                            {
+                                string key = keyOf(code);
+                                if (key != null) need.Countries.Add(key);
+                            }
+                    if (need.Countries.Count > 0 || need.Zones.Count > 0) needs.Add(need);
                 }
             }
             State(logId, NeedsKey, needs.Count == 0 ? "" : JsonConvert.SerializeObject(needs));
@@ -147,30 +171,13 @@ namespace HolyLogger
                 if (needs.Count == 0 || string.IsNullOrWhiteSpace(callsign)) return null;
                 string key = CountryKey(callsign);
                 if (key == null) return null;
+                int zone = ZoneForSure(callsign);
                 string band = SpotBand(bandText);
-                var names = needs.Where(n => n.Countries.Contains(key) && n.Takes(band, mode)).Select(n => n.Name).Distinct().ToList();
+                var names = needs.Where(n => (n.Countries.Contains(key) || (zone > 0 && n.Zones != null && n.Zones.Contains(zone)))
+                                             && n.Takes(band, mode)).Select(n => n.Name).Distinct().ToList();
                 return names.Count == 0 ? null : string.Join(", ", names);
             }
             catch (Exception swallowed) { Log.Swallow(swallowed); return null; }
-        }
-
-        // A QSO was logged: its country is no longer needed on its band and mode.
-        public static void Worked(string callsign, string band, string mode)
-        {
-            try
-            {
-                List<Need> needs = Current();
-                if (needs.Count == 0 || string.IsNullOrWhiteSpace(callsign)) return;
-                string key = CountryKey(callsign);
-                if (key == null) return;
-                string b = SpotBand(band);
-                bool changed = false;
-                lock (Gate)
-                    foreach (var n in needs)
-                        if (n.Takes(b, mode) && n.Countries.Remove(key)) changed = true;
-                if (changed) Changed?.Invoke();
-            }
-            catch (Exception swallowed) { Log.Swallow(swallowed); }
         }
 
         // A country's key: "c" and its DXCC number, or "n" and its name when there is no number (no
@@ -192,6 +199,24 @@ namespace HolyLogger
                 catch (Exception swallowed) { Log.Swallow(swallowed); code = 0; }
             }
             return KeyOf(code, d.Name);
+        }
+
+        // The CQ zone a callsign is in for sure, or 0 (see the top).
+        public static int ZoneForSure(string callsign)
+        {
+            string call = (callsign ?? "").Trim();
+            if (call.Length == 0 || call.Contains("/")) return 0;
+            DXCC d = CountryLookup.Shared.Resolve(call);
+            if (d == null || !d.IsDxccEntity) return 0;
+            int code = d.DxccCode;
+            if (code <= 0)
+            {
+                try { code = CountryLookup.Shared.EntityCodeForCountry(d.Name); }
+                catch (Exception swallowed) { Log.Swallow(swallowed); code = 0; }
+            }
+            if (code <= 0 || ManyZones.Contains(code)) return 0;
+            if (CountryLookup.Shared.HasZoneException(call)) return 0;
+            return d.CqZone >= 1 && d.CqZone <= EqslCertificates.ZoneCount ? d.CqZone : 0;
         }
 
         // "20m", "20", "70CM", "VHF" -> "20", "70cm", "2": the band as the certificates write it.

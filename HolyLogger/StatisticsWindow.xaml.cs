@@ -5253,9 +5253,9 @@ namespace HolyLogger
         // incremental=true asks eQSL only for cards that ARRIVED since the last check (RcvdSince) and
         // marks without clearing. Note the filter is on arrival time, not on the QSO's date, so the
         // marker stored is the moment of the check.
-        private async System.Threading.Tasks.Task RunEqslCheck(bool incremental)
+        private async System.Threading.Tasks.Task<bool> RunEqslCheck(bool incremental)
         {
-            if (BlockedAsAnotherStationsLog("eQSL")) return;
+            if (BlockedAsAnotherStationsLog("eQSL")) return false;
 
             string since = incremental ? LogState("EqslLastCheck") : string.Empty;
             if (string.IsNullOrWhiteSpace(since)) incremental = false;   // nothing to be incremental from
@@ -5264,7 +5264,7 @@ namespace HolyLogger
 
             List<EqslAccount> accounts;
             try { accounts = Dal?.GetEqslAccounts() ?? new List<EqslAccount>(); }
-            catch (Exception ex) { HolyMessageBox.Show("Couldn't read eQSL accounts: " + ex.Message, "eQSL confirmations", HolyMsgType.Warning, this); return; }
+            catch (Exception ex) { HolyMessageBox.Show("Couldn't read eQSL accounts: " + ex.Message, "eQSL confirmations", HolyMsgType.Warning, this); return false; }
 
             accounts = accounts.Where(a => !string.IsNullOrWhiteSpace(a.Username) && !string.IsNullOrWhiteSpace(a.Password)).ToList();
 
@@ -5286,7 +5286,7 @@ namespace HolyLogger
                         $"No eQSL account is set up for {eqslLogCall}, the callsign this log belongs to.\n\n" +
                         "Add one in Options → eQSL, or open the log whose callsign you do have an account for.",
                         "eQSL confirmations", HolyMsgType.Warning, this);
-                    return;
+                    return false;
                 }
                 accounts = mine;
 
@@ -5298,7 +5298,7 @@ namespace HolyLogger
                     var missing = CallsWithoutAccount(stations, mine.Select(a => a.Callsign));
                     if (!GoOnWithoutAccounts("eQSL", "eQSL account", missing,
                             () => { var o = new OptionsWindow { Owner = this }; o.EqslItem.IsSelected = true; o.ShowDialog(); }))
-                        return;
+                        return false;
                 }
             }
 
@@ -5315,7 +5315,7 @@ namespace HolyLogger
                     opts.EqslItem.IsSelected = true;
                     opts.ShowDialog();
                 }
-                return;
+                return false;
             }
 
             BTN_CheckEqsl.IsEnabled = false;
@@ -5328,6 +5328,14 @@ namespace HolyLogger
             {
                 // Download each account's In Box; stamp the account callsign on every confirmation so the
                 // match is scoped to that operator.
+                // eQSL's list of stations with Authenticity Guaranteed, for the eQSL awards (EqslCertificates):
+                // fetched with the check when it is missing or a week old.
+                if (EqslAgList.IsOld)
+                {
+                    TB_LotwLoadingText.Text = "Downloading eQSL's list of AG stations...";
+                    TB_LotwLoadingSub.Text = "";
+                    if (await EqslAgList.RefreshAsync()) _certResults = null;
+                }
                 var all = new List<DataAccess.LotwConfirmation>();
                 var failed = new List<string>();
                 int idx = 0;
@@ -5386,7 +5394,7 @@ namespace HolyLogger
                         ShowCheckSummary(ConfSource.Eqsl, 0, incremental, false, failed);
                     }
                     RefreshForSource();
-                    return;
+                    return failed.Count == 0;
                 }
 
                 TB_LotwLoadingText.Text = $"Marking eQSL confirmations…  0 of {all.Count:N0}";
@@ -5441,6 +5449,7 @@ namespace HolyLogger
                 // After the summary, never instead of it: the operator is told what the check did
                 // before being asked anything.
                 await OfferEqslRestore(unmatched);
+                return true;
             }
             catch (OperationCanceledException)
             {
@@ -5461,6 +5470,7 @@ namespace HolyLogger
                 _checkCts?.Dispose();
                 _checkCts = null;
             }
+            return false;
         }
 
 

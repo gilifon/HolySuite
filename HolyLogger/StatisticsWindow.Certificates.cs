@@ -22,6 +22,25 @@ namespace HolyLogger
         private int _certUsaNoState;               // LoTW-confirmed USA QSOs with no state, of the same count
         private CertResult _certShown;
         private bool _certProvidersBuilt;
+        private bool _certAgKnown;                 // eQSL's AG list was there when the certificates were counted
+        private bool _agRefreshing;
+
+        // eQSL's AG list, fetched once when missing or a week old. A new list counts the certificates again.
+        private async void RefreshAgListIfOld()
+        {
+            if (_agRefreshing || !EqslAgList.IsOld) return;
+            _agRefreshing = true;
+            try
+            {
+                if (await EqslAgList.RefreshAsync())
+                {
+                    _certResults = null;
+                    if (_potentialPage) FillCertificateList();
+                }
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+            // Left set: one try a window is enough, a failed one is not repeated on every click.
+        }
 
         private static readonly Brush CertGreen = HexBrushStatic("#2E9E4F");
 
@@ -42,6 +61,8 @@ namespace HolyLogger
                     _certProvidersBuilt = true;
                     LB_CertProvider.Items.Clear();
                     LB_CertProvider.Items.Add(new ListBoxItem { Content = "ARRL", Tag = "ARRL" });
+                    // eQSL's eAwards (his request, 2026-12-08), in the same layout as the ARRL's.
+                    LB_CertProvider.Items.Add(new ListBoxItem { Content = "eQSL", Tag = EqslCertificates.Provider });
                     LB_CertProvider.SelectedIndex = 0;   // fires LB_CertProvider_SelectionChanged
                     return;
                 }
@@ -63,16 +84,23 @@ namespace HolyLogger
                 List<CertQso> qsos = CertQsos(out string home);
                 // The Honor Roll needs the current DXCC list less 9 - counted from the same list as every "/ 340" here.
                 _certResults = ArrlCertificates.Evaluate(qsos, home, ActiveEntityCount());
+                // eQSL's are counted with them, though shown on their own tab: the cluster watch is
+                // saved from all of them at once.
+                _certResults.AddRange(EqslCertificates.Evaluate(qsos, home, _certAgKnown));
                 SaveClusterWatch();
                 _certHome = HomeLatLng(home);
                 _certUsaNoState = ArrlCertificates.ConfirmedUsaWithoutState(qsos);
             }
 
+            string provider = (LB_CertProvider.SelectedItem as ListBoxItem)?.Tag as string ?? "ARRL";
+            // eQSL's list of AG stations, fetched in the background when missing or a week old; the
+            // certificates are counted again when it comes.
+            if (provider == EqslCertificates.Provider) RefreshAgListIfOld();
             string keep = _certShown != null ? _certShown.Id : null;
             LB_Certificates.SelectionChanged -= LB_Certificates_SelectionChanged;
             LB_Certificates.Items.Clear();
             string family = null;
-            foreach (var r in _certResults)
+            foreach (var r in _certResults.Where(x => x.Provider == provider))
             {
                 // A heading over each family of certificates. It cannot be clicked or selected.
                 if (r.Family != family)
@@ -82,7 +110,7 @@ namespace HolyLogger
                     {
                         Content = new TextBlock
                         {
-                            Text = family == "WAS" ? "WAS - Worked All States" : family,
+                            Text = r.FamilyTitle ?? (family == "WAS" ? "WAS - Worked All States" : family),
                             FontWeight = FontWeights.Bold,
                             Foreground = (Brush)FindResource("AccentBrush"),
                         },
@@ -174,6 +202,10 @@ namespace HolyLogger
                                  .OrderByDescending(g => g.Count()).Select(g => g.Key).FirstOrDefault();
             if (homeCode != 0) home = EntityNameOf(homeCode);
 
+            // eQSL counts a card only from a station with Authenticity Guaranteed (EqslCertificates).
+            HashSet<string> ag = EqslAgList.Load();
+            _certAgKnown = ag != null;
+
             foreach (QSO q in _allQsos)
             {
                 if (q == null) continue;
@@ -181,8 +213,27 @@ namespace HolyLogger
                 if (code == 0) continue;
                 int from;
                 bool fromHome = homeCode == 0 || !myCode.TryGetValue(q, out from) || from == 0 || from == homeCode;
+                string call = (q.DXCall ?? "").Trim();
+                string prop = (q.PROP_MODE ?? "").Trim().ToUpperInvariant();
+                // The continent and CQ zone as logged; a QSO logged without them takes its callsign's.
+                string continent = q.Continent;
+                int.TryParse((q.CQZone ?? "").Trim(), out int zone);
+                if (string.IsNullOrWhiteSpace(continent) || zone == 0)
+                {
+                    DXCC d = Resolve(call, q.Date);
+                    if (string.IsNullOrWhiteSpace(continent)) continent = d?.Continent;
+                    if (zone == 0 && d != null) zone = d.CqZone;
+                }
                 list.Add(new CertQso
                 {
+                    Eqsl = q.EqslQslRcvd == 1,
+                    Ag = ag == null || ag.Contains(call),
+                    Continent = EqslCertificates.WacContinent(continent, EntityNameOf(code), call),
+                    CqZone = zone,
+                    Internet = prop == "INTERNET" || prop == "ECH" || prop == "IRL",
+                    MyLocator = q.MyLocator,
+                    Repeater = prop == "RPT",
+                    ShipOrAir = ArrlCertificates.IsShipOrAircraft(call),
                     Entity = code,
                     DeletedEntity = IsDeletedEntityCode(code),
                     CountryGone = IsDeletedEntityCode(code) && CountryEndedBefore(code, q.Date),
@@ -299,11 +350,11 @@ namespace HolyLogger
             titleRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             var name = new TextBlock { Text = r.Name, FontSize = 22, FontWeight = FontWeights.Bold, Foreground = accent,
                                        VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap };
-            var age = LotwAge(accent, muted);
+            var age = r.IsEqsl ? EqslAge(muted) : LotwAge(accent, muted);
             age.VerticalAlignment = VerticalAlignment.Center;
             age.TextWrapping = TextWrapping.Wrap;
             age.Margin = new Thickness(16, 0, 0, 0);
-            var check = LotwCheckButton();
+            var check = r.IsEqsl ? EqslCheckButton() : LotwCheckButton();
             check.Margin = new Thickness(12, 0, 0, 0);
             check.VerticalAlignment = VerticalAlignment.Center;
             titleRow.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -337,6 +388,18 @@ namespace HolyLogger
             };
             head.Children.Add(titleRow);
             head.Children.Add(Para(r.Rule, muted, 2));
+            if (r.IsEqsl)
+            {
+                // Who can apply: the log cannot tell, so it is said (eQSL's rule 2).
+                if (!string.IsNullOrEmpty(r.ApplyNote)) head.Children.Add(Para(r.ApplyNote, muted, 2));
+                if (!r.AgKnown)
+                {
+                    var agNote = Para("eQSL's list of stations with Authenticity Guaranteed is not downloaded yet, so every eQSL is counted here. "
+                                      + "Press \"Check eQSL Updates\" to get it.", CertAmber, 6);
+                    agNote.FontWeight = FontWeights.Bold;
+                    head.Children.Add(agNote);
+                }
+            }
 
             // THE STATES MAY NOT HAVE BEEN READ YET (his idea, 2026-12-06). The LoTW check saves each
             // confirmation's state only since the WAS certificates were added; a log last checked in
@@ -344,7 +407,7 @@ namespace HolyLogger
             // too few states without a word of why. So the day of the last full check is kept
             // ("LotwStatesRead", written by Get All LoTW Confirmations), and until there is one - and
             // while such QSOs exist - a WAS report says what to press.
-            if (r.States && _certUsaNoState > 0 && LogState("LotwStatesRead").Length == 0)
+            if (r.States && !r.IsEqsl && _certUsaNoState > 0 && LogState("LotwStatesRead").Length == 0)
             {
                 var note = Para((_certUsaNoState == 1 ? "1 confirmed USA QSO has" : _certUsaNoState.ToString("N0") + " confirmed USA QSOs have")
                                 + " no state yet. Press \"Get All LoTW Confirmations\" in the LoTW folder to fill the states in.",
@@ -397,7 +460,7 @@ namespace HolyLogger
             // DELETED COUNTRIES (his rule, 2026-12-06): an award that does not take them says so; one with
             // several bands that does take them says how many are in its band counts. (A one-column award
             // says it in the line above.) WAS counts states: nothing to say.
-            if (!r.States)
+            if (r.Unit == CertUnit.Country)
             {
                 string deletedLine = !r.TakesDeleted ? "No deleted countries are counted for this award."
                                    : !single && r.DeletedConfirmed > 0
@@ -427,7 +490,7 @@ namespace HolyLogger
 
             // What the marks mean, and for a many-column table the switch for complete rows.
             var legend = new WrapPanel { Margin = new Thickness(0, 8, 0, 0) };
-            legend.Children.Add(LegendItem("Number", WordFont, CertGreen, "Confirmed by LoTW"));
+            legend.Children.Add(LegendItem("Number", WordFont, CertGreen, "Confirmed by " + r.Confirmer));
             legend.Children.Add(LegendItem(MarkWorked, WordFont, CertAmber, "Worked, waiting for a QSL"));
             legend.Children.Add(LegendItem(GlyphCross, IconFont, CertRed, "Not worked"));
             if (r.Parts.Any(x => x.CardsToSend.Count > 0))
@@ -523,7 +586,8 @@ namespace HolyLogger
                         atLocator.Add(loc.Trim().Substring(0, 4).ToUpperInvariant() + "|" + band);
                     else
                     {
-                        int unit = r.UnitOf(c);
+                        // A continent or a zone has no one place: its QSO's country is the dot's place.
+                        int unit = r.States ? r.UnitOf(c) : c.Entity;
                         if (!atCentre.TryGetValue(unit, out var list)) atCentre[unit] = list = new List<string>();
                         if (!list.Contains(band)) list.Add(band);
                     }
@@ -681,8 +745,7 @@ namespace HolyLogger
             EnsureEntityTable();
             // Every current country, plus any other country this certificate's QSOs reached (a deleted
             // one, where the certificate counts those). For Worked All States: the 50 states.
-            var codes = r.States ? new HashSet<int>(Enumerable.Range(1, ArrlCertificates.StateCount))
-                                 : new HashSet<int>(_activeCodes);
+            var codes = new HashSet<int>(AllUnits(r));
             foreach (var p in r.Parts) codes.UnionWith(p.Qsos.Keys);
 
             var rows = new List<CertRow>();
@@ -705,12 +768,13 @@ namespace HolyLogger
                         // The green number of confirmed QSOs is itself the proof, so no tick beside
                         // it (his point, 2026-12-05) - in every table, the many-band ones too, for consistency.
                         cells[i] = new CertCell { Glyph = "", Fg = CertGreen, Rank = 0, Num = c.ToString(),
-                                                  Tip = n + " QSOs, " + c + " confirmed by LoTW" };
+                                                  Tip = n + " QSOs, " + c + " confirmed by " + r.Confirmer };
                     else if (n > 0)
                     {
                         gaps++;
                         cells[i] = new CertCell { Glyph = MarkWorked, Font = WordFont, Fg = CertAmber, Rank = 1, Num = "",
-                                                  Tip = "Worked: " + n + (n == 1 ? " QSO" : " QSOs") + ", none confirmed by LoTW yet" };
+                                                  Tip = "Worked: " + n + (n == 1 ? " QSO" : " QSOs") + ", none confirmed by " + r.Confirmer + " yet"
+                                                        + (r.IsEqsl && r.NotAgUnits > 0 ? " (an eQSL from a station without Authenticity Guaranteed does not count)" : "") };
                     }
                     else
                     {
@@ -727,9 +791,9 @@ namespace HolyLogger
                                     : pp + (pp == 1 ? " QSO" : " QSOs") + " on " + p.Label + (pp == 1 ? " has" : " have") + " a paper card.")
                           + "\nClick to open " + (pp == 1 ? "it" : "them") + " in Log Workshop.";
                 }
-                string name = r.States ? ArrlCertificates.StateName(code) : EntityNameOf(code);
+                string name = UnitName(r, code);
                 bool send = toSend.Contains(code);
-                rows.Add(new CertRow { Country = name, Qsos = qsos, Paper = paper, Cells = cells, Gaps = gaps, Flag = r.States ? null : FlagOrNull(name),
+                rows.Add(new CertRow { Country = name, Qsos = qsos, Paper = paper, Cells = cells, Gaps = gaps, Flag = r.Unit == CertUnit.Country ? FlagOrNull(name) : null,
                                        Crosses = cells.Count(c => c.Rank == 2), Code = code,
                                        // Green like the other confirmation folders (his wish); blue where the card must be sent.
                                        PaperFg = send ? accent : CertGreen,
@@ -745,12 +809,14 @@ namespace HolyLogger
             CertTable.Columns.Clear();
             // Every column sorts on a click, but not the flags: a flag is no order (his point, 2026-12-05).
             // A state has no flag: no flag column there.
-            if (!r.States)
+            if (r.Unit == CertUnit.Country)
                 CertTable.Columns.Add(new DataGridTemplateColumn { Header = "", CellTemplate = FlagTemplate(), CanUserSort = false, Width = 34 });
+            // Zones go by number, 1 to 40, not by their names' letters.
+            string nameSort = r.Unit == CertUnit.Zone ? "Code" : "Country";
             DataGridColumn nameCol;
             if (single)
-                CertTable.Columns.Add(nameCol = new DataGridTextColumn { Header = r.States ? "State" : "Country", Binding = new System.Windows.Data.Binding("Country"),
-                                                                         SortMemberPath = "Country", MinWidth = 150 });
+                CertTable.Columns.Add(nameCol = new DataGridTextColumn { Header = r.UnitHeader, Binding = new System.Windows.Data.Binding("Country"),
+                                                                         SortMemberPath = nameSort, MinWidth = 150 });
             else
             {
                 // Narrower beside the band columns (his wish, 2026-12-06): a long name ends in "..." and
@@ -758,8 +824,8 @@ namespace HolyLogger
                 var nameStyle = new Style(typeof(TextBlock));
                 nameStyle.Setters.Add(new Setter(TextBlock.TextTrimmingProperty, TextTrimming.CharacterEllipsis));
                 nameStyle.Setters.Add(new Setter(FrameworkElement.ToolTipProperty, new System.Windows.Data.Binding("Country")));
-                CertTable.Columns.Add(nameCol = new DataGridTextColumn { Header = r.States ? "State" : "Country", Binding = new System.Windows.Data.Binding("Country"),
-                                                                         SortMemberPath = "Country", Width = 150, ElementStyle = nameStyle });
+                CertTable.Columns.Add(nameCol = new DataGridTextColumn { Header = r.UnitHeader, Binding = new System.Windows.Data.Binding("Country"),
+                                                                         SortMemberPath = nameSort, Width = 150, ElementStyle = nameStyle });
             }
             DataGridColumn firstSort;
             if (single)
@@ -772,10 +838,12 @@ namespace HolyLogger
                 firstSort = new DataGridTemplateColumn
                 {
                     // "LoTW" over "Conf" (his wish, 2026-12-06).
-                    Header = new TextBlock { Text = "LoTW\nConf", TextAlignment = TextAlignment.Center },
+                    Header = new TextBlock { Text = r.Confirmer + "\nConf", TextAlignment = TextAlignment.Center },
                     CellTemplate = CellTemplate(0), SortMemberPath = "Cells[0].Rank", MinWidth = 90,
                 };
                 CertTable.Columns.Add(firstSort);
+                // eQSL takes no paper card: no paper column there.
+                if (r.ShowsPaper)
                 // The QSOs with a paper card (his wish, 2026-12-06), beside the LoTW confirmations: where the
                 // cards are, and in cyan the ones to send to the ARRL.
                 CertTable.Columns.Add(new DataGridTemplateColumn
@@ -815,7 +883,7 @@ namespace HolyLogger
                         HorizontalAlignment = HorizontalAlignment.Center,
                         TextAlignment = TextAlignment.Center,
                         Margin = new Thickness(-6, 0, -6, 0),
-                        ToolTip = p.ByLotwOrArrl.Count + " " + r.Units + " confirmed by LoTW" + (r.IsPoints ? "" : " of " + p.Needed + " needed"),
+                        ToolTip = p.ByLotwOrArrl.Count + " " + r.Units + " confirmed by " + r.Confirmer + (r.IsPoints ? "" : " of " + p.Needed + " needed"),
                     };
                     count.Inlines.Add(new System.Windows.Documents.Run(p.ByLotwOrArrl.Count.ToString())
                     {
@@ -824,15 +892,15 @@ namespace HolyLogger
                     });
                     // A one-column band (10-Band: LoTW only, no Paper half) is too narrow for both on one
                     // line: the word goes under the number there, rather than widening ten columns.
-                    if (r.LotwOnly) count.Inlines.Add(new System.Windows.Documents.LineBreak());
-                    var word = new System.Windows.Documents.Run((r.LotwOnly ? "" : " ") + (p.ByLotwOrArrl.Count == 1 ? (r.States ? "state" : "country") : r.Units))
+                    if (!r.ShowsPaper) count.Inlines.Add(new System.Windows.Documents.LineBreak());
+                    var word = new System.Windows.Documents.Run((r.ShowsPaper ? " " : "") + (p.ByLotwOrArrl.Count == 1 ? r.UnitOne : r.Units))
                     { FontWeight = FontWeights.Normal };
                     word.SetResourceReference(System.Windows.Documents.TextElement.ForegroundProperty, "TextBrush");
                     count.Inlines.Add(word);
                     hdr.Children.Add(count);
                     // Wide enough for the largest confirmed number of this band.
                     double conW = Math.Max(80, 18 + 10 * p.LotwQsos.Values.DefaultIfEmpty(0).Max().ToString().Length);
-                    if (r.LotwOnly)
+                    if (!r.ShowsPaper)
                     {
                         // Paper cards do not count for this award: no paper half.
                         CertTable.Columns.Add(new DataGridTemplateColumn
@@ -1141,6 +1209,81 @@ namespace HolyLogger
             return get;
         }
 
+        // ---- the same two for eQSL ----
+
+        // How old the eQSL confirmations are: the day of the last eQSL check ("EqslLastCheck", saved by
+        // every check as yyyyMMddHHmm). Orange when older than 30 days, or never.
+        private TextBlock EqslAge(Brush muted)
+        {
+            string stamp = LogState("EqslLastCheck");
+            DateTime when = DateTime.MinValue;
+            bool known = stamp.Length >= 8
+                         && DateTime.TryParseExact(stamp.Substring(0, 8), "yyyyMMdd", System.Globalization.CultureInfo.InvariantCulture,
+                                                   System.Globalization.DateTimeStyles.None, out when);
+            int days = known ? Math.Max(0, (int)(DateTime.UtcNow.Date - when.Date).TotalDays) : -1;
+            bool old = !known || days > LotwOldDays;
+            string text = !known ? "Your eQSL confirmations were never downloaded into this log."
+                        : "eQSL confirmations last downloaded " + (days == 0 ? "today" : days == 1 ? "yesterday" : days + " days ago")
+                          + " (" + when.ToString("yyyy-MM-dd") + ").";
+            var line = Para(text, old ? CertAmber : muted, 0);
+            line.TextAlignment = TextAlignment.Right;
+            if (old) line.FontWeight = FontWeights.Bold;
+            return line;
+        }
+
+        // The eQSL folder's own check, in every eQSL report: it opens the eQSL folder, checks for new
+        // cards there (and the AG list when it is old), and comes back to the report when done.
+        private Button EqslCheckButton()
+        {
+            var get = new Button
+            {
+                Content = "Check eQSL Updates", FontSize = 16, Height = 36, Padding = new Thickness(14, 0, 14, 0),
+                HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top,
+                Foreground = Brushes.White, Background = CertGreen, BorderBrush = CertGreen,
+                ToolTip = "Opens the eQSL folder and downloads your new eQSL cards",
+            };
+            get.Click += (s, e) =>
+            {
+                var eqsl = LB_Source.Items.Cast<ListBoxItem>().FirstOrDefault(i => Equals(i.Tag, ConfSource.Eqsl));
+                if (eqsl == null) return;
+                LB_Source.SelectedItem = eqsl;
+                Dispatcher.BeginInvoke(new Action(async () =>
+                {
+                    bool done = false;
+                    try { done = await RunEqslCheck(incremental: true); }
+                    catch (Exception swallowed) { Log.Swallow(swallowed); }
+                    if (!done) return;   // a stopped or failed check stays in the eQSL folder, where its message is
+                    var potential = LB_Source.Items.Cast<ListBoxItem>().FirstOrDefault(i => Equals(i.Tag, ConfSource.Potential));
+                    if (potential != null) LB_Source.SelectedItem = potential;
+                }), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+            };
+            return get;
+        }
+
+        // ---- the rows: countries, states, continents or zones ----
+
+        private IEnumerable<int> AllUnits(CertResult r)
+        {
+            switch (r.Unit)
+            {
+                case CertUnit.State: return Enumerable.Range(1, ArrlCertificates.StateCount);
+                case CertUnit.Continent: return Enumerable.Range(1, EqslCertificates.ContinentCount);
+                case CertUnit.Zone: return Enumerable.Range(1, EqslCertificates.ZoneCount);
+                default: return _activeCodes;
+            }
+        }
+
+        private string UnitName(CertResult r, int unit)
+        {
+            switch (r.Unit)
+            {
+                case CertUnit.State: return ArrlCertificates.StateName(unit);
+                case CertUnit.Continent: return EqslCertificates.ContinentName(unit);
+                case CertUnit.Zone: return EqslCertificates.ZoneName(unit);
+                default: return EntityNameOf(unit);
+            }
+        }
+
         // ---- what to do next ----
 
         // One step of the "What to do next" box: the words, and a button that opens its list (or none).
@@ -1163,9 +1306,13 @@ namespace HolyLogger
         {
             Brush accent = (Brush)FindResource("AccentBrush");
             var steps = new List<CertStep>();
-            string unitOne = r.States ? "state" : "country";
+            string unitOne = r.UnitOne;
+            string conf = r.Confirmer;
+            // eQSL counts a card only from a station with Authenticity Guaranteed.
+            string countsHere = r.IsEqsl ? " that counts" : "";
             if (r.Qualifies)
-                steps.Add(new CertStep { Text = "You have all you need. Apply to the ARRL for this award." });
+                steps.Add(new CertStep { Text = r.IsEqsl ? "You have all you need. Apply for this award on eQSL, under My Awards."
+                                                         : "You have all you need. Apply to the ARRL for this award." });
             else
             {
                 // The parts still short. The Challenge counts points over all its bands, so all of them.
@@ -1197,20 +1344,24 @@ namespace HolyLogger
                     steps.Add(new CertStep
                     {
                         Text = "You worked " + (waitUnits == 1 ? "1 " + unitOne : waitUnits + " " + r.Units)
-                               + (single ? "" : " on these bands") + " with no LoTW confirmation yet. Ask "
-                               + (waitQsos.Count == 1 ? "that station" : "those stations") + " to confirm on LoTW.",
+                               + (single ? "" : " on these bands") + " with no " + conf + " confirmation" + countsHere + " yet. Ask "
+                               + (waitQsos.Count == 1 ? "that station" : "those stations") + " to confirm on " + conf + "."
+                               + (r.IsEqsl && r.NotAgUnits > 0
+                                  ? " " + (r.NotAgUnits == 1 ? "1 " + unitOne + " has" : r.NotAgUnits + " " + r.Units + " have")
+                                    + " an eQSL only from stations without Authenticity Guaranteed, which does not count."
+                                  : ""),
                         Button = waitQsos.Count == 1 ? "Show this QSO" : "Show these " + waitQsos.Count + " QSOs",
                         Click = () => ShowCertList(r, "Waiting for a confirmation", CardRows(r, waitQsos),
                                                    (waitQsos.Count == 1 ? "1 QSO" : waitQsos.Count + " QSOs") + " waiting for a confirmation",
-                                                   "Worked, but no LoTW confirmation yet. Ask these stations to confirm on LoTW.",
+                                                   "Worked, but no " + conf + " confirmation" + countsHere + " yet. Ask these stations to confirm on " + conf + ".",
                                                    "QSOs waiting for a confirmation", waitQsos.Count == 1 ? "1 QSO." : waitQsos.Count + " QSOs.",
                                                    waitQsos),
                     });
 
                 // 3. Not worked yet.
                 var notWorked = new List<PaperCardRow>();
-                IEnumerable<int> all = r.States ? Enumerable.Range(1, ArrlCertificates.StateCount) : _activeCodes;
-                string Place(int unit) => (r.States ? ArrlCertificates.StateName(unit) : EntityNameOf(unit)) ?? "";
+                IEnumerable<int> all = AllUnits(r);
+                string Place(int unit) => UnitName(r, unit) ?? "";
                 if (r.IsPoints)
                 {
                     int toWork = r.PointsNeeded - r.Points - r.Parts.Sum(p => p.WorkedNotConfirmed.Count);
@@ -1232,7 +1383,8 @@ namespace HolyLogger
                     if (perPart.Count > 0)
                     {
                         int total = open.Sum(p => Math.Max(0, p.Needed - p.Confirmed.Count - p.WorkedNotConfirmed.Count));
-                        notWorked = notWorked.OrderBy(x => x.Place).ToList();   // stable: the bands stay in order
+                        if (r.Unit != CertUnit.Zone)   // zones stay in number order
+                            notWorked = notWorked.OrderBy(x => x.Place).ToList();   // stable: the bands stay in order
                         string listOf = single ? (notWorked.Count == 1 ? "1 " + unitOne : notWorked.Count + " " + r.Units)
                                                : notWorked.Count + " " + r.Units + " and bands";
                         steps.Add(new CertStep
@@ -1269,7 +1421,9 @@ namespace HolyLogger
                     Child = words, CornerRadius = new CornerRadius(6), BorderThickness = new Thickness(2),
                     BorderBrush = CertGreen, Padding = new Thickness(12, 5, 12, 5), Cursor = Cursors.Hand,
                     VerticalAlignment = VerticalAlignment.Center,
-                    ToolTip = "A spot of a country this certificate still needs gets a green frame round its callsign in the cluster, and rings",
+                    ToolTip = r.Unit == CertUnit.Zone
+                        ? "A spot from a zone not confirmed yet for this certificate gets a green frame round its callsign in the cluster, and rings. Only for countries that lie in one zone."
+                        : "A spot of a country not confirmed yet for this certificate gets a green frame round its callsign in the cluster, and rings",
                 };
                 Action paint = () =>
                 {
@@ -1338,7 +1492,7 @@ namespace HolyLogger
             try
             {
                 PaperCardsWindow win = null;
-                win = new PaperCardsWindow(what + " - " + r.Name, r.Name + ": " + heading, explain, r.States, rows,
+                win = new PaperCardsWindow(what + " - " + r.Name, r.Name + ": " + heading, explain, r.UnitHeader, rows,
                                            () => SaveCertList(r, rows, win, what, fileWhat, explain, countLine),
                                            qsos == null ? (Action)null : () => OpenConfirmedInWorkshop(qsos, r.Name + ", " + fileWhat))
                       { Owner = this };
@@ -1355,7 +1509,7 @@ namespace HolyLogger
             string DateText(string d) { d = Digits(d); return d.Length >= 8 ? d.Substring(0, 4) + "-" + d.Substring(4, 2) + "-" + d.Substring(6, 2) : d; }
             string TimeText(string t) { t = Digits(t); return t.Length >= 4 ? t.Substring(0, 2) + ":" + t.Substring(2, 2) : t; }
             string BandText(string b) => string.IsNullOrEmpty(b) ? "" : char.IsDigit(b[b.Length - 1]) ? b + " m" : b;
-            string Place(CertQso c) => r.States ? ArrlCertificates.StateName(r.UnitOf(c)) : EntityNameOf(c.Entity);
+            string Place(CertQso c) => UnitName(r, r.UnitOf(c));
             return cards.Select(c => new PaperCardRow
             {
                 Place = Place(c) ?? "",
@@ -1404,7 +1558,7 @@ namespace HolyLogger
         {
             var cols = new List<(string head, Func<PaperCardRow, string> get)>
             {
-                (r.States ? "State" : "Country", x => x.Place), ("Band", x => x.Band), ("Mode", x => x.Mode),
+                (r.UnitHeader, x => x.Place), ("Band", x => x.Band), ("Mode", x => x.Mode),
                 ("Date", x => x.Date), ("UTC", x => x.Time), ("Call", x => x.Call),
             };
             cols = cols.Where((c, i) => i == 0 || rows.Any(x => !string.IsNullOrEmpty(c.get(x)))).ToList();

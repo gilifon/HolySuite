@@ -71,6 +71,9 @@ namespace DXCCManager
         // Club Log's entities up with cty.dat's.
         private readonly Dictionary<int, string> prefixByCode = new Dictionary<int, string>(500);
 
+        private readonly Dictionary<string, List<Record>> zoneExceptions =
+            new Dictionary<string, List<Record>>(300, StringComparer.OrdinalIgnoreCase);
+
         private int maxPrefixLength = 1;
 
         // Where the downloaded copy lives. Set once at startup (see ClublogCtyService) so every
@@ -135,6 +138,13 @@ namespace DXCCManager
                                 data.ReadFields(r);
                                 data.AddRecord(data.prefixes);
                                 break;
+                            // A station Club Log knows to be in another CQ zone than its prefix says
+                            // (VE2XY in zone 2, not 5). Read for the cluster's zone alert, which must
+                            // not trust the prefix for these.
+                            case "zone_exception":
+                                data.ReadFields(r);
+                                data.AddRecord(data.zoneExceptions);
+                                break;
                             // invalid_operations lists the very same records as the INVALID
                             // exceptions (identical record numbers), so there is nothing extra there.
                             default:
@@ -189,6 +199,7 @@ namespace DXCCManager
                     case "entity":  fEntity = text;  break;
                     case "adif":    fAdif = text;    break;
                     case "cqz":     fCqz = text;     break;
+                    case "zone":    fCqz = text;     break;   // a zone_exception's zone
                     case "cont":    fCont = text;    break;
                     case "start":   fStart = text;   break;
                     case "end":     fEnd = text;     break;
@@ -509,6 +520,13 @@ namespace DXCCManager
                 if (best == null || r.End > best.End) best = r;
             }
             return best;
+        }
+
+        // True when Club Log lists this callsign in a CQ zone of its own on that date.
+        public bool HasZoneException(string callsign, DateTime whenUtc)
+        {
+            if (string.IsNullOrWhiteSpace(callsign)) return false;
+            return Pick(zoneExceptions, callsign.Trim().ToUpperInvariant(), whenUtc) != null;
         }
 
         private static Record Pick(Dictionary<string, List<Record>> from, string key, DateTime whenUtc)
