@@ -170,8 +170,8 @@ namespace HolyLogger
         public List<CertPart> Parts = new List<CertPart>();
         public int PointsNeeded;            // the Challenge counts band-points, not parts
         public string PointsWord = "points";   // QRZ calls them "credits"
-        public string CardsTo = "the ARRL";
-        public string WindowStart, WindowEnd;  // yyyyMMdd, End not included: the days the award's QSOs must be on (QRZ)    // where paper cards go to be checked (VUCC: an awards manager)
+        public string CardsTo = "the ARRL";   // where paper cards go to be checked (VUCC: an awards manager)
+        public string WindowStart, WindowEnd;  // yyyyMMdd, End not included: the days the award's QSOs must be on (QRZ)
         // ROWS OF THEIR OWN (the QRZ awards' counties, stations, grid squares, QSOs, days): each counted
         // QSO's row number, and each row's name. Null for countries, states, continents and zones.
         public Dictionary<CertQso, int> UnitKeys;

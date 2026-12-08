@@ -9,12 +9,15 @@
 <!-- 2026-12-04: an EIGHTH folder, "Potential / Certificates" (98px, 103 when selected and bold), makes
      the strip 740 and its column 756. The smallest width went up by the same 84, 1270 to 1354. A
      window already wider than that is not changed. -->
+<!-- 2026-12-08: a NINTH folder, "Achievements / Summary" (112px, 116 when selected and bold). Measured
+     in a harness: the nine tabs come to 851 with the widest one bold, so the column goes 756 to 868 and
+     the smallest width 1354 to 1466. -->
 <Window x:Class="HolyLogger.StatisticsWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Log Statistics &amp; Confirmations"
-        Height="962" Width="1354"
-        MinHeight="622" MinWidth="1354"
+        Height="962" Width="1466"
+        MinHeight="622" MinWidth="1466"
         ResizeMode="CanResize"
         WindowStartupLocation="Manual"
         LocationChanged="Window_LocationChanged"
@@ -48,7 +51,7 @@
                          is Auto, so a wide pivot table would otherwise eat into this one and clip the
                          tabs off the right edge; this keeps the folders' room reserved whatever the
                          left page does. -->
-                    <ColumnDefinition x:Name="RightColumn" Width="*" MinWidth="756"/>  <!-- right: the per-source page (tabs + content) -->
+                    <ColumnDefinition x:Name="RightColumn" Width="*" MinWidth="868"/>  <!-- right: the per-source page (tabs + content) -->
                 </Grid.ColumnDefinitions>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>      <!-- top: tab strip (right) / free space (left) -->
@@ -1077,6 +1080,14 @@
                                 </DockPanel>
                             </Grid>
                         </Border>
+                    </Grid>
+                    <!-- THE ACHIEVEMENTS SUMMARY PAGE (his request, 2026-12-08): a short look at what the
+                         log has achieved - worked, confirmed per service, certificates earned and the
+                         nearest ones. Filled in code (StatisticsWindow.Summary.cs). -->
+                    <Grid x:Name="SummaryPanel" Visibility="Collapsed">
+                        <!-- No scroll bar for the page: the certificates card takes the height left, and its
+                             lists scroll on their own (his rule, 2026-12-08). -->
+                        <Grid x:Name="SummaryContent" Margin="16,12,16,6"/>
                     </Grid>
                     </Grid>
                     </Border>

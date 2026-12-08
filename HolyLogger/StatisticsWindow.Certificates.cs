@@ -36,6 +36,7 @@ namespace HolyLogger
                 {
                     _certResults = null;
                     if (_potentialPage) FillCertificateList();
+                    if (_summaryPage) RefreshSummary();
                 }
             }
             catch (Exception swallowed) { Log.Swallow(swallowed); }
@@ -81,6 +82,14 @@ namespace HolyLogger
 
         private void FillCertificateList()
         {
+            EnsureCertResults();
+            FillCertificateListFromResults();
+        }
+
+        // Counts every provider's certificates once; null _certResults means count again. The
+        // Achievements Summary reads the same results.
+        private void EnsureCertResults()
+        {
             if (_certResults == null)
             {
                 List<CertQso> qsos = CertQsos(out string home);
@@ -97,7 +106,10 @@ namespace HolyLogger
                 _certHome = HomeLatLng(home);
                 _certUsaNoState = ArrlCertificates.ConfirmedUsaWithoutState(qsos);
             }
+        }
 
+        private void FillCertificateListFromResults()
+        {
             string provider = (LB_CertProvider.SelectedItem as ListBoxItem)?.Tag as string ?? "ARRL";
             // eQSL's list of AG stations, fetched in the background when missing or a week old; the
             // certificates are counted again when it comes.

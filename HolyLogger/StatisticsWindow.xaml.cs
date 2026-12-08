@@ -82,7 +82,7 @@ namespace HolyLogger
         // All ARRL Granted DXCC" whose QSO is not in HolyLogger. It used to add LoTW and paper cards in
         // as well; those have their own folders, and a confirmation is not a credit until the ARRL
         // grants it (after an application).
-        private enum ConfSource { Worked, Lotw, Qrz, Eqsl, Clublog, Paper, Award, Potential }
+        private enum ConfSource { Worked, Lotw, Qrz, Eqsl, Clublog, Paper, Award, Potential, Summary }
 
         // THE "POTENTIAL CERTIFICATES" FOLDER (added 2026-12-04, filled 2026-12-05): the certificates of
         // each provider and whether this log qualifies - see StatisticsWindow.Certificates.cs. It confirms
@@ -93,7 +93,7 @@ namespace HolyLogger
 
         // The colour of the folder that is OPEN - which is not always _source (see _potentialPage).
         private System.Windows.Media.Brush OpenFolderTint()
-            => SourceBackground(_potentialPage ? ConfSource.Potential : _source);
+            => SourceBackground(_potentialPage ? ConfSource.Potential : _summaryPage ? ConfSource.Summary : _source);
         private ConfSource _source = ConfSource.Worked;
 
         // Cancels the running Check (download + marking) when the operator presses Stop. A fresh source
@@ -365,6 +365,7 @@ namespace HolyLogger
             _liveRefreshTimer?.Stop();   // a quiet period still running has this window in the dispatcher queue
             _spinnerClock?.Stop();
             _certBusy?.Shut();
+            _summaryBusy?.Shut();
             base.OnClosed(e);
         }
 
@@ -2037,9 +2038,12 @@ namespace HolyLogger
         // Whether a QSO counts as "achieved" for the current folder - i.e. removes its entity/zone from
         // the Missing lists. On the Worked folder any logged QSO counts; on a confirmation folder only a
         // QSO confirmed by that source counts. Reads the per-QSO confirmation flags.
-        private bool IsAchievedForSource(QSO q)
+        private bool IsAchievedForSource(QSO q) => IsAchievedFor(_source, q);
+
+        // The same question for any folder - the Achievements Summary asks it for all of them at once.
+        private bool IsAchievedFor(ConfSource source, QSO q)
         {
-            switch (_source)
+            switch (source)
             {
                 // LoTW answers for LoTW ALONE, and this folder says nothing about paper cards anywhere -
                 // not in the tile, not in the line beneath it. A card the ARRL would accept is counted in
@@ -2096,6 +2100,8 @@ namespace HolyLogger
             // Empty for now - see _potentialPage. Two lines like its neighbour, so it is no wider than
             // it has to be: "Certificates" at 11 measures 54, which makes a 98px tab (103 when selected).
             AddSourceFolder(ConfSource.Potential, "Potential\nCertificates", 11);
+            // A short look at everything above (his request, 2026-12-08) - see StatisticsWindow.Summary.cs.
+            AddSourceFolder(ConfSource.Summary, "Achievements\nSummary", 11);
             ApplySavedFolderOrder();
             // Worked, wherever the user has dragged it; fires LB_Source_SelectionChanged -> RefreshForSource.
             LB_Source.SelectedItem = LB_Source.Items.Cast<ListBoxItem>().First(i => (ConfSource)i.Tag == ConfSource.Worked);
@@ -2270,6 +2276,7 @@ namespace HolyLogger
                 case ConfSource.Paper:   return HexBrush("#FFFFFF");                  // white
                 case ConfSource.Award:   return HexBrush("#FAD7A0");                  // award gold
                 case ConfSource.Potential: return HexBrush("#F6CFD6");                // soft rose
+                case ConfSource.Summary: return HexBrush("#CDEBE5");                  // soft teal
                 default:                 return ThemeManager.Brush("RowOnFreqBg");    // Worked = on-frequency green
             }
         }
@@ -2291,11 +2298,16 @@ namespace HolyLogger
             // Worked, and the certificates page is laid over the source page. That page is Hidden, not
             // Collapsed - it keeps its size, so nothing else in the window moves.
             _potentialPage = src == ConfSource.Potential;
-            _source = _potentialPage ? ConfSource.Worked : src;
+            // The summary, like the certificates, confirms nothing of its own: the left page shows the
+            // whole log as on Worked, and the summary page lies over the source page.
+            _summaryPage = src == ConfSource.Summary;
+            _source = _potentialPage || _summaryPage ? ConfSource.Worked : src;
             if (SV_SourceContent != null)
-                SV_SourceContent.Visibility = _potentialPage ? Visibility.Hidden : Visibility.Visible;
+                SV_SourceContent.Visibility = _potentialPage || _summaryPage ? Visibility.Hidden : Visibility.Visible;
             if (PotentialPanel != null)
                 PotentialPanel.Visibility = _potentialPage ? Visibility.Visible : Visibility.Collapsed;
+            if (SummaryPanel != null)
+                SummaryPanel.Visibility = _summaryPage ? Visibility.Visible : Visibility.Collapsed;
             ShowLeftSide(!_potentialPage);
 
             // THE CERTIFICATES PAGE IS DRAWN FIRST, FILLED AFTER (his report, 2026-12-06: "I see the
@@ -2314,6 +2326,19 @@ namespace HolyLogger
                 {
                     try { if (_potentialPage) RefreshForSource(); }
                     finally { CertBusy.Hide(); }
+                }), System.Windows.Threading.DispatcherPriority.Background);
+                return;
+            }
+            // The same for the summary: its page is painted at once, the counting (the certificates
+            // take about 1.5 s on a big log) comes right after.
+            if (_summaryPage)
+            {
+                SummaryPanel.Background = OpenFolderTint();
+                SummaryBusy.Show("Working out your achievements...");
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    try { if (_summaryPage) RefreshForSource(); }
+                    finally { SummaryBusy.Hide(); }
                 }), System.Windows.Threading.DispatcherPriority.Background);
                 return;
             }
@@ -2512,6 +2537,8 @@ namespace HolyLogger
             if (SV_SourceContent != null) SV_SourceContent.Background = OpenFolderTint();
             if (PotentialPanel != null) PotentialPanel.Background = OpenFolderTint();
             if (_potentialPage) RefreshCertificates();
+            if (SummaryPanel != null) SummaryPanel.Background = OpenFolderTint();
+            if (_summaryPage) RefreshSummary();
 
             // Folders differ in width, so what fits on one can be cut off on the next.
             FitWidthToContent();

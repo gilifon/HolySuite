@@ -474,6 +474,9 @@
     <Compile Include="StatisticsWindow.Certificates.cs">
       <DependentUpon>StatisticsWindow.xaml</DependentUpon>
     </Compile>
+    <Compile Include="StatisticsWindow.Summary.cs">
+      <DependentUpon>StatisticsWindow.xaml</DependentUpon>
+    </Compile>
     <Compile Include="ArrlCertificates.cs" />
     <Compile Include="EqslCertificates.cs" />
     <Compile Include="QrzCertificates.cs" />
