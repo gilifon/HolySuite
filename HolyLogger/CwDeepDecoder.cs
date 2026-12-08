@@ -37,8 +37,20 @@ namespace HolyLogger
         // Three seconds sooner for about the same reading, except on the hardest fist.
         static readonly string Chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789,./?=+ ";
 
-        static CwDeepNet _shared;
+        static CwDeepNet _shared, _sharedWeak;
         static bool _tried;
+
+        // TWO NETWORKS, CHOSEN BY HOW STRONG THE SIGNAL IS (his idea 2026-12-07). CwDeep.bin (mixdec) reads strong,
+        // clean signals best; the larger CwDeepWeak.bin (avf11a110, trained on his on-air sessions) reads weak
+        // signals and bad fists best. Each 15 s window is read by ONE of them: the strong one when the followed
+        // note stands StrongDb or more above its floor, the weak one otherwise. Research/CwDecode deepnet/own.py
+        // STRONG=mixdec STRONG_DB=22 reads exactly so. Measured against CwDeep.bin alone (read / invented words):
+        //   19 W1AW nights 4475/3412 -> 4700/3252, his sessions 1093/375 -> 1123/372, bad fist 205/292 -> 229/258,
+        //   clean W1AW night 1095/179 -> 1095/183, IC-7610 33 -> 33 of 34.
+        // Clean W1AW is 30-40 dB, his sessions as heard far away 13-21 dB, the bad fist 10-16 dB.
+        // Without CwDeepWeak.bin (or one that does not fit) CwDeep.bin reads everything, as before.
+        public const string WeakFileName = "CwDeepWeak.bin";
+        const double StrongDb = 22;
 
         /// <summary>The network file is there and loads: Data\CwDeep.bin beside the program.</summary>
         public static bool Available
@@ -56,9 +68,30 @@ namespace HolyLogger
                         if (File.Exists(path) && net.Load(path, out error)) _shared = net;
                     }
                     catch (Exception swallowed) { Log.Swallow(swallowed); }
+                    if (_shared != null) _sharedWeak = LoadWeak(_shared);
                 }
                 return _shared != null;
             }
+        }
+
+        // The weak-signal network, only if it reads the same picture as the strong one (centred, same notes, same letters).
+        static CwDeepNet LoadWeak(CwDeepNet strong)
+        {
+            try
+            {
+                string path = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Data", WeakFileName);
+                if (!File.Exists(path)) return null;
+                var net = new CwDeepNet();
+                string error;
+                if (!net.Load(path, out error)) { Log.Warn("CW AI: " + WeakFileName + " not loaded: " + error); return null; }
+                if (!strong.Centred || !net.Centred || net.NBins != strong.NBins || net.NClass != strong.NClass)
+                {
+                    Log.Warn("CW AI: " + WeakFileName + " does not fit " + CwDeepNet.WeightsFileName + " - not used");
+                    return null;
+                }
+                return net;
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); return null; }
         }
 
         public event Action<string> Text;
@@ -102,7 +135,7 @@ namespace HolyLogger
         // (for Mix: a Plain letter in it that the network did not read was not confirmed).
         public event Action<double, double> Covered;
 
-        readonly CwDeepNet _net;
+        readonly CwDeepNet _net, _weak;
         readonly Resampler _resampler;
         readonly float[] _ring = new float[Rate * 20];
         long _written;                         // samples at 3200 ever written
@@ -116,11 +149,13 @@ namespace HolyLogger
         long _lastLetterAt = -1;               // sample time (at 3200) of the last letter printed
         const double SilenceIsAGap = 3.0;      // seconds: longer than any letter plus its gap above ~10 WPM
 
-        public CwDeepDecoder(int inputRate) : this(inputRate, _shared) { }
+        public CwDeepDecoder(int inputRate) : this(inputRate, _shared, true, _sharedWeak) { }
 
-        internal CwDeepDecoder(int inputRate, CwDeepNet net, bool ownThread = true)
+        // weak: the network for weak signals (see StrongDb); null = `net` reads every window.
+        internal CwDeepDecoder(int inputRate, CwDeepNet net, bool ownThread = true, CwDeepNet weak = null)
         {
             _net = net;
+            _weak = weak;
             _resampler = new Resampler(inputRate, Rate);
             if (!ownThread) return;
             _worker = new Thread(WorkLoop) { IsBackground = true, Name = "CW network decoder", Priority = ThreadPriority.BelowNormal };
@@ -192,15 +227,16 @@ namespace HolyLogger
 
             int frames;
             float[] spec = _net.Centred ? SpectrogramCentred(a, start, out frames) : Spectrogram(a, out frames);
+            CwDeepNet reader = _weak != null && _net.Centred && NoteDb(spec, frames, _net.NBins) < StrongDb ? _weak : _net;
             int steps;
-            float[] lp = _net.Forward(spec, frames, out steps);
+            float[] lp = reader.Forward(spec, frames, out steps);
 
             long from = _printedTo < 0 ? start : _printedTo;
             long to = toTheEnd ? end : end - (long)(LagSeconds * Rate);
             if (to <= from) return;
             double stepSamples = 4.0 * Hop;
             var said = new StringBuilder();
-            foreach (var read in CwBeamReading.Read(lp, steps, _net.NClass, Chars))
+            foreach (var read in CwBeamReading.Read(lp, steps, reader.NClass, Chars))
             {
                 int best = read.Key, s = read.Value;
                 long at = start + (long)(s * stepSamples);
@@ -229,7 +265,22 @@ namespace HolyLogger
             if (said.Length > 0 && text != null) text(said.ToString());
         }
 
-        float[] _sound, _spec, _full;
+        float[] _sound, _spec, _full, _noteCol;
+
+        // HOW STRONG THE FOLLOWED NOTE IS IN THIS WINDOW, in dB over its floor - exactly as own.py window_db: the
+        // centred picture is log(1 + magnitude / floor), so the middle column's exp(x) - 1 is magnitude / floor;
+        // its 90th percentile (numpy's linear way) in dB.
+        double NoteDb(float[] spec, int frames, int bins)
+        {
+            var col = Kept(ref _noteCol, frames);
+            int mid = bins / 2;
+            for (int f = 0; f < frames; f++) col[f] = (float)(Math.Exp(spec[f * bins + mid]) - 1);
+            Array.Sort(col);
+            double h = (frames - 1) * 0.90;
+            int lo = (int)Math.Floor(h);
+            double p90 = col[lo] + (lo + 1 < frames ? (col[lo + 1] - col[lo]) * (h - lo) : 0);
+            return 20 * Math.Log10(Math.Max(p90, 1e-6));
+        }
 
         // The array kept in `slot`, made (again) only when the size asked for is not the size it has.
         static float[] Kept(ref float[] slot, int n)
