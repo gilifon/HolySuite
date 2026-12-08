@@ -5995,22 +5995,19 @@ Environment.NewLine +
                     // only 4X1ZQ's In Box was downloaded. A callsign with not one confirmation in the
                     // download is a callsign the download cannot speak for, so its ticks stay as they were.
                     // Matched by identity exactly as the marking below matches (4X6ZQ covers 4X6ZQ/P).
+                    //
+                    // THE CLEAR COMES LAST, AND ONLY FOR WHAT THE DOWNLOAD NO LONGER CONFIRMS (2026-12-08).
+                    // It used to come first: every tick went to 0 and the marking put it back to 1, so each
+                    // confirmed QSO changed twice and ended as it was - yet each such change is a line in
+                    // the sync diary, sent to Google Drive. A friend's eQSL and Club Log checks wrote 46,509
+                    // lines in two minutes for 5,600 real changes, and his diary grew to 561 MB. Now the
+                    // marking runs first and notes every QSO it matched (confirm_matched); afterwards only
+                    // the ticked QSOs it did NOT match are cleared. The log ends exactly as before, and a
+                    // QSO whose tick did not change is not touched at all.
                     if (fullReset)
-                        using (var clear = new SQLiteCommand(
-                            $"UPDATE qso SET {rcvdCol} = 0, {rdateCol} = NULL, {deletedCol} = 0 " +
-                            $"WHERE {rcvdCol} = 1" +
-                            "  AND (my_callsign = @mycall COLLATE NOCASE " +
-                            "       OR my_callsign LIKE @mycallStroke COLLATE NOCASE)" + logScope, con, tx))
-                        {
-                            clear.Parameters.Add(new SQLiteParameter("@mycall"));
-                            clear.Parameters.Add(new SQLiteParameter("@mycallStroke"));
-                            foreach (string station in StationsSpokenFor(confirmations))
-                            {
-                                clear.Parameters["@mycall"].Value = station;
-                                clear.Parameters["@mycallStroke"].Value = station + "/%";
-                                clear.ExecuteNonQuery();
-                            }
-                        }
+                        using (var mk = new SQLiteCommand(
+                            "DROP TABLE IF EXISTS temp.confirm_matched; CREATE TEMP TABLE confirm_matched (Id INTEGER PRIMARY KEY)", con, tx))
+                            mk.ExecuteNonQuery();
 
                     // The station callsign is REQUIRED to match. A confirmation whose station is empty
                     // matches nothing here (my_callsign is never blank), which is the safe direction -
@@ -6029,40 +6026,57 @@ Environment.NewLine +
                     // Worked All States credit by the state LoTW holds, so that is the one to count by.
                     // A confirmation with no state leaves the QSO's state alone.
                     const string setState = ", state = CASE WHEN @state = '' THEN state ELSE @state END ";
-                    using (var exact = new SQLiteCommand(
-                        $"UPDATE qso SET {rcvdCol} = 1, {rdateCol} = @rdate, {deletedCol} = @deleted " + setState +
+                    string exactWhere =
                         "WHERE dx_callsign = @call COLLATE NOCASE " +
                         "  AND band  = @band COLLATE NOCASE " +
                         "  AND mode  = @mode COLLATE NOCASE " +
                         "  AND date  = @date " +
                         "  AND (my_callsign = @mycall COLLATE NOCASE " +
-                        "       OR my_callsign LIKE @mycallStroke COLLATE NOCASE)" + logScope, con, tx))
+                        "       OR my_callsign LIKE @mycallStroke COLLATE NOCASE)" + logScope;
                     // Fallback for the digital sub-modes. The report gives the exact sub-mode (PSK31,
                     // PSK63, DATA...) while the log stores the family (PSK), so the exact query above
                     // misses them. This one drops the mode test to "the log's mode is in the SAME
                     // family", and is tried ONLY when the reported mode has a known family and the exact
                     // match already failed - so an ordinary SSB/CW/FT8 QSO is never broadened.
-                    using (var family = new SQLiteCommand(
-                        $"UPDATE qso SET {rcvdCol} = 1, {rdateCol} = @rdate, {deletedCol} = @deleted " + setState +
+                    string familyWhere =
                         "WHERE dx_callsign = @call COLLATE NOCASE " +
                         "  AND band  = @band COLLATE NOCASE " +
                         "  AND date  = @date " +
                         "  AND (my_callsign = @mycall COLLATE NOCASE " +
                         "       OR my_callsign LIKE @mycallStroke COLLATE NOCASE) " +
-                        "  AND UPPER(TRIM(mode)) IN (" + PskFamilyInList + ")" + logScope, con, tx))
+                        "  AND UPPER(TRIM(mode)) IN (" + PskFamilyInList + ")" + logScope;
+                    string mark = $"UPDATE qso SET {rcvdCol} = 1, {rdateCol} = @rdate, {deletedCol} = @deleted " + setState;
+                    const string note = "INSERT OR IGNORE INTO temp.confirm_matched (Id) SELECT Id FROM qso ";
+                    using (var exact = new SQLiteCommand(mark + exactWhere, con, tx))
+                    using (var family = new SQLiteCommand(mark + familyWhere, con, tx))
+                    using (var exactSeen = new SQLiteCommand(note + exactWhere, con, tx))
+                    using (var familySeen = new SQLiteCommand(note + familyWhere, con, tx))
                     {
                         foreach (var cmd in new[] { exact, family })
                         {
                             cmd.Parameters.Add(new SQLiteParameter("@rdate"));
+                            cmd.Parameters.Add(new SQLiteParameter("@deleted"));
+                            cmd.Parameters.Add(new SQLiteParameter("@state"));
+                        }
+                        foreach (var cmd in new[] { exact, family, exactSeen, familySeen })
+                        {
                             cmd.Parameters.Add(new SQLiteParameter("@call"));
                             cmd.Parameters.Add(new SQLiteParameter("@band"));
                             cmd.Parameters.Add(new SQLiteParameter("@date"));
                             cmd.Parameters.Add(new SQLiteParameter("@mycall"));
                             cmd.Parameters.Add(new SQLiteParameter("@mycallStroke"));
-                            cmd.Parameters.Add(new SQLiteParameter("@deleted"));
-                            cmd.Parameters.Add(new SQLiteParameter("@state"));
                         }
                         exact.Parameters.Add(new SQLiteParameter("@mode"));
+                        exactSeen.Parameters.Add(new SQLiteParameter("@mode"));
+
+                        // what a matching command matched, kept for the clear at the end (full check only)
+                        Action<SQLiteCommand, SQLiteCommand> noteMatched = (marker, seen) =>
+                        {
+                            if (!fullReset) return;
+                            foreach (string p in new[] { "@call", "@band", "@date", "@mycall", "@mycallStroke", "@mode" })
+                                if (seen.Parameters.Contains(p)) seen.Parameters[p].Value = marker.Parameters[p].Value;
+                            seen.ExecuteNonQuery();
+                        };
 
                         int processed = 0;
                         foreach (var c in confirmations)
@@ -6102,6 +6116,7 @@ Environment.NewLine +
                             exact.Parameters["@mode"].Value = (c.Mode ?? string.Empty).Trim();
 
                             int rows = exact.ExecuteNonQuery();
+                            if (rows > 0) noteMatched(exact, exactSeen);
 
                             // Only fall back when the exact match failed AND the LoTW mode is a digital
                             // sub-mode we widen to its family. Everything else is a genuine non-match.
@@ -6114,12 +6129,37 @@ Environment.NewLine +
                                 family.Parameters["@mycall"].Value = mycall;
                                 family.Parameters["@mycallStroke"].Value = mycallStroke;
                                 rows = family.ExecuteNonQuery();
+                                if (rows > 0) noteMatched(family, familySeen);
                             }
 
                             if (rows > 0) changed += rows; else unmatched.Add(c);
 
                             if (onProgress != null && (++processed % 200) == 0) onProgress(processed);
                         }
+                    }
+
+                    // The clear (see above): a ticked QSO of a station this download spoke for, that no
+                    // confirmation in it matched.
+                    if (fullReset)
+                    {
+                        using (var clear = new SQLiteCommand(
+                            $"UPDATE qso SET {rcvdCol} = 0, {rdateCol} = NULL, {deletedCol} = 0 " +
+                            $"WHERE {rcvdCol} = 1" +
+                            "  AND (my_callsign = @mycall COLLATE NOCASE " +
+                            "       OR my_callsign LIKE @mycallStroke COLLATE NOCASE)" + logScope +
+                            "  AND Id NOT IN (SELECT Id FROM temp.confirm_matched)", con, tx))
+                        {
+                            clear.Parameters.Add(new SQLiteParameter("@mycall"));
+                            clear.Parameters.Add(new SQLiteParameter("@mycallStroke"));
+                            foreach (string station in StationsSpokenFor(confirmations))
+                            {
+                                clear.Parameters["@mycall"].Value = station;
+                                clear.Parameters["@mycallStroke"].Value = station + "/%";
+                                clear.ExecuteNonQuery();
+                            }
+                        }
+                        using (var drop = new SQLiteCommand("DROP TABLE IF EXISTS temp.confirm_matched", con, tx))
+                            drop.ExecuteNonQuery();
                     }
                     tx.Commit();
                 }
@@ -6128,7 +6168,7 @@ Environment.NewLine +
         }
 
         // The station callsigns (identity bases) a download holds at least one confirmation for - the
-        // only callsigns a full check may clear before re-marking. See the note in MarkConfirmedCore.
+        // only callsigns a full check may clear. See the note in MarkConfirmedCore.
         // A confirmation with no station callsign speaks for nobody.
         public static List<string> StationsSpokenFor(IEnumerable<LotwConfirmation> confirmations)
         {

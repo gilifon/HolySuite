@@ -172,28 +172,35 @@ namespace HolyLogger
             {
                 var dal = DataAccess.GetInstance();
                 if (dal == null) return 0;
-                int written = 0;
-                while (true)
-                {
-                    List<DataAccess.SyncNote> notes = dal.ReadSyncJournal(2000);
-                    if (notes.Count == 0) break;
-
-                    // Only the last note for a row matters: the line carries the row as it is now.
-                    var last = new Dictionary<string, DataAccess.SyncNote>();
-                    foreach (var n in notes) last[n.Kind + "|" + n.RowId] = n;
-                    var ordered = last.Values.OrderBy(n => n.Seq).ToList();
-
-                    var sb = new StringBuilder();
-                    var times = new Dictionary<string, string>();
-                    written += MakeLines(dal, ordered, sb, times);
-                    if (sb.Length > 0) Append(sb.ToString());
-                    // when each row was changed here: the latest change wins when other diaries are read
-                    dal.NoteSyncTimes(times);
-                    dal.ForgetSyncJournal(notes[notes.Count - 1].Seq);
-                }
-                if (written > 0) Log.Warn("Sync diary: " + written + " line(s) written.");
-                return written;
+                return FlushInto(dal, DiaryPath(), ComputerId());
             }
+        }
+
+        // The diary writer itself, for one database and one diary file. Flush gives it this computer's;
+        // the sync simulation (HolyLogger.Tests) gives it several computers' at once.
+        internal static int FlushInto(DataAccess dal, string path, string computerId)
+        {
+            int written = 0;
+            while (true)
+            {
+                List<DataAccess.SyncNote> notes = dal.ReadSyncJournal(2000);
+                if (notes.Count == 0) break;
+
+                // Only the last note for a row matters: the line carries the row as it is now.
+                var last = new Dictionary<string, DataAccess.SyncNote>();
+                foreach (var n in notes) last[n.Kind + "|" + n.RowId] = n;
+                var ordered = last.Values.OrderBy(n => n.Seq).ToList();
+
+                var sb = new StringBuilder();
+                var times = new Dictionary<string, string>();
+                written += MakeLines(dal, ordered, sb, times);
+                if (sb.Length > 0) Append(path, computerId, sb.ToString());
+                // when each row was changed here: the latest change wins when other diaries are read
+                dal.NoteSyncTimes(times);
+                dal.ForgetSyncJournal(notes[notes.Count - 1].Seq);
+            }
+            if (written > 0) Log.Warn("Sync diary: " + written + " line(s) written.");
+            return written;
         }
 
         // The diary lines for these notes, into sb; times gets when each row was changed. Returns how many.
@@ -421,7 +428,7 @@ namespace HolyLogger
         // and nothing is read before he has answered.
         public static event Action CopyInDrive;
 
-        private static DataAccess.SyncLine ParseLine(string raw, string fileName, ref string machine, DataAccess dal)
+        internal static DataAccess.SyncLine ParseLine(string raw, string fileName, ref string machine, DataAccess dal)
         {
             // DateParseHandling.None: by default Newtonsoft turns any text that looks like a date into a
             // DateTime, and "at" came back as "11/11/2026 20:44:57" - which sorts before every real time,
@@ -835,9 +842,8 @@ namespace HolyLogger
         }
 
         // A new diary starts with a line saying whose it is.
-        private static void Append(string lines)
+        private static void Append(string path, string computerId, string lines)
         {
-            string path = DiaryPath();
             Directory.CreateDirectory(Path.GetDirectoryName(path));
             bool isNew = !File.Exists(path);
             using (var fs = new FileStream(path, FileMode.Append, FileAccess.Write, FileShare.Read, 4096, FileOptions.WriteThrough))
@@ -848,7 +854,7 @@ namespace HolyLogger
                     var head = new JObject
                     {
                         ["diary"] = 1,
-                        ["computer"] = ComputerId(),
+                        ["computer"] = computerId,
                         ["machine"] = Environment.MachineName,
                         ["created"] = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ"),
                     };
@@ -901,7 +907,46 @@ namespace HolyLogger
             MakeDiaryShort(dal, path);
         }
 
-        private static void MakeDiaryShort(DataAccess dal, string path)
+        // A diary line that deletes its row ("op":"del"), and the log a QSO line puts its QSO in. Lines are
+        // written by MakeLines with at, what, op, id first, so the quick pattern answers; a quote inside a
+        // field's value is always escaped (\"), so ,"log":" can only be the "log" field itself.
+        private static readonly System.Text.RegularExpressions.Regex LineOp = new System.Text.RegularExpressions.Regex(
+            "^\\{\"at\":(?:\"([^\"]*)\"|null),\"what\":\"[^\"]+\",\"op\":\"([^\"]*)\"",
+            System.Text.RegularExpressions.RegexOptions.Compiled);
+        private static readonly System.Text.RegularExpressions.Regex LineLog = new System.Text.RegularExpressions.Regex(
+            "[{,]\"log\":\"([^\"\\\\]+)\"", System.Text.RegularExpressions.RegexOptions.Compiled);
+
+        // true = the line deletes its row; at = the line's time
+        private static bool IsDelete(string raw, out string at)
+        {
+            var m = LineOp.Match(raw);
+            if (m.Success)
+            {
+                at = m.Groups[1].Success ? m.Groups[1].Value : null;
+                return m.Groups[2].Value == "del";
+            }
+            at = null;
+            try
+            {
+                using (var jr = new JsonTextReader(new StringReader(raw)) { DateParseHandling = DateParseHandling.None })
+                {
+                    JObject j = JObject.Load(jr);
+                    at = (string)j["at"];
+                    return (string)j["op"] == "del";
+                }
+            }
+            catch (Exception) { return false; }
+        }
+
+        private static string LogOf(string raw)
+        {
+            int f = raw.IndexOf("\"fields\":{", StringComparison.Ordinal);
+            if (f < 0) return null;
+            var m = LineLog.Match(raw, f + 9);
+            return m.Success ? m.Groups[1].Value : null;
+        }
+
+        internal static void MakeDiaryShort(DataAccess dal, string path)
         {
             var watch = System.Diagnostics.Stopwatch.StartNew();
             string tmp = path + ".short";
@@ -912,15 +957,50 @@ namespace HolyLogger
             {
                 Thread.CurrentThread.Priority = ThreadPriority.BelowNormal;   // the operator is working
 
-                // 1. where the newest line of each QSO, log and ARRL row is
+                // 1. where the newest line of each QSO, log and ARRL row is - and, for a QSO, which log its
+                // newest line puts it in; for a log, whether its newest line deletes it
                 var newest = new Dictionary<string, int>();
+                var qsoLog = new Dictionary<string, KeyValuePair<string, string>>();   // QSO -> its log, when
+                var logDeletedAt = new Dictionary<string, string>();                    // log -> when deleted
                 ForEachLine(path, (raw, n) =>
                 {
                     string what;
                     string key = KeyOf(raw, out what);
-                    if (key != null) newest[key] = n;
+                    if (key != null)
+                    {
+                        newest[key] = n;
+                        string at;
+                        bool del = IsDelete(raw, out at);
+                        if (what == "qso")
+                        {
+                            string log = del ? null : LogOf(raw);
+                            if (log != null) qsoLog[key] = new KeyValuePair<string, string>(log, at ?? ""); else qsoLog.Remove(key);
+                        }
+                        else if (what == "log")
+                        {
+                            string id = key.Substring(4);
+                            if (del) logDeletedAt[id] = at ?? ""; else logDeletedAt.Remove(id);
+                        }
+                    }
                     linesBefore = n + 1;
                 });
+
+                // THE QSOs OF A DELETED LOG GO (2026-12-08, a friend's diary: 561 MB for a 29,547-QSO log).
+                // Deleting a log writes one line for the log, not one per QSO (DataAccess.DeleteLog), so each
+                // of its QSOs still had a "put" as its newest line and was kept here for ever - his four
+                // deleted copies of his log were 118,583 QSOs, 230 MB. A computer reading this diary deletes
+                // a log's QSOs with the log, and a QSO whose log is not there only waits, never comes in - so
+                // a QSO whose newest line puts it in a log that this diary deletes LATER (by the lines'
+                // times) is left out, and every reader ends with exactly what it ended with before.
+                // By time, not by place in the file: a diary made short before puts every log line first,
+                // so there the log's delete stands above its QSOs (his diary, 2026-12-08).
+                int dropped = 0;
+                foreach (var kv in qsoLog)
+                {
+                    string deletedAt;
+                    if (!logDeletedAt.TryGetValue(kv.Value.Key, out deletedAt)) continue;
+                    if (string.CompareOrdinal(kv.Value.Value, deletedAt) <= 0) { newest[kv.Key] = -1; dropped++; }
+                }
 
                 // 2. the header, the logs, then the rest - each row once
                 using (var w = new StreamWriter(tmp, false, new UTF8Encoding(false)))
@@ -954,7 +1034,8 @@ namespace HolyLogger
                 dal.SetDbState("sync_diary_short_bytes", after.ToString());
                 dal.SetDbState("sync_diary_gen", DateTime.UtcNow.ToString("yyyyMMddHHmmss"));
                 Log.Warn("Sync diary: made short - " + (before / 1048576.0).ToString("0.0") + " MB, " + linesBefore
-                         + " lines -> " + (after / 1048576.0).ToString("0.0") + " MB, " + kept + " lines (each QSO once), in "
+                         + " lines -> " + (after / 1048576.0).ToString("0.0") + " MB, " + kept + " lines (each QSO once"
+                         + (dropped > 0 ? ", " + dropped + " QSOs of deleted logs left out" : "") + "), in "
                          + watch.Elapsed.TotalSeconds.ToString("0") + " s.");
             }
             finally
