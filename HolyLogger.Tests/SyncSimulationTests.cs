@@ -355,7 +355,7 @@ namespace HolyLogger.Tests
                 if (kind == "delete vs edit") a.Dal.Delete((int)xa);
                 else Exec(a, "UPDATE qso SET comment = 'from A' WHERE Id = @0", xa);
                 Exec(b, "UPDATE qso SET comment = 'from B' WHERE Id = @0", xb);
-                const string T = "2026-12-08T20:00:00.000Z";
+                string T = DateTime.UtcNow.AddSeconds(5).ToString("yyyy-MM-dd'T'HH:mm:ss.fff", System.Globalization.CultureInfo.InvariantCulture) + "Z";   // after every time already in both logs
                 Exec(a, "UPDATE sync_journal SET at_utc = @0 WHERE seq = (SELECT max(seq) FROM sync_journal)", T);
                 Exec(b, "UPDATE sync_journal SET at_utc = @0 WHERE seq = (SELECT max(seq) FROM sync_journal)", T);
                 SettleAll(a, b);
