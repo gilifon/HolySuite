@@ -43,6 +43,7 @@ namespace HolyLogger
 
             GRD_Calls.ItemsSource = _calls;
             BuildModeBoxes();
+            BuildBandBoxes();
             CertificateWatch.Changed += CertificateWatch_Changed;
             Closed += (a, b) => CertificateWatch.Changed -= CertificateWatch_Changed;
 
@@ -453,6 +454,55 @@ namespace HolyLogger
                 cell.Children.Add(box);
                 PNL_Modes.Children.Add(cell);
             }
+        }
+
+        // The band boxes: the cluster window's own bands in its order, two rows of seven so each
+        // stands under a mode box. A tick is saved the moment it is made.
+        private void BuildBandBoxes()
+        {
+            var ticked = _main != null ? _main.GetClusterAlertBands()
+                                       : new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            string[] bands = MainWindow.ClusterBandOptions;
+            PNL_Bands.Columns = (bands.Length + 1) / 2;
+            for (int i = 0; i < bands.Length; i++)
+            {
+                string band = bands[i];
+                var box = new CheckBox
+                {
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    IsChecked = ticked.Contains(band),
+                    Tag = band
+                };
+                box.Checked += (a, b) => SaveBands();
+                box.Unchecked += (a, b) => SaveBands();
+
+                // The second row stands a little clear of the boxes above it.
+                var cell = new StackPanel
+                {
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    Margin = new Thickness(0, i >= PNL_Bands.Columns ? 8 : 0, 0, 0)
+                };
+                cell.Children.Add(new TextBlock
+                {
+                    Text = band,
+                    FontSize = 16,
+                    FontWeight = FontWeights.Bold,
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    Margin = new Thickness(0, 0, 0, 2)
+                });
+                cell.Children.Add(box);
+                PNL_Bands.Children.Add(cell);
+            }
+        }
+
+        private void SaveBands()
+        {
+            if (_main == null) return;
+            var bands = PNL_Bands.Children.OfType<StackPanel>()
+                .SelectMany(p => p.Children.OfType<CheckBox>())
+                .Where(c => c.IsChecked == true)
+                .Select(c => (string)c.Tag);
+            _main.SetClusterAlertBands(bands);
         }
 
         // Saved the moment it is clicked, like the mode boxes beside it.

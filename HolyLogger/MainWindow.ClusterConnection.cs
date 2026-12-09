@@ -411,7 +411,7 @@ namespace HolyLogger
                         IsUnconfirmedCountry = IsUnconfirmedCountry(dx, workedCountries, confirmedEntities),
                         IsLotwUser = LotwUserService.IsLotwUser(dx),
                         IsDxpedition = isDxpedition,
-                        IsAlertCallsign = IsClusterAlertSpot(dx, mode, isDxpedition),
+                        IsAlertCallsign = IsClusterAlertSpot(dx, mode, isDxpedition, bandText),
                         NeededFor = CertificateWatch.NeededFor(dx, bandText, mode),
                         SpotKey = key
                     };

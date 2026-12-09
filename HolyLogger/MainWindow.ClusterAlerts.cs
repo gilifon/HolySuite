@@ -143,6 +143,7 @@ namespace HolyLogger
             // under Mode alert says nothing is watched, which is not so.
             // And the certificates watched (2026-12-08), listed in the same window.
             int count = GetClusterAlertCallSet().Count + GetClusterAlertModes().Count
+                        + GetClusterAlertBands().Count
                         + (ClusterAlertOnDxpeditions ? 1 : 0)
                         + CertificateWatch.Ticked(CertificateWatch.ActiveLogId()).Count;
             clusterAlertsCountText.Text = count.ToString(CultureInfo.InvariantCulture);
@@ -479,12 +480,58 @@ namespace HolyLogger
             return GetClusterAlertModes().Contains(m);
         }
 
-        // A watched callsign OR a ticked mode. IsAlertCallsign carries both, so everything that
-        // frames, pins and rings for a watched callsign does the same for a ticked mode.
+        // ── Alerts: the band alert boxes ─────────────────────────────────────────────
+        // The bands ticked under "Alert on every spot in these bands" (user, 2026-12-09). A spot on one
+        // of them is treated exactly like a spot on a ticked mode. Kept as one comma-separated line,
+        // in the cluster's own band keys (160, 80 ... 6, VHF, UHF, SHF).
+
+        internal HashSet<string> GetClusterAlertBands()
+        {
+            var set = _clusterAlertBands;
+            if (set == null)
+            {
+                set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                string raw = Properties.Settings.Default.ClusterAlertBands ?? string.Empty;
+                foreach (string part in raw.Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries))
+                {
+                    string band = part.Trim().ToUpperInvariant();
+                    if (band.Length > 0) set.Add(band);
+                }
+                _clusterAlertBands = set;
+            }
+            return set;
+        }
+
+        internal void SetClusterAlertBands(IEnumerable<string> bands)
+        {
+            var list = (bands ?? Enumerable.Empty<string>())
+                .Select(b => (b ?? string.Empty).Trim().ToUpperInvariant())
+                .Where(b => b.Length > 0)
+                .Distinct()
+                .ToList();
+
+            Properties.Settings.Default.ClusterAlertBands = string.Join(",", list);
+            try { Properties.Settings.Default.Save(); } catch (System.Exception swallowed) { Log.Swallow(swallowed); }
+
+            _clusterAlertBands = null;   // rebuilt on the next match
+            RemarkClusterAlertSpots();
+            UpdateClusterAlertsCount();   // the number on the bell counts the ticked bands too
+        }
+
+        private bool IsClusterAlertBand(string bandText)
+        {
+            var set = GetClusterAlertBands();
+            if (set.Count == 0) return false;
+            string band = ClusterBands.NormalizeClusterBandKey(bandText);
+            return band.Length > 0 && set.Contains(band);
+        }
+
+        // A watched callsign OR a ticked mode OR a ticked band. IsAlertCallsign carries them all, so
+        // everything that frames, pins and rings for a watched callsign does the same for these.
         //
         // A watched callsign asking for one mode counts on that mode only; on any other it is an
         // ordinary spot the table's own filters deal with, exactly as if it had never been watched.
-        private bool IsClusterAlertSpot(string callsign, string mode, bool isDxpedition)
+        private bool IsClusterAlertSpot(string callsign, string mode, bool isDxpedition, string bandText)
         {
             if (isDxpedition && ClusterAlertOnDxpeditions) return true;
 
@@ -496,7 +543,7 @@ namespace HolyLogger
                     return true;
             }
 
-            return IsClusterAlertMode(mode);
+            return IsClusterAlertMode(mode) || IsClusterAlertBand(bandText);
         }
 
         // ── Alerts: every DXpedition ──────────────────────────────────────────────────
@@ -544,6 +591,7 @@ namespace HolyLogger
         private bool HasClusterAlerts()
         {
             return GetClusterAlertCallSet().Count > 0 || GetClusterAlertModes().Count > 0
+                   || GetClusterAlertBands().Count > 0
                    || ClusterAlertOnDxpeditions;
         }
 
@@ -553,7 +601,7 @@ namespace HolyLogger
         {
             if (clusterAllSpots != null)
                 foreach (var spot in clusterAllSpots)
-                    spot.IsAlertCallsign = IsClusterAlertSpot(spot.DXCallsign, spot.Mode, spot.IsDxpedition);
+                    spot.IsAlertCallsign = IsClusterAlertSpot(spot.DXCallsign, spot.Mode, spot.IsDxpedition, spot.BandText);
             RefreshClusterVisibleSpots();
         }
 
