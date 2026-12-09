@@ -1576,7 +1576,7 @@
         <Border x:Name="FormFrame" Grid.Row="1" HorizontalAlignment="Left" VerticalAlignment="Top"
                 Width="680" Height="344" BorderBrush="#1565C0" BorderThickness="3,3,3,0"
                 Background="Transparent" IsHitTestVisible="False" Panel.ZIndex="30"/>
-        <TextBlock HorizontalAlignment="Left" Margin="11,12,0,0" VerticalAlignment="Top" Grid.Row="1" Width="56" Height="38" FontSize="16" ToolTip="Callsign used on the air" TextAlignment="Left" LineHeight="14" LineStackingStrategy="BlockLineHeight">
+        <TextBlock x:Name="LBL_StationCallsign" HorizontalAlignment="Left" Margin="11,12,0,0" VerticalAlignment="Top" Grid.Row="1" Width="56" Height="38" FontSize="16" ToolTip="Callsign used on the air" TextAlignment="Left" LineHeight="14" LineStackingStrategy="BlockLineHeight">
             <Run Text="Station" FontWeight="Bold" />
             <LineBreak />
             <Run Text="Callsign" />
@@ -1773,7 +1773,7 @@
                 </Button>
             </Grid>
         </Border>
-        <TextBlock HorizontalAlignment="Left" Margin="192,12,0,0" VerticalAlignment="Top" Grid.Row="1" Width="56" Height="38" FontSize="16" ToolTip="Your grid locator" TextAlignment="Left" LineHeight="14" LineStackingStrategy="BlockLineHeight">
+        <TextBlock x:Name="LBL_MyLocator" HorizontalAlignment="Left" Margin="192,12,0,0" VerticalAlignment="Top" Grid.Row="1" Width="56" Height="38" FontSize="16" ToolTip="Your grid locator" TextAlignment="Left" LineHeight="14" LineStackingStrategy="BlockLineHeight">
             <Run Text="My" FontWeight="Bold" />
             <LineBreak />
             <Run Text="Locator" />
@@ -1800,7 +1800,7 @@
             </Border.Style>
             <TextBlock Text="Fill me" Style="{StaticResource FieldHintText}"/>
         </Border>
-        <TextBlock HorizontalAlignment="Left" Margin="332,12,0,0" VerticalAlignment="Top" Grid.Row="1" Width="65" Height="38" FontSize="15" ToolTip="Your Holyland square" TextAlignment="Left" LineHeight="14" LineStackingStrategy="BlockLineHeight">
+        <TextBlock x:Name="LBL_MyHolyland" HorizontalAlignment="Left" Margin="332,12,0,0" VerticalAlignment="Top" Grid.Row="1" Width="65" Height="38" FontSize="15" ToolTip="Your Holyland square" TextAlignment="Left" LineHeight="14" LineStackingStrategy="BlockLineHeight">
             <Run Text="Holyland" FontWeight="Bold" />
             <LineBreak />
             <Run Text="Square" />
@@ -2955,7 +2955,7 @@
             </Grid>
         </Border>
 
-        <TextBlock HorizontalAlignment="Left" Margin="11,48,0,0" VerticalAlignment="Top" Grid.Row="1" Width="70" Height="38" FontSize="16" ToolTip="Your Personal Callsign" TextAlignment="Left" LineHeight="14" LineStackingStrategy="BlockLineHeight">
+        <TextBlock x:Name="LBL_Operator" HorizontalAlignment="Left" Margin="11,48,0,0" VerticalAlignment="Top" Grid.Row="1" Width="70" Height="38" FontSize="16" ToolTip="Your Personal Callsign" TextAlignment="Left" LineHeight="14" LineStackingStrategy="BlockLineHeight">
             <Run Text="Operator" FontWeight="Bold" />
             <LineBreak />
             <Run Text="Callsign" />

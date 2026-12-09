@@ -53,6 +53,8 @@ namespace HolyLogger
             // leaving the box (this image click doesn't move focus, so LostFocus won't run it).
             if (Properties.Settings.Default.isLocked)
                 CommitStationCallsignEdit();
+
+            WizardSpotlight.Refresh();   // a Setup Wizard tour on the lock says what it is now
         }
 
         private void setLockBtnState()

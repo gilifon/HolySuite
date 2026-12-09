@@ -786,6 +786,47 @@ namespace HolyLogger
             return e;
         }
 
+        // THE STATION BOXES ON THE MAIN WINDOW (his request, 2026-12-09), the same tour as a settings
+        // page: each box with its name lit in turn, then the lock that keeps them from being changed
+        // by mistake. The wizard window steps aside meanwhile (it would sit on top of them).
+        internal void TourStationBoxes(Action done, Action lost = null)
+        {
+            try
+            {
+                if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+                Activate();
+                // THE TOUR STARTS AND ENDS ON THE LOCK (his report, 2026-12-09): the boxes were locked,
+                // so he could not type in them. First open the lock, last close it again.
+                // Every text follows the lock AS IT IS NOW (his request, 2026-12-09): it may be open at
+                // the start, and he may press it at any part - Lock_Btn_MouseUp calls Refresh().
+                Func<bool> locked = () => Properties.Settings.Default.isLocked;
+                Func<string, Func<string>> box = say => () => locked()
+                    ? say + "\nThe boxes are locked: press the lock first to type here."
+                    : say;
+                WizardSpotlight.Show(this, new[]
+                {
+                    new WizardSpotlight.Part(() => locked()
+                        ? "This is the lock key. It is locked now.\nPress it to unlock, so you can type in the next boxes."
+                        : "This is the lock key. It is unlocked now.\nYou can proceed.",
+                        LockBtnBorder),
+                    new WizardSpotlight.Part(box("Station Callsign: the callsign you are on the air with now.\n"
+                        + "Every QSO is logged under it."),
+                        LBL_StationCallsign, TB_MyCallsign),
+                    new WizardSpotlight.Part(box("Operator Callsign: your own personal callsign."),
+                        LBL_Operator, TB_Operator),
+                    new WizardSpotlight.Part(box("My Locator: your grid locator."),
+                        LBL_MyLocator, TB_MyLocator),
+                    new WizardSpotlight.Part(box("Holyland square: your square in Israel.\nOutside Israel, leave it empty."),
+                        LBL_MyHolyland, TB_MyHolyland),
+                    new WizardSpotlight.Part(() => locked()
+                        ? "The lock is closed: these boxes cannot be changed by mistake."
+                        : "Now press the lock again,\nso these boxes cannot be changed by mistake.",
+                        LockBtnBorder),
+                }, done, lost);
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); lost?.Invoke(); }
+        }
+
         // ── FIRST START OF A BRAND-NEW INSTALL ──
         //
         // "Never ran HolyLogger before" = no version has ever been recorded as seen (whatsnew.seen is
@@ -877,12 +918,17 @@ namespace HolyLogger
             public string Say;
             // Done to the page just before the part is lit - e.g. open the folder the part is about.
             public Action Enter;
+            // Text that depends on how things stand NOW (e.g. the lock open or closed). Read each time
+            // the part is shown, and again on Refresh().
+            public Func<string> SayNow;
+            public Part(Func<string> sayNow, params FrameworkElement[] targets) { SayNow = sayNow; Targets = targets; }
             public Part(string say, params FrameworkElement[] targets) { Say = say; Targets = targets; }
         }
 
         private static WizardSpotlight _current;
 
         private readonly Part[] _parts;
+        private Action _lost;
         private int _index;
         private FrameworkElement[] _targets;
         private readonly System.Windows.Media.VisualCollection _kids;
@@ -895,7 +941,8 @@ namespace HolyLogger
             Show(win, new[] { new Part(say, targets) }, done);
         }
 
-        internal static void Show(Window win, Part[] parts, Action done = null)
+        // lost: called if the spotlight goes away by itself (its boxes left the screen) - not by Skip / I did.
+        internal static void Show(Window win, Part[] parts, Action done = null, Action lost = null)
         {
             Remove();
             if (win == null || parts == null || parts.Length == 0) return;
@@ -903,9 +950,26 @@ namespace HolyLogger
             if (root == null) return;
             var layer = System.Windows.Documents.AdornerLayer.GetAdornerLayer(root);
             if (layer == null) return;
-            _current = new WizardSpotlight(root, parts, done);
+            _current = new WizardSpotlight(root, parts, done) { _lost = lost };
             layer.Add(_current);
             _current.GoTo(0);
+        }
+
+        private static string SayOf(Part part)
+        {
+            try { if (part.SayNow != null) return part.SayNow() ?? ""; }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+            return part.Say ?? "";
+        }
+
+        // Something the text depends on has changed (the lock was pressed): say it again.
+        internal static void Refresh()
+        {
+            var c = _current;
+            if (c == null || c._parts == null || c._index >= c._parts.Length) return;
+            c._text.Text = SayOf(c._parts[c._index]);
+            c.InvalidateMeasure();
+            c.InvalidateArrange();
         }
 
         private void GoTo(int i)
@@ -915,7 +979,7 @@ namespace HolyLogger
             try { part.Enter?.Invoke(); }
             catch (Exception swallowed) { Log.Swallow(swallowed); }
             _targets = (part.Targets ?? new FrameworkElement[0]).Where(t => t != null).ToArray();
-            _text.Text = part.Say ?? "";
+            _text.Text = SayOf(part);
             _count.Text = (i + 1) + " of " + _parts.Length;
             _count.Visibility = _parts.Length > 1 ? Visibility.Visible : Visibility.Collapsed;
             _hole = Rect.Empty;
@@ -1077,7 +1141,13 @@ namespace HolyLogger
                 }
                 catch (Exception) { }
             }
-            if (r.IsEmpty) { Remove(); return; }
+            if (r.IsEmpty)
+            {
+                Remove();
+                try { _lost?.Invoke(); }
+                catch (Exception swallowed) { Log.Swallow(swallowed); }
+                return;
+            }
             r.Inflate(8, 8);
             if (r != _hole)
             {
@@ -1120,17 +1190,84 @@ namespace HolyLogger
                 new Point(_hole.Left - gap - b.Width, _hole.Top),
                 new Point(_hole.Left, _hole.Top - gap - b.Height),
             };
+            // Windows that sit ON TOP of this one (the map, owned by the main window) hide whatever is
+            // drawn under them - his report, 2026-12-09: the bubble went behind the map. Keep clear of them.
+            var above = WindowsAbove();
             double x = area.Width - b.Width - edge, y = area.Height - b.Height - edge;
+            bool found = false;
             foreach (var p in spots)
             {
                 double px = Math.Max(edge, Math.Min(p.X, area.Width - b.Width - edge));   // slide along, inside
                 double py = Math.Max(edge, Math.Min(p.Y, area.Height - b.Height - edge));
-                if (!new Rect(px, py, b.Width, b.Height).IntersectsWith(_hole)) { x = px; y = py; break; }
+                var r = new Rect(px, py, b.Width, b.Height);
+                if (!r.IntersectsWith(_hole) && !above.Exists(a => a.IntersectsWith(r))) { x = px; y = py; found = true; break; }
             }
+            if (!found && above.Count > 0)
+            {
+                // None of the four plain places is clear of the map (his report, 2026-12-09: below the
+                // Holyland box the bubble still ran under the map). Try every place that lines the
+                // bubble up with the lit box, the window's edges or the map's edge, and take the one
+                // clear of both that is nearest the lit box.
+                var xs = new System.Collections.Generic.List<double> { _hole.Right + gap, _hole.Left, _hole.Right - b.Width,
+                    _hole.Left - gap - b.Width, edge, area.Width - b.Width - edge };
+                var ys = new System.Collections.Generic.List<double> { _hole.Top, _hole.Bottom + gap, _hole.Top - gap - b.Height,
+                    _hole.Bottom - b.Height, edge, area.Height - b.Height - edge };
+                foreach (var a in above)
+                {
+                    xs.Add(a.Left - gap - b.Width); xs.Add(a.Right + gap);
+                    ys.Add(a.Top - gap - b.Height); ys.Add(a.Bottom + gap);
+                }
+                double best = double.MaxValue;
+                foreach (double cx in xs)
+                    foreach (double cy in ys)
+                    {
+                        double px = Math.Max(edge, Math.Min(cx, area.Width - b.Width - edge));
+                        double py = Math.Max(edge, Math.Min(cy, area.Height - b.Height - edge));
+                        var r = new Rect(px, py, b.Width, b.Height);
+                        if (r.IntersectsWith(_hole) || above.Exists(a => a.IntersectsWith(r))) continue;
+                        double dx = Math.Max(0, Math.Max(_hole.Left - r.Right, r.Left - _hole.Right));
+                        double dy = Math.Max(0, Math.Max(_hole.Top - r.Bottom, r.Top - _hole.Bottom));
+                        double d = dx * dx + dy * dy;
+                        if (d < best) { best = d; x = px; y = py; found = true; }
+                    }
+            }
+            if (!found)   // nothing clear of the windows above: at least never on the lit box
+                foreach (var p in spots)
+                {
+                    double px = Math.Max(edge, Math.Min(p.X, area.Width - b.Width - edge));
+                    double py = Math.Max(edge, Math.Min(p.Y, area.Height - b.Height - edge));
+                    if (!new Rect(px, py, b.Width, b.Height).IntersectsWith(_hole)) { x = px; y = py; break; }
+                }
             x = Math.Max(edge, x);
             y = Math.Max(edge, y);
             _bubble.Arrange(new Rect(new Point(x, y), b));
             return finalSize;
+        }
+
+        // The rectangles (in this layer's units) of the app's visible windows that are always above the
+        // window being toured: ones it owns (directly or further down) and Topmost ones.
+        private System.Collections.Generic.List<Rect> WindowsAbove()
+        {
+            var list = new System.Collections.Generic.List<Rect>();
+            try
+            {
+                Window host = Window.GetWindow(AdornedElement);
+                if (host == null || PresentationSource.FromVisual(AdornedElement) == null) return list;
+                foreach (Window w in Application.Current.Windows)
+                {
+                    if (w == host || !w.IsVisible || w.WindowState == WindowState.Minimized || w is SetupWizardWindow) continue;
+                    bool owned = w.Topmost;
+                    for (Window o = w.Owner; o != null && !owned; o = o.Owner) owned = o == host;
+                    if (!owned || PresentationSource.FromVisual(w) == null) continue;
+                    Point a = AdornedElement.PointFromScreen(w.PointToScreen(new Point(0, 0)));
+                    Point z = AdornedElement.PointFromScreen(w.PointToScreen(new Point(w.ActualWidth, w.ActualHeight)));
+                    var r = new Rect(a, z);
+                    r.Inflate(10, 10);   // its frame and shadow
+                    list.Add(r);
+                }
+            }
+            catch (Exception ex) { Log.Swallow(ex); }
+            return list;
         }
 
         protected override void OnRender(System.Windows.Media.DrawingContext dc)
@@ -1192,6 +1329,18 @@ namespace HolyLogger
                     Buttons = new (string, Action)[] { ("Open Personal Info", () => _main.OpenOptionsAt(o => o.PersonalInfoItem,
                         o => new FrameworkElement[] { o.PersonalInfoControlInstance },
                         "Type your callsign, locator and the rest here.", Done())) }
+                },
+                new Step
+                {
+                    Title = "Main Window",
+                    Text = "The station boxes at the top of the main window: the callsign you are on the air with, "
+                         + "your own callsign, your locator and Holyland square.",
+                    Buttons = new (string, Action)[] { ("Show Main Window", () =>
+                    {
+                        var done = Done();
+                        Hide();
+                        _main.TourStationBoxes(done, () => { if (!IsVisible) Show(); Activate(); });
+                    }) }
                 },
                 new Step
                 {
@@ -1404,6 +1553,7 @@ namespace HolyLogger
             {
                 _main.CloseOptionsFromWizard();
                 if (_step == from) ShowStep(from + 1);
+                if (!IsVisible) Show();   // stepped aside for a tour of the main window
                 if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
                 Activate();
             };
