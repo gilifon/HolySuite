@@ -122,7 +122,7 @@ namespace HolyLogger
                 System.Windows.Controls.DataGridColumn.ActualWidthProperty, typeof(System.Windows.Controls.DataGridColumn));
             actualWidth.AddValueChanged(NameColumn, (s, e) => FitModeColumn());
             actualWidth.AddValueChanged(FreqColumn, (s, e) => FitModeColumn());
-            // Once the rows are drawn (their names measured), the title bar's spare room goes to Name, not Mode.
+            // Once the rows are drawn (their names measured), the spare room goes to Name, not Mode.
             ContentRendered += (s, e) => FitModeColumn(spareToName: true);
             // Dragging the window's side edge turns SizeToContent off; turned back on, the width stays the table's.
             SizeChanged += (s, e) =>
@@ -135,8 +135,8 @@ namespace HolyLogger
 
         // THE WINDOW IS AS WIDE AS THE TABLE (his screens, 2026-12-09). SizeToContent="Width" makes the window as
         // wide as its widest part. Name and Frequency are Auto and their dividers can be dragged; the window grows
-        // or shrinks with them, and no other column changes. The title bar (title + four buttons) can be wider than
-        // a table of short names: then Mode, the last column, is widened to fill the room, so the table always
+        // or shrinks with them, and no other column changes. The row of buttons (Add, Delete, Close, OK) can be
+        // wider than a table of short names: then Mode, the last column, is widened to fill the room, so the table always
         // reaches the window's edge - no empty space or empty "column" right of Mode. Mode is never dragged
         // (CanUserResize off): its width is set here. 60 is its own width, the smallest it gets.
         private const double ModeWidth = 60;
@@ -149,7 +149,10 @@ namespace HolyLogger
                 if (ChannelsGrid.Template?.FindName("DG_ScrollViewer", ChannelsGrid) is System.Windows.Controls.ScrollViewer sv
                     && sv.ComputedVerticalScrollBarVisibility == Visibility.Visible)
                     frame += SystemParameters.VerticalScrollBarWidth;
-                double room = TitleDock.DesiredSize.Width - ContentGrid.Margin.Left - ContentGrid.Margin.Right - frame;
+                // The widest other part of the window: the four buttons, or the title bar's icons and caption
+                // buttons (the title text itself ends in "..." rather than widen the window).
+                double room = Math.Max(ButtonRow.DesiredSize.Width,
+                                       TitleDock.DesiredSize.Width - ContentGrid.Margin.Left - ContentGrid.Margin.Right) - frame;
                 double spare = room - NameColumn.ActualWidth - FreqColumn.ActualWidth - ModeWidth;
                 if (spareToName && spare >= 1)
                 {
@@ -457,8 +460,26 @@ namespace HolyLogger
                 ch.FreqKhz = FormatKhz(ch.FreqKhz);
         }
 
+        private static bool IsInsideRow(DependencyObject d)
+        {
+            while (d != null)
+            {
+                if (d is System.Windows.Controls.DataGridRow) return true;
+                if (d is System.Windows.Controls.Primitives.DataGridColumnHeader) return false;
+                d = d is Visual || d is System.Windows.Media.Media3D.Visual3D
+                    ? VisualTreeHelper.GetParent(d)
+                    : LogicalTreeHelper.GetParent(d);
+            }
+            return false;
+        }
+
         private void ChannelsGrid_PreviewMouseDoubleClick(object sender, MouseButtonEventArgs e)
         {
+            // ONLY A DOUBLE-CLICK ON A CHANNEL ROW tunes (his screen, 2026-12-09). A double-click on a column
+            // header's edge must reach the column, which then fits its width to its contents - this handler
+            // used to take it, tune to the selected channel, and the column never saw it.
+            if (!IsInsideRow(e.OriginalSource as DependencyObject)) return;
+
             // Flush any in-progress cell edit so a value just typed (e.g. "7130") is committed to the
             // bound channel before we read it -- otherwise the first double-click would see the old value.
             ChannelsGrid.CommitEdit(System.Windows.Controls.DataGridEditingUnit.Cell, true);
@@ -500,9 +521,8 @@ namespace HolyLogger
             // connected -- which is exactly the requested behavior.
             _owner.SetRadioToChannel(khz / 1000.0, ch.Mode);
 
-            // Applied -- close so the action feels complete (otherwise, when the channel's frequency is
-            // already the current one, nothing visibly happens).
-            Close();
+            // The window STAYS OPEN after a channel is set (his request, 2026-12-09), so the next channel
+            // is one double-click away. It used to close here.
         }
 
         // The moment the Mode cell becomes current (e.g. tabbing out of Frequency), enter edit mode so
@@ -527,10 +547,26 @@ namespace HolyLogger
             }
         }
 
-        private void BtnDelete_Click(object sender, RoutedEventArgs e)
+        private void BtnDelete_Click(object sender, RoutedEventArgs e) => DeleteSelected();
+
+        // The Delete key on a row (not while typing in a cell) asks the same question as the button.
+        private void ChannelsGrid_PreviewKeyDown(object sender, KeyEventArgs e)
+        {
+            if (e.Key != Key.Delete || e.OriginalSource is System.Windows.Controls.TextBox) return;
+            e.Handled = true;
+            DeleteSelected();
+        }
+
+        // ASKS FIRST (his request, 2026-12-09): "are you sure" before any row goes.
+        private void DeleteSelected()
         {
             if (ChannelsGrid.SelectedItem is RadioChannel ch)
             {
+                string which = string.IsNullOrWhiteSpace(ch.Name) ? "this channel" : $"\"{ch.Name.Trim()}\"";
+                if (!HolyMessageBox.ShowConfirm($"Are you sure you want to delete {which}?", "My Favorite Channels",
+                        HolyMsgType.Warning, this, yesText: "Delete", noText: "Cancel"))
+                    return;
+
                 // Out of any half-done edit first: a row being edited cannot be taken out of the list.
                 ChannelsGrid.CancelEdit(System.Windows.Controls.DataGridEditingUnit.Row);
                 ch.PropertyChanged -= Channel_PropertyChanged;

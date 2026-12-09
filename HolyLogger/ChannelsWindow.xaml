@@ -24,7 +24,7 @@
     <DockPanel LastChildFill="True">
         <!-- Same custom title bar as the Cluster window: title at FontSize 15, bold. -->
         <Border x:Name="CustomTitleBar" DockPanel.Dock="Top" Height="32" Background="{DynamicResource TitleBarBg}">
-            <DockPanel x:Name="TitleDock" LastChildFill="False">
+            <DockPanel x:Name="TitleDock" LastChildFill="True">
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                     <!-- Pin: when lit, this window reopens automatically at the next run, in the exact
                          position and size it was left. Segoe MDL2 pin glyph (E718 / E77A unpinned),
@@ -46,8 +46,12 @@
                      every other program. Same switch as Options > User Interface > Always on top. -->
                 <local:KeepOnTopButton SettingName="TopmostChannels" Margin="4,0,0,0" DockPanel.Dock="Left"/>
                 <Image Source="Images/crown.png" Width="16" Height="16" Margin="4,0,6,0" VerticalAlignment="Center" DockPanel.Dock="Left"/>
-                <TextBlock DockPanel.Dock="Left" VerticalAlignment="Center" FontSize="16" FontWeight="Bold"
-                           Foreground="{DynamicResource TextBrush}" Text="My Favorite Channels"/>
+                <!-- THE TITLE DOES NOT SET THE WINDOW'S WIDTH (his request, 2026-12-09: narrower). It takes
+                     the room left between the icons and the buttons, and ends in "..." when that is short. -->
+                <local:TakesNoWidth VerticalAlignment="Center">
+                    <TextBlock FontSize="16" FontWeight="Bold" TextTrimming="CharacterEllipsis"
+                               Foreground="{DynamicResource TextBrush}" Text="My Favorite Channels"/>
+                </local:TakesNoWidth>
             </DockPanel>
         </Border>
 
@@ -67,12 +71,13 @@
         </local:TakesNoWidth>
 
         <DataGrid x:Name="ChannelsGrid" Grid.Row="1" AutoGenerateColumns="False"
-                  CanUserAddRows="False" CanUserDeleteRows="True" CanUserReorderColumns="False"
+                  CanUserAddRows="False" CanUserDeleteRows="False" CanUserReorderColumns="False"
                   HeadersVisibility="Column" SelectionMode="Single" SelectionUnit="FullRow"
                   GridLinesVisibility="All" FontSize="16"
                   Background="{DynamicResource GridRowBg}" Foreground="{DynamicResource TextBrush}"
                   RowBackground="{DynamicResource GridRowBg}" AlternatingRowBackground="{DynamicResource GridAltRowBg}"
                   PreviewMouseDoubleClick="ChannelsGrid_PreviewMouseDoubleClick"
+                  PreviewKeyDown="ChannelsGrid_PreviewKeyDown"
                   CurrentCellChanged="ChannelsGrid_CurrentCellChanged">
             <DataGrid.Resources>
                 <!-- Scoped to this grid: a very light blue selection so band-colored frequency text
@@ -205,7 +210,7 @@
         <!-- ADD (his request, 2026-12-09): Delete removes ANY selected row, the empty one at the bottom too,
              and it stays gone. Add brings an empty row back to type a new channel in. The window is as wide
              as its widest part (SizeToContent), so the four buttons always fit. -->
-        <StackPanel Grid.Row="2" Margin="0,10,0,0" Orientation="Horizontal" HorizontalAlignment="Center">
+        <StackPanel x:Name="ButtonRow" Grid.Row="2" Margin="0,10,0,0" Orientation="Horizontal" HorizontalAlignment="Center">
             <Button x:Name="BtnAdd" Content="Add" Padding="12,4" Margin="0,0,8,0" FontSize="16"
                     ToolTip="Add an empty row for a new channel" Click="BtnAdd_Click"/>
             <Button x:Name="BtnDelete" Content="Delete" Padding="10,4" Margin="0,0,8,0" FontSize="16"
