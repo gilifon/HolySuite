@@ -137,7 +137,6 @@
                                 <TextBox Text="{Binding FreqKhz, UpdateSourceTrigger=PropertyChanged}"
                                          Background="Transparent" BorderThickness="0" Padding="4,0"
                                          FontSize="16" FontWeight="Bold" MaxLength="12"
-                                         Foreground="{Binding FreqBrush}" CaretBrush="{Binding FreqBrush}"
                                          SelectionBrush="{DynamicResource EditFieldBg}" SelectionOpacity="1"
                                          SelectionTextBrush="Black"
                                          HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
@@ -148,7 +147,29 @@
                                          PreviewMouseLeftButtonDown="FreqBox_PreviewMouseLeftButtonDown"
                                          MouseMove="FreqBox_MouseMove" MouseLeave="FreqBox_MouseLeave"
                                          TextChanged="FreqBox_TextChanged"
-                                         GotFocus="FreqBox_GotFocus" LostFocus="FreqBox_LostFocus"/>
+                                         GotFocus="FreqBox_GotFocus" LostFocus="FreqBox_LostFocus">
+                                    <!-- BLACK WHILE WORKED ON (his request, 2026-12-09): some band colors cannot be
+                                         read on the light-blue selected row or the yellow digit mark. While the row
+                                         is selected or the box has the caret the number is black; it takes its band
+                                         color back once the row is left. In a style, not on the box, so the
+                                         triggers can override it. -->
+                                    <TextBox.Style>
+                                        <Style TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+                                            <Setter Property="Foreground" Value="{Binding FreqBrush}"/>
+                                            <Setter Property="CaretBrush" Value="{Binding FreqBrush}"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=DataGridRow}}" Value="True">
+                                                    <Setter Property="Foreground" Value="Black"/>
+                                                    <Setter Property="CaretBrush" Value="Black"/>
+                                                </DataTrigger>
+                                                <Trigger Property="IsKeyboardFocused" Value="True">
+                                                    <Setter Property="Foreground" Value="Black"/>
+                                                    <Setter Property="CaretBrush" Value="Black"/>
+                                                </Trigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBox.Style>
+                                </TextBox>
                             </Grid>
                         </DataTemplate>
                     </DataGridTemplateColumn.CellTemplate>
