@@ -474,31 +474,6 @@ namespace HolyLogger
             catch (Exception swallowed) { Log.Swallow(swallowed); }
         }
 
-        // A ROW THAT ASKS FOR NO WIDTH: it is laid out across whatever width the frame has from its other rows,
-        // and only its height counts. Measured again at that width once it is known, so wrapped text is not cut.
-        private sealed class TakesNoWidth : Decorator
-        {
-            private double _width = 200;
-
-            protected override Size MeasureOverride(Size constraint)
-            {
-                if (Child == null) return new Size();
-                Child.Measure(new Size(_width, double.PositiveInfinity));
-                return new Size(0, Child.DesiredSize.Height);
-            }
-
-            protected override Size ArrangeOverride(Size arrangeSize)
-            {
-                if (Math.Abs(arrangeSize.Width - _width) > 0.5)
-                {
-                    _width = arrangeSize.Width;
-                    InvalidateMeasure();
-                }
-                if (Child != null) Child.Arrange(new Rect(arrangeSize));
-                return arrangeSize;
-            }
-        }
-
         // TICK BOXES IN TWO COLUMNS (his request, 2026-12-03): down the first column, then the second, each its
         // name then its box, as the one-column rows have them.
         private FrameworkElement BuildTwoColumnTicks(IList<ContestSettingField> ticks, IDictionary<string, string> current)

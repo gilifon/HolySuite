@@ -90,4 +90,31 @@ namespace HolyLogger
             grid.ColumnHeaderStyle = style;
         }
     }
+
+    // A ROW THAT ASKS FOR NO WIDTH: it is laid out across whatever width the frame has from its other rows,
+    // and only its height counts. Measured again at that width once it is known, so wrapped text is not cut.
+    // For a window as wide as its table (SizeToContent="Width") with a wrapped note that must follow that
+    // width, not set it: Contest Settings, My Favorite Channels.
+    internal sealed class TakesNoWidth : Decorator
+    {
+        private double _width = 200;
+
+        protected override Size MeasureOverride(Size constraint)
+        {
+            if (Child == null) return new Size();
+            Child.Measure(new Size(_width, double.PositiveInfinity));
+            return new Size(0, Child.DesiredSize.Height);
+        }
+
+        protected override Size ArrangeOverride(Size arrangeSize)
+        {
+            if (Math.Abs(arrangeSize.Width - _width) > 0.5)
+            {
+                _width = arrangeSize.Width;
+                InvalidateMeasure();
+            }
+            if (Child != null) Child.Arrange(new Rect(arrangeSize));
+            return arrangeSize;
+        }
+    }
 }

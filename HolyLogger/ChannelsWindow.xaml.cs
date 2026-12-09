@@ -107,14 +107,8 @@ namespace HolyLogger
                 _channels.Add(ch);
             }
             EnsureTrailingEmptyRow();
-            // Deleting rows (Delete key or the button) must never leave the list without a blank row.
-            // Deferred for the same reentrancy reason as Channel_PropertyChanged.
-            _channels.CollectionChanged += (s, e) =>
-            {
-                if (e.Action == System.Collections.Specialized.NotifyCollectionChangedAction.Remove)
-                    Dispatcher.BeginInvoke(new Action(EnsureTrailingEmptyRow),
-                        System.Windows.Threading.DispatcherPriority.Background);
-            };
+            // Deleting a row (Delete key or the button) does NOT bring a blank row back (his request,
+            // 2026-12-09): deleting the empty bottom row must make it go away. The Add button brings one.
             ChannelsGrid.ItemsSource = _channels;
 
             // Same header look as every other log-style table (QSO grid, cluster, Logs window):
@@ -123,7 +117,49 @@ namespace HolyLogger
 
             UpdatePinButton();
 
+            // Width follows the table: see FitModeColumn.
+            var actualWidth = DependencyPropertyDescriptor.FromProperty(
+                System.Windows.Controls.DataGridColumn.ActualWidthProperty, typeof(System.Windows.Controls.DataGridColumn));
+            actualWidth.AddValueChanged(NameColumn, (s, e) => FitModeColumn());
+            actualWidth.AddValueChanged(FreqColumn, (s, e) => FitModeColumn());
+            // Once the rows are drawn (their names measured), the title bar's spare room goes to Name, not Mode.
+            ContentRendered += (s, e) => FitModeColumn(spareToName: true);
+            // Dragging the window's side edge turns SizeToContent off; turned back on, the width stays the table's.
+            SizeChanged += (s, e) =>
+            {
+                if (WindowState == WindowState.Normal && SizeToContent != SizeToContent.Width) SizeToContent = SizeToContent.Width;
+            };
+
             Closing += (s, e) => SaveChannels();
+        }
+
+        // THE WINDOW IS AS WIDE AS THE TABLE (his screens, 2026-12-09). SizeToContent="Width" makes the window as
+        // wide as its widest part. Name and Frequency are Auto and their dividers can be dragged; the window grows
+        // or shrinks with them, and no other column changes. The title bar (title + four buttons) can be wider than
+        // a table of short names: then Mode, the last column, is widened to fill the room, so the table always
+        // reaches the window's edge - no empty space or empty "column" right of Mode. Mode is never dragged
+        // (CanUserResize off): its width is set here. 60 is its own width, the smallest it gets.
+        private const double ModeWidth = 60;
+        // spareToName: on opening, that room goes to Name instead, so Mode starts at its own width.
+        private void FitModeColumn(bool spareToName = false)
+        {
+            try
+            {
+                double frame = ChannelsGrid.BorderThickness.Left + ChannelsGrid.BorderThickness.Right;
+                if (ChannelsGrid.Template?.FindName("DG_ScrollViewer", ChannelsGrid) is System.Windows.Controls.ScrollViewer sv
+                    && sv.ComputedVerticalScrollBarVisibility == Visibility.Visible)
+                    frame += SystemParameters.VerticalScrollBarWidth;
+                double room = TitleDock.DesiredSize.Width - ContentGrid.Margin.Left - ContentGrid.Margin.Right - frame;
+                double spare = room - NameColumn.ActualWidth - FreqColumn.ActualWidth - ModeWidth;
+                if (spareToName && spare >= 1)
+                {
+                    NameColumn.Width = new System.Windows.Controls.DataGridLength(Math.Ceiling(NameColumn.ActualWidth + spare));
+                    spare = 0;
+                }
+                double mode = Math.Max(ModeWidth, Math.Ceiling(ModeWidth + spare));
+                if (Math.Abs(ModeColumn.Width.Value - mode) >= 1) ModeColumn.Width = new System.Windows.Controls.DataGridLength(mode);
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
         }
 
         // == THE FREQUENCY CELL =====================================================================
@@ -495,10 +531,26 @@ namespace HolyLogger
         {
             if (ChannelsGrid.SelectedItem is RadioChannel ch)
             {
+                // Out of any half-done edit first: a row being edited cannot be taken out of the list.
+                ChannelsGrid.CancelEdit(System.Windows.Controls.DataGridEditingUnit.Row);
                 ch.PropertyChanged -= Channel_PropertyChanged;
                 _channels.Remove(ch);
-                EnsureTrailingEmptyRow();   // never leave the list without a blank row to type in
+                // No new empty row here (his request, 2026-12-09): deleting the empty bottom row must make it
+                // go away. Add brings one back.
             }
+        }
+
+        // An empty row at the bottom, selected, the caret in its Name - ready to type a new channel.
+        private void BtnAdd_Click(object sender, RoutedEventArgs e)
+        {
+            EnsureTrailingEmptyRow();
+            var blank = _channels[_channels.Count - 1];
+            ChannelsGrid.SelectedItem = blank;
+            ChannelsGrid.ScrollIntoView(blank);
+            ChannelsGrid.CurrentCell = new System.Windows.Controls.DataGridCellInfo(blank, NameColumn);
+            ChannelsGrid.Focus();
+            ChannelsGrid.Dispatcher.BeginInvoke(new Action(() => ChannelsGrid.BeginEdit()),
+                System.Windows.Threading.DispatcherPriority.Background);
         }
 
         // Keep exactly one empty row at the bottom at all times, so it's always obvious how to add
