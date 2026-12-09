@@ -25,6 +25,11 @@ namespace HolyLogger
         private readonly DockPanel _keyRow;
         private readonly TextBox _keyBox;
 
+        // For the Setup Wizard's tour of Options > AI Service: the places it lights.
+        internal FrameworkElement ServiceChooser => _providerBox?.Parent as FrameworkElement;
+        internal FrameworkElement ServiceHelp => _serviceHelp;
+        internal FrameworkElement KeyRow => _keyRow;
+
         // Optional hooks for whoever is hosting this. A window with a status line shows the trouble
         // there; one without simply does not pass a Say, and nothing is lost.
         internal Action<string> Say;

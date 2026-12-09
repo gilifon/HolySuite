@@ -779,7 +779,7 @@ namespace HolyLogger
             catch (Exception swallowed) { Log.Swallow(swallowed); }
         }
 
-        private static FrameworkElement GroupBoxOf(FrameworkElement e)
+        internal static FrameworkElement GroupBoxOf(FrameworkElement e)
         {
             for (var p = e; p != null; p = p.Parent as FrameworkElement)
                 if (p is GroupBox) return p;
@@ -929,6 +929,7 @@ namespace HolyLogger
 
         private readonly Part[] _parts;
         private Action _lost;
+        private Action _advance;   // on to the next part, or the end of the tour
         private int _index;
         private FrameworkElement[] _targets;
         private readonly System.Windows.Media.VisualCollection _kids;
@@ -996,6 +997,9 @@ namespace HolyLogger
                 ScrollIntoView();
                 try { ((FrameworkElement)AdornedElement).UpdateLayout(); }
                 catch (Exception swallowed) { Log.Swallow(swallowed); }
+                // A PART WITH NOTHING TO SHOW IS PASSED OVER, not the end of the tour: some boxes are
+                // shown only some of the time (the OmniRig note, a service with no choice to make).
+                if (!_targets.Any(t => t.IsVisible)) { _advance?.Invoke(); return; }
                 Follow(null, EventArgs.Empty);
                 if (_current != this) return;
                 InvalidateMeasure();
@@ -1092,13 +1096,14 @@ namespace HolyLogger
             // "I did" and "Skip" (his request, 2026-12-09) do the same thing - on to the next part,
             // and after the last one the settings window closes and the wizard moves on - and say
             // two different things: set, or not wanted.
-            RoutedEventHandler finish = (s, e) =>
+            _advance = () =>
             {
                 if (_index < _parts.Length - 1) { GoTo(_index + 1); return; }
                 Remove();
                 try { done?.Invoke(); }
                 catch (Exception swallowed) { Log.Swallow(swallowed); }
             };
+            RoutedEventHandler finish = (s, e) => _advance();
             var skip = new Button { Content = "Skip", FontSize = 16, MinWidth = 90, Height = 32 };
             skip.Click += finish;
             var ok = new Button { Content = "I did", FontSize = 16, FontWeight = FontWeights.Bold, MinWidth = 90, Height = 32,
@@ -1322,13 +1327,132 @@ namespace HolyLogger
                          + "Every step can be skipped with Next.",
                     Buttons = new (string, Action)[0]
                 },
+                // THE STEPS FOLLOW THE OPTIONS WINDOW'S LEFT BAR, top to bottom (his request, 2026-12-09),
+                // and every setting on a page has its part in the tour. The Main Window step comes after
+                // Personal Info, whose callsign, locator and square fill its boxes; the Cluster comes last,
+                // as it has its own settings window.
+                new Step
+                {
+                    Title = "General",
+                    Text = "Your radio, CW, the CW decoder, RTTY, other programs and alert sounds.",
+                    // No OmniRig button here (his rule, 2026-12-09): OmniRig has its own Tools menu item,
+                    // and it is guided when the Tools menu is.
+                    Buttons = new (string, Action)[]
+                    {
+                        ("Open General Settings", () => _main.OpenOptionsTour(o => o.GeneralItem, o =>
+                        {
+                            var g = o.GeneralSettingsControlControlInstance;
+                            return new[]
+                            {
+                                new WizardSpotlight.Part("Filter QSOs table by DX callsign: while you type a callsign, "
+                                    + "the QSOs table shows only your QSOs with that station.",
+                                    g.CBX_IsFilterGrid),
+                                new WizardSpotlight.Part("Allow automatic upload during special events: in a special event, "
+                                    + "each QSO you log is uploaded at once to the event's log.",
+                                    g.CBX_IsAllowLiveLog),
+                                new WizardSpotlight.Part("Send heartbeat to HolyLogger On The Air: tick it to be shown there "
+                                    + "with your frequency and mode.",
+                                    g.CBX_ShowOnTheAir),
+                                new WizardSpotlight.Part("Verbose callsign sync log: a longer log file when the callsign list is updated.\n"
+                                    + "Leave it off unless you are asked for it.",
+                                    g.CBX_CallsignSyncVerboseLog),
+                                new WizardSpotlight.Part("Validate for HAM frequency: on Add (F1), a warning when the frequency "
+                                    + "is not in a ham band. You can still save.",
+                                    g.CBX_ValidateHamFrequency),
+                                new WizardSpotlight.Part(() => "Tick Enable Omni-Rig CAT.\nThen pick the rig number you set up in OmniRig."
+                                    + (g.OmniRigPollFrame.IsVisible ? "\nIf the note beside it is red, press Set OmniRig." : ""),
+                                    g.CBX_EnableOmniRigCAT, g.groupBox, g.OmniRigPollFrame),
+                                new WizardSpotlight.Part("CW Mode: if your radio goes to CW-R when it should go to CW, "
+                                    + "tick Swap CW and CW-R.",
+                                    MainWindow.GroupBoxOf(g.CBX_SwapCwSideband)),
+                                new WizardSpotlight.Part("CW via: choose how your radio is keyed for CW.\nPress Test to try it.",
+                                    g.CwViaBox),
+                                new WizardSpotlight.Part("CW Decoder: type the CW note you like to hear, 300 to 1000 Hz.\n"
+                                    + "Tick the box to hide letters the AI decoder did not confirm.",
+                                    g.CwDecoderBox),
+                                new WizardSpotlight.Part("Input Device: choose the device the radio's audio comes in on, "
+                                    + "usually the radio's own USB codec.\nThe buttons help set the level and the radio.",
+                                    MainWindow.GroupBoxOf(g.CB_CwDecodeDevice)),
+                                new WizardSpotlight.Part("UDP Ports Manager: receive information from other software, "
+                                    + "and send yours out to it.",
+                                    g.BTN_UdpPorts),
+                                new WizardSpotlight.Part("ADIF Monitor Manager: add new contacts from ADIF files "
+                                    + "other software writes.",
+                                    g.BTN_AdifMonitor),
+                                new WizardSpotlight.Part("Audio Alerts: a beep when you type in a non-English keyboard, "
+                                    + "and the device the alert sounds play on.\nPick your speakers, not the radio's USB codec.",
+                                    MainWindow.GroupBoxOf(g.CBX_NonEnglishKeyBeep)),
+                                new WizardSpotlight.Part("RTTY sending: FSK keys a line of a COM port, AFSK sends the tones "
+                                    + "to an audio device.\nNo RTTY? Press Skip.",
+                                    g.RttySendingBox),
+                            };
+                        }, Done())),
+                    }
+                },
+                new Step
+                {
+                    Title = "User Interface",
+                    Text = "What the main window shows, what Enter does, the map, the cluster, and which windows stay on top.",
+                    Buttons = new (string, Action)[] { ("Open User Interface Settings", () => _main.OpenOptionsTour(o => o.UlItem, o =>
+                    {
+                        var u = o.UserInterfaceControlInstance;
+                        // Left out on purpose: "Use default grid for DXCC" - nothing in the program reads it.
+                        return new[]
+                        {
+                            new WizardSpotlight.Part("Tick what the main window shows: the worked-before matrix, "
+                                + "a UTC clock in the title, the network icon, the photo from QRZ.com.",
+                                u.CBX_IsShowMatrix, u.CBX_ShowTitleClock, u.CBX_ShowNetworkFlag, u.CBX_ShowPhotoFromQrz),
+                            new WizardSpotlight.Part("Lock My Callsign: the same as the lock key on the main window.",
+                                u.CBX_Lock),
+                            new WizardSpotlight.Part("Highlight last QSO: while the QSOs table is filtered by a callsign, "
+                                + "your last QSO stays at the top.",
+                                u.CBX_DisplayLastQSOinGrid),
+                            new WizardSpotlight.Part("Show CW keyer when the radio goes into CW.\n"
+                                + "Unticked, the keyer opens only with Ctrl+K or from the View menu.",
+                                u.CBX_OpenCwKeyerOnCw),
+                            new WizardSpotlight.Part("How many callsigns the autocomplete list shows while you type.",
+                                u.LBL_SuggestRows, u.CB_CallsignSuggestionRows),
+                            new WizardSpotlight.Part("How much Auto Fit enlarges the map around the stations, "
+                                + "and kilometres or miles for the distance to a DX station.",
+                                u.LBL_MapAutoFit, u.CB_MapAutoFitMargin, u.LBL_MapAutoFitPct, u.LBL_DistanceUnit, u.CB_MapDistanceUnit),
+                            new WizardSpotlight.Part("What the Enter key does in the main window: nothing, or add the QSO.",
+                                u.groupBox),
+                            new WizardSpotlight.Part("Colors are set in View > Color Scheme > Customize Colors.",
+                                u.ColorThemeBox),
+                            new WizardSpotlight.Part("How many QSO rows the log table shows, and LoTW users marked in yellow.",
+                                MainWindow.GroupBoxOf(u.CB_LogTableRows)),
+                            new WizardSpotlight.Part("What the picture box shows when the map is not pinned there: "
+                                + "nothing, a compass, the QRZ.com photo, or your own picture (Browse...).",
+                                MainWindow.GroupBoxOf(u.RB_MapDisplay_None)),
+                            new WizardSpotlight.Part("The map: show it or not, the day/night overlay, colored or black & white.",
+                                MainWindow.GroupBoxOf(u.CBX_ShowMapWindow)),
+                            new WizardSpotlight.Part("Cluster: Active runs it, Visible shows its window.\n"
+                                + "Its other settings are in the Cluster window's gear.",
+                                MainWindow.GroupBoxOf(u.CBX_ClusterActive)),
+                            new WizardSpotlight.Part("Show Control Panel: a small window with buttons to set the radio's bands and modes.",
+                                MainWindow.GroupBoxOf(u.CBX_ShowRadioControlPanel)),
+                            new WizardSpotlight.Part("Always on top: a ticked window stays above other programs, "
+                                + "not only above HolyLogger.",
+                                MainWindow.GroupBoxOf(u.CBX_TopMain)),
+                        };
+                    }, Done())) }
+                },
                 new Step
                 {
                     Title = "My Station",
                     Text = "Your callsign, grid locator and Holyland square, and your name, e-mail and address for contest logs.",
-                    Buttons = new (string, Action)[] { ("Open Personal Info", () => _main.OpenOptionsAt(o => o.PersonalInfoItem,
-                        o => new FrameworkElement[] { o.PersonalInfoControlInstance },
-                        "Type your callsign, locator and the rest here.", Done())) }
+                    Buttons = new (string, Action)[] { ("Open Personal Info", () => _main.OpenOptionsTour(o => o.PersonalInfoItem, o =>
+                    {
+                        var p = o.PersonalInfoControlInstance;
+                        return new[]
+                        {
+                            new WizardSpotlight.Part("Type your callsign, name, e-mail, grid locator and Holyland square.\n"
+                                + "Your callsign, locator and square fill empty boxes in the main window.",
+                                p.SP_Fields),
+                            new WizardSpotlight.Part("Your postal address and club. They go into contest logs (Cabrillo).",
+                                p.SP_FieldsRight),
+                        };
+                    }, Done())) }
                 },
                 new Step
                 {
@@ -1341,57 +1465,6 @@ namespace HolyLogger
                         Hide();
                         _main.TourStationBoxes(done, () => { if (!IsVisible) Show(); Activate(); });
                     }) }
-                },
-                new Step
-                {
-                    Title = "Radio",
-                    Text = "Pick your radio and its COM port in OmniRig. Then, in Options > General, choose the same rig number under Select Rig.",
-                    Buttons = new (string, Action)[]
-                    {
-                        ("Open OmniRig", () => _main.OpenOmniRigFromWizard()),
-                        ("Open Select Rig", () => _main.OpenOptionsAt(o => o.GeneralItem,
-                            o => new FrameworkElement[] { o.GeneralSettingsControlControlInstance.CBX_EnableOmniRigCAT,
-                                                          o.GeneralSettingsControlControlInstance.groupBox },
-                            "Tick Enable Omni-Rig CAT.\nThen pick the rig number you set up in OmniRig.", Done())),
-                    }
-                },
-                new Step
-                {
-                    Title = "CW",
-                    Text = "How HolyLogger keys your radio for CW: by CAT commands, or a line on a COM port.\n\n"
-                         + "No CW? Press Next.",
-                    Buttons = new (string, Action)[] { ("Open CW Settings", () => _main.OpenOptionsAt(o => o.GeneralItem,
-                        o => new FrameworkElement[] { o.GeneralSettingsControlControlInstance.CwViaBox },
-                        "Choose how your radio is keyed for CW.\nPress Test to try it.", Done())) }
-                },
-                // THE RADIO CONTROL PANEL (his request, 2026-12-09), with its three folders: the tour
-                // opens each folder in turn before lighting it. Then Split and the spectrum width.
-                new Step
-                {
-                    Title = "Radio Control Panel",
-                    Text = "The frequencies behind the panel's band buttons, the Split button, and your radio's scope width.",
-                    Buttons = new (string, Action)[] { ("Open Radio Control Panel Settings", () => _main.OpenOptionsTour(o => o.RadioPanelItem, o =>
-                    {
-                        var p = o.RadioControlPanelControlInstance;
-                        return new[]
-                        {
-                            new WizardSpotlight.Part("Regular folder: each band button holds an SSB, a CW and an RTTY frequency. "
-                                + "You may change any of them.\nUntick Select for a band your radio does not have.",
-                                p.LB_Folder, p.FolderFrame) { Enter = () => p.LB_Folder.SelectedIndex = 0 },
-                            new WizardSpotlight.Part("WWFF folder: the frequencies used while Activity is WWFF.\n"
-                                + "An empty box uses the Regular one.",
-                                p.LB_Folder, p.FolderFrame) { Enter = () => p.LB_Folder.SelectedIndex = 1 },
-                            new WizardSpotlight.Part("COTA folder: the frequencies used while Activity is COTA.\n"
-                                + "An empty box uses the Regular one.",
-                                p.LB_Folder, p.FolderFrame) { Enter = () => p.LB_Folder.SelectedIndex = 2 },
-                            new WizardSpotlight.Part("Split: how far up the Split button moves your other VFO, "
-                                + "for SSB and for CW, and the mouse wheel step.",
-                                p.SplitSettings) { Enter = () => p.LB_Folder.SelectedIndex = 0 },
-                            new WizardSpotlight.Part("Press Spectrum width manager and choose your radio scope's width for each mode.\n"
-                                + "Close it, then press I did.",
-                                p.Btn_SpectrumWidths),
-                        };
-                    }, Done())) }
                 },
                 // ONE STEP PER LOGBOOK, so "I did" always has a next step to go to.
                 new Step
@@ -1412,34 +1485,6 @@ namespace HolyLogger
                                 q.GetKeyBtn.Parent as FrameworkElement, q.CB_AutoPush),
                             new WizardSpotlight.Part("Choose what to do with QSOs not yet uploaded when you close HolyLogger.",
                                 q.CB_OnExit.Parent as FrameworkElement),
-                        };
-                    }, Done())) }
-                },
-                new Step
-                {
-                    Title = "LoTW",
-                    Text = "Your ARRL Logbook of the World (LoTW) details.\n\nNo LoTW account? Press Next.",
-                    Buttons = new (string, Action)[] { ("Open LoTW Settings", () => _main.OpenOptionsTour(o => o.LotwItem, o =>
-                    {
-                        var l = o.LotwControlInstance;
-                        // Left out on purpose: Reset Upload Queue - a repair tool, not part of setting up.
-                        return new[]
-                        {
-                            // The yellow master tick first: the page stays grey until it is ticked.
-                            new WizardSpotlight.Part("Tick Use LoTW for QSOs logging.\nThen type your LoTW website username and password.",
-                                l.CBX_UseLotw.Parent as FrameworkElement, l.TB_WebUser.Parent as FrameworkElement),
-                            new WizardSpotlight.Part("Your QSOs are signed with the TQSL program.\n"
-                                + "If TQSL is not found, press Browse and pick tqsl.exe.\n"
-                                + "Type your certificate password, or leave it blank if it has none.",
-                                l.TB_TqslPath.Parent as FrameworkElement, l.PB_Password.Parent as FrameworkElement),
-                            new WizardSpotlight.Part("Press Test TQSL to check that TQSL works.",
-                                l.TestBtn),
-                            new WizardSpotlight.Part("Check that your callsign has a station location here.\n"
-                                + "Nothing to type: they come from TQSL. Changed them in TQSL? Press Refresh from TQSL.",
-                                l.TB_CurrentCallsign.Parent is FrameworkElement row ? row.Parent as FrameworkElement : null,
-                                l.DG_Locations, l.RefreshLocationsBtn.Parent as FrameworkElement),
-                            new WizardSpotlight.Part("Choose what to do with QSOs not yet uploaded when you close HolyLogger.",
-                                l.CB_UploadOnExit.Parent as FrameworkElement),
                         };
                     }, Done())) }
                 },
@@ -1480,6 +1525,118 @@ namespace HolyLogger
                                 c.CB_AutoUpload),
                             new WizardSpotlight.Part("Choose what to do with QSOs not yet uploaded when you close HolyLogger.",
                                 c.CB_OnExit.Parent as FrameworkElement),
+                        };
+                    }, Done())) }
+                },
+                new Step
+                {
+                    Title = "LoTW",
+                    Text = "Your ARRL Logbook of the World (LoTW) details.\n\nNo LoTW account? Press Next.",
+                    Buttons = new (string, Action)[] { ("Open LoTW Settings", () => _main.OpenOptionsTour(o => o.LotwItem, o =>
+                    {
+                        var l = o.LotwControlInstance;
+                        // Left out on purpose: Reset Upload Queue - a repair tool, not part of setting up.
+                        return new[]
+                        {
+                            // The yellow master tick first: the page stays grey until it is ticked.
+                            new WizardSpotlight.Part("Tick Use LoTW for QSOs logging.\nThen type your LoTW website username and password.",
+                                l.CBX_UseLotw.Parent as FrameworkElement, l.TB_WebUser.Parent as FrameworkElement),
+                            new WizardSpotlight.Part("Your QSOs are signed with the TQSL program.\n"
+                                + "If TQSL is not found, press Browse and pick tqsl.exe.\n"
+                                + "Type your certificate password, or leave it blank if it has none.",
+                                l.TB_TqslPath.Parent as FrameworkElement, l.PB_Password.Parent as FrameworkElement),
+                            new WizardSpotlight.Part("Press Test TQSL to check that TQSL works.",
+                                l.TestBtn),
+                            new WizardSpotlight.Part("Check that your callsign has a station location here.\n"
+                                + "Nothing to type: they come from TQSL. Changed them in TQSL? Press Refresh from TQSL.",
+                                l.TB_CurrentCallsign.Parent is FrameworkElement row ? row.Parent as FrameworkElement : null,
+                                l.DG_Locations, l.RefreshLocationsBtn.Parent as FrameworkElement),
+                            new WizardSpotlight.Part("Choose what to do with QSOs not yet uploaded when you close HolyLogger.",
+                                l.CB_UploadOnExit.Parent as FrameworkElement),
+                        };
+                    }, Done())) }
+                },
+                new Step
+                {
+                    Title = "Import Settings",
+                    Text = "How QSOs from files and from other software are taken in.",
+                    Buttons = new (string, Action)[] { ("Open Import Settings", () => _main.OpenOptionsTour(o => o.ImportItem, o =>
+                    {
+                        var i = o.ImportControlInstance;
+                        return new[]
+                        {
+                            new WizardSpotlight.Part("Allow WARC Bands: untick it, and QSOs on 30, 17, 12 and 6 m "
+                                + "in an imported file are refused.",
+                                i.CBX_IsParseWarc),
+                            new WizardSpotlight.Part("QSOs that come in by UDP from other software take the Operator "
+                                + "from your main window's Operator box.",
+                                i.CBX_IsOverrideOperator),
+                            new WizardSpotlight.Part("QSOs imported from a file take the Operator "
+                                + "from your main window's Operator box.",
+                                i.CBX_IsOverrideOperatorFromFile),
+                        };
+                    }, Done())) }
+                },
+                new Step
+                {
+                    Title = "Satellite Mode",
+                    Text = "For QSOs through a satellite.\n\nNo satellites? Press Next.",
+                    Buttons = new (string, Action)[] { ("Open Satellite Settings", () => _main.OpenOptionsTour(o => o.SatelliteItem, o =>
+                    {
+                        var s = o.SatelliteControlInstance;
+                        return new[]
+                        {
+                            new WizardSpotlight.Part("Tick Satellite Mode while you work through a satellite.\n"
+                                + "Then type the satellite's name and its Tx shift in MHz.",
+                                s.CBX_IsSatelliteMode, s.SatName_lbl, s.TB_SatelliteName, s.Shift_lbl, s.TB_SatelliteShift),
+                        };
+                    }, Done())) }
+                },
+                // THE RADIO CONTROL PANEL (his request, 2026-12-09), with its three folders: the tour
+                // opens each folder in turn before lighting it. Then Split and the spectrum width.
+                new Step
+                {
+                    Title = "Radio Control Panel",
+                    Text = "The frequencies behind the panel's band buttons, the Split button, and your radio's scope width.",
+                    Buttons = new (string, Action)[] { ("Open Radio Control Panel Settings", () => _main.OpenOptionsTour(o => o.RadioPanelItem, o =>
+                    {
+                        var p = o.RadioControlPanelControlInstance;
+                        return new[]
+                        {
+                            new WizardSpotlight.Part("Regular folder: each band button holds an SSB, a CW and an RTTY frequency. "
+                                + "You may change any of them.\nUntick Select for a band your radio does not have.",
+                                p.LB_Folder, p.FolderFrame) { Enter = () => p.LB_Folder.SelectedIndex = 0 },
+                            new WizardSpotlight.Part("WWFF folder: the frequencies used while Activity is WWFF.\n"
+                                + "An empty box uses the Regular one.",
+                                p.LB_Folder, p.FolderFrame) { Enter = () => p.LB_Folder.SelectedIndex = 1 },
+                            new WizardSpotlight.Part("COTA folder: the frequencies used while Activity is COTA.\n"
+                                + "An empty box uses the Regular one.",
+                                p.LB_Folder, p.FolderFrame) { Enter = () => p.LB_Folder.SelectedIndex = 2 },
+                            new WizardSpotlight.Part("Split: how far up the Split button moves your other VFO, "
+                                + "for SSB and for CW, and the mouse wheel step.",
+                                p.SplitSettings) { Enter = () => p.LB_Folder.SelectedIndex = 0 },
+                            new WizardSpotlight.Part("Press Spectrum width manager and choose your radio scope's width for each mode.\n"
+                                + "Close it, then press I did.",
+                                p.Btn_SpectrumWidths),
+                        };
+                    }, Done())) }
+                },
+                new Step
+                {
+                    Title = "AI Service",
+                    Text = "An AI service that helps you check your QSOs.\n\nNot wanted? Press Next.",
+                    Buttons = new (string, Action)[] { ("Open AI Service Settings", () => _main.OpenOptionsTour(o => o.AiItem, o =>
+                    {
+                        var a = o.AiHostInstance.Children.OfType<AiServicePanel>().FirstOrDefault();
+                        if (a == null) return new[] { new WizardSpotlight.Part("Choose the AI service and save its API key.", o.AiHostInstance) };
+                        return new[]
+                        {
+                            new WizardSpotlight.Part("Choose the AI service: Google Gemini is free, OpenRouter is paid.",
+                                a.ServiceChooser),
+                            new WizardSpotlight.Part("Follow these steps to get your API key.",
+                                a.ServiceHelp),
+                            new WizardSpotlight.Part("Paste your API key here and press Save API key.",
+                                a.KeyRow),
                         };
                     }, Done())) }
                 },

@@ -13,7 +13,7 @@
         xmlns:local="clr-namespace:HolyLogger"
         xmlns:OptionsUserControls="clr-namespace:HolyLogger.OptionsUserControls" x:Class="HolyLogger.OptionsWindow"
         mc:Ignorable="d"
-        Title="Properties" Height="920" MinHeight="686" Width="1200" MinWidth="1100" ResizeMode="CanResize" Icon="Images/properties.png" SizeChanged="Window_SizeChanged" KeyDown="Window_KeyDown"
+        Title="Tools &gt; Options" Height="920" MinHeight="686" Width="1200" MinWidth="1100" ResizeMode="CanResize" Icon="Images/properties.png" SizeChanged="Window_SizeChanged" KeyDown="Window_KeyDown"
         Background="White">
     <Window.Resources>
         <!-- THE PAGE LIST, STRIPED LIKE THE LOG TABLE. One row white, the next grey, so the eye can

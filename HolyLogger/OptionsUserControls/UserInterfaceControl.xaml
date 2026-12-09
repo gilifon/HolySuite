@@ -22,7 +22,7 @@
 
         <!-- The dropdown itself is switched by the Suggest button on the main window, which is where
              a man is when he wants it on or off. This is only how many lines it shows. -->
-        <Label Content="Callsign autocomplete # of lines" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="0,208,0,0" FontSize="16"/>
+        <Label x:Name="LBL_SuggestRows" Content="Callsign autocomplete # of lines" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="0,208,0,0" FontSize="16"/>
         <ComboBox x:Name="CB_CallsignSuggestionRows" HorizontalAlignment="Left" VerticalAlignment="Top" Width="90" Height="28" Margin="260,214,0,0" SelectionChanged="CB_CallsignSuggestionRows_SelectionChanged" FontSize="16">
             <ComboBoxItem Content="10"/>
             <ComboBoxItem Content="15"/>
@@ -30,7 +30,7 @@
             <ComboBoxItem Content="25"/>
             <ComboBoxItem Content="30"/>
         </ComboBox>
-        <Label Content="Auto Fit Map Radius increase by" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="0,254,0,0" FontSize="16"/>
+        <Label x:Name="LBL_MapAutoFit" Content="Auto Fit Map Radius increase by" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="0,254,0,0" FontSize="16"/>
         <ComboBox x:Name="CB_MapAutoFitMargin" HorizontalAlignment="Left" VerticalAlignment="Top" Width="60" Height="28" Margin="260,260,0,0" SelectionChanged="CB_MapAutoFitMargin_SelectionChanged" FontSize="16">
             <ComboBoxItem Content="0"/>
             <ComboBoxItem Content="5"/>
@@ -39,8 +39,8 @@
             <ComboBoxItem Content="20"/>
             <ComboBoxItem Content="25"/>
         </ComboBox>
-        <Label Content="%" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="326,260,0,0" FontSize="16"/>
-        <Label Content="DX station distance unit" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="0,298,0,0" FontSize="16"/>
+        <Label x:Name="LBL_MapAutoFitPct" Content="%" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="326,260,0,0" FontSize="16"/>
+        <Label x:Name="LBL_DistanceUnit" Content="DX station distance unit" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="0,298,0,0" FontSize="16"/>
         <ComboBox x:Name="CB_MapDistanceUnit" HorizontalAlignment="Left" VerticalAlignment="Top" Width="90" Height="28" Margin="260,304,0,0" SelectionChanged="CB_MapDistanceUnit_SelectionChanged" FontSize="16">
             <ComboBoxItem Content="KM"/>
             <ComboBoxItem Content="Miles"/>
@@ -88,7 +88,7 @@
                            Foreground="{DynamicResource MutedTextBrush}"/>
             </StackPanel>
         </GroupBox>
-        <GroupBox Header="Color Theme" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="0,444,0,0" Width="360" Height="148" FontSize="16">
+        <GroupBox x:Name="ColorThemeBox" Header="Color Theme" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="0,444,0,0" Width="360" Height="148" FontSize="16">
             <TextBlock Margin="6,8" FontSize="16" TextWrapping="Wrap"
                        Text="All application colors (form background, table headers, contest frames, …) are now edited in one place: View  ›  Color Scheme  ›  Customize Colors."/>
         </GroupBox>
