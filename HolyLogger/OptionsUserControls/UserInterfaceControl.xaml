@@ -22,8 +22,8 @@
 
         <!-- The dropdown itself is switched by the Suggest button on the main window, which is where
              a man is when he wants it on or off. This is only how many lines it shows. -->
-        <Label x:Name="LBL_SuggestRows" Content="Callsign autocomplete # of lines" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="0,208,0,0" FontSize="16"/>
-        <ComboBox x:Name="CB_CallsignSuggestionRows" HorizontalAlignment="Left" VerticalAlignment="Top" Width="90" Height="28" Margin="260,214,0,0" SelectionChanged="CB_CallsignSuggestionRows_SelectionChanged" FontSize="16">
+        <Label x:Name="LBL_SuggestRows" Content="Number of lines in Suggest list" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="0,208,0,0" FontSize="16"/>
+        <ComboBox x:Name="CB_CallsignSuggestionRows" HorizontalAlignment="Left" VerticalAlignment="Top" Width="60" Height="28" Margin="260,214,0,0" SelectionChanged="CB_CallsignSuggestionRows_SelectionChanged" FontSize="16">
             <ComboBoxItem Content="10"/>
             <ComboBoxItem Content="15"/>
             <ComboBoxItem Content="20"/>
@@ -66,7 +66,7 @@
         </GroupBox>
         <!-- Placed below the Color Theme box; the options pages sit in a ScrollViewer, so content
              past the design height is reachable rather than cut off. -->
-        <GroupBox Header="Log and Search tables" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="0,602,0,0" Width="360" Height="177" FontSize="16">
+        <GroupBox Header="Log and Search tables" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="0,444,0,0" Width="360" Height="177" FontSize="16">
             <StackPanel Margin="10,6,10,8">
                 <!-- Used by View > Reset Window Layout: the log window is made just tall enough for
                      this many QSO rows (never taller than the screen). -->
@@ -83,15 +83,14 @@
                           Checked="MarkLotwUsers_Changed" Unchecked="MarkLotwUsers_Changed">
                     <TextBlock VerticalAlignment="Center" FontSize="16"><Run Text="Mark LOTW User "/><Run Text="(yellow)" Background="{DynamicResource RowLotwBg}"/></TextBlock>
                 </CheckBox>
-                <TextBlock Text="Tints the callsign of a station that uploads to LoTW, in the log table and in the Search window."
+                <TextBlock x:Name="MarkLotwNote" Text="Tints the callsign of a station that uploads to LoTW, in the log table and in the Search window."
                            FontSize="16" TextWrapping="Wrap" Margin="0,6,0,0"
                            Foreground="{DynamicResource MutedTextBrush}"/>
             </StackPanel>
         </GroupBox>
-        <GroupBox x:Name="ColorThemeBox" Header="Color Theme" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="0,444,0,0" Width="360" Height="148" FontSize="16">
-            <TextBlock Margin="6,8" FontSize="16" TextWrapping="Wrap"
-                       Text="All application colors (form background, table headers, contest frames, …) are now edited in one place: View  ›  Color Scheme  ›  Customize Colors."/>
-        </GroupBox>
+        <!-- The Color Theme frame was here until 2026-12-09: it only said where colours are set (View >
+             Color Scheme > Customize Colors), with nothing to set on this page (his ruling). Log and
+             Search tables moved up into its place, beside the Cluster box. -->
         <!-- No fixed Height: five radio buttons, a path box and a Browse button at 16pt come to
              more than the 220 this was pinned at, and the button was sliced in half. Sized to its
              own content, it cannot be outgrown by its contents again. -->
@@ -134,7 +133,7 @@
              the cluster looks/behaves is in the Cluster window's gear (Cluster Settings). -->
         <!-- No fixed height: narrowed from 330 to 300 to match the boxes above, the note below the two
              ticks wraps onto another line, and a pinned 146 would have cut it off. -->
-        <GroupBox Header="Cluster" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="370,444,0,0" Width="300" Height="148" FontSize="16">
+        <GroupBox Header="Cluster" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="370,444,0,0" Width="300" Height="177" FontSize="16">
             <StackPanel Margin="10">
                 <CheckBox x:Name="CBX_ClusterActive" Content="Active" FontSize="16" Margin="0,2" Checked="ClusterActive_Changed" Unchecked="ClusterActive_Changed"/>
                 <CheckBox x:Name="CBX_ClusterVisible" Content="Visible" FontSize="16" Margin="0,2" Checked="ClusterVisible_Changed" Unchecked="ClusterVisible_Changed"/>
@@ -142,11 +141,9 @@
                            TextWrapping="Wrap" Margin="0,8,0,0" Foreground="{DynamicResource MutedTextBrush}"/>
             </StackPanel>
         </GroupBox>
-        <!-- Its BOTTOM lines up with "Log and Search tables" in the left column, which ends at
-             y=721; this box is 114 high, so it starts at 607. Measured, not guessed - the frames
-             are placed by hand here, and the Cluster box above had been put 16 px INSIDE the Map
-             box the same way. -->
-        <GroupBox Header="Radio Control Panel" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="370,602,0,0" Width="300" Height="177" FontSize="16">
+        <!-- The top of the third column, where "Always on top" was (removed 2026-12-09). Sized to its
+             content. -->
+        <GroupBox Header="Radio Control Panel" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="680,0,0,0" Width="250" FontSize="16">
             <StackPanel Margin="10,6,10,8">
                 <CheckBox x:Name="CBX_ShowRadioControlPanel" Content="Show Control Panel" FontSize="16" Margin="0,2"
                           IsChecked="{Binding Default.ShowRadioControlPanel, Source={StaticResource Settings}, Mode=TwoWay}"
@@ -157,36 +154,9 @@
             </StackPanel>
         </GroupBox>
 
-        <!-- A THIRD COLUMN. Owner keeps a window above HolyLogger's own; this is Topmost, which keeps
-             it above EVERY program - the browser, WSJT-X, anything. One tick per window and all of
-             them off to start with, because Topmost is heavy-handed: the QRZ photo window was Topmost
-             once and buried the Channels window, which could then neither be clicked to the front nor
-             dragged by a title bar that was underneath it. Acts at once, on the windows already open. -->
-        <GroupBox Header="Always on top" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="680,0,0,0" Width="250" FontSize="16">
-            <StackPanel Margin="10,6,10,8">
-                <CheckBox x:Name="CBX_TopMain" Content="Main window" FontSize="16" Margin="0,2"
-                          IsChecked="{Binding Default.TopmostMainWindow, Source={StaticResource Settings}, Mode=TwoWay}"
-                          Checked="AlwaysOnTop_Changed" Unchecked="AlwaysOnTop_Changed"/>
-                <CheckBox x:Name="CBX_TopCluster" Content="Cluster" FontSize="16" Margin="0,2"
-                          IsChecked="{Binding Default.TopmostCluster, Source={StaticResource Settings}, Mode=TwoWay}"
-                          Checked="AlwaysOnTop_Changed" Unchecked="AlwaysOnTop_Changed"/>
-                <CheckBox x:Name="CBX_TopControlPanel" Content="Control Panel" FontSize="16" Margin="0,2"
-                          IsChecked="{Binding Default.TopmostControlPanel, Source={StaticResource Settings}, Mode=TwoWay}"
-                          Checked="AlwaysOnTop_Changed" Unchecked="AlwaysOnTop_Changed"/>
-                <CheckBox x:Name="CBX_TopChannels" Content="My Favorite Channels" FontSize="16" Margin="0,2"
-                          IsChecked="{Binding Default.TopmostChannels, Source={StaticResource Settings}, Mode=TwoWay}"
-                          Checked="AlwaysOnTop_Changed" Unchecked="AlwaysOnTop_Changed"/>
-                <CheckBox x:Name="CBX_TopCwKeyer" Content="CW keyer" FontSize="16" Margin="0,2"
-                          IsChecked="{Binding Default.TopmostCwKeyer, Source={StaticResource Settings}, Mode=TwoWay}"
-                          Checked="AlwaysOnTop_Changed" Unchecked="AlwaysOnTop_Changed"/>
-                <CheckBox x:Name="CBX_TopQrzPhoto" Content="QRZ photo" FontSize="16" Margin="0,2"
-                          IsChecked="{Binding Default.TopmostQrzPhoto, Source={StaticResource Settings}, Mode=TwoWay}"
-                          Checked="AlwaysOnTop_Changed" Unchecked="AlwaysOnTop_Changed"/>
-                <TextBlock Text="A ticked window stays above other programs, not only above HolyLogger."
-                           FontSize="16" TextWrapping="Wrap" Margin="0,8,0,0"
-                           Foreground="{DynamicResource MutedTextBrush}"/>
-            </StackPanel>
-        </GroupBox>
+        <!-- "Always on top" was here until 2026-12-09: one tick per window, and every one of those windows
+             has its own keep-on-top arrow at its top-left, on the same setting - the frame added nothing
+             (his ruling). The Radio Control Panel box took its place at the top of the third column. -->
         <!--<CheckBox x:Name="CBX_QRZAutoOpen" Content="Auto open QRZ.com page" HorizontalAlignment="Left" VerticalAlignment="Top" IsChecked="{Binding Default.QRZ_auto_open, Source={StaticResource Settings}, Mode=TwoWay}" FontSize="16" Margin="0,156,0,0"/>-->
     </Grid>
 </UserControl>

@@ -46,7 +46,10 @@ namespace HolyLogger
         // These settings used to live in loose .txt files under AppData. They now live in
         // Properties.Settings like everything else, so a profile (which snapshots Properties.Settings)
         // captures them too. MigrateLegacyFileSettings imports any old file once.
-        private bool LoadClusterHoverPopupSetting() => Properties.Settings.Default.ClusterHoverPopupEnabled;
+        // ALWAYS OFF SINCE 2026-12-09: the "Turn On PopUps while mouse hover" tick was removed from Cluster
+        // Settings (his ruling), so the saved ClusterHoverPopupEnabled is no longer read. Off was the
+        // default and his own setting.
+        private bool LoadClusterHoverPopupSetting() => false;
 
         private void SaveClusterHoverPopupSetting(bool enabled)
         {

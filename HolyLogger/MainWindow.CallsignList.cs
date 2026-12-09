@@ -279,6 +279,11 @@ namespace HolyLogger
             return upper ? token : token.ToUpperInvariant();
         }
 
+        // THE DETAILED DIARY OF THE CALLSIGN DOWNLOAD (callsign_sync_trace.log). Its tick in Options
+        // ("Verbose callsign sync log") was removed 2026-12-09 - an operator is not a programmer (his
+        // ruling). Set this to true in a build made to find a fault in the download.
+        private static readonly bool CallsignSyncDetailedDiary = false;   // readonly, not const: no "unreachable code" warning
+
         private void FetchCallsignListUpdateInfoFireAndForget()
         {
             // Log immediately at startup
@@ -313,7 +318,7 @@ namespace HolyLogger
                     Directory.CreateDirectory(logDir);
                     string logPath = Path.Combine(logDir, "callsign_update.log");
                     string traceLogPath = Path.Combine(logDir, "callsign_sync_trace.log");
-                    bool verboseSyncTrace = Properties.Settings.Default.CallsignSyncVerboseLog;
+                    bool verboseSyncTrace = CallsignSyncDetailedDiary;
 
                     // Keep trace log bounded by rolling it when it gets too large.
                     try
@@ -469,7 +474,7 @@ namespace HolyLogger
                         Directory.CreateDirectory(logDir);
                         File.AppendAllText(logPath, "ERROR: " + msg + "\n");
 
-                        if (Properties.Settings.Default.CallsignSyncVerboseLog)
+                        if (CallsignSyncDetailedDiary)
                         {
                             string traceLogPath = Path.Combine(logDir, "callsign_sync_trace.log");
                             File.AppendAllText(

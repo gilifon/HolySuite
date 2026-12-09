@@ -34,8 +34,8 @@
                 </CheckBox>
                 <CheckBox x:Name="CBX_PlotMap" Content="Plot spots on map" FontSize="16" Margin="0,4"
                           Checked="Setting_Changed" Unchecked="Setting_Changed"/>
-                <CheckBox x:Name="CBX_HoverPopup" Content="Turn On PopUps while mouse hover" FontSize="16" Margin="0,4"
-                          Checked="Setting_Changed" Unchecked="Setting_Changed"/>
+                <!-- "Turn On PopUps while mouse hover" was here until 2026-12-09 - removed (his ruling); the
+                     pop-ups are now always off (MainWindow.ClusterSettings.cs). -->
             </StackPanel>
         </GroupBox>
 

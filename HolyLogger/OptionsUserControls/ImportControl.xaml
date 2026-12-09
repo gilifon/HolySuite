@@ -7,10 +7,11 @@
              mc:Ignorable="d" 
              d:DesignHeight="300" d:DesignWidth="380">
     <Grid ShowGridLines="false" VerticalAlignment="Stretch" HorizontalAlignment="Stretch">
-        <CheckBox x:Name="CBX_IsParseWarc" Content="Allow WARC Bands" HorizontalAlignment="Left" VerticalAlignment="Top" IsChecked="{Binding Default.IsParseWARC, Source={StaticResource Settings}, Mode=TwoWay}" FontSize="16" />
+        <!-- "Allow WARC Bands" and "'Operator' field: Override file with GUI value" were here until
+             2026-12-09: a general logger always takes WARC QSOs and keeps a file's own Operator (his
+             ruling) - fixed in MainWindow.ImportWorker.cs. -->
         <!-- "Import Duplicates" is not here: it is asked in the import window itself, which every
              import shows (AskImportTarget), so it is never out of sight when it matters. -->
-        <CheckBox x:Name="CBX_IsOverrideOperator" Content="'Operator' field: Override UDP with GUI value" HorizontalAlignment="Left" VerticalAlignment="Top" IsChecked="{Binding Default.IsOverrideOperator, Source={StaticResource Settings}, Mode=TwoWay}" FontSize="16" Margin="0,26,0,0"/>
-        <CheckBox x:Name="CBX_IsOverrideOperatorFromFile" Content="'Operator' field: Override file with GUI value" HorizontalAlignment="Left" VerticalAlignment="Top" IsChecked="{Binding Default.IsOverrideOperatorFromFile, Mode=TwoWay, Source={StaticResource Settings}}" FontSize="16" Margin="0,52,0,0"/>
+        <CheckBox x:Name="CBX_IsOverrideOperator" Content="'Operator' field: Override UDP with GUI value" HorizontalAlignment="Left" VerticalAlignment="Top" IsChecked="{Binding Default.IsOverrideOperator, Source={StaticResource Settings}, Mode=TwoWay}" FontSize="16" Margin="0,0,0,0"/>
     </Grid>
 </UserControl>

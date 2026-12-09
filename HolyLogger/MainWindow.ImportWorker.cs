@@ -110,10 +110,13 @@ namespace HolyLogger
         private void AdifHandlerWorker_DoWork(object sender, DoWorkEventArgs e)
         {
             // Capture UI-dependent values on the calling thread before going to background work
-            string overrideOperator = this.Dispatcher.Invoke(() => TB_Operator.Text);
-            bool isOverride = Properties.Settings.Default.IsOverrideOperatorFromFile;
+            // FIXED SINCE 2026-12-09 (his ruling): two ticks are gone from Options > Import Settings. A
+            // general logger takes every WARC QSO in a file ("Allow WARC Bands" as if ticked), and keeps
+            // the file's own Operator ("Override file with GUI value" as if unticked - the loop that put
+            // the main window's Operator into every imported QSO is gone). The settings IsParseWARC and
+            // IsOverrideOperatorFromFile are no longer read, whatever they say.
             bool isParseDuplicates = Properties.Settings.Default.IsParseDuplicates;
-            bool isParseWARC = Properties.Settings.Default.IsParseWARC;
+            bool isParseWARC = true;
             // THE BOX, NOT THE SAVED SETTING. A callsign typed into the station box is written to the
             // setting only when the box loses focus, so typing one and importing straight away left this
             // holding the callsign BEFORE the change - and the import then answered for the old station.
@@ -308,14 +311,6 @@ namespace HolyLogger
                     // NO CALLSIGN QUESTION HERE ANY MORE. It was asked at this point - after the whole
                     // file had been read - and then before the reading started, and is now not asked at
                     // all: the log's own identity dialogs cover it, before the import runs.
-
-                    foreach (var rq in rawQSOList)
-                    {
-                        if (isOverride)
-                        {
-                            rq.Operator = overrideOperator;
-                        }
-                    }
 
                     // IMPORTING A FILE THE LOG ALREADY HOLDS. Every record is first matched against the
                     // QSOs already in this log: the ones that are already here COMPLETE those QSOs (filling

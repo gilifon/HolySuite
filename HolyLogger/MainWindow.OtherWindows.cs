@@ -337,13 +337,28 @@ namespace HolyLogger
         {
             try
             {
+                bool inTour = WizardSpotlight.Running;
                 OptionsMenuItemMenuItem_Click(null, null);
                 if (options != null)
                 {
-                    options.GeneralItem.IsSelected = true;
-                    options.Activate();
-                    // Put the caret on the audio-device picker so it doesn't have to be hunted for.
-                    options.GeneralSettingsControlControlInstance?.FocusSoundDevicePicker();
+                    var win = options;
+                    win.GeneralItem.IsSelected = true;
+                    win.Activate();
+                    var g = win.GeneralSettingsControlControlInstance;
+                    if (g == null) return;
+                    // THE BOX IS LIT (his report, 2026-12-09: the page opened and showed nothing). Done,
+                    // Options closes again if the Setup Wizard's tour sent him here, and the tour goes on.
+                    win.Dispatcher.BeginInvoke(new Action(() =>
+                    {
+                        try
+                        {
+                            WizardSpotlight.ShowAside(win,
+                                new WizardSpotlight.Part("Select audio device: the cluster alert sounds play here.\n"
+                                    + "Pick your speakers, not the radio's USB codec.", GroupBoxOf(g.CB_SoundDevice)),
+                                () => { if (inTour) { try { win.Close(); } catch (System.Exception swallowed) { Log.Swallow(swallowed); } } });
+                        }
+                        catch (System.Exception swallowed) { Log.Swallow(swallowed); }
+                    }), System.Windows.Threading.DispatcherPriority.Loaded);
                 }
             }
             catch (System.Exception swallowed) { Log.Swallow(swallowed); }

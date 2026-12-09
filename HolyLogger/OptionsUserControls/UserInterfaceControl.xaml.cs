@@ -68,20 +68,6 @@ namespace HolyLogger.OptionsUserControls
             HasChanged = true;
         }
 
-        // "Always on top", one tick per window. The two-way binding has already written the setting;
-        // the main window reads them all and puts each window it has open where the ticks say.
-        private void AlwaysOnTop_Changed(object sender, RoutedEventArgs e)
-        {
-            HasChanged = true;
-            try
-            {
-                Properties.Settings.Default.Save();
-                var main = Application.Current != null ? Application.Current.MainWindow as MainWindow : null;
-                if (main != null) main.ApplyAlwaysOnTop();
-            }
-            catch (Exception swallowed) { Log.Swallow(swallowed); }
-        }
-
         private void ShowPhotoFromQRZ_Click(object sender, RoutedEventArgs e)
         {
             HasChanged = true;

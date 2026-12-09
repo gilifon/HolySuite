@@ -749,8 +749,16 @@ namespace HolyLogger
                     {
                         WizardSpotlight.Show(win, new[]
                         {
-                            new WizardSpotlight.Part("Choose how spots are shown: LoTW users marked, spots on the map, pop-ups.",
-                                GroupBoxOf(win.CBX_ShowLotw)),
+                            // The Display box one item at a time (his request, 2026-12-09): the two LoTW
+                            // rows together, then auto fill, then the map. The pop-ups tick is not toured.
+                            new WizardSpotlight.Part("Mark LOTW User: spots of stations that upload to LoTW are tinted yellow.\n"
+                                + "LOTW Users Only: only their spots are shown.",
+                                win.CBX_ShowLotw, win.CBX_LotwOnly),
+                            new WizardSpotlight.Part("Auto fill DX callsign: when your radio is on a spotted station's "
+                                + "frequency, its callsign goes into the DX callsign box.\nUnticked, only a double-click on a spot fills it.",
+                                win.CBX_AutoFillDxCall),
+                            new WizardSpotlight.Part("Plot spots on map: the spotted stations are shown on the map.",
+                                win.CBX_PlotMap),
                             new WizardSpotlight.Part("Choose where spots come from: the DX cluster, POTA, SOTA or WWFF.",
                                 GroupBoxOf(win.CBX_SourceTelnet)),
                             new WizardSpotlight.Part("Choose which spots play a sound.\nPress Test to hear each one.",
@@ -825,6 +833,465 @@ namespace HolyLogger
                 }, done, lost);
             }
             catch (Exception swallowed) { Log.Swallow(swallowed); lost?.Invoke(); }
+        }
+
+        // THE MAIN WINDOW'S MENUS (his request, 2026-12-09). One part per menu: the wizard opens it,
+        // its name is lit, the open list stands bright above the dimmed window, and the bubble - kept
+        // clear of the list - says what the menu is for. Every item carries its own tooltip, so the
+        // bubble sends him there for the detail instead of naming all sixty of them.
+        internal void TourMenus(Action done, Action lost = null)
+        {
+            try
+            {
+                if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+                Activate();
+                var menu = (ViewLogsMenuItem.Parent as FrameworkElement)?.Parent as Menu;
+                if (menu == null) { lost?.Invoke(); return; }
+                // LOOK, DON'T OPEN (his ruling, 2026-12-10): during the tour a click on an item does nothing
+                // - every item behaves differently, and the tour came apart. An item whose window matters
+                // (Log Manager) has its own guided part instead, and a click on it goes there.
+                const string hover = "\nRest the mouse on an item to read what it does. Items do not open during the tour.";
+                var says = new Dictionary<string, string>
+                {
+                    { "File", "File: your logs. The Log Manager, export to ADIF, Cabrillo or CSV, Send Log to IARC, "
+                        + "backups and restore, Google Drive Sync, Profile Manager and Exit." },
+                    { "View", "View: colors and window layout, and the other windows - Signboard, CW Keyer, "
+                        + "CW and RTTY Decoders, Radio Control Panel, Timer, Matrix, Cluster and Map." },
+                    { "Tools", "Tools: this Setup Wizard, Open OmniRig (your radio and its COM port), Audio Messages, "
+                        + "the upload queues, Log Workshop, Statistics and Options.\n"
+                        + "Right-click an upload queue to view or clear it." },
+                    { "Links", "Links: your LoTW, eQSL, QRZ.com and Club Log pages, and other web pages, in your browser." },
+                    { "Help", "Help: the User Manual, updates, Support, What's New, which radios can send CW "
+                        + "or play a voice message, and About." },
+                };
+                var parts = new List<WizardSpotlight.Part>();
+                foreach (var item in menu.Items.OfType<MenuItem>())
+                {
+                    // A hidden menu still gets its part (passed over when shown): the parts stay in the
+                    // order of the wizard's sub-step list.
+                    var it = item;
+                    if (it == MyChannelsMenuItem)
+                    {
+                        // THE WINDOW ITSELF IS SHOWN (his request, 2026-12-09), so he sees how it looks.
+                        // Opened by the tour, it is closed again when the tour moves on.
+                        parts.Add(new WizardSpotlight.Part("My Favorite Channels: your own list of channels - name, "
+                            + "frequency and mode. Double-click a channel to set the radio to it.\n"
+                            + "This icon opens the window.", it)
+                            {
+                                Enter = () =>
+                                {
+                                    CloseAllMenus();
+                                    if (_channelsWindow == null) { ShowChannelsWindow(); _wizardOpenedChannels = true; }
+                                    else _channelsWindow.Activate();
+                                },
+                                Above = () => _channelsWindow,
+                            });
+                        continue;
+                    }
+                    if (!(it.Header is string name) || !says.TryGetValue(name, out string say)) continue;
+                    parts.Add(new WizardSpotlight.Part(say + hover, it)
+                    {
+                        Enter = () => { CloseAllMenus(); it.IsSubmenuOpen = true; _tourReopen = () => it.IsSubmenuOpen = true; },
+                        Above = () => PopupOf(it),
+                    });
+                    if (name == "Help") AddSupportParts(parts, it);
+                    if (name == "File") AddLogManagerPart(parts, it);
+                    if (name == "Tools") AddToolsWindowParts(parts, it);
+                }
+                if (parts.Count == 0) { lost?.Invoke(); return; }
+                if (!_tourReopenHooked)
+                {
+                    // BACK FROM AN ITEM'S WINDOW (his report, 2026-12-10: he clicked Log Manager in the
+                    // toured File menu, closed it, and the bubble was there with the menu shut): when the
+                    // main window is in front again, the menu of the part shown opens again.
+                    _tourReopenHooked = true;
+                    Activated += (s, e) =>
+                    {
+                        var again = _tourReopen;
+                        if (again == null || !WizardSpotlight.Running) return;
+                        Dispatcher.BeginInvoke(new Action(() =>
+                        {
+                            try { if (_tourReopen == again && WizardSpotlight.Running) { again(); WizardSpotlight.PlaceAgain(); } }
+                            catch (Exception swallowed) { Log.Swallow(swallowed); }
+                        }), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+                    };
+                    // AN ITEM THAT OPENS NO WINDOW (a tick in View, a click beside the menu): the window
+                    // never leaves the front, so the above never runs. The menu opens again a moment
+                    // after it shut - if this window still has the front, the mouse is up, and the tour
+                    // is on the same part. An item that opened a window is caught by Activated instead.
+                    foreach (var top in menu.Items.OfType<MenuItem>())
+                    {
+                        // A click on an item while the menu tour is on it: nothing, or its guided part.
+                        top.AddHandler(UIElement.PreviewMouseLeftButtonUpEvent, new MouseButtonEventHandler((s, e) =>
+                        {
+                            if (_tourReopen == null || !WizardSpotlight.Running) return;
+                            MenuItem hit = null;
+                            for (var d = e.OriginalSource as DependencyObject; d != null && hit == null;
+                                 d = d is Visual || d is System.Windows.Media.Media3D.Visual3D
+                                     ? System.Windows.Media.VisualTreeHelper.GetParent(d) : LogicalTreeHelper.GetParent(d))
+                                hit = d as MenuItem;
+                            if (hit == null || hit == s || hit.HasItems) return;   // a menu header: works as always
+                            e.Handled = true;
+                            if (_tourGuided.TryGetValue(hit, out int part))
+                                Dispatcher.BeginInvoke(new Action(() => WizardSpotlight.JumpTo(part)));
+                            else
+                                // Said, not silent (his request, 2026-12-10). The message takes the front;
+                                // when it closes, the menu opens again (Activated).
+                                Dispatcher.BeginInvoke(new Action(() => HolyMessageBox.Show(
+                                    "This menu item is disabled during the wizard tour.", "Setup Wizard", HolyMsgType.Info, this)));
+                        }), true);
+                        // Which windows were open when the menu opened, and when an item in it was
+                        // clicked - to tell a window an item OPENED from one it only brought forward.
+                        top.SubmenuOpened += (s, e) =>
+                        {
+                            if (e.OriginalSource == s)
+                                _windowsAtMenuOpen = new HashSet<Window>(Application.Current.Windows.OfType<Window>());
+                        };
+                        top.AddHandler(MenuItem.ClickEvent, new RoutedEventHandler((s, e) => _tourItemClickedAt = Environment.TickCount));
+                        top.SubmenuClosed += (s, e) =>
+                        {
+                            if (e.OriginalSource != s) return;   // a submenu inside it, not the menu itself
+                            var again = _tourReopen;
+                            if (again == null || !WizardSpotlight.Running) return;
+                            var t = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) };
+                            t.Tick += (s2, e2) =>
+                            {
+                                t.Stop();
+                                try
+                                {
+                                    if (_tourReopen != again || !WizardSpotlight.Running) return;
+                                    if (Mouse.LeftButton == MouseButtonState.Pressed) return;
+                                    if (!IsActive)
+                                    {
+                                        // An item that only BROUGHT FORWARD a window already open (his report,
+                                        // 2026-12-10: View > Radio Control Panel with the panel open) - the main
+                                        // window takes the front back, so the menu and the bubble show again; the
+                                        // panel, owned by it, stays in view. A window the item OPENED, or a
+                                        // dialog, is left alone: the menu comes back when it closes (Activated).
+                                        var active = Application.Current.Windows.OfType<Window>().FirstOrDefault(x => x.IsActive);
+                                        bool broughtForward = active != null && _windowsAtMenuOpen != null && _windowsAtMenuOpen.Contains(active);
+                                        if (!broughtForward || !IsEnabled || Environment.TickCount - _tourItemClickedAt > 2000) return;
+                                        Activate();
+                                    }
+                                    if (menu.Items.OfType<MenuItem>().Any(m => m.IsSubmenuOpen)) return;
+                                    again();
+                                    WizardSpotlight.PlaceAgain();
+                                }
+                                catch (Exception swallowed) { Log.Swallow(swallowed); }
+                            };
+                            t.Start();
+                        };
+                    }
+                }
+                WizardSpotlight.Show(this, parts.ToArray(), () => { CloseAllMenus(); done?.Invoke(); },
+                                     () => { CloseAllMenus(); lost?.Invoke(); });
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); lost?.Invoke(); }
+        }
+
+        private bool _wizardOpenedChannels;   // the menu tour opened My Favorite Channels, and closes it again
+        private SupportMailWindow _wizardMail;  // the mail window the menu tour opened, closed again after
+
+        // THE LOG MANAGER, SHOWN (his request, 2026-12-10: "very important, we shall not skip it"). Its
+        // own part after the File menu: the tour opens the Log Manager and lights its parts one by one,
+        // as a side trip on its window; at the end the window closes and the tour goes on. A click on
+        // File > Log Manager during the tour comes here too (_tourGuided).
+        private void AddLogManagerPart(List<WizardSpotlight.Part> parts, MenuItem file)
+        {
+            AddGuidedWindowPart(parts, file, ViewLogsMenuItem, "The Log Manager opens.",
+                () =>
+                {
+                    // Without blocking (the menu item opens it as a dialog), so the bubble's buttons work.
+                    var w = new ViewLogsWindow(this, dal) { Owner = this };
+                    w.Show();
+                    return (w, true);
+                },
+                w =>
+                {
+                    var win = (ViewLogsWindow)w;
+                    return new[]
+                    {
+                                    new WizardSpotlight.Part("This is the Log Manager: all your logs.\n"
+                                        + "Double-click a log to open it. Right-click a log to rename it, delete it "
+                                        + "or copy it into another log.",
+                                        win.LogsGrid),
+                                    new WizardSpotlight.Part("Create a new, empty log: a regular log, or a contest log.",
+                                        win.Btn_NewRegularLog, win.Btn_NewContestLog),
+                                    new WizardSpotlight.Part("Import ADIF: QSOs from an ADIF file, into a new log or the current one.\n"
+                                        + "Import Deleted Log brings back a log you deleted.",
+                                        win.Btn_Import, win.Btn_ImportDeleted),
+                                    new WizardSpotlight.Part("Activate & Open Log: from now on the program writes into the selected log.\n"
+                                        + "Callsigns: the station callsigns the log holds QSOs under.",
+                                        win.Btn_Callsigns, win.Btn_Open),
+                                    new WizardSpotlight.Part("Deleted Logs: the folder where deleted logs are kept.\n"
+                                        + "Copy QSO to...: copy this log's new QSOs into another log as well.\n"
+                                        + "Search In Log: search a log without opening it.\n"
+                                        + "Log Fixer: checks every QSO for errors and offers corrections.",
+                                        win.Btn_DeletedLogs, win.Btn_CopySettings, win.Btn_Search, win.Btn_Verify),
+                                    new WizardSpotlight.Part("Export the selected log to an ADIF or a Cabrillo file.",
+                                        win.Btn_Adif, win.Btn_Cabrillo),
+                                    new WizardSpotlight.Part("Green: your logs are kept in step with Google Drive. "
+                                        + "Red: they are only on this computer.\nPress it to set up Google Drive Sync.",
+                                        win.Btn_Sync),
+                    };
+                });
+        }
+
+        // THE LOG WORKSHOP AND STATISTICS, SHOWN (his request, 2026-12-10), after the Tools menu, the
+        // same way as the Log Manager. Both need an open log; with none, their parts are passed over.
+        private void AddToolsWindowParts(List<WizardSpotlight.Part> parts, MenuItem tools)
+        {
+            AddGuidedWindowPart(parts, tools, SearchMenuItem, "The Log Workshop opens.",
+                () =>
+                {
+                    if (dal == null || !dal.HasActiveLog) return (null, false);
+                    bool mine = searchWindow == null || !searchWindow.IsLoaded;
+                    OpenSearchWindow();
+                    return (searchWindow, mine);
+                },
+                w =>
+                {
+                    var win = (SearchWindow)w;
+                    return new[]
+                    {
+                        new WizardSpotlight.Part("This is the Log Workshop: the QSOs of your active log.\n"
+                            + "Look for QSOs by callsign (Prefix, Suffix), country, band, mode, name, locator and more.",
+                            BorderOf(win.TB_Prefix)),
+                        new WizardSpotlight.Part("Confirmed on: QSOs that are confirmed, or not, on LoTW, QRZ, eQSL, "
+                            + "Club Log or by paper card.",
+                            BorderOf(win.CB_Lotw)),
+                        new WizardSpotlight.Part("Uploaded to: QSOs you have sent, or not yet sent, to each service.",
+                            BorderOf(win.CB_UpLotw)),
+                        new WizardSpotlight.Part("Pick dates if you like, then press Search.\n"
+                            + "Clear empties the boxes. Undo puts back your last saved change.",
+                            win.DP_From, win.DP_To, win.Btn_Undo, win.Btn_Search, win.Btn_Clear),
+                        new WizardSpotlight.Part("Statistics: the numbers of the QSOs listed.\n"
+                            + "Log Fixer: checks the QSOs listed for errors. Nothing is changed until you approve it.",
+                            win.Btn_Statistics, win.Btn_Verify),
+                        new WizardSpotlight.Part("The QSOs found. Right-click a QSO to edit it, delete it, export it, "
+                            + "copy it to another log or send it to an upload queue.\n"
+                            + "Tick several QSOs to do it to all of them at once.",
+                            win.ResultsGrid),
+                    };
+                });
+            int folderBefore = -1;
+            AddGuidedWindowPart(parts, tools, StatisticsMenuItem, "Statistics & Confirmations opens.",
+                () =>
+                {
+                    if (dal == null || !dal.HasActiveLog) return (null, false);
+                    bool mine = statisticsWindow == null || !statisticsWindow.IsLoaded;
+                    OpenStatisticsWindow();
+                    folderBefore = statisticsWindow?.LB_Source.SelectedIndex ?? -1;
+                    return (statisticsWindow, mine);
+                },
+                w =>
+                {
+                    var win = (StatisticsWindow)w;
+                    return new[]
+                    {
+                        new WizardSpotlight.Part("This is Statistics & Confirmations, for your active log.\n"
+                            + "The folders: Worked, LoTW, QRZ, eQSL, Club Log, Paper QSL, ARRL Granted DXCC Award, "
+                            + "Potential Certificates and Achievements Summary. Click one to see it.",
+                            win.LB_Source),
+                        new WizardSpotlight.Part("QSO: how many contacts, by band and mode.\n"
+                            + "DXCC: how many DXCC entities, by band and mode, for the folder picked.",
+                            win.LB_LeftView, win.LeftPageBorder),
+                        new WizardSpotlight.Part("The DXCC entities you have worked, confirmed, and still need, "
+                            + "for the folder picked.",
+                            win.TilesRow),
+                        new WizardSpotlight.Part("On the LoTW folder: your LoTW confirmations, and which are new.\n"
+                            + "Get All LoTW Confirmations downloads your whole LoTW history. It is needed only once, "
+                            + "for past years.",
+                            win.ConfirmSummaryPanel)
+                        {
+                            Enter = () =>
+                            {
+                                // The LoTW folder (only switches the page shown - nothing is downloaded).
+                                for (int k = 0; k < win.LB_Source.Items.Count; k++)
+                                    if ((win.LB_Source.Items[k] as ListBoxItem)?.Tag?.ToString() == "Lotw")
+                                        win.LB_Source.SelectedIndex = k;
+                            },
+                        },
+                    };
+                },
+                w =>
+                {
+                    // Left open (it was open before the tour): back on the folder it was on.
+                    var win = (StatisticsWindow)w;
+                    if (folderBefore >= 0 && folderBefore < win.LB_Source.Items.Count) win.LB_Source.SelectedIndex = folderBefore;
+                });
+        }
+
+        // The rounded box a control sits in (the Log Workshop's coloured filter rows).
+        private static FrameworkElement BorderOf(FrameworkElement e)
+        {
+            for (DependencyObject d = e; d != null; d = LogicalTreeHelper.GetParent(d))
+                if (d is Border b && d != e) return b;
+            return e;
+        }
+
+        // ONE WAY FOR EVERY WINDOW THE MENU TOUR SHOWS (his rule, 2026-12-10: more will come). A part
+        // after the menu: it opens the window (open: the window, and whether the tour opened it), then
+        // runs a side tour on it (tour: its parts). At the end, or on Skip, the window closes if the tour
+        // opened it (one that was already open is left open - leftOpen runs for it), and the tour goes
+        // on. A click on the menu item during the tour comes here too (_tourGuided). No window (e.g. no
+        // log open): the part is passed over.
+        private void AddGuidedWindowPart(List<WizardSpotlight.Part> parts, MenuItem menuOf, MenuItem item, string opening,
+            Func<(Window win, bool mine)> open, Func<Window, WizardSpotlight.Part[]> tour, Action<Window> leftOpen = null)
+        {
+            int at = parts.Count;
+            _tourGuided[item] = at;
+            parts.Add(new WizardSpotlight.Part(opening, menuOf)
+            {
+                Enter = () =>
+                {
+                    CloseAllMenus();
+                    (Window win, bool mine) got = (null, false);
+                    try { got = open(); }
+                    catch (Exception swallowed) { Log.Swallow(swallowed); }
+                    var win = got.win;
+                    bool mine = got.mine;
+                    if (win == null)
+                    {
+                        Dispatcher.BeginInvoke(new Action(() => WizardSpotlight.JumpTo(at + 1)));
+                        return;
+                    }
+                    win.Closed += (s, e) => WizardSpotlight.EndIfOn(win);   // closed by hand: the tour goes on
+                    Action start = () => win.Dispatcher.BeginInvoke(new Action(() =>
+                    {
+                        try
+                        {
+                            if (!win.IsVisible) return;
+                            if (win.WindowState == WindowState.Minimized) win.WindowState = WindowState.Normal;
+                            win.Activate();
+                            WizardSpotlight.ShowAside(win, tour(win), () =>
+                            {
+                                try
+                                {
+                                    if (!win.IsVisible) return;
+                                    if (mine) win.Close();
+                                    else leftOpen?.Invoke(win);
+                                }
+                                catch (Exception swallowed) { Log.Swallow(swallowed); }
+                            }, thenNext: true);
+                        }
+                        catch (Exception swallowed) { Log.Swallow(swallowed); }
+                    }), System.Windows.Threading.DispatcherPriority.Loaded);
+                    if (win.IsLoaded) start();
+                    else
+                    {
+                        RoutedEventHandler once = null;
+                        once = (s, e) => { win.Loaded -= once; start(); };
+                        win.Loaded += once;
+                    }
+                },
+            });
+        }
+
+        private static FrameworkElement PopupOf(MenuItem it)
+            => (it?.Template?.FindName("PART_Popup", it) as System.Windows.Controls.Primitives.Popup)?.Child as FrameworkElement;
+
+        // HELP > SUPPORT, AND THE MAIL WINDOW ITSELF (his request, 2026-12-09): after the Help menu, the
+        // tour opens Support to show where mail to the developers is sent from, then opens the mail
+        // window so he sees it. Opened here without blocking (the menu's own item opens it as a dialog),
+        // so the bubble's buttons still work; closed when the tour moves on, unless he started writing.
+        private void AddSupportParts(List<WizardSpotlight.Part> parts, MenuItem help)
+        {
+            parts.Add(new WizardSpotlight.Part("Help > Support: Send mail to the developers. Write to us about anything, "
+                + "in any language, and add pictures. The error log goes with it, to help us find a fault.", help)
+            {
+                Enter = () =>
+                {
+                    CloseAllMenus();
+                    Action open = () =>
+                    {
+                        help.IsSubmenuOpen = true;
+                        // The Support item exists on the screen only once the Help menu has opened.
+                        Dispatcher.BeginInvoke(new Action(() =>
+                        {
+                            try { if (help.IsSubmenuOpen) SupportMenuItem.IsSubmenuOpen = true; }
+                            catch (Exception swallowed) { Log.Swallow(swallowed); }
+                        }), System.Windows.Threading.DispatcherPriority.Loaded);
+                    };
+                    open();
+                    _tourReopen = open;
+                },
+                Above = () => PopupOf(help),
+                Above2 = () => PopupOf(SupportMenuItem),
+            });
+            // THE BUBBLE IS ON THE MAIL WINDOW (his report, 2026-12-09: the window covered the main one,
+            // bubble and all, and there was no way on). This part only opens it; the bubble goes to the
+            // mail window as a side trip, and its I did / Skip close it (if empty) and the tour goes on.
+            parts.Add(new WizardSpotlight.Part("The mail window opens.", help)
+            {
+                Enter = () =>
+                {
+                    CloseAllMenus();
+                    string from = (TB_MyCallsign?.Text ?? string.Empty).Trim();
+                    var mail = new SupportMailWindow(from) { Owner = this };
+                    _wizardMail = mail;
+                    mail.Closed += (s, e) =>
+                    {
+                        if (_wizardMail == mail) _wizardMail = null;
+                        WizardSpotlight.EndIfOn(mail);   // closed with Cancel or X: the tour goes on all the same
+                    };
+                    RoutedEventHandler once = null;
+                    once = (s, e) =>
+                    {
+                        mail.Loaded -= once;
+                        mail.Dispatcher.BeginInvoke(new Action(() =>
+                        {
+                            try
+                            {
+                                if (!mail.IsVisible) return;
+                                WizardSpotlight.ShowAside(mail,
+                                    new WizardSpotlight.Part("This is the mail window. Write your message, add pictures "
+                                        + "if you like, and press Send.\nNothing is sent until you press Send.",
+                                        mail.TB_Subject, mail.TB_Body),
+                                    CloseAllMenus, thenNext: true);
+                            }
+                            catch (Exception swallowed) { Log.Swallow(swallowed); }
+                        }), System.Windows.Threading.DispatcherPriority.Loaded);
+                    };
+                    mail.Loaded += once;
+                    mail.Show();
+                },
+                Above = () => _wizardMail,
+            });
+        }
+
+        private Action _tourReopen;        // opens the menu of the menu-tour part shown (see TourMenus)
+        // Menu items with their own guided part in the menu tour, and that part's place in it.
+        private readonly Dictionary<MenuItem, int> _tourGuided = new Dictionary<MenuItem, int>();
+        private HashSet<Window> _windowsAtMenuOpen;   // the windows open when a toured menu opened
+        private int _tourItemClickedAt = int.MinValue / 2;   // when an item in a toured menu was last clicked
+        private bool _tourReopenHooked;
+
+        private void CloseAllMenus()
+        {
+            _tourReopen = null;
+            try
+            {
+                // The tour's mail window goes - unless he has started writing in it: that is his mail now.
+                if (_wizardMail != null && string.IsNullOrWhiteSpace(_wizardMail.TB_Body.Text)
+                    && string.IsNullOrWhiteSpace(_wizardMail.TB_Subject.Text))
+                {
+                    var m = _wizardMail;
+                    _wizardMail = null;
+                    m.Close();
+                    Activate();
+                }
+                if (_wizardOpenedChannels)
+                {
+                    _wizardOpenedChannels = false;
+                    _channelsWindow?.Close();
+                    Activate();
+                }
+                var menu = (ViewLogsMenuItem.Parent as FrameworkElement)?.Parent as Menu;
+                if (menu == null) return;
+                foreach (var m in menu.Items.OfType<MenuItem>()) m.IsSubmenuOpen = false;
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
         }
 
         // ── FIRST START OF A BRAND-NEW INSTALL ──
@@ -921,6 +1388,10 @@ namespace HolyLogger
             // Text that depends on how things stand NOW (e.g. the lock open or closed). Read each time
             // the part is shown, and again on Refresh().
             public Func<string> SayNow;
+            // Something drawn above the window while the part is shown (a menu opened by Enter): the
+            // bubble keeps clear of it, as it does of the windows above.
+            public Func<FrameworkElement> Above;
+            public Func<FrameworkElement> Above2;   // a second one (a submenu beside its menu): kept clear of both
             public Part(Func<string> sayNow, params FrameworkElement[] targets) { SayNow = sayNow; Targets = targets; }
             public Part(string say, params FrameworkElement[] targets) { Say = say; Targets = targets; }
         }
@@ -930,10 +1401,16 @@ namespace HolyLogger
         private readonly Part[] _parts;
         private Action _lost;
         private Action _advance;   // on to the next part, or the end of the tour
+        private Action _skipAll;   // the end of the tour at once
+        private Action _done;      // kept so a side trip (ShowAside) can bring this tour back
+        private bool _pastCapturePending;   // ClickPastCapture is handling the click: the button's Click is not
+        private bool _moving;      // between GoTo and the part being shown
         private int _index;
         private FrameworkElement[] _targets;
         private readonly System.Windows.Media.VisualCollection _kids;
         private readonly Border _frame, _bubble;
+        private Button _skipBtn, _okBtn, _backBtn;
+        private Window _host;
         private readonly TextBlock _text, _count;
         private Rect _hole = Rect.Empty;
 
@@ -943,17 +1420,97 @@ namespace HolyLogger
         }
 
         // lost: called if the spotlight goes away by itself (its boxes left the screen) - not by Skip / I did.
-        internal static void Show(Window win, Part[] parts, Action done = null, Action lost = null)
+        // Set just before a tour is opened from a sub-step in the wizard's list: the next tour shown starts
+        // at that part. Used once, then back to 0.
+        internal static int NextStart;
+
+        internal static void Show(Window win, Part[] parts, Action done = null, Action lost = null, int start = 0)
         {
+            if (NextStart > 0) { start = NextStart; NextStart = 0; }
             Remove();
             if (win == null || parts == null || parts.Length == 0) return;
             var root = win.Content as FrameworkElement;
             if (root == null) return;
             var layer = System.Windows.Documents.AdornerLayer.GetAdornerLayer(root);
             if (layer == null) return;
-            _current = new WizardSpotlight(root, parts, done) { _lost = lost };
+            _current = new WizardSpotlight(root, parts, done) { _lost = lost, _host = win, _done = done };
             layer.Add(_current);
-            _current.GoTo(0);
+            // AN OPEN MENU TAKES THE MOUSE: the first click anywhere else only closes it. A click on
+            // Skip / I did while the tour has a menu open must still do its job, with one click.
+            Mouse.AddPreviewMouseDownOutsideCapturedElementHandler(win, _current.ClickPastCapture);
+            _current.GoTo(Math.Max(0, Math.Min(start, parts.Length - 1)));
+        }
+
+        // A SIDE TRIP (his report, 2026-12-09: the "Sounds" link in Cluster Settings, pressed during the
+        // tour, opened Options > General and showed nothing). One part in another window; when it is
+        // done - I did, Skip, or gone - "after" runs, and a tour that was running goes on where it was.
+        // thenNext: the tour goes on at the part AFTER the one it was on (that part opened the window).
+        internal static void ShowAside(Window win, Part part, Action after, bool thenNext = false)
+            => ShowAside(win, new[] { part }, after, thenNext);
+
+        internal static void ShowAside(Window win, Part[] parts, Action after, bool thenNext = false)
+        {
+            var prev = _current;
+            Window pWin = prev?._host;
+            Part[] pParts = prev?._parts;
+            int pIndex = prev?._index ?? 0;
+            Action pDone = prev?._done, pLost = prev?._lost;
+            Action back = () =>
+            {
+                try { after?.Invoke(); }
+                catch (Exception swallowed) { Log.Swallow(swallowed); }
+                if (pParts == null || pWin == null || !pWin.IsVisible) return;
+                int at = thenNext ? pIndex + 1 : pIndex;
+                pWin.Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    try
+                    {
+                        pWin.Activate();
+                        if (at >= pParts.Length) pDone?.Invoke();   // it was the last part: the tour is over
+                        else Show(pWin, pParts, pDone, pLost, at);
+                    }
+                    catch (Exception swallowed) { Log.Swallow(swallowed); }
+                }), System.Windows.Threading.DispatcherPriority.Loaded);
+            };
+            Show(win, parts, back, back);
+        }
+
+        internal static bool Running => _current != null;
+
+        // Straight to another part of the tour shown (a guided menu item was clicked).
+        internal static void JumpTo(int index)
+        {
+            var c = _current;
+            if (c == null || c._parts == null || index < 0 || index >= c._parts.Length) return;
+            c.GoTo(index);
+        }
+
+        // Something above the window has changed (a menu opened again): place the bubble again, now
+        // and a little later, once the menu is on the screen.
+        internal static void PlaceAgain()
+        {
+            var c = _current;
+            if (c == null) return;
+            int at = c._index;
+            foreach (int ms in new[] { 0, 120, 300, 600 })
+            {
+                var t = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(ms) };
+                t.Tick += (s, e) =>
+                {
+                    t.Stop();
+                    if (_current == c && c._index == at) { c.InvalidateMeasure(); c.InvalidateArrange(); }
+                };
+                t.Start();
+            }
+        }
+
+        // The window the spotlight is on was closed by hand: end this part as Skip would.
+        internal static void EndIfOn(Window win)
+        {
+            var c = _current;
+            if (c == null || c._host != win) return;
+            try { c._skipAll?.Invoke(); }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
         }
 
         private static string SayOf(Part part)
@@ -975,7 +1532,13 @@ namespace HolyLogger
 
         private void GoTo(int i)
         {
+            // MOVING: from here until the part is shown, the spotlight does not judge where its boxes
+            // are. Enter may force a layout pass before the new boxes are set (opening a menu does -
+            // its popup is laid out on the spot), and that pass used to find "no box on screen" and end
+            // the tour before it began (his report, 2026-12-09: "Show the Menus" did nothing).
+            _moving = true;
             _index = i;
+            _text.MaxWidth = BubbleTextWidth;   // a part may have widened it to find room (ArrangeOverride)
             var part = _parts[i];
             try { part.Enter?.Invoke(); }
             catch (Exception swallowed) { Log.Swallow(swallowed); }
@@ -983,6 +1546,7 @@ namespace HolyLogger
             _text.Text = SayOf(part);
             _count.Text = (i + 1) + " of " + _parts.Length;
             _count.Visibility = _parts.Length > 1 ? Visibility.Visible : Visibility.Collapsed;
+            if (_backBtn != null) _backBtn.Visibility = i > 0 ? Visibility.Visible : Visibility.Collapsed;
             _hole = Rect.Empty;
 
             // SCROLL FIRST, SHOW AFTER (his rule, 2026-12-09). The spotlight is hidden while the page
@@ -994,6 +1558,7 @@ namespace HolyLogger
             Dispatcher.BeginInvoke(new Action(() =>
             {
                 if (_current != this) return;
+                _moving = false;
                 ScrollIntoView();
                 try { ((FrameworkElement)AdornedElement).UpdateLayout(); }
                 catch (Exception swallowed) { Log.Swallow(swallowed); }
@@ -1006,7 +1571,80 @@ namespace HolyLogger
                 InvalidateArrange();
                 InvalidateVisual();
                 Visibility = Visibility.Visible;
+                // A menu opened by Enter is laid out a moment later: place the bubble again then.
+                // And again a little later (his report, 2026-12-09: the Tools menu covered the bubble) -
+                // a menu opened by "I did" may only be on the screen after its opening has run.
+                if (part.Above != null)
+                {
+                    Dispatcher.BeginInvoke(new Action(() => { if (_current == this) InvalidateArrange(); }),
+                        System.Windows.Threading.DispatcherPriority.ContextIdle);
+                    foreach (int ms in new[] { 120, 300, 600 })
+                    {
+                        var again = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(ms) };
+                        again.Tick += (s2, e2) =>
+                        {
+                            again.Stop();
+                            if (_current == this && _index == i) { InvalidateMeasure(); InvalidateArrange(); }
+                        };
+                        again.Start();
+                    }
+                }
             }), System.Windows.Threading.DispatcherPriority.Loaded);
+        }
+
+        // To the part before. A part with nothing to show is passed over going back, too.
+        private void GoBack()
+        {
+            for (int j = _index - 1; j >= 0; j--)
+            {
+                var t = (_parts[j].Targets ?? new FrameworkElement[0]).Where(x => x != null);
+                if (_parts[j].Enter != null || t.Any(x => x.IsVisible)) { GoTo(j); return; }
+            }
+        }
+
+        private void ClickPastCapture(object sender, MouseButtonEventArgs e)
+        {
+            try
+            {
+                if (_current != this || Visibility != Visibility.Visible) return;
+                foreach (var b in new[] { _skipBtn, _okBtn, _backBtn })
+                {
+                    if (b == null || !b.IsVisible) continue;
+                    Point p = e.GetPosition(b);
+                    if (p.X >= 0 && p.Y >= 0 && p.X <= b.ActualWidth && p.Y <= b.ActualHeight)
+                    {
+                        var which = b;
+                        // ONE CLICK, ONE STEP (his report, 2026-12-09: View was jumped over). The button's
+                        // own Click can still come on the release; while this one waits, that Click is ignored.
+                        _pastCapturePending = true;
+                        Action act = () =>
+                        {
+                            if (_current != this) return;
+                            if (which == _backBtn) GoBack();
+                            else if (which == _skipBtn) _skipAll?.Invoke();
+                            else _advance?.Invoke();
+                        };
+                        // ONLY ONCE THE BUTTON IS LET GO (his report, 2026-12-09: View and Tools never
+                        // showed their items). The next part opens the next menu; opened while the mouse
+                        // button was still down, the release that followed - outside that menu - closed it
+                        // again at once. So wait for the release, then move on.
+                        var wait = new System.Windows.Threading.DispatcherTimer(System.Windows.Threading.DispatcherPriority.Input)
+                        { Interval = TimeSpan.FromMilliseconds(30) };
+                        int tries = 0;
+                        wait.Tick += (s2, e2) =>
+                        {
+                            if (Mouse.LeftButton == MouseButtonState.Pressed && ++tries < 100) return;   // 3 s at most
+                            wait.Stop();
+                            Dispatcher.BeginInvoke(new Action(() => _pastCapturePending = false),
+                                                   System.Windows.Threading.DispatcherPriority.ContextIdle);
+                            Dispatcher.BeginInvoke(act, System.Windows.Threading.DispatcherPriority.Background);
+                        };
+                        wait.Start();
+                        return;
+                    }
+                }
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
         }
 
         // THE WHOLE LIT PART ON THE SCREEN (his report, 2026-12-09: QRZ's "On exit" box was lit below
@@ -1049,6 +1687,7 @@ namespace HolyLogger
             try
             {
                 ((FrameworkElement)c.AdornedElement).LayoutUpdated -= c.Follow;
+                if (c._host != null) Mouse.RemovePreviewMouseDownOutsideCapturedElementHandler(c._host, c.ClickPastCapture);
                 System.Windows.Documents.AdornerLayer.GetAdornerLayer(c.AdornedElement)?.Remove(c);
             }
             catch (Exception swallowed) { Log.Swallow(swallowed); }
@@ -1091,7 +1730,7 @@ namespace HolyLogger
                 FontWeight = FontWeights.Bold,
                 Foreground = System.Windows.Media.Brushes.White,
                 TextWrapping = TextWrapping.Wrap,
-                MaxWidth = 360,
+                MaxWidth = BubbleTextWidth,
             };
             // "I did" and "Skip" (his request, 2026-12-09) do the same thing - on to the next part,
             // and after the last one the settings window closes and the wizard moves on - and say
@@ -1103,16 +1742,34 @@ namespace HolyLogger
                 try { done?.Invoke(); }
                 catch (Exception swallowed) { Log.Swallow(swallowed); }
             };
+            // SKIP LEAVES THE WHOLE TOUR (his rule, 2026-12-09): straight back to the wizard's window,
+            // on its next step - the rest of this page is not wanted. "I did" goes part by part.
+            _skipAll = () =>
+            {
+                Remove();
+                try { done?.Invoke(); }
+                catch (Exception swallowed) { Log.Swallow(swallowed); }
+            };
             RoutedEventHandler finish = (s, e) => _advance();
             var skip = new Button { Content = "Skip", FontSize = 16, MinWidth = 90, Height = 32 };
-            skip.Click += finish;
+            _skipBtn = skip;
+            skip.Click += (s, e) => { if (!_pastCapturePending) _skipAll(); };
             var ok = new Button { Content = "I did", FontSize = 16, FontWeight = FontWeights.Bold, MinWidth = 90, Height = 32,
                                   Margin = new Thickness(10, 0, 0, 0) };
-            ok.Click += finish;
-            var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right,
-                                           Margin = new Thickness(0, 12, 0, 0) };
-            buttons.Children.Add(skip);
+            _okBtn = ok;
+            ok.Click += (s, e) => { if (!_pastCapturePending) finish(s, e); };
+            // BACK (his request, 2026-12-09): to the part before, on the left, away from the two that
+            // go forward. Not there on the first part, which has nothing before it.
+            var back = new Button { Content = "Back", FontSize = 16, MinWidth = 90, Height = 32, Margin = new Thickness(0, 0, 10, 0) };
+            _backBtn = back;
+            back.Click += (s, e) => { if (!_pastCapturePending) GoBack(); };
+            var buttons = new DockPanel { LastChildFill = false, Margin = new Thickness(0, 12, 0, 0) };
+            DockPanel.SetDock(back, Dock.Left);
+            DockPanel.SetDock(ok, Dock.Right);
+            DockPanel.SetDock(skip, Dock.Right);
+            buttons.Children.Add(back);
             buttons.Children.Add(ok);
+            buttons.Children.Add(skip);
             var stack = new StackPanel();
             stack.Children.Add(_count);
             stack.Children.Add(_text);
@@ -1135,6 +1792,7 @@ namespace HolyLogger
         // page is picked.
         private void Follow(object sender, EventArgs e)
         {
+            if (_moving) return;
             Rect r = Rect.Empty;
             foreach (var t in _targets)
             {
@@ -1207,34 +1865,77 @@ namespace HolyLogger
                 var r = new Rect(px, py, b.Width, b.Height);
                 if (!r.IntersectsWith(_hole) && !above.Exists(a => a.IntersectsWith(r))) { x = px; y = py; found = true; break; }
             }
-            if (!found && above.Count > 0)
+            // Every place that lines the bubble up with the lit box, the window's edges or an obstacle's
+            // edge; the one clear of the obstacles that is nearest the lit box.
+            bool Search(System.Collections.Generic.List<Rect> obstacles, double g = gap)
             {
-                // None of the four plain places is clear of the map (his report, 2026-12-09: below the
-                // Holyland box the bubble still ran under the map). Try every place that lines the
-                // bubble up with the lit box, the window's edges or the map's edge, and take the one
-                // clear of both that is nearest the lit box.
-                var xs = new System.Collections.Generic.List<double> { _hole.Right + gap, _hole.Left, _hole.Right - b.Width,
-                    _hole.Left - gap - b.Width, edge, area.Width - b.Width - edge };
-                var ys = new System.Collections.Generic.List<double> { _hole.Top, _hole.Bottom + gap, _hole.Top - gap - b.Height,
+                var xs = new System.Collections.Generic.List<double> { _hole.Right + g, _hole.Left, _hole.Right - b.Width,
+                    _hole.Left - g - b.Width, edge, area.Width - b.Width - edge };
+                var ys = new System.Collections.Generic.List<double> { _hole.Top, _hole.Bottom + g, _hole.Top - g - b.Height,
                     _hole.Bottom - b.Height, edge, area.Height - b.Height - edge };
-                foreach (var a in above)
+                foreach (var a in obstacles)
                 {
-                    xs.Add(a.Left - gap - b.Width); xs.Add(a.Right + gap);
-                    ys.Add(a.Top - gap - b.Height); ys.Add(a.Bottom + gap);
+                    xs.Add(a.Left - g - b.Width); xs.Add(a.Right + g);
+                    ys.Add(a.Top - g - b.Height); ys.Add(a.Bottom + g);
                 }
                 double best = double.MaxValue;
+                bool ok = false;
                 foreach (double cx in xs)
                     foreach (double cy in ys)
                     {
                         double px = Math.Max(edge, Math.Min(cx, area.Width - b.Width - edge));
                         double py = Math.Max(edge, Math.Min(cy, area.Height - b.Height - edge));
                         var r = new Rect(px, py, b.Width, b.Height);
-                        if (r.IntersectsWith(_hole) || above.Exists(a => a.IntersectsWith(r))) continue;
+                        if (r.IntersectsWith(_hole) || obstacles.Exists(a => a.IntersectsWith(r))) continue;
                         double dx = Math.Max(0, Math.Max(_hole.Left - r.Right, r.Left - _hole.Right));
                         double dy = Math.Max(0, Math.Max(_hole.Top - r.Bottom, r.Top - _hole.Bottom));
                         double d = dx * dx + dy * dy;
-                        if (d < best) { best = d; x = px; y = py; found = true; }
+                        if (d < best) { best = d; x = px; y = py; ok = true; }
                     }
+                return ok;
+            }
+            // None of the four plain places is clear (his report, 2026-12-09: below the Holyland box the
+            // bubble still ran under the map): search every place clear of all of them.
+            if (!found && above.Count > 0) found = Search(above);
+            // A WIDER, SHORTER BUBBLE (his report, 2026-12-09: in a 1031 x 706 window the Tools menu took
+            // the left, the map the right, and below the map was 556 wide but only 256 high - the 387 x 285
+            // bubble fitted nowhere). Its text is allowed wider, which makes it fewer lines, and the
+            // search runs again. Back to the usual width on the next part (GoTo).
+            if (!found && above.Count > 0 && _text.MaxWidth < 480)
+            {
+                double usual = _text.MaxWidth;
+                // Closer to the windows too: 2 more than their shadows (each obstacle is already 10 larger).
+                foreach (double wide in new[] { 480.0, 520.0 })
+                {
+                    _text.MaxWidth = wide;
+                    RemeasureBubble();
+                    b = _bubble.DesiredSize;
+                    if (Search(above) || Search(above, 2)) { found = true; break; }
+                }
+                if (!found)
+                {
+                    _text.MaxWidth = usual;
+                    RemeasureBubble();
+                    b = _bubble.DesiredSize;
+                }
+            }
+            // STILL NONE (his report, 2026-12-09: the Tools menu covered the bubble - between the open
+            // menu and the map there was no room): keep clear of the part's own box at least - an open
+            // menu is what the bubble talks about - and let a window above cover it if it must.
+            if (!found)
+            {
+                Rect own = PartAboveRect();
+                if (!own.IsEmpty)
+                {
+                    found = Search(new System.Collections.Generic.List<Rect> { own });
+                    if (_loggedPlacement != _index)
+                    {
+                        _loggedPlacement = _index;
+                        Log.Warn("Setup Wizard bubble: no place clear of every window above; area " + area + ", lit " + _hole
+                                 + ", bubble " + b + ", above [" + string.Join(" | ", above) + "], own " + own
+                                 + (found ? ", placed at " + x + "," + y : ", NO place clear of the open menu"));
+                    }
+                }
             }
             if (!found)   // nothing clear of the windows above: at least never on the lit box
                 foreach (var p in spots)
@@ -1272,8 +1973,52 @@ namespace HolyLogger
                 }
             }
             catch (Exception ex) { Log.Swallow(ex); }
+            // The part's own box after the windows, and on its own: one window that fails above must
+            // not lose it.
+            Rect own = PartAboveRect();
+            if (!own.IsEmpty) list.Add(own);
             return list;
         }
+
+        // The part's Above box (an open menu, the window a part opened), in this layer's units; Empty if
+        // none. With an Above2 (a submenu beside its menu), the box round both.
+        private Rect PartAboveRect()
+        {
+            var part = _parts != null && _index < _parts.Length ? _parts[_index] : null;
+            Rect r1 = RectOf(part?.Above), r2 = RectOf(part?.Above2);
+            if (r1.IsEmpty) return r2;
+            if (!r2.IsEmpty) r1.Union(r2);
+            return r1;
+        }
+
+        private Rect RectOf(Func<FrameworkElement> get)
+        {
+            try
+            {
+                var el = get?.Invoke();
+                if (el != null && el.IsVisible && PresentationSource.FromVisual(el) != null)
+                {
+                    Point a = AdornedElement.PointFromScreen(el.PointToScreen(new Point(0, 0)));
+                    Point z = AdornedElement.PointFromScreen(el.PointToScreen(new Point(el.ActualWidth, el.ActualHeight)));
+                    var r = new Rect(a, z);
+                    r.Inflate(10, 10);
+                    return r;
+                }
+            }
+            catch (Exception ex) { Log.Swallow(ex); }
+            return Rect.Empty;
+        }
+        // A new text width reaches the bubble's size only if every box from the text up is measured
+        // again: WPF skips a parent that was not itself marked, and kept the old size.
+        private void RemeasureBubble()
+        {
+            for (System.Windows.DependencyObject d = _text; d != null && d != this; d = System.Windows.Media.VisualTreeHelper.GetParent(d))
+                (d as UIElement)?.InvalidateMeasure();
+            _bubble.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        }
+
+        private int _loggedPlacement = -1;
+        private const double BubbleTextWidth = 360;   // the bubble's usual text width   // the part whose hard placement was written to the log
 
         protected override void OnRender(System.Windows.Media.DrawingContext dc)
         {
@@ -1281,7 +2026,8 @@ namespace HolyLogger
             var all = new System.Windows.Media.RectangleGeometry(new Rect(AdornedElement.RenderSize));
             var hole = new System.Windows.Media.RectangleGeometry(_hole, 8, 8);
             var dim = new System.Windows.Media.CombinedGeometry(System.Windows.Media.GeometryCombineMode.Exclude, all, hole);
-            dc.DrawGeometry(new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromArgb(0xA0, 0, 0, 0)), null, dim);
+            // Lighter since 2026-12-09 (his request: the rest of the window was too dark) - 0x60 is about 38%, was 0xA0 (63%).
+            dc.DrawGeometry(new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromArgb(0x60, 0, 0, 0)), null, dim);
         }
     }
 
@@ -1293,12 +2039,16 @@ namespace HolyLogger
         private int _step;
         private readonly TextBlock _counter, _title, _text;
         private readonly WrapPanel _actions;
-        private readonly Button _back, _next;
+        private readonly ListBox _list;   // every step, always in view: a click goes straight to it
+        private readonly Button _back, _next;   // kept beside the list (his request, 2026-12-09)
 
         private class Step
         {
             public string Title, Text;
             public (string Label, Action Open)[] Buttons;
+            // The parts of the step's tour, in the tour's order (his request, 2026-12-10): listed under
+            // the step, and a click starts the tour at that part. KEEP IN STEP with the tour's parts.
+            public string[] Subs;
         }
 
         private readonly Step[] _steps;
@@ -1307,10 +2057,11 @@ namespace HolyLogger
         {
             _main = main;
             Title = "Setup Wizard";
-            Width = 620;
-            Height = 400;
-            MinWidth = 520;
-            MinHeight = 360;
+            // Room for the list of all 16 steps beside the step itself (his request, 2026-12-09).
+            Width = 900;
+            Height = 700;
+            MinWidth = 820;
+            MinHeight = 680;
             FontSize = 16;
             ShowInTaskbar = false;
             WindowStartupLocation = WindowStartupLocation.CenterOwner;
@@ -1324,7 +2075,7 @@ namespace HolyLogger
                     Text = "This wizard takes you through the settings HolyLogger needs.\n\n"
                          + "Each step has a button that opens the right settings window, with the place to set lit up. "
                          + "Set it, then press I did.\n\n"
-                         + "Every step can be skipped with Next.",
+                         + "All the steps are in the list on the left. Click any step to go to it.",
                     Buttons = new (string, Action)[0]
                 },
                 // THE STEPS FOLLOW THE OPTIONS WINDOW'S LEFT BAR, top to bottom (his request, 2026-12-09),
@@ -1334,6 +2085,7 @@ namespace HolyLogger
                 new Step
                 {
                     Title = "General",
+                    Subs = new[] { "Filter QSOs table", "Upload to IARC", "Heartbeat", "Validate HAM frequency", "Omni-Rig CAT", "CW Mode", "CW via", "CW Decoder", "Input Device", "UDP Ports Manager", "ADIF Monitor Manager", "Audio Alerts", "RTTY sending" },
                     Text = "Your radio, CW, the CW decoder, RTTY, other programs and alert sounds.",
                     // No OmniRig button here (his rule, 2026-12-09): OmniRig has its own Tools menu item,
                     // and it is guided when the Tools menu is.
@@ -1347,15 +2099,14 @@ namespace HolyLogger
                                 new WizardSpotlight.Part("Filter QSOs table by DX callsign: while you type a callsign, "
                                     + "the QSOs table shows only your QSOs with that station.",
                                     g.CBX_IsFilterGrid),
-                                new WizardSpotlight.Part("Allow automatic upload during special events: in a special event, "
-                                    + "each QSO you log is uploaded at once to the event's log.",
+                                // Verified in the code: the upload runs only while IARC has switched it on
+                                // (the LiveLog flag read at start, checkForAutoUpload) - during its events.
+                                new WizardSpotlight.Part("Allow automatic upload to IARC: during an IARC event, when IARC "
+                                    + "turns it on, each QSO you log is sent to IARC at once.\nAt other times nothing is sent.",
                                     g.CBX_IsAllowLiveLog),
                                 new WizardSpotlight.Part("Send heartbeat to HolyLogger On The Air: tick it to be shown there "
                                     + "with your frequency and mode.",
                                     g.CBX_ShowOnTheAir),
-                                new WizardSpotlight.Part("Verbose callsign sync log: a longer log file when the callsign list is updated.\n"
-                                    + "Leave it off unless you are asked for it.",
-                                    g.CBX_CallsignSyncVerboseLog),
                                 new WizardSpotlight.Part("Validate for HAM frequency: on Add (F1), a warning when the frequency "
                                     + "is not in a ham band. You can still save.",
                                     g.CBX_ValidateHamFrequency),
@@ -1392,7 +2143,8 @@ namespace HolyLogger
                 new Step
                 {
                     Title = "User Interface",
-                    Text = "What the main window shows, what Enter does, the map, the cluster, and which windows stay on top.",
+                    Subs = new[] { "What the main window shows", "Lock My Callsign", "Highlight last QSO", "CW keyer on CW", "Suggest list lines", "Map Auto Fit and distance", "The Enter key", "Log table rows", "Mark LoTW users", "Picture box", "Map", "Cluster", "Control Panel" },
+                    Text = "What the main window shows, what Enter does, the map and the cluster.",
                     Buttons = new (string, Action)[] { ("Open User Interface Settings", () => _main.OpenOptionsTour(o => o.UlItem, o =>
                     {
                         var u = o.UserInterfaceControlInstance;
@@ -1410,17 +2162,20 @@ namespace HolyLogger
                             new WizardSpotlight.Part("Show CW keyer when the radio goes into CW.\n"
                                 + "Unticked, the keyer opens only with Ctrl+K or from the View menu.",
                                 u.CBX_OpenCwKeyerOnCw),
-                            new WizardSpotlight.Part("How many callsigns the autocomplete list shows while you type.",
+                            new WizardSpotlight.Part("Suggest: how many callsigns the Suggest list shows while you type a callsign.",
                                 u.LBL_SuggestRows, u.CB_CallsignSuggestionRows),
                             new WizardSpotlight.Part("How much Auto Fit enlarges the map around the stations, "
                                 + "and kilometres or miles for the distance to a DX station.",
                                 u.LBL_MapAutoFit, u.CB_MapAutoFitMargin, u.LBL_MapAutoFitPct, u.LBL_DistanceUnit, u.CB_MapDistanceUnit),
                             new WizardSpotlight.Part("What the Enter key does in the main window: nothing, or add the QSO.",
                                 u.groupBox),
-                            new WizardSpotlight.Part("Colors are set in View > Color Scheme > Customize Colors.",
-                                u.ColorThemeBox),
-                            new WizardSpotlight.Part("How many QSO rows the log table shows, and LoTW users marked in yellow.",
-                                MainWindow.GroupBoxOf(u.CB_LogTableRows)),
+                            // Two things in one frame, lit one at a time (his rule, 2026-12-09).
+                            new WizardSpotlight.Part("How many QSO rows the log table shows "
+                                + "when you pick View > Window Layout > Factory Layout.",
+                                u.CB_LogTableRows.Parent as FrameworkElement),
+                            new WizardSpotlight.Part("Mark LOTW User: the callsign of a station that uploads to LoTW "
+                                + "is tinted yellow, in the log table and in the Search window.",
+                                u.CBX_MarkLotwUsers, u.MarkLotwNote),
                             new WizardSpotlight.Part("What the picture box shows when the map is not pinned there: "
                                 + "nothing, a compass, the QRZ.com photo, or your own picture (Browse...).",
                                 MainWindow.GroupBoxOf(u.RB_MapDisplay_None)),
@@ -1431,15 +2186,13 @@ namespace HolyLogger
                                 MainWindow.GroupBoxOf(u.CBX_ClusterActive)),
                             new WizardSpotlight.Part("Show Control Panel: a small window with buttons to set the radio's bands and modes.",
                                 MainWindow.GroupBoxOf(u.CBX_ShowRadioControlPanel)),
-                            new WizardSpotlight.Part("Always on top: a ticked window stays above other programs, "
-                                + "not only above HolyLogger.",
-                                MainWindow.GroupBoxOf(u.CBX_TopMain)),
                         };
                     }, Done())) }
                 },
                 new Step
                 {
                     Title = "My Station",
+                    Subs = new[] { "Callsign, locator, square", "Address and club" },
                     Text = "Your callsign, grid locator and Holyland square, and your name, e-mail and address for contest logs.",
                     Buttons = new (string, Action)[] { ("Open Personal Info", () => _main.OpenOptionsTour(o => o.PersonalInfoItem, o =>
                     {
@@ -1457,6 +2210,7 @@ namespace HolyLogger
                 new Step
                 {
                     Title = "Main Window",
+                    Subs = new[] { "The lock key", "Station Callsign", "Operator Callsign", "My Locator", "Holyland square", "The lock key again" },
                     Text = "The station boxes at the top of the main window: the callsign you are on the air with, "
                          + "your own callsign, your locator and Holyland square.",
                     Buttons = new (string, Action)[] { ("Show Main Window", () =>
@@ -1466,10 +2220,23 @@ namespace HolyLogger
                         _main.TourStationBoxes(done, () => { if (!IsVisible) Show(); Activate(); });
                     }) }
                 },
+                new Step
+                {
+                    Title = "Main Window Menus",
+                    Subs = new[] { "File", "Log Manager", "View", "Tools", "Log Workshop", "Statistics", "Links", "My Favorite Channels", "Help", "Help > Support", "The mail window" },
+                    Text = "What is in each menu at the top of the main window.",
+                    Buttons = new (string, Action)[] { ("Show the Menus", () =>
+                    {
+                        var done = Done();
+                        Hide();
+                        _main.TourMenus(done, () => { if (!IsVisible) Show(); Activate(); });
+                    }) }
+                },
                 // ONE STEP PER LOGBOOK, so "I did" always has a next step to go to.
                 new Step
                 {
                     Title = "QRZ.com",
+                    Subs = new[] { "Login", "QRZ Logbook", "On exit" },
                     Text = "Your QRZ.com login, for callsign lookups and the QRZ logbook.\n\nNo QRZ.com account? Press Next.",
                     Buttons = new (string, Action)[] { ("Open QRZ Settings", () => _main.OpenOptionsTour(o => o.QRZItem, o =>
                     {
@@ -1491,6 +2258,7 @@ namespace HolyLogger
                 new Step
                 {
                     Title = "eQSL",
+                    Subs = new[] { "Login", "Upload each QSO", "On exit" },
                     Text = "Your eQSL.cc login.\n\nNo eQSL account? Press Next.",
                     Buttons = new (string, Action)[] { ("Open eQSL Settings", () => _main.OpenOptionsTour(o => o.EqslItem, o =>
                     {
@@ -1512,6 +2280,7 @@ namespace HolyLogger
                 new Step
                 {
                     Title = "Club Log",
+                    Subs = new[] { "Login", "Upload each QSO", "On exit" },
                     Text = "Your Club Log login.\n\nNo Club Log account? Press Next.",
                     Buttons = new (string, Action)[] { ("Open Club Log Settings", () => _main.OpenOptionsTour(o => o.ClublogItem, o =>
                     {
@@ -1531,6 +2300,7 @@ namespace HolyLogger
                 new Step
                 {
                     Title = "LoTW",
+                    Subs = new[] { "Login", "TQSL", "Test TQSL", "Station locations", "On exit" },
                     Text = "Your ARRL Logbook of the World (LoTW) details.\n\nNo LoTW account? Press Next.",
                     Buttons = new (string, Action)[] { ("Open LoTW Settings", () => _main.OpenOptionsTour(o => o.LotwItem, o =>
                     {
@@ -1559,21 +2329,15 @@ namespace HolyLogger
                 new Step
                 {
                     Title = "Import Settings",
-                    Text = "How QSOs from files and from other software are taken in.",
+                    Text = "How QSOs from other software are taken in.",
                     Buttons = new (string, Action)[] { ("Open Import Settings", () => _main.OpenOptionsTour(o => o.ImportItem, o =>
                     {
                         var i = o.ImportControlInstance;
                         return new[]
                         {
-                            new WizardSpotlight.Part("Allow WARC Bands: untick it, and QSOs on 30, 17, 12 and 6 m "
-                                + "in an imported file are refused.",
-                                i.CBX_IsParseWarc),
-                            new WizardSpotlight.Part("QSOs that come in by UDP from other software take the Operator "
-                                + "from your main window's Operator box.",
+                            new WizardSpotlight.Part("Tick it, and QSOs that come in by UDP from other software take "
+                                + "the Operator from your main window's Operator box.",
                                 i.CBX_IsOverrideOperator),
-                            new WizardSpotlight.Part("QSOs imported from a file take the Operator "
-                                + "from your main window's Operator box.",
-                                i.CBX_IsOverrideOperatorFromFile),
                         };
                     }, Done())) }
                 },
@@ -1597,6 +2361,7 @@ namespace HolyLogger
                 new Step
                 {
                     Title = "Radio Control Panel",
+                    Subs = new[] { "Regular folder", "WWFF folder", "COTA folder", "Split", "Spectrum width" },
                     Text = "The frequencies behind the panel's band buttons, the Split button, and your radio's scope width.",
                     Buttons = new (string, Action)[] { ("Open Radio Control Panel Settings", () => _main.OpenOptionsTour(o => o.RadioPanelItem, o =>
                     {
@@ -1624,6 +2389,7 @@ namespace HolyLogger
                 new Step
                 {
                     Title = "AI Service",
+                    Subs = new[] { "Choose the service", "Get an API key", "Save the API key" },
                     Text = "An AI service that helps you check your QSOs.\n\nNot wanted? Press Next.",
                     Buttons = new (string, Action)[] { ("Open AI Service Settings", () => _main.OpenOptionsTour(o => o.AiItem, o =>
                     {
@@ -1643,6 +2409,7 @@ namespace HolyLogger
                 new Step
                 {
                     Title = "Cluster",
+                    Subs = new[] { "LoTW users", "Auto fill DX callsign", "Plot spots on map", "Spot source", "Sound alerts" },
                     Text = "Which spots the cluster shows you: bands, modes and alerts.",
                     Buttons = new (string, Action)[] { ("Open Cluster Settings", () => _main.OpenClusterSettingsFromWizard(Done())) }
                 },
@@ -1654,11 +2421,46 @@ namespace HolyLogger
                 },
             };
 
-            var root = new Grid { Margin = new Thickness(24, 18, 24, 18) };
+            // THE LIST OF STEPS IS THE NAVIGATOR (his request, 2026-12-09): it replaces Back / Next. All
+            // the steps are in view on the left, and a click on one goes straight to it.
+            var outer = new Grid { Margin = new Thickness(18, 18, 24, 18) };
+            outer.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(340) });   // the longest sub-step name, whole
+            outer.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            outer.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+            outer.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+
+            // THE SUB-STEPS (his request, 2026-12-10): every step has its tour's parts listed under it,
+            // and a click on one opens the tour right there. Rebuilt by ShowStep (FillList).
+            _list = new ListBox { FontSize = 16, Margin = new Thickness(0, 0, 18, 0) };
+            ScrollViewer.SetHorizontalScrollBarVisibility(_list, ScrollBarVisibility.Disabled);
+            _list.SelectionChanged += (s, e) =>
+            {
+                if (_filling || !(_list.SelectedItem is ListBoxItem li) || !(li.Tag is int[] at)) return;
+                int step = at[0], sub = at[1];
+                if (sub < 0) { if (step != _step) ShowStep(step); return; }
+                if (step != _step) ShowStep(step);
+                // The selection goes back to the step, so the same sub-step can be clicked again.
+                Dispatcher.BeginInvoke(new Action(FillList), System.Windows.Threading.DispatcherPriority.Background);
+                // ONLY ONCE THE MOUSE BUTTON IS LET GO (his report, 2026-12-10: File from the list showed
+                // the bubble but no menu). The list selects on the press; a menu opened then was closed
+                // again by the release, in this window.
+                var wait = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(30) };
+                int tries = 0;
+                wait.Tick += (s2, e2) =>
+                {
+                    if (Mouse.LeftButton == MouseButtonState.Pressed && ++tries < 100) return;   // 3 s at most
+                    wait.Stop();
+                    StartTourAt(sub);
+                };
+                wait.Start();
+            };
+            Grid.SetColumn(_list, 0);
+            outer.Children.Add(_list);
+
+            var root = new Grid();
             root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-            root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
             _counter = new TextBlock { FontSize = 16, Opacity = 0.7 };
             Grid.SetRow(_counter, 0);
@@ -1677,6 +2479,8 @@ namespace HolyLogger
             var scroller = new ScrollViewer { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
             Grid.SetRow(scroller, 2);
             root.Children.Add(scroller);
+            Grid.SetColumn(root, 1);
+            outer.Children.Add(root);
 
             var nav = new DockPanel { Margin = new Thickness(0, 16, 0, 0), LastChildFill = false };
             var close = new Button { Content = "Close", MinWidth = 100, Height = 34, FontSize = 16, IsCancel = true };
@@ -1684,18 +2488,19 @@ namespace HolyLogger
             DockPanel.SetDock(close, Dock.Left);
             nav.Children.Add(close);
             _next = new Button { Content = "Next", MinWidth = 100, Height = 34, FontSize = 16, FontWeight = FontWeights.Bold,
-                                 Margin = new Thickness(8, 0, 0, 0), IsDefault = true };
+                                 IsDefault = true };
             _next.Click += (s, e) => { if (_step >= _steps.Length - 1) Close(); else ShowStep(_step + 1); };
             DockPanel.SetDock(_next, Dock.Right);
             nav.Children.Add(_next);
-            _back = new Button { Content = "Back", MinWidth = 100, Height = 34, FontSize = 16 };
+            _back = new Button { Content = "Back", MinWidth = 100, Height = 34, FontSize = 16, Margin = new Thickness(0, 0, 8, 0) };
             _back.Click += (s, e) => ShowStep(_step - 1);
             DockPanel.SetDock(_back, Dock.Right);
             nav.Children.Add(_back);
-            Grid.SetRow(nav, 3);
-            root.Children.Add(nav);
+            Grid.SetRow(nav, 1);
+            Grid.SetColumn(nav, 1);
+            outer.Children.Add(nav);
 
-            Content = root;
+            Content = outer;
             ShowStep(0);
 
             WindowBounds.Attach(this, "SetupWizard");
@@ -1714,6 +2519,60 @@ namespace HolyLogger
                 if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
                 Activate();
             };
+        }
+
+        private bool _filling;   // the list is being rebuilt: its selection changes are not clicks
+
+        private void FillList()
+        {
+            _filling = true;
+            try
+            {
+                _list.Items.Clear();
+                ListBoxItem current = null;
+                for (int i = 0; i < _steps.Length; i++)
+                {
+                    bool numbered = i > 0 && i < _steps.Length - 1;
+                    var li = new ListBoxItem
+                    {
+                        Content = numbered ? i + ".  " + _steps[i].Title : _steps[i].Title,
+                        Padding = new Thickness(8, 4, 8, 4),
+                        Tag = new[] { i, -1 },
+                        FontWeight = FontWeights.Bold,   // every main step bold (his request, 2026-12-10)
+                    };
+                    if (i == _step)
+                    {
+                        // The step shown stands out: in the accent colour.
+                        li.SetResourceReference(ForegroundProperty, "AccentBrush");
+                        current = li;
+                    }
+                    _list.Items.Add(li);
+                    var subs = _steps[i].Subs;
+                    // Every step's sub-steps, always (his choice, 2026-12-10: "keep all of them visible").
+                    if (subs == null || subs.Length < 2) continue;
+                    for (int k = 0; k < subs.Length; k++)
+                        _list.Items.Add(new ListBoxItem
+                        {
+                            Content = subs[k],
+                            Padding = new Thickness(64, 3, 8, 3),   // well to the right of its step (his request, 2026-12-10)
+                            Tag = new[] { i, k },
+                            ToolTip = "Start the tour here",
+                        });
+                }
+                _list.SelectedItem = current;
+                if (current != null) _list.ScrollIntoView(current);
+            }
+            finally { _filling = false; }
+        }
+
+        // A sub-step was clicked: the step's tour starts at that part.
+        private void StartTourAt(int sub)
+        {
+            var st = _steps[_step];
+            if (st.Buttons == null || st.Buttons.Length == 0) return;
+            WizardSpotlight.NextStart = sub;
+            try { st.Buttons[0].Open(); }
+            catch (Exception swallowed) { Log.Swallow(swallowed); WizardSpotlight.NextStart = 0; }
         }
 
         private void ShowStep(int step)
@@ -1738,6 +2597,7 @@ namespace HolyLogger
                 };
                 _actions.Children.Add(b);
             }
+            FillList();
             _back.Visibility = step == 0 ? Visibility.Hidden : Visibility.Visible;
             _next.Content = step == 0 ? "Start" : step == _steps.Length - 1 ? "Finish" : "Next";
         }

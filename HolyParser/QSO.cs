@@ -473,6 +473,20 @@ namespace HolyParser
             }
         }
 
+        private static readonly HashSet<string> AdifBands = new HashSet<string>
+        {
+            "2190M", "630M", "560M", "160M", "80M", "60M", "40M", "30M", "20M", "17M", "15M", "12M", "10M",
+            "8M", "6M", "5M", "4M", "2M", "1.25M", "70CM", "33CM", "23CM", "13CM", "9CM", "6CM", "3CM",
+            "1.25CM", "1.2CM", "6MM", "4MM", "2.5MM", "2MM", "1MM", "SUBMM",
+        };
+
+        // Only when IsAllowWARC is false - which the import no longer asks for (the "Allow WARC Bands" tick
+        // was removed 2026-12-09); kept as it was for any caller that still sets it.
+        private static readonly HashSet<string> OldNonWarcBands = new HashSet<string>
+        {
+            "13CM", "70CM", "2M", "10M", "15M", "20M", "40M", "80M", "160M",
+        };
+
         private bool IsValidBand()
         {
             if ((string.IsNullOrWhiteSpace(Band) || string.IsNullOrWhiteSpace(Band.ToLower().Replace("m", "")) || string.IsNullOrWhiteSpace(Band.ToLower().Replace("cm", ""))) && !string.IsNullOrWhiteSpace(Freq))
@@ -483,15 +497,14 @@ namespace HolyParser
             {
                 Freq = HolyLogParser.convertBandToFreq(Band);
             }
-            bool isValid = false;
-            if (IsAllowWARC)
-            {
-                isValid = !string.IsNullOrWhiteSpace(Band) && (Band.Contains("13CM") || Band.Contains("70CM") || Band.Contains("2M") || Band.Contains("6M") || Band.Contains("10M") || Band.Contains("12M") || Band.Contains("15M") || Band.Contains("17M") || Band.Contains("20M") || Band.Contains("30M") || Band.Contains("40M") || Band.Contains("80M") || Band.Contains("160M"));
-            }
-            else
-            {
-                isValid = !string.IsNullOrWhiteSpace(Band) && (Band.Contains("13CM") || Band.Contains("70CM") || Band.Contains("2M") || Band.Contains("10M") || Band.Contains("15M") || Band.Contains("20M") || Band.Contains("40M") || Band.Contains("80M") || Band.Contains("160M"));
-            }
+            // EVERY AMATEUR BAND, not thirteen of them (his request, 2026-12-09): a QSO on 60 m, 4 m or
+            // 23 cm in an imported file was refused as "Band is not valid". The list is the official ADIF
+            // Band enumeration (ADIF 3.1.6), plus 1.2CM, the name HolyLogger's own band table uses for
+            // 1.25 cm. Matched whole: the old Contains("2M") let any text holding "2M" through.
+            string band = (Band ?? string.Empty).Trim().ToUpperInvariant();
+            bool isValid = IsAllowWARC
+                ? AdifBands.Contains(band)
+                : OldNonWarcBands.Contains(band);
             if (!isValid)
             {
                 this.ERROR += "Band is not valid: " + Band + " - ";
