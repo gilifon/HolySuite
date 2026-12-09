@@ -432,11 +432,12 @@ namespace HolyLogger
         //          World Radio Friendship 111,174, Grid Squared 95,053, World Continents 90,277,
         //          30 Years of QRZ 80,985, Master of Radio Communications: Europe 62,891.
         //   ARRL - publishes no counts; DXCC and WAS are the ones named most popular (arrl.org/awards,
-        //          Wikipedia "Amateur radio operating award"), then DXCC Phone, CW and Digital.
+        //          Wikipedia "Amateur radio operating award"), then DXCC Phone, CW and Digital;
+        //          5-Band DXCC added at his request (2026-12-09).
         //   eQSL - publishes no counts: eDX100, eWAS, eWAC, eZ40 and eDX.
         private static readonly KeyValuePair<string, string[]>[] PopularCertIds =
         {
-            new KeyValuePair<string, string[]>("ARRL", new[] { "DXCC-MIXED", "WAS-MIXED", "DXCC-PHONE", "DXCC-CW", "DXCC-DIGITAL" }),
+            new KeyValuePair<string, string[]>("ARRL", new[] { "DXCC-MIXED", "WAS-MIXED", "DXCC-PHONE", "DXCC-CW", "DXCC-DIGITAL", "DXCC-5B" }),
             new KeyValuePair<string, string[]>("eQSL", new[] { "EQSL-EDX100", "EQSL-EWAS", "EQSL-EWAC", "EQSL-EZ40", "EQSL-EDX" }),
             new KeyValuePair<string, string[]>("QRZ", new[] { "QRZ-WRFA", "QRZ-GSA", "QRZ-WCA", "QRZ-QRZ30", "QRZ-MRCEU" }),
         };
