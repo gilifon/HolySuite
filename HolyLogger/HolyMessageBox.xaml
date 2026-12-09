@@ -95,6 +95,12 @@
                     MinWidth="110" Height="38" FontSize="17" Padding="14,0"
                     Margin="0,0,10,0" Visibility="Collapsed"
                     Click="ExtraBtn_Click"/>
+            <!-- A FOURTH ANSWER, the same way: shown only when a caller names it (the new-version
+                 question: Install / Show me what is new / Do not show again / Remind me later). -->
+            <Button x:Name="Extra2Btn"
+                    MinWidth="110" Height="38" FontSize="17" Padding="14,0"
+                    Margin="0,0,10,0" Visibility="Collapsed"
+                    Click="Extra2Btn_Click"/>
             <Button x:Name="NoBtn" Content="No"
                     MinWidth="110" Height="38" FontSize="17" Padding="14,0"
                     IsCancel="True"

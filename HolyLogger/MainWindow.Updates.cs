@@ -110,7 +110,63 @@ namespace HolyLogger
             catch (Exception swallowed) { Log.Swallow(swallowed); }
         }
 
+        // Help > Check for updates: he asked, so he is always answered - "up to date" and "could not
+        // check" included, and "Do not show again" does not apply.
         private async void UpdatesMenuItem_Click(object sender, RoutedEventArgs e)
+        {
+            await CheckForUpdates(automatic: false);
+        }
+
+        // THE CHECK THAT RUNS BY ITSELF: once at startup and then every hour while the program stays
+        // open (user, 2026-12-09) - a logger left running for days otherwise never hears of a release.
+        // It costs one tiny text file from GitHub, fetched off the UI thread.
+        //
+        // By itself it speaks ONLY when there is a new version. No internet, GitHub down, already up
+        // to date: silence, and the next hour tries again. A warning every hour about a check nobody
+        // asked for would be worse than the thing it reports.
+        private DispatcherTimer _updateCheckTimer;
+        private bool _updateCheckRunning;
+
+        private void StartAutomaticUpdateChecks()
+        {
+            if (_updateCheckTimer != null) return;
+
+            _updateCheckTimer = new DispatcherTimer(DispatcherPriority.ApplicationIdle)
+            {
+                Interval = TimeSpan.FromHours(1)
+            };
+            // The Options tick is read at every tick, not once here, so turning it on or off takes
+            // effect without a restart.
+            _updateCheckTimer.Tick += async (s, e) => await CheckForUpdates(automatic: true);
+            _updateCheckTimer.Start();
+
+            Dispatcher.BeginInvoke(new Action(async () => await CheckForUpdates(automatic: true)),
+                                   DispatcherPriority.ApplicationIdle);
+        }
+
+        private async Task CheckForUpdates(bool automatic)
+        {
+            if (automatic)
+            {
+                if (!Properties.Settings.Default.isAutoCheckUpdates) return;
+
+                // "Do not show again" - until the next install (ReleaseNotes.UpdateQuestionSilenced).
+                if (ReleaseNotes.UpdateQuestionSilenced) return;
+
+                // NOT ON TOP OF ANOTHER QUESTION. Another dialog is open - his, or this one still
+                // waiting from an hour ago. The next hour asks instead.
+                if (System.Windows.Interop.ComponentDispatcher.IsThreadModal) return;
+            }
+
+            // One at a time: the hourly check and a click on the menu must not both be asking.
+            if (_updateCheckRunning) return;
+            _updateCheckRunning = true;
+
+            try { await CheckForUpdatesCore(automatic); }
+            finally { _updateCheckRunning = false; }
+        }
+
+        private async Task CheckForUpdatesCore(bool automatic)
         {
             string tempPath = Path.GetTempPath();
             string filename = tempPath + @"\HolyLogger_x86.msi";
@@ -131,12 +187,15 @@ namespace HolyLogger
                 {
                     string baseRequest = "http://raw.githubusercontent.com/4Z1KD/HolyLogger/master/Version?v=" + DateTime.Now.Ticks;
                     // Off the UI thread. This is a menu item, but it also fires by itself at startup
-                    // when "check for updates automatically" is on.
+                    // and every hour when "check for updates automatically" is on.
                     var response = await Task.Run(() => client.GetAsync(baseRequest));
                     var responseFromServer = await response.Content.ReadAsStringAsync();
 
                     if (CompareVersions(CurrentVersion, responseFromServer))
                     {
+                        // A dialog may have opened while GitHub was answering.
+                        if (automatic && System.Windows.Interop.ComponentDispatcher.IsThreadModal) return;
+
                         // A SHORT QUESTION, AND THE NEWS BEHIND A BUTTON.
                         //
                         // The release notes used to be printed inside this question - everything
@@ -155,18 +214,18 @@ namespace HolyLogger
                         // screen in front of him.
                         string newVersion = (responseFromServer ?? "").Trim();
 
-                        string ask = "New version is"
+                        string ask = "New version"
                                    + (newVersion.Length > 0 ? " " + newVersion : "")
-                                   + ", would you like to upgrade?\n"
+                                   + " is available.\n"
                                    + "Your version is: " + (CurrentVersion ?? "").Trim() + ".";
 
                         // AND WHAT HAPPENS NEXT, SAID BEFORE IT HAPPENS.
                         //
-                        // Answering yes downloads the installer, starts it, and CLOSES HolyLogger -
+                        // Install downloads the installer, starts it, and CLOSES HolyLogger -
                         // and nothing brings it back afterwards. An operator who was not told that
                         // sees his logger vanish in the middle of the afternoon and is left wondering
                         // whether the update broke it.
-                        ask += "\n\nHolyLogger will close so that the update can install. "
+                        ask += "\n\nInstall: HolyLogger will close so that the update can install. "
                              + "It does NOT start again by itself — open it from your desktop or the "
                              + "Start menu once the update has finished.";
 
@@ -177,10 +236,17 @@ namespace HolyLogger
 
                         while (true)
                         {
+                            // THE ANSWERS (user, 2026-12-09): Install, Remind me later, Do not show again -
+                            // and the news, as before. "Remind me later" is the last button, so Esc
+                            // and the X mean it too: the next hourly check asks again. "Do not show
+                            // again" is offered only when the program asked by itself; a man who
+                            // pressed Help > Check for updates is not being shown anything unasked.
                             int answer = HolyMessageBox.ShowChoice(
-                                ask, "New updates are available", HolyMsgType.Info, this,
-                                "Yes", "Show me what is new", "No");
+                                ask, "New version available", HolyMsgType.Info, this,
+                                "Install", "Show me what is new", "Remind me later",
+                                extra2Text: automatic ? "Do not show again" : null);
 
+                            if (answer == 3) ReleaseNotes.SilenceUpdateQuestion();
                             if (answer != 2) { upgrade = answer == 1; break; }
 
                             if (notesFile == null) notesFile = await ReleaseNotes.FetchAsync() ?? string.Empty;
@@ -227,18 +293,17 @@ namespace HolyLogger
                     }
                     else
                     {
-                        if (NotifyVersionUpToDate)
+                        if (!automatic)
                         {
                             HolyMessageBox.ShowSuccess("Your version is up-to-date.", "HolyLogger", this);
                         }
-                        else
-                        {
-                            NotifyVersionUpToDate = true;
-                        }
                     }
                 }
-                catch (Exception)
+                catch (Exception ex)
                 {
+                    // By itself: silence, and the next hour tries again (see StartAutomaticUpdateChecks).
+                    if (automatic) { Log.Swallow(ex); return; }
+
                     HolyMessageBox.ShowWarning(
                         "HolyLogger could not check whether there is a new version.\n\n"
                         + "Nothing was installed — your HolyLogger is untouched.\n\n"

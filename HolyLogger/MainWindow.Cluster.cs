@@ -293,7 +293,6 @@ namespace HolyLogger
 
         private StickyWindow _stickyWindow;
         private State state = State.New;
-        private bool NotifyVersionUpToDate = false;
 
         QSO QsoToUpdate;
         QSO QsoPreUpdate;

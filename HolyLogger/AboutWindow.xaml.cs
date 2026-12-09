@@ -321,6 +321,39 @@ namespace HolyLogger
             }
         }
 
+        // "DO NOT SHOW AGAIN" ON THE NEW-VERSION QUESTION. Holds the install stamp of the program that
+        // was running when he said it. Installing any version writes a new program file, so the stamp
+        // no longer matches and the question comes back by itself - nothing has to reset it.
+        private static string UpdateSilencedFile
+        {
+            get { return System.IO.Path.Combine(SeenFolder, "update.silenced"); }
+        }
+
+        public static bool UpdateQuestionSilenced
+        {
+            get
+            {
+                try
+                {
+                    string stamp = CurrentInstallStamp;
+                    if (string.IsNullOrEmpty(stamp) || !System.IO.File.Exists(UpdateSilencedFile)) return false;
+                    return string.Equals(System.IO.File.ReadAllText(UpdateSilencedFile).Trim(), stamp,
+                                         StringComparison.Ordinal);
+                }
+                catch (Exception swallowed) { Log.Swallow(swallowed); return false; }
+            }
+        }
+
+        public static void SilenceUpdateQuestion()
+        {
+            try
+            {
+                System.IO.Directory.CreateDirectory(SeenFolder);
+                System.IO.File.WriteAllText(UpdateSilencedFile, CurrentInstallStamp);
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+        }
+
         public static string LastSeenVersion
         {
             get

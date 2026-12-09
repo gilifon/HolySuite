@@ -380,6 +380,7 @@ namespace HolyLogger
         private void OkBtn_Click(object sender, RoutedEventArgs e) { Dismissed = false; Close(); }
         private void YesBtn_Click(object sender, RoutedEventArgs e) { Confirmed = true; Choice = 1; Dismissed = false; Close(); }
         private void ExtraBtn_Click(object sender, RoutedEventArgs e) { Confirmed = false; Choice = 2; Dismissed = false; Close(); }
+        private void Extra2Btn_Click(object sender, RoutedEventArgs e) { Confirmed = false; Choice = 3; Dismissed = false; Close(); }
         private void NoBtn_Click(object sender, RoutedEventArgs e) { Confirmed = false; Choice = 0; Dismissed = false; Close(); }
 
         // ── Static helpers ────────────────────────────────────────────────
@@ -478,11 +479,12 @@ namespace HolyLogger
         // THREE ANSWERS. Returns 1 for the first button, 2 for the middle one, 0 for the last one and
         // for Escape or the X - so "did they say no" is still one comparison, and the two positive
         // answers are told apart by number rather than by a second dialog.
+        // extra2Text: a FOURTH button, between the middle one and the last. Returns 3.
         public static int ShowChoice(string message, string title, HolyMsgType type, Window owner,
             string yesText, string extraText, string noText,
             string yesBackground = null, string yesForeground = null, string yesBorder = null,
             string extraBackground = null, string extraForeground = null, string extraBorder = null,
-            double width = 0)
+            double width = 0, string extra2Text = null)
         {
             var dlg = new HolyMessageBox(message, title, type, owner, confirm: true, width);
 
@@ -492,6 +494,11 @@ namespace HolyLogger
             {
                 dlg.ExtraBtn.Content = extraText;
                 dlg.ExtraBtn.Visibility = Visibility.Visible;
+            }
+            if (!string.IsNullOrWhiteSpace(extra2Text))
+            {
+                dlg.Extra2Btn.Content = extra2Text;
+                dlg.Extra2Btn.Visibility = Visibility.Visible;
             }
 
             PaintButton(dlg.YesBtn, yesBackground, yesForeground, yesBorder);
@@ -592,6 +599,11 @@ namespace HolyLogger
                 {
                     ExtraBtn.Measure(free);
                     needed += ExtraBtn.DesiredSize.Width + 10;
+                }
+                if (Extra2Btn != null && Extra2Btn.Visibility == Visibility.Visible)
+                {
+                    Extra2Btn.Measure(free);
+                    needed += Extra2Btn.DesiredSize.Width + 10;
                 }
 
                 // The buttons moved into the text's column give up the 56 the icon column takes, so the

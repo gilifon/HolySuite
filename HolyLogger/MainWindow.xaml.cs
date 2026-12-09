@@ -545,13 +545,12 @@ namespace HolyLogger
 
             NormalizeEnterKeyBehaviorSettings();
 
-            if (Properties.Settings.Default.isAutoCheckUpdates && isNetworkAvailable)
-            {
-                NotifyVersionUpToDate = false;
-                // Defer the update check until after the main window is initialized and shown so any dialogs are
-                // owned by the main window rather than the splash window (prevents them from being closed with the splash).
-                Dispatcher.BeginInvoke(new Action(() => UpdatesMenuItem_Click(null, null)), DispatcherPriority.ApplicationIdle);
-            }
+            // The update check, now and every hour after (MainWindow.Updates). Its first run is deferred
+            // until after the main window is initialized and shown so any dialogs are owned by the main
+            // window rather than the splash window (prevents them from being closed with the splash).
+            // Started whatever the Options tick and the network say right now: both are looked at
+            // again at each check.
+            StartAutomaticUpdateChecks();
 
             // THE FIRST RUN AFTER AN UPDATE SAYS WHAT CHANGED. Deferred like the update check above, so
             // the window it opens belongs to the main window and not to the splash - a dialog owned by
