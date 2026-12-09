@@ -66,7 +66,7 @@ namespace HolyLogger
         // used to meet a refusal - no CAT, radio offline - and had to swallow the message box that
         // came with it. The window opens in all of those now and says on its own face why it cannot
         // send, so there is no message to keep quiet.
-        private void OpenCwKeyboard()
+        private void OpenCwKeyboard([System.Runtime.CompilerServices.CallerMemberName] string from = "")
         {
             if (cwKeyboard != null)
             {
@@ -236,6 +236,8 @@ namespace HolyLogger
                 cwKeyboard = null;
                 // Closed by him: closed at the next start too. Not when the program closed it, or is going.
                 if (!_keyerClosingByProgram && !_isShutdownCleanupDone) RememberCwKeyerOpen(false);
+                LogCwWindowClosed("CW keyer", ref _cwKeyerCloseWhy,
+                                  Properties.Settings.Default.OpenCwKeyerOnCw && Properties.Settings.Default.CwKeyerWindowWasOpen);
                 UpdateActionKeyLabels();
                 TakeBackTheKeyboard();
 
@@ -244,6 +246,7 @@ namespace HolyLogger
             };
             cwKeyboard.Show();
             RememberCwKeyerOpen(true);
+            Log.Warn("CW WINDOW  CW keyer opened, asked for by " + from + " | " + CwWindowsRadioNote());
 
             // The CW decoder is NOT opened or closed with the keyer (his rule, 2026-10-21): each window
             // has its own control, from the View menu. It used to come up with the keyer and go down
@@ -487,11 +490,49 @@ namespace HolyLogger
         // radio leaving CW, a contest without CW) does not count as his.
         private bool _keyerClosingByProgram;
 
-        private void CloseCwKeyboardByProgram()
+        private void CloseCwKeyboardByProgram(string why)
         {
+            if (cwKeyboard != null) _cwKeyerCloseWhy = why;
             _keyerClosingByProgram = true;
             try { CloseCwKeyboard(); }
             finally { _keyerClosingByProgram = false; }
+        }
+
+        // WHY A CW WINDOW CLOSED (4X1ZQ's report, 2026-12-09: the keyer and the decoder "shut suddenly",
+        // and his log had nothing to say about it). Every open and close of the two CW windows goes into
+        // the log with who asked for it and what the radio was doing at that moment, so the next report
+        // can be read rather than guessed at. The program's own closes set the reason just before they
+        // close; a close with no reason set is his own (its X, Ctrl+K, the View menu) or the program going.
+        string _cwKeyerCloseWhy, _cwDecodeCloseWhy;
+
+        void LogCwWindowClosed(string window, ref string why, bool opensAgainWithCw)
+        {
+            try
+            {
+                string reason = why ?? (_isShutdownCleanupDone ? "the program is closing"
+                                                               : "by hand (its X, Ctrl+K or the View menu)");
+                why = null;
+                Log.Warn("CW WINDOW  " + window + " closed: " + reason + " | " + CwWindowsRadioNote()
+                         + " | opens again by itself with CW: " + (opensAgainWithCw ? "yes" : "no"));
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+        }
+
+        // What the program believed about the radio at that moment - the very things the CW windows
+        // follow (see UpdateVoiceMessageAvailabilityState): CAT online, the radio's mode, the Mode box
+        // (what IsCwModeActive falls back to when the radio is not online), and Manual mode.
+        string CwWindowsRadioNote()
+        {
+            try
+            {
+                bool online = Properties.Settings.Default.EnableOmniRigCAT && OmniRigEngine != null && Rig != null
+                              && Rig.Status == OmniRig.RigStatusX.ST_ONLINE;
+                string rigMode = online ? (GetNormalizedRigMode() ?? "?") : "-";
+                string boxMode = CB_Mode != null ? CB_Mode.Text : "?";
+                return "radio " + (online ? "online" : "NOT online") + ", radio mode " + rigMode
+                       + ", Mode box " + boxMode + ", Manual " + (Properties.Settings.Default.isManualMode ? "on" : "off");
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); return "radio state not known"; }
         }
 
         private static void RememberCwKeyerOpen(bool open)

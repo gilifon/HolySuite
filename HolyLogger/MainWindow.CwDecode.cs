@@ -20,9 +20,10 @@ namespace HolyLogger
         CwDecodeWindow cwDecodeWindow;
         bool _cwDecodeClosingByProgram;
 
-        void CloseCwDecodeByProgram()
+        void CloseCwDecodeByProgram(string why)
         {
             if (cwDecodeWindow == null) return;
+            _cwDecodeCloseWhy = why;
             _cwDecodeClosingByProgram = true;
             try { cwDecodeWindow.Close(); }
             catch (Exception swallowed) { Log.Swallow(swallowed); }
@@ -34,7 +35,9 @@ namespace HolyLogger
         {
             try
             {
-                if (cwDecodeWindow == null && Properties.Settings.Default.CwDecodeWindowWasOpen) OpenCwDecodeWindow();
+                if (cwDecodeWindow != null) return;
+                if (Properties.Settings.Default.CwDecodeWindowWasOpen) OpenCwDecodeWindow();
+                else Log.Warn("CW WINDOW  radio came into CW: CW decoder not opened - it was closed by hand last time (the View menu opens it)");
             }
             catch (Exception swallowed) { Log.Swallow(swallowed); }
         }
@@ -87,7 +90,7 @@ namespace HolyLogger
             OpenCwDecodeWindow();
         }
 
-        void OpenCwDecodeWindow()
+        void OpenCwDecodeWindow([System.Runtime.CompilerServices.CallerMemberName] string from = "")
         {
             try
             {
@@ -109,6 +112,7 @@ namespace HolyLogger
                     // Closed by him, it stays closed - next time and in CW; closed by the program (leaving CW,
                     // or the program going), it comes back.
                     if (!_isShutdownCleanupDone && !_cwDecodeClosingByProgram) RememberCwDecodeOpen(false);
+                    LogCwWindowClosed("CW decoder", ref _cwDecodeCloseWhy, Properties.Settings.Default.CwDecodeWindowWasOpen);
                 };
                 cwDecodeWindow.CallsignChosen += TakeCallsignFromDecode;
                 cwDecodeWindow.ShiftRadio = ShiftRigForPitch;
@@ -120,6 +124,7 @@ namespace HolyLogger
                 ApplyAlwaysOnTop();   // its Keep on top arrow, remembered (TopmostCwDecoder)
                 StartCwFilterAsk();
                 RememberCwDecodeOpen(true);
+                Log.Warn("CW WINDOW  CW decoder opened, asked for by " + from + " | " + CwWindowsRadioNote());
                 TurnOnSideToneToPc();
             }
             catch (Exception ex)

@@ -189,7 +189,7 @@ namespace HolyLogger
             if (c?.Modes == null || c.Modes.Count == 0) return;
             foreach (string mode in c.Modes)
                 if (string.Equals(mode, "CW", StringComparison.OrdinalIgnoreCase)) return;
-            CloseCwKeyboardByProgram();
+            CloseCwKeyboardByProgram("a contest without CW was opened");
             _cwKeyboardWasWanted = false;
         }
 
@@ -841,10 +841,10 @@ namespace HolyLogger
                         if (wanted) RadioControlPanelMenuItem_Click(null, null); else radioPanel?.Close();
                         break;
                     case Contests.ContestSettingsCatalog.WinCwKeyer:
-                        if (wanted) OpenCwKeyboard(); else CloseCwKeyboard();
+                        if (wanted) OpenCwKeyboard(); else { if (cwKeyboard != null) _cwKeyerCloseWhy = "the contest's window settings"; CloseCwKeyboard(); }
                         break;
                     case Contests.ContestSettingsCatalog.WinCwDecoder:
-                        if (wanted) OpenCwDecodeWindow(); else cwDecodeWindow?.Close();
+                        if (wanted) OpenCwDecodeWindow(); else if (cwDecodeWindow != null) { _cwDecodeCloseWhy = "the contest's window settings"; cwDecodeWindow.Close(); }
                         break;
                     case Contests.ContestSettingsCatalog.WinRttyDecoder:
                         if (wanted) OpenRttyDecodeWindow(); else CloseRttyByProgram();

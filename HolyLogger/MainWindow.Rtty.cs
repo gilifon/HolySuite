@@ -326,8 +326,8 @@ namespace HolyLogger
         {
             if (_cwKeyboardWasWanted)
             {
-                try { CloseCwKeyboardByProgram(); } catch (Exception swallowed) { Log.Swallow(swallowed); }
-                try { CloseCwDecodeByProgram(); } catch (Exception swallowed) { Log.Swallow(swallowed); }
+                try { CloseCwKeyboardByProgram("the mode went to RTTY"); } catch (Exception swallowed) { Log.Swallow(swallowed); }
+                try { CloseCwDecodeByProgram("the mode went to RTTY"); } catch (Exception swallowed) { Log.Swallow(swallowed); }
             }
             OpenRttyDecodeWindow();
         }

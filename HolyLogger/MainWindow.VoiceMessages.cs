@@ -640,7 +640,7 @@ namespace HolyLogger
                 // sent - no keyer, no voice messages in RTTY - and that used to only drop the flag,
                 // closing nothing. The radio going quiet while still IN CW is not a leaving, and still
                 // closes nothing (he wants the keyer kept then - see CannotKey above).
-                if (_cwKeyboardWasWanted && !isCw) { CloseCwKeyboardByProgram(); CloseCwDecodeByProgram(); }
+                if (_cwKeyboardWasWanted && !isCw) { CloseCwKeyboardByProgram("the radio left CW"); CloseCwDecodeByProgram("the radio left CW"); }
                 _cwKeyboardWasWanted = false;
             }
             else if (!cwKeyboardWanted)
@@ -651,7 +651,12 @@ namespace HolyLogger
                 // second later, shut it again. On the edge, the keyer goes as the radio leaves CW,
                 // and a keyer he then opens by hand stays open for as long as he wants it, because
                 // the radio only leaves CW once.
-                if (_cwKeyboardWasWanted) { CloseCwKeyboardByProgram(); CloseCwDecodeByProgram(); }
+                if (_cwKeyboardWasWanted)
+                {
+                    string why = Properties.Settings.Default.isManualMode ? "Manual mode went on" : "the radio left CW";
+                    CloseCwKeyboardByProgram(why);
+                    CloseCwDecodeByProgram(why);
+                }
                 _cwKeyboardWasWanted = false;
             }
             else if (!_cwKeyboardWasWanted && IsLoaded && _startupWindowsReady)
@@ -664,6 +669,10 @@ namespace HolyLogger
                 // for a mode change that happened while it was off: the next time he comes INTO CW is the
                 // next time it opens.
                 if (Properties.Settings.Default.OpenCwKeyerOnCw && Properties.Settings.Default.CwKeyerWindowWasOpen) OpenCwKeyboard();
+                else if (cwKeyboard == null)
+                    Log.Warn("CW WINDOW  radio came into CW: CW keyer not opened - "
+                             + (!Properties.Settings.Default.OpenCwKeyerOnCw ? "opening it with CW is turned off in Options"
+                                                                             : "it was closed by hand last time (Ctrl+K opens it)"));
                 OpenCwDecodeOnCw();     // the CW decoder comes into CW with the radio too (see MainWindow.CwDecode)
                 _cwKeyboardWasWanted = true;
             }
