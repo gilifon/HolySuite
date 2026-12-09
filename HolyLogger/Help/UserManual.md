@@ -254,3 +254,7 @@ Only plain WAV files can be played. Every recording HolyLogger makes is one.
 ## The level on the air
 
 The level of the sound you transmit is set by **Level to the radio** in **Tools > Audio Messages**, the same level the Msg buttons use. Watch the radio's ALC meter while you transmit: raise the level until the ALC just moves, and keep it inside its zone. Too much drive makes your signal wide and distorted.
+
+# Screen size
+
+To have the main window, Radio Control, the Cluster and the CW Decoder all open side by side, you need a screen of at least **1920 x 1080**, with the Windows display scale at **100%**.
