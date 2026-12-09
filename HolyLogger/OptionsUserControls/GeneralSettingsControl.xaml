@@ -79,7 +79,7 @@
              done), or HolyLogger keys the radio through one line of a COM port, the way a straight key
              does (PortCwKeyer). The port is saved and applied the moment it is chosen, like the decoder's
              input device, so a keyer window already open follows it at once. -->
-        <GroupBox Header="CW via" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="0,12,0,0" Width="580" FontSize="16">
+        <GroupBox x:Name="CwViaBox" Header="CW via" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="0,12,0,0" Width="580" FontSize="16">
             <StackPanel Margin="4,4,4,4">
                 <!-- THE TEST (his request, 2026-11-26): sends VVV the chosen way. On the CAT row, where the
                      right side was empty, so the frame grows no taller; the answer goes in the note line

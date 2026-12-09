@@ -539,6 +539,9 @@ namespace HolyLogger
             // window's boxes only where they are empty; see ContestHeaderStore.
             Contests.ContestHeaderStore.SeedPersonalFromMainWindowOnce();
             Contests.ContestHeaderStore.FillEmptyMainWindowFromPersonal();
+            // A brand-new operator is offered the Setup Wizard once (MainWindow.MyStation). Here: after the
+            // callsign boxes are filled, before What's New writes this version as seen.
+            DecideSetupWizardOffer();
 
             NormalizeEnterKeyBehaviorSettings();
 

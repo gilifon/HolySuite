@@ -4,7 +4,7 @@
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:local="clr-namespace:HolyLogger.OptionsUserControls"
-             mc:Ignorable="d" Height="680" Width="660">
+             mc:Ignorable="d" Width="660">
     <UserControl.Resources>
         <local:PasswordMaskConverter x:Key="PwMask"/>
     </UserControl.Resources>

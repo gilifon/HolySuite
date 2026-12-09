@@ -654,11 +654,752 @@ namespace HolyLogger
             }
         }
 
-        // Tools > Setup Wizard (his decision 2026-12-07). The wizard itself is a later project; until then
-        // the item says so. Kept here, beside My Station, until it gets its own file.
+        // ── THE SETUP WIZARD ──────────────────────────────────────────────────────────────────────
+        //
+        // Tools > Setup Wizard (his decision 2026-12-07: Tools menu, at the top), and on a brand-new
+        // install the first start offers it once (his rule, 2026-12-09): an operator who never ran
+        // HolyLogger before is asked; he may skip it; the menu item stays either way.
+        // The wizard writes no setting of its own. Each step opens the settings window that already
+        // does that job, at the right page, so there is one place for every setting.
+        // Kept here, beside My Station, until it gets its own file (VS holds the .csproj).
+        private SetupWizardWindow _setupWizard;
+
         private void SetupWizardMenuItem_Click(object sender, RoutedEventArgs e)
         {
-            HolyMessageBox.Show("The Setup Wizard is coming in a later version.", "Setup Wizard", HolyMsgType.Info, this);
+            OpenSetupWizard();
+        }
+
+        internal void OpenSetupWizard()
+        {
+            try
+            {
+                if (_setupWizard != null)
+                {
+                    if (_setupWizard.WindowState == WindowState.Minimized) _setupWizard.WindowState = WindowState.Normal;
+                    _setupWizard.Activate();
+                    return;
+                }
+                _setupWizard = new SetupWizardWindow(this) { Owner = this };
+                _setupWizard.Closed += (s, e) => _setupWizard = null;
+                _setupWizard.Show();
+            }
+            catch (Exception ex)
+            {
+                Log.Warn("Setup Wizard could not open: " + ex.GetType().Name + ": " + ex.Message);
+                _setupWizard = null;
+            }
+        }
+
+        // Options at one page - used by the wizard's buttons. THE SPOTLIGHT (his request, 2026-12-09):
+        // Options > General is full of boxes, and a new operator sent there "has no chance" to find
+        // the one the step is about. So the page opens with everything dimmed except that box, which
+        // gets a glowing frame and a bubble beside it saying what to do there (WizardSpotlight).
+        internal void OpenOptionsAt(Func<OptionsWindow, TreeViewItem> page,
+                                    Func<OptionsWindow, FrameworkElement[]> spot = null, string say = null,
+                                    Action done = null)
+        {
+            OpenOptionsTour(page, spot == null ? (Func<OptionsWindow, WizardSpotlight.Part[]>)null
+                                               : o => new[] { new WizardSpotlight.Part(say, spot(o)) }, done);
+        }
+
+        // The same, for a page with several parts to go through one after the other.
+        internal void OpenOptionsTour(Func<OptionsWindow, TreeViewItem> page,
+                                      Func<OptionsWindow, WizardSpotlight.Part[]> tour, Action done = null)
+        {
+            try
+            {
+                OptionsMenuItemMenuItem_Click(null, null);
+                if (options == null) return;
+                var win = options;
+                var item = page(win);
+                if (item != null) item.IsSelected = true;
+                win.Activate();
+                if (tour == null) return;
+                // After the page has been laid out, or the box has no place on the screen yet.
+                win.Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    try { WizardSpotlight.Show(win, tour(win), done); }
+                    catch (Exception swallowed) { Log.Swallow(swallowed); }
+                }), System.Windows.Threading.DispatcherPriority.Loaded);
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+        }
+
+        internal void OpenOmniRigFromWizard() => OpenOmniRigMenuItem_Click(null, null);
+
+        // "I did" in the spotlight: the settings window closes the ordinary way (Options_Closed saves
+        // and backs up the logins, as for any close) and the wizard moves on.
+        internal void CloseOptionsFromWizard()
+        {
+            try { options?.Close(); }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+        }
+        // Cluster Settings gets the same tour as the Options pages (his request, 2026-12-09: "the user
+        // will expect to see I did here as well"): one box at a time, Skip / I did, and after the last
+        // one the window closes and the wizard moves on.
+        internal void OpenClusterSettingsFromWizard(Action done = null)
+        {
+            try
+            {
+                OpenClusterSettingsWindow();
+                if (!(clusterSettingsWindow is ClusterSettingsWindow win)) return;
+                Action tour = () =>
+                {
+                    try
+                    {
+                        WizardSpotlight.Show(win, new[]
+                        {
+                            new WizardSpotlight.Part("Choose how spots are shown: LoTW users marked, spots on the map, pop-ups.",
+                                GroupBoxOf(win.CBX_ShowLotw)),
+                            new WizardSpotlight.Part("Choose where spots come from: the DX cluster, POTA, SOTA or WWFF.",
+                                GroupBoxOf(win.CBX_SourceTelnet)),
+                            new WizardSpotlight.Part("Choose which spots play a sound.\nPress Test to hear each one.",
+                                GroupBoxOf(win.CBX_NewCountrySound)),
+                        }, () =>
+                        {
+                            try { win.Close(); } catch (Exception swallowed) { Log.Swallow(swallowed); }
+                            done?.Invoke();
+                        });
+                    }
+                    catch (Exception swallowed) { Log.Swallow(swallowed); }
+                };
+                // A window opened just now is laid out first; one already open goes at once.
+                if (win.IsLoaded) win.Dispatcher.BeginInvoke(tour, System.Windows.Threading.DispatcherPriority.Loaded);
+                else
+                {
+                    RoutedEventHandler once = null;
+                    once = (s, e) =>
+                    {
+                        win.Loaded -= once;
+                        win.Dispatcher.BeginInvoke(tour, System.Windows.Threading.DispatcherPriority.Loaded);
+                    };
+                    win.Loaded += once;
+                }
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+        }
+
+        private static FrameworkElement GroupBoxOf(FrameworkElement e)
+        {
+            for (var p = e; p != null; p = p.Parent as FrameworkElement)
+                if (p is GroupBox) return p;
+            return e;
+        }
+
+        // ── FIRST START OF A BRAND-NEW INSTALL ──
+        //
+        // "Never ran HolyLogger before" = no version has ever been recorded as seen (whatsnew.seen is
+        // empty) AND there is no callsign anywhere (main window box and Options > Personal Info are both
+        // empty - read after FillEmptyMainWindowFromPersonal). An old version brought forward has a
+        // callsign, so it is not asked. A marker file beside whatsnew.seen makes it ask only once.
+        private bool _offerSetupWizard;
+
+        private static string SetupWizardOfferedFile =>
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                         "4Z1KD", "HolyLogger", "setupwizard.offered");
+
+        private void DecideSetupWizardOffer()
+        {
+            try
+            {
+                _offerSetupWizard =
+                       string.IsNullOrWhiteSpace(ReleaseNotes.LastSeenVersion)
+                    && string.IsNullOrWhiteSpace(Properties.Settings.Default.my_callsign)
+                    && !File.Exists(SetupWizardOfferedFile);
+                if (!_offerSetupWizard) return;
+                Log.Warn("FIRST START: new operator - the Setup Wizard will be offered.");
+
+                // After the first paint and the Factory Layout (2 s), and never on top of another
+                // question: What's New and the update check also open on a first start, so wait
+                // until no dialog is up.
+                EventHandler once = null;
+                once = (s, e) =>
+                {
+                    ContentRendered -= once;
+                    var started = DateTime.Now;
+                    var wait = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+                    wait.Tick += (s2, e2) =>
+                    {
+                        if ((DateTime.Now - started).TotalSeconds < 4) return;
+                        if (System.Windows.Interop.ComponentDispatcher.IsThreadModal) return;
+                        wait.Stop();
+                        OfferSetupWizard();
+                    };
+                    wait.Start();
+                };
+                ContentRendered += once;
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+        }
+
+        private void OfferSetupWizard()
+        {
+            try
+            {
+                // Written first: whatever he answers, he is asked once.
+                try
+                {
+                    Directory.CreateDirectory(Path.GetDirectoryName(SetupWizardOfferedFile));
+                    File.WriteAllText(SetupWizardOfferedFile, DateTime.Now.ToString("yyyy-MM-dd HH:mm"));
+                }
+                catch (Exception swallowed) { Log.Swallow(swallowed); }
+
+                bool start = HolyMessageBox.ShowConfirm(
+                    "Welcome to HolyLogger!\n\n"
+                    + "The Setup Wizard helps you set up your station, radio, CW, online logbooks and cluster, step by step.\n\n"
+                    + "You can also start it later from Tools > Setup Wizard.",
+                    "Setup Wizard", HolyMsgType.Info, this, out bool _,
+                    yesText: "Start the Wizard", noText: "Skip");
+                Log.Warn("FIRST START: Setup Wizard offer - " + (start ? "started" : "skipped") + ".");
+                if (start) OpenSetupWizard();
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+        }
+    }
+
+    // THE SPOTLIGHT. Laid over a settings window: everything dimmed except the box (or boxes) the
+    // wizard step is about, which keeps full colour inside a pulsing frame, with a bubble beside it
+    // saying what to do there. The box itself works normally - the dim layer has a hole where it is,
+    // so clicks go straight through. "I did" in the bubble ends it and moves the wizard to its next
+    // step (his request, 2026-12-09: without the bubble the page is the full window again, with
+    // nothing saying what to do - so a click on the dimmed part does NOT take it away). The box
+    // leaving the screen (another page picked) takes the spotlight away.
+    //
+    // A PAGE WITH MANY SETTINGS IS A TOUR (his request, 2026-12-09: "there are many more settings
+    // needed in the LoTW window"). The spotlight then holds a list of parts, each its own boxes and
+    // its own words; "I did" or "Skip" moves it to the next part on the same page, and only after the
+    // last part does the window close and the wizard move on. The bubble counts them: "2 of 5".
+    internal class WizardSpotlight : System.Windows.Documents.Adorner
+    {
+        internal class Part
+        {
+            public FrameworkElement[] Targets;
+            public string Say;
+            public Part(string say, params FrameworkElement[] targets) { Say = say; Targets = targets; }
+        }
+
+        private static WizardSpotlight _current;
+
+        private readonly Part[] _parts;
+        private int _index;
+        private FrameworkElement[] _targets;
+        private readonly System.Windows.Media.VisualCollection _kids;
+        private readonly Border _frame, _bubble;
+        private readonly TextBlock _text, _count;
+        private Rect _hole = Rect.Empty;
+
+        internal static void Show(Window win, FrameworkElement[] targets, string say, Action done = null)
+        {
+            Show(win, new[] { new Part(say, targets) }, done);
+        }
+
+        internal static void Show(Window win, Part[] parts, Action done = null)
+        {
+            Remove();
+            if (win == null || parts == null || parts.Length == 0) return;
+            var root = win.Content as FrameworkElement;
+            if (root == null) return;
+            var layer = System.Windows.Documents.AdornerLayer.GetAdornerLayer(root);
+            if (layer == null) return;
+            _current = new WizardSpotlight(root, parts, done);
+            layer.Add(_current);
+            _current.GoTo(0);
+        }
+
+        private void GoTo(int i)
+        {
+            _index = i;
+            var part = _parts[i];
+            _targets = (part.Targets ?? new FrameworkElement[0]).Where(t => t != null).ToArray();
+            _text.Text = part.Say ?? "";
+            _count.Text = (i + 1) + " of " + _parts.Length;
+            _count.Visibility = _parts.Length > 1 ? Visibility.Visible : Visibility.Collapsed;
+            _hole = Rect.Empty;
+
+            // SCROLL FIRST, SHOW AFTER (his rule, 2026-12-09). The spotlight is hidden while the page
+            // scrolls to the part, and appears only once the part stands where it will stay - never
+            // lit at the bottom edge and then jumping up. Scrolled twice: a part further down may only
+            // have its final place after the layout pass the first scroll causes.
+            Visibility = Visibility.Hidden;
+            ScrollIntoView();
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                if (_current != this) return;
+                ScrollIntoView();
+                try { ((FrameworkElement)AdornedElement).UpdateLayout(); }
+                catch (Exception swallowed) { Log.Swallow(swallowed); }
+                Follow(null, EventArgs.Empty);
+                if (_current != this) return;
+                InvalidateMeasure();
+                InvalidateArrange();
+                InvalidateVisual();
+                Visibility = Visibility.Visible;
+            }), System.Windows.Threading.DispatcherPriority.Loaded);
+        }
+
+        // THE WHOLE LIT PART ON THE SCREEN (his report, 2026-12-09: QRZ's "On exit" box was lit below
+        // the bottom edge of the window). BringIntoView alone left it there, so the page's own scroller
+        // is moved: just far enough for the part, with room to spare, top first if it is taller.
+        private void ScrollIntoView()
+        {
+            try
+            {
+                if (_current != this || _targets.Length == 0) return;
+                var sv = FindScroller(_targets[0]);
+                if (sv == null) { _targets[0].BringIntoView(); return; }
+                sv.UpdateLayout();
+                Rect r = Rect.Empty;
+                foreach (var t in _targets)
+                    if (t.IsVisible) r.Union(t.TransformToAncestor(sv).TransformBounds(new Rect(t.RenderSize)));
+                if (r.IsEmpty) return;
+                const double room = 24;
+                double view = sv.ViewportHeight;
+                if (r.Top - room < 0 || r.Height + 2 * room > view)
+                    sv.ScrollToVerticalOffset(sv.VerticalOffset + r.Top - room);
+                else if (r.Bottom + room > view)
+                    sv.ScrollToVerticalOffset(sv.VerticalOffset + r.Bottom + room - view);
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+        }
+
+        private static ScrollViewer FindScroller(DependencyObject d)
+        {
+            for (var p = System.Windows.Media.VisualTreeHelper.GetParent(d); p != null; p = System.Windows.Media.VisualTreeHelper.GetParent(p))
+                if (p is ScrollViewer sv) return sv;
+            return null;
+        }
+
+        internal static void Remove()
+        {
+            var c = _current;
+            _current = null;
+            if (c == null) return;
+            try
+            {
+                ((FrameworkElement)c.AdornedElement).LayoutUpdated -= c.Follow;
+                System.Windows.Documents.AdornerLayer.GetAdornerLayer(c.AdornedElement)?.Remove(c);
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+        }
+
+        private WizardSpotlight(FrameworkElement root, Part[] parts, Action done) : base(root)
+        {
+            _parts = parts;
+            _targets = new FrameworkElement[0];
+            _kids = new System.Windows.Media.VisualCollection(this);
+
+            var accent = ThemeManager.Brush("AccentBrush") ?? System.Windows.Media.Brushes.DodgerBlue;
+            var glow = System.Windows.Media.Color.FromRgb(0xFF, 0xB3, 0x00);   // amber: seen on any scheme
+
+            _frame = new Border
+            {
+                BorderBrush = new System.Windows.Media.SolidColorBrush(glow),
+                BorderThickness = new Thickness(4),
+                CornerRadius = new CornerRadius(8),
+                IsHitTestVisible = false,
+                Effect = new System.Windows.Media.Effects.DropShadowEffect { Color = glow, BlurRadius = 18, ShadowDepth = 0, Opacity = 1 },
+            };
+            _frame.BeginAnimation(UIElement.OpacityProperty, new System.Windows.Media.Animation.DoubleAnimation(1.0, 0.35, TimeSpan.FromSeconds(0.7))
+            {
+                AutoReverse = true,
+                RepeatBehavior = System.Windows.Media.Animation.RepeatBehavior.Forever,
+            });
+            _kids.Add(_frame);
+
+            _count = new TextBlock
+            {
+                FontSize = 16,
+                Foreground = System.Windows.Media.Brushes.White,
+                Opacity = 0.8,
+                Margin = new Thickness(0, 0, 0, 4),
+            };
+            _text = new TextBlock
+            {
+                FontSize = 18,
+                FontWeight = FontWeights.Bold,
+                Foreground = System.Windows.Media.Brushes.White,
+                TextWrapping = TextWrapping.Wrap,
+                MaxWidth = 360,
+            };
+            // "I did" and "Skip" (his request, 2026-12-09) do the same thing - on to the next part,
+            // and after the last one the settings window closes and the wizard moves on - and say
+            // two different things: set, or not wanted.
+            RoutedEventHandler finish = (s, e) =>
+            {
+                if (_index < _parts.Length - 1) { GoTo(_index + 1); return; }
+                Remove();
+                try { done?.Invoke(); }
+                catch (Exception swallowed) { Log.Swallow(swallowed); }
+            };
+            var skip = new Button { Content = "Skip", FontSize = 16, MinWidth = 90, Height = 32 };
+            skip.Click += finish;
+            var ok = new Button { Content = "I did", FontSize = 16, FontWeight = FontWeights.Bold, MinWidth = 90, Height = 32,
+                                  Margin = new Thickness(10, 0, 0, 0) };
+            ok.Click += finish;
+            var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right,
+                                           Margin = new Thickness(0, 12, 0, 0) };
+            buttons.Children.Add(skip);
+            buttons.Children.Add(ok);
+            var stack = new StackPanel();
+            stack.Children.Add(_count);
+            stack.Children.Add(_text);
+            stack.Children.Add(buttons);
+            _bubble = new Border
+            {
+                Background = accent,
+                CornerRadius = new CornerRadius(10),
+                Padding = new Thickness(16, 12, 16, 12),
+                Child = stack,
+                Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 14, ShadowDepth = 3, Opacity = 0.5 },
+            };
+            _kids.Add(_bubble);
+
+            root.LayoutUpdated += Follow;
+            MouseLeftButtonDown += (s, e) => { if (!_bubble.IsMouseOver) e.Handled = true; };
+        }
+
+        // The box moves when the window is resized or the page scrolled; it vanishes when another
+        // page is picked.
+        private void Follow(object sender, EventArgs e)
+        {
+            Rect r = Rect.Empty;
+            foreach (var t in _targets)
+            {
+                if (t == null || !t.IsVisible) continue;
+                try
+                {
+                    var b = t.TransformToAncestor(AdornedElement).TransformBounds(new Rect(t.RenderSize));
+                    r.Union(b);
+                }
+                catch (Exception) { }
+            }
+            if (r.IsEmpty) { Remove(); return; }
+            r.Inflate(8, 8);
+            if (r != _hole)
+            {
+                _hole = r;
+                InvalidateArrange();
+                InvalidateVisual();
+            }
+        }
+
+        protected override int VisualChildrenCount => _kids.Count;
+        protected override System.Windows.Media.Visual GetVisualChild(int index) => _kids[index];
+
+        protected override Size MeasureOverride(Size constraint)
+        {
+            _bubble.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            return AdornedElement.RenderSize;
+        }
+
+        protected override Size ArrangeOverride(Size finalSize)
+        {
+            if (_hole.IsEmpty) Follow(null, EventArgs.Empty);
+            if (_hole.IsEmpty) return finalSize;
+            _frame.Arrange(_hole);
+            // The glow only OUTSIDE the frame: inside, it tinted the lit settings orange.
+            _frame.Clip = new System.Windows.Media.CombinedGeometry(System.Windows.Media.GeometryCombineMode.Exclude,
+                new System.Windows.Media.RectangleGeometry(new Rect(-40, -40, _hole.Width + 80, _hole.Height + 80)),
+                new System.Windows.Media.RectangleGeometry(new Rect(4, 4, Math.Max(0, _hole.Width - 8), Math.Max(0, _hole.Height - 8)), 4, 4));
+
+            // THE BUBBLE NEVER COVERS THE LIT BOX (his report, 2026-12-09: on the LoTW page it sat on
+            // the very tick he had to click). Right of the box, else below, else left, else above -
+            // the first place where it fits whole inside the window. If none does, the window's
+            // bottom-right corner: the end of a box is what matters least, its start the most.
+            Size area = AdornedElement.RenderSize;
+            Size b = _bubble.DesiredSize;
+            const double gap = 20, edge = 4;
+            var spots = new[]
+            {
+                new Point(_hole.Right + gap, _hole.Top),
+                new Point(_hole.Left, _hole.Bottom + gap),
+                new Point(_hole.Left - gap - b.Width, _hole.Top),
+                new Point(_hole.Left, _hole.Top - gap - b.Height),
+            };
+            double x = area.Width - b.Width - edge, y = area.Height - b.Height - edge;
+            foreach (var p in spots)
+            {
+                double px = Math.Max(edge, Math.Min(p.X, area.Width - b.Width - edge));   // slide along, inside
+                double py = Math.Max(edge, Math.Min(p.Y, area.Height - b.Height - edge));
+                if (!new Rect(px, py, b.Width, b.Height).IntersectsWith(_hole)) { x = px; y = py; break; }
+            }
+            x = Math.Max(edge, x);
+            y = Math.Max(edge, y);
+            _bubble.Arrange(new Rect(new Point(x, y), b));
+            return finalSize;
+        }
+
+        protected override void OnRender(System.Windows.Media.DrawingContext dc)
+        {
+            if (_hole.IsEmpty) return;
+            var all = new System.Windows.Media.RectangleGeometry(new Rect(AdornedElement.RenderSize));
+            var hole = new System.Windows.Media.RectangleGeometry(_hole, 8, 8);
+            var dim = new System.Windows.Media.CombinedGeometry(System.Windows.Media.GeometryCombineMode.Exclude, all, hole);
+            dc.DrawGeometry(new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromArgb(0xA0, 0, 0, 0)), null, dim);
+        }
+    }
+
+    // The wizard's window: one step at a time, Back / Next, and a button per step that opens the
+    // settings window for it. Nothing is required - Next always moves on, Close ends it.
+    internal class SetupWizardWindow : Window
+    {
+        private readonly MainWindow _main;
+        private int _step;
+        private readonly TextBlock _counter, _title, _text;
+        private readonly WrapPanel _actions;
+        private readonly Button _back, _next;
+
+        private class Step
+        {
+            public string Title, Text;
+            public (string Label, Action Open)[] Buttons;
+        }
+
+        private readonly Step[] _steps;
+
+        public SetupWizardWindow(MainWindow main)
+        {
+            _main = main;
+            Title = "Setup Wizard";
+            Width = 620;
+            Height = 400;
+            MinWidth = 520;
+            MinHeight = 360;
+            FontSize = 16;
+            ShowInTaskbar = false;
+            WindowStartupLocation = WindowStartupLocation.CenterOwner;
+            SetResourceReference(BackgroundProperty, "WindowBg");
+
+            _steps = new[]
+            {
+                new Step
+                {
+                    Title = "Welcome",
+                    Text = "This wizard takes you through the settings HolyLogger needs.\n\n"
+                         + "Each step has a button that opens the right settings window, with the place to set lit up. "
+                         + "Set it, then press I did.\n\n"
+                         + "Every step can be skipped with Next.",
+                    Buttons = new (string, Action)[0]
+                },
+                new Step
+                {
+                    Title = "My Station",
+                    Text = "Your callsign, grid locator and Holyland square, and your name, e-mail and address for contest logs.",
+                    Buttons = new (string, Action)[] { ("Open Personal Info", () => _main.OpenOptionsAt(o => o.PersonalInfoItem,
+                        o => new FrameworkElement[] { o.PersonalInfoControlInstance },
+                        "Type your callsign, locator and the rest here.", Done())) }
+                },
+                new Step
+                {
+                    Title = "Radio",
+                    Text = "Pick your radio and its COM port in OmniRig. Then, in Options > General, choose the same rig number under Select Rig.",
+                    Buttons = new (string, Action)[]
+                    {
+                        ("Open OmniRig", () => _main.OpenOmniRigFromWizard()),
+                        ("Open Select Rig", () => _main.OpenOptionsAt(o => o.GeneralItem,
+                            o => new FrameworkElement[] { o.GeneralSettingsControlControlInstance.CBX_EnableOmniRigCAT,
+                                                          o.GeneralSettingsControlControlInstance.groupBox },
+                            "Tick Enable Omni-Rig CAT.\nThen pick the rig number you set up in OmniRig.", Done())),
+                    }
+                },
+                new Step
+                {
+                    Title = "CW",
+                    Text = "How HolyLogger keys your radio for CW: by CAT commands, or a line on a COM port.\n\n"
+                         + "No CW? Press Next.",
+                    Buttons = new (string, Action)[] { ("Open CW Settings", () => _main.OpenOptionsAt(o => o.GeneralItem,
+                        o => new FrameworkElement[] { o.GeneralSettingsControlControlInstance.CwViaBox },
+                        "Choose how your radio is keyed for CW.\nPress Test to try it.", Done())) }
+                },
+                // ONE STEP PER LOGBOOK, so "I did" always has a next step to go to.
+                new Step
+                {
+                    Title = "QRZ.com",
+                    Text = "Your QRZ.com login, for callsign lookups and the QRZ logbook.\n\nNo QRZ.com account? Press Next.",
+                    Buttons = new (string, Action)[] { ("Open QRZ Settings", () => _main.OpenOptionsTour(o => o.QRZItem, o =>
+                    {
+                        var q = o.QRZServicesControlInstance;
+                        return new[]
+                        {
+                            new WizardSpotlight.Part("Type your QRZ.com user name and password.\nThen press Test Connection.",
+                                q.LBL_QrzUserName, q.BTN_ShowPassword, q.TestConnectionBtn),
+                            new WizardSpotlight.Part("Upload your QSOs to your QRZ.com logbook?\n"
+                                + "Tick Use QRZ Logbook, press Get My QRZ API Key Automatically, then Test.\n"
+                                + "Then tick Automatically upload each QSO.",
+                                q.CBX_UseQrzLogbook.Parent as FrameworkElement, q.TB_ApiKey,
+                                q.GetKeyBtn.Parent as FrameworkElement, q.CB_AutoPush),
+                            new WizardSpotlight.Part("Choose what to do with QSOs not yet uploaded when you close HolyLogger.",
+                                q.CB_OnExit.Parent as FrameworkElement),
+                        };
+                    }, Done())) }
+                },
+                new Step
+                {
+                    Title = "LoTW",
+                    Text = "Your ARRL Logbook of the World (LoTW) details.\n\nNo LoTW account? Press Next.",
+                    Buttons = new (string, Action)[] { ("Open LoTW Settings", () => _main.OpenOptionsTour(o => o.LotwItem, o =>
+                    {
+                        var l = o.LotwControlInstance;
+                        // Left out on purpose: Reset Upload Queue - a repair tool, not part of setting up.
+                        return new[]
+                        {
+                            // The yellow master tick first: the page stays grey until it is ticked.
+                            new WizardSpotlight.Part("Tick Use LoTW for QSOs logging.\nThen type your LoTW website username and password.",
+                                l.CBX_UseLotw.Parent as FrameworkElement, l.TB_WebUser.Parent as FrameworkElement),
+                            new WizardSpotlight.Part("Your QSOs are signed with the TQSL program.\n"
+                                + "If TQSL is not found, press Browse and pick tqsl.exe.\n"
+                                + "Type your certificate password, or leave it blank if it has none.",
+                                l.TB_TqslPath.Parent as FrameworkElement, l.PB_Password.Parent as FrameworkElement),
+                            new WizardSpotlight.Part("Press Test TQSL to check that TQSL works.",
+                                l.TestBtn),
+                            new WizardSpotlight.Part("Check that your callsign has a station location here.\n"
+                                + "Nothing to type: they come from TQSL. Changed them in TQSL? Press Refresh from TQSL.",
+                                l.TB_CurrentCallsign.Parent is FrameworkElement row ? row.Parent as FrameworkElement : null,
+                                l.DG_Locations, l.RefreshLocationsBtn.Parent as FrameworkElement),
+                            new WizardSpotlight.Part("Choose what to do with QSOs not yet uploaded when you close HolyLogger.",
+                                l.CB_UploadOnExit.Parent as FrameworkElement),
+                        };
+                    }, Done())) }
+                },
+                new Step
+                {
+                    Title = "eQSL",
+                    Text = "Your eQSL.cc login.\n\nNo eQSL account? Press Next.",
+                    Buttons = new (string, Action)[] { ("Open eQSL Settings", () => _main.OpenOptionsTour(o => o.EqslItem, o =>
+                    {
+                        var q = o.EqslServiceControlInstance;
+                        return new[]
+                        {
+                            new WizardSpotlight.Part("Tick Use eQSL for QSOs logging.\n"
+                                + "Then press Add row and type your callsign, eQSL user name and password.\n"
+                                + "Select the row and press Test Connection (selected).",
+                                q.CBX_UseEqsl.Parent as FrameworkElement, q.AddBtn, q.DG_Accounts,
+                                q.TestConnectionBtn.Parent as FrameworkElement),
+                            new WizardSpotlight.Part("Tick this to upload each QSO to eQSL as soon as you log it.",
+                                q.CB_AutoUpload),
+                            new WizardSpotlight.Part("Choose what to do with QSOs not yet uploaded when you close HolyLogger.",
+                                q.CB_OnExit.Parent as FrameworkElement),
+                        };
+                    }, Done())) }
+                },
+                new Step
+                {
+                    Title = "Club Log",
+                    Text = "Your Club Log login.\n\nNo Club Log account? Press Next.",
+                    Buttons = new (string, Action)[] { ("Open Club Log Settings", () => _main.OpenOptionsTour(o => o.ClublogItem, o =>
+                    {
+                        var c = o.ClublogServiceControlInstance;
+                        return new[]
+                        {
+                            new WizardSpotlight.Part("Tick Use Club Log for QSOs logging.\nThen type your Club Log e-mail and password, and press Test Connection.",
+                                c.CBX_UseClublog.Parent as FrameworkElement, c.TB_Email.Parent as FrameworkElement,
+                                c.TestBtn.Parent as FrameworkElement),
+                            new WizardSpotlight.Part("Tick this to upload each QSO to Club Log as soon as you log it.",
+                                c.CB_AutoUpload),
+                            new WizardSpotlight.Part("Choose what to do with QSOs not yet uploaded when you close HolyLogger.",
+                                c.CB_OnExit.Parent as FrameworkElement),
+                        };
+                    }, Done())) }
+                },
+                new Step
+                {
+                    Title = "Cluster",
+                    Text = "Which spots the cluster shows you: bands, modes and alerts.",
+                    Buttons = new (string, Action)[] { ("Open Cluster Settings", () => _main.OpenClusterSettingsFromWizard(Done())) }
+                },
+                new Step
+                {
+                    Title = "All done",
+                    Text = "HolyLogger is ready.\n\nYou can run this wizard again at any time from Tools > Setup Wizard.",
+                    Buttons = new (string, Action)[0]
+                },
+            };
+
+            var root = new Grid { Margin = new Thickness(24, 18, 24, 18) };
+            root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+            root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+
+            _counter = new TextBlock { FontSize = 16, Opacity = 0.7 };
+            Grid.SetRow(_counter, 0);
+            root.Children.Add(_counter);
+
+            _title = new TextBlock { FontSize = 22, FontWeight = FontWeights.Bold, Margin = new Thickness(0, 4, 0, 12) };
+            _title.SetResourceReference(TextBlock.ForegroundProperty, "AccentBrush");
+            Grid.SetRow(_title, 1);
+            root.Children.Add(_title);
+
+            var body = new StackPanel();
+            _text = new TextBlock { FontSize = 16, TextWrapping = TextWrapping.Wrap };
+            body.Children.Add(_text);
+            _actions = new WrapPanel { Margin = new Thickness(0, 16, 0, 0) };
+            body.Children.Add(_actions);
+            var scroller = new ScrollViewer { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+            Grid.SetRow(scroller, 2);
+            root.Children.Add(scroller);
+
+            var nav = new DockPanel { Margin = new Thickness(0, 16, 0, 0), LastChildFill = false };
+            var close = new Button { Content = "Close", MinWidth = 100, Height = 34, FontSize = 16, IsCancel = true };
+            close.Click += (s, e) => Close();
+            DockPanel.SetDock(close, Dock.Left);
+            nav.Children.Add(close);
+            _next = new Button { Content = "Next", MinWidth = 100, Height = 34, FontSize = 16, FontWeight = FontWeights.Bold,
+                                 Margin = new Thickness(8, 0, 0, 0), IsDefault = true };
+            _next.Click += (s, e) => { if (_step >= _steps.Length - 1) Close(); else ShowStep(_step + 1); };
+            DockPanel.SetDock(_next, Dock.Right);
+            nav.Children.Add(_next);
+            _back = new Button { Content = "Back", MinWidth = 100, Height = 34, FontSize = 16 };
+            _back.Click += (s, e) => ShowStep(_step - 1);
+            DockPanel.SetDock(_back, Dock.Right);
+            nav.Children.Add(_back);
+            Grid.SetRow(nav, 3);
+            root.Children.Add(nav);
+
+            Content = root;
+            ShowStep(0);
+
+            WindowBounds.Attach(this, "SetupWizard");
+        }
+
+        // What "I did" in the spotlight does: the settings window closes and the wizard goes to the
+        // step after the one the button was pressed on - unless he has moved the wizard meanwhile.
+        private Action Done()
+        {
+            int from = _step;
+            return () =>
+            {
+                _main.CloseOptionsFromWizard();
+                if (_step == from) ShowStep(from + 1);
+                if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+                Activate();
+            };
+        }
+
+        private void ShowStep(int step)
+        {
+            if (step < 0 || step >= _steps.Length) return;
+            _step = step;
+            var st = _steps[step];
+            _counter.Text = step == 0 || step == _steps.Length - 1
+                ? "Setup Wizard"
+                : "Step " + step + " of " + (_steps.Length - 2);
+            _title.Text = st.Title;
+            _text.Text = st.Text;
+            _actions.Children.Clear();
+            foreach (var (label, open) in st.Buttons)
+            {
+                var b = new Button { Content = label, MinWidth = 120, Height = 34, FontSize = 16,
+                                     Padding = new Thickness(14, 0, 14, 0), Margin = new Thickness(0, 0, 10, 10) };
+                b.Click += (s, e) =>
+                {
+                    try { open(); }
+                    catch (Exception swallowed) { Log.Swallow(swallowed); }
+                };
+                _actions.Children.Add(b);
+            }
+            _back.Visibility = step == 0 ? Visibility.Hidden : Visibility.Visible;
+            _next.Content = step == 0 ? "Start" : step == _steps.Length - 1 ? "Finish" : "Next";
         }
     }
 }
