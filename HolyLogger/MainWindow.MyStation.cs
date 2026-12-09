@@ -875,6 +875,8 @@ namespace HolyLogger
         {
             public FrameworkElement[] Targets;
             public string Say;
+            // Done to the page just before the part is lit - e.g. open the folder the part is about.
+            public Action Enter;
             public Part(string say, params FrameworkElement[] targets) { Say = say; Targets = targets; }
         }
 
@@ -910,6 +912,8 @@ namespace HolyLogger
         {
             _index = i;
             var part = _parts[i];
+            try { part.Enter?.Invoke(); }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
             _targets = (part.Targets ?? new FrameworkElement[0]).Where(t => t != null).ToArray();
             _text.Text = part.Say ?? "";
             _count.Text = (i + 1) + " of " + _parts.Length;
@@ -1210,6 +1214,35 @@ namespace HolyLogger
                     Buttons = new (string, Action)[] { ("Open CW Settings", () => _main.OpenOptionsAt(o => o.GeneralItem,
                         o => new FrameworkElement[] { o.GeneralSettingsControlControlInstance.CwViaBox },
                         "Choose how your radio is keyed for CW.\nPress Test to try it.", Done())) }
+                },
+                // THE RADIO CONTROL PANEL (his request, 2026-12-09), with its three folders: the tour
+                // opens each folder in turn before lighting it. Then Split and the spectrum width.
+                new Step
+                {
+                    Title = "Radio Control Panel",
+                    Text = "The frequencies behind the panel's band buttons, the Split button, and your radio's scope width.",
+                    Buttons = new (string, Action)[] { ("Open Radio Control Panel Settings", () => _main.OpenOptionsTour(o => o.RadioPanelItem, o =>
+                    {
+                        var p = o.RadioControlPanelControlInstance;
+                        return new[]
+                        {
+                            new WizardSpotlight.Part("Regular folder: each band button holds an SSB, a CW and an RTTY frequency. "
+                                + "You may change any of them.\nUntick Select for a band your radio does not have.",
+                                p.LB_Folder, p.FolderFrame) { Enter = () => p.LB_Folder.SelectedIndex = 0 },
+                            new WizardSpotlight.Part("WWFF folder: the frequencies used while Activity is WWFF.\n"
+                                + "An empty box uses the Regular one.",
+                                p.LB_Folder, p.FolderFrame) { Enter = () => p.LB_Folder.SelectedIndex = 1 },
+                            new WizardSpotlight.Part("COTA folder: the frequencies used while Activity is COTA.\n"
+                                + "An empty box uses the Regular one.",
+                                p.LB_Folder, p.FolderFrame) { Enter = () => p.LB_Folder.SelectedIndex = 2 },
+                            new WizardSpotlight.Part("Split: how far up the Split button moves your other VFO, "
+                                + "for SSB and for CW, and the mouse wheel step.",
+                                p.SplitSettings) { Enter = () => p.LB_Folder.SelectedIndex = 0 },
+                            new WizardSpotlight.Part("Press Spectrum width manager and choose your radio scope's width for each mode.\n"
+                                + "Close it, then press I did.",
+                                p.Btn_SpectrumWidths),
+                        };
+                    }, Done())) }
                 },
                 // ONE STEP PER LOGBOOK, so "I did" always has a next step to go to.
                 new Step

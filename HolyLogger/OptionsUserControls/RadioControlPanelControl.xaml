@@ -133,6 +133,6 @@
              group of modes - SSB and the others, then CW - with the range the offset box on the panel
              moves the radio's other VFO in (kHz above the main frequency) and how far one notch of the
              mouse wheel moves it. 5 to 10 is what DX stations usually listen on; CW works closer in. -->
-        <local:SplitSettingsControl/>
+        <local:SplitSettingsControl x:Name="SplitSettings"/>
     </StackPanel>
 </UserControl>
