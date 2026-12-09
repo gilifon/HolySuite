@@ -272,7 +272,10 @@ namespace HolyLogger.OptionsUserControls
                 string url = "https://www.eQSL.cc/qslcard/DownloadInBox.cfm"
                     + "?UserName=" + Uri.EscapeDataString(user)
                     + "&Password=" + Uri.EscapeDataString(pwd);
+                Log.Warn("eQSL Test: asking eQSL (user " + user + ")");
                 string resp = await _testHttp.GetStringAsync(url);
+                Log.Warn("eQSL Test: eQSL answered, " + (resp ?? "").Length + " characters"
+                         + (resp != null && resp.IndexOf("No such", StringComparison.OrdinalIgnoreCase) >= 0 ? " - user name / password rejected" : ""));
 
                 if (string.IsNullOrWhiteSpace(resp))
                     HolyMessageBox.ShowError(
@@ -290,6 +293,7 @@ namespace HolyLogger.OptionsUserControls
             }
             catch (Exception ex)
             {
+                Log.Warn("eQSL Test: no answer - " + ex.GetType().Name + ": " + ex.Message);
                 HolyMessageBox.ShowError(
                     "Could not reach eQSL.\n\n" + ex.Message + "\n\n"
                     + "Check your internet connection and try again.\n"

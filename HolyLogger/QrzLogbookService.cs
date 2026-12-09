@@ -185,7 +185,9 @@ namespace HolyLogger
                                                                          System.Threading.CancellationToken ct = default(System.Threading.CancellationToken))
         {
             var result = new QrzFetchResult();
-            if (string.IsNullOrWhiteSpace(apiKey)) { result.Reason = "auth"; return result; }
+            if (string.IsNullOrWhiteSpace(apiKey)) { Log.Warn("QRZ confirmations: no API key - not asked"); result.Reason = "auth"; return result; }
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            Log.Warn("QRZ confirmations: asking QRZ for the confirmed QSOs");
 
             // STATUS:CONFIRMED -> only confirmed records; MAX high enough to never page.
             //
@@ -224,18 +226,37 @@ namespace HolyLogger
             };
 
             string body;
+            int status;
             try
             {
                 using (var content = new FormUrlEncodedContent(fields))
                 using (HttpResponseMessage resp = await Task.Run(() => _http.PostAsync(Endpoint, content, ct), ct))
                 {
-                    body = await resp.Content.ReadAsStringAsync();
+                    body = await resp.Content.ReadAsStringAsync() ?? string.Empty;
+                    status = (int)resp.StatusCode;
                 }
+                Log.Warn("QRZ confirmations: QRZ answered HTTP " + status + ", " + body.Length + " characters, after " + clock.ElapsedMilliseconds + " ms");
             }
-            catch (OperationCanceledException) { throw; }
-            catch
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
+                Log.Warn("QRZ confirmations: stopped by the user after " + clock.ElapsedMilliseconds + " ms");
+                throw;
+            }
+            catch (Exception ex)
+            {
+                Log.Warn("QRZ confirmations: no answer after " + clock.ElapsedMilliseconds + " ms: "
+                         + (ex is OperationCanceledException ? "time limit of " + _http.Timeout.TotalSeconds + " s reached" : ex.GetType().Name + ": " + DownloadLog.Inner(ex)));
                 result.NetworkError = true;
+                return result;
+            }
+
+            // A SERVER ERROR IS NOT "NOTHING MATCHED" (2026-12-09, after eQSL's server failed and was
+            // read as "nothing new"): QRZ's own answer always carries RESULT=; a page without it, or an
+            // HTTP error, is QRZ failing, and is said as that.
+            if (status >= 400 || body.IndexOf("RESULT=", StringComparison.OrdinalIgnoreCase) < 0)
+            {
+                Log.Warn("QRZ confirmations: not QRZ's normal answer. QRZ said: " + DownloadLog.PageText(body, apiKey));
+                result.Reason = "QRZ had an error on its own side" + (status >= 400 ? " (HTTP " + status + ")" : "") + ". Try again later.";
                 return result;
             }
 
@@ -275,6 +296,7 @@ namespace HolyLogger
                 string adif = System.Net.WebUtility.HtmlDecode(adifEscaped);
                 result.Confirmations = ParseAdifConfirmations(adif);
             }
+            Log.Warn("QRZ confirmations: " + result.RawHead + (result.Ok ? " - " + result.Confirmations.Count + " confirmed QSO(s) read" : " - not accepted"));
             return result;
         }
 

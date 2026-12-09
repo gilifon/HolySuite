@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Net.Http;
 using System.Reflection;
@@ -52,11 +52,18 @@ namespace HolyLogger
                                                                   System.Threading.CancellationToken ct = default(System.Threading.CancellationToken))
         {
             var result = new EqslFetchResult();
+            // EVERY STEP IS WRITTEN TO THE LOG (his request, 2026-12-09: "why did the eQSL In Box not
+            // answer me?" and the log had nothing to say). Never the password, never the URL (it holds it).
+            string who = "eQSL In Box " + (stationCallsign ?? "").Trim() + ": ";
+            var clock = System.Diagnostics.Stopwatch.StartNew();
             if (string.IsNullOrWhiteSpace(username) || string.IsNullOrWhiteSpace(password))
             {
+                Log.Warn(who + "no user name or password - not asked");
                 result.Reason = "auth";
                 return result;
             }
+            Log.Warn(who + "asking eQSL (user " + username.Trim() + ", "
+                     + (string.IsNullOrWhiteSpace(rcvdSince) ? "whole In Box" : "cards since " + rcvdSince.Trim()) + ")");
 
             // Step 1: ask eQSL to generate the In Box file; the response is an HTML page with the link.
             string html;
@@ -69,14 +76,26 @@ namespace HolyLogger
                 // Started on a background thread: on .NET Framework the proxy for a request is resolved
                 // on whichever thread starts it, and the In Box fetch is asked for from the UI thread.
                 using (var resp = await Task.Run(() => _http.GetAsync(url, ct), ct))
+                {
                     html = await resp.Content.ReadAsStringAsync();
+                    Log.Warn(who + "step 1 answered HTTP " + (int)resp.StatusCode + ", " + (html ?? "").Length + " characters, after "
+                             + clock.ElapsedMilliseconds + " ms");
+                }
             }
-            catch (OperationCanceledException) { throw; }
-            catch
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
+                Log.Warn(who + "stopped by the user after " + clock.ElapsedMilliseconds + " ms");
+                throw;
+            }
+            catch (Exception ex)
+            {
+                // HttpClient's own time limit ends as a TaskCanceledException that nobody asked for.
+                Log.Warn(who + "step 1 got no answer after " + clock.ElapsedMilliseconds + " ms: "
+                         + (ex is OperationCanceledException ? "time limit of " + _http.Timeout.TotalSeconds + " s reached" : ex.GetType().Name + ": " + DownloadLog.Inner(ex)));
                 result.NetworkError = true;
                 return result;
             }
+            html = html ?? string.Empty;
 
             // eQSL returns the error text in the page for a bad login.
             if (html.IndexOf("No such", StringComparison.OrdinalIgnoreCase) >= 0
@@ -84,12 +103,24 @@ namespace HolyLogger
                 || html.IndexOf("not found", StringComparison.OrdinalIgnoreCase) >= 0
                     && html.IndexOf("downloadedfiles", StringComparison.OrdinalIgnoreCase) < 0)
             {
+                Log.Warn(who + "eQSL rejected the user name / password: " + DownloadLog.PageText(html, password));
                 result.Reason = "eQSL rejected the user name / password";
                 return result;
             }
 
             // Step 2: pull the generated .adi filename out of the page and download it.
             var m = Regex.Match(html, @"downloadedfiles/([A-Za-z0-9_.\-]+\.adi)", RegexOptions.IgnoreCase);
+
+            // eQSL'S OWN ERROR PAGE (2026-12-09: "Oops! Sorry, we have experienced an error on Server ...
+            // Error Executing Database Query." - his screenshot of eqsl.cc that morning). It has no file
+            // link either, and the quick check below took it for "no new cards" and told him there was
+            // nothing to update. It is a failure, said as one.
+            if (!m.Success && IsEqslErrorPage(html))
+            {
+                Log.Warn(who + "eQSL answered with its own error page: " + DownloadLog.PageText(html, password));
+                result.Reason = "eQSL had an error on its own side. Try again later.";
+                return result;
+            }
             if (!m.Success)
             {
                 // With a RcvdSince filter, no link means eQSL found nothing in that window - which is
@@ -98,9 +129,11 @@ namespace HolyLogger
                 // add. An unfiltered request with no link IS a fault, and still says so.
                 if (!string.IsNullOrWhiteSpace(rcvdSince))
                 {
+                    Log.Warn(who + "no file link - nothing new since " + rcvdSince.Trim() + ". eQSL said: " + DownloadLog.PageText(html, password));
                     result.Ok = true;              // nothing new; Confirmations stays empty
                     return result;
                 }
+                Log.Warn(who + "no file link in eQSL's answer. eQSL said: " + DownloadLog.PageText(html, password));
                 result.Reason = "eQSL did not return a download link";
                 return result;
             }
@@ -109,19 +142,39 @@ namespace HolyLogger
             try
             {
                 using (var resp = await Task.Run(() => _http.GetAsync(FilesBase + m.Groups[1].Value, ct), ct))
+                {
                     adif = await resp.Content.ReadAsStringAsync();
+                    Log.Warn(who + "step 2 (file " + m.Groups[1].Value + ") answered HTTP " + (int)resp.StatusCode + ", "
+                             + (adif ?? "").Length + " characters, after " + clock.ElapsedMilliseconds + " ms");
+                }
             }
-            catch (OperationCanceledException) { throw; }
-            catch
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
+                Log.Warn(who + "stopped by the user after " + clock.ElapsedMilliseconds + " ms");
+                throw;
+            }
+            catch (Exception ex)
+            {
+                Log.Warn(who + "step 2 got no answer after " + clock.ElapsedMilliseconds + " ms: "
+                         + (ex is OperationCanceledException ? "time limit of " + _http.Timeout.TotalSeconds + " s reached" : ex.GetType().Name + ": " + DownloadLog.Inner(ex)));
                 result.NetworkError = true;
                 return result;
             }
 
-            result.Confirmations = ParseInbox(adif, (stationCallsign ?? string.Empty).Trim());
+            result.Confirmations = ParseInbox(adif ?? string.Empty, (stationCallsign ?? string.Empty).Trim());
             result.Count = result.Confirmations.Count;
             result.Ok = true;
+            Log.Warn(who + result.Count + " received card(s) read, " + clock.ElapsedMilliseconds + " ms in all");
             return result;
+        }
+
+        // The words of eQSL's server-error page, as seen on 2026-12-09.
+        internal static bool IsEqslErrorPage(string html)
+        {
+            if (string.IsNullOrEmpty(html)) return false;
+            return html.IndexOf("Oops", StringComparison.OrdinalIgnoreCase) >= 0
+                || html.IndexOf("Error Executing", StringComparison.OrdinalIgnoreCase) >= 0
+                || html.IndexOf("experienced an error", StringComparison.OrdinalIgnoreCase) >= 0;
         }
 
         // Parses eQSL's In Box ADIF (plain length-prefixed <field:len[:type]>value, records ended by
@@ -205,5 +258,30 @@ namespace HolyLogger
                 Grid = F(f, "gridsquare")
             });
         }
+    }
+
+    // FOR THE LOG: what a confirmation download got back, in words (his request, 2026-12-09 - eQSL's
+    // server failed, the program said "nothing new", and the log had nothing to show for it). Used by
+    // the LoTW, eQSL, QRZ and Club Log downloads. Never given a URL: those hold the password.
+    internal static class DownloadLog
+    {
+        // The innermost exception's message: HttpClient wraps the real cause (no such host, refused...).
+        internal static string Inner(Exception ex)
+        {
+            while (ex.InnerException != null) ex = ex.InnerException;
+            return ex.Message;
+        }
+
+        // A service's page as plain text, short, for the log: tags and runs of space removed, the password
+        // blanked in case the page ever repeats it.
+        internal static string PageText(string html, string password)
+        {
+            string t = Regex.Replace(html ?? "", @"<script[\s\S]*?</script>|<style[\s\S]*?</style>", " ", RegexOptions.IgnoreCase);
+            t = Regex.Replace(t, "<[^>]+>", " ");
+            t = Regex.Replace(System.Net.WebUtility.HtmlDecode(t), @"\s+", " ").Trim();
+            if (!string.IsNullOrEmpty(password)) t = t.Replace(password, "***");
+            return t.Length == 0 ? "(an empty page)" : t.Length > 300 ? t.Substring(0, 300) + "..." : t;
+        }
+
     }
 }

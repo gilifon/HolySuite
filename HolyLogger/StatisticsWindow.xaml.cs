@@ -4585,6 +4585,8 @@ namespace HolyLogger
             _forceFullDownload = false;   // one-shot: only the click that set it gets the full run
             string sinceQuery = incremental ? MarkerDate(LotwLastQsl) : "1970-01-01";
             string sinceDisplay = incremental ? PrettySince(LotwLastQsl) : string.Empty;
+            // Each step is written to the log (his request, 2026-12-09), never the URL (it holds the password).
+            Log.Warn("LoTW check: started (" + (incremental ? "quick check, QSLs since " + sinceQuery : "full download") + ")");
 
             bool lotwCheckDone = false;
             BTN_CheckLotw.IsEnabled = false;
@@ -4729,14 +4731,17 @@ namespace HolyLogger
                         return (body: body, eor: eor);
                     }, ct);
 
-                    adifOne = got.body;
+                    adifOne = got.body ?? string.Empty;
                     eorSoFar += got.eor;
+                    Log.Warn("LoTW check: answer for " + (string.IsNullOrEmpty(own) ? "the account" : own) + ": "
+                             + adifOne.Length + " characters, " + got.eor + " record(s)");
                 }
 
                 if (adifOne.IndexOf("Invalid password", StringComparison.OrdinalIgnoreCase) >= 0
                     || adifOne.IndexOf("login incorrect", StringComparison.OrdinalIgnoreCase) >= 0
                     || adifOne.IndexOf("<Error>", StringComparison.OrdinalIgnoreCase) >= 0)
                 {
+                    Log.Warn("LoTW check: LoTW rejected the login. It said: " + DownloadLog.PageText(adifOne, pass));
                     TB_LotwStatus.Foreground = System.Windows.Media.Brushes.IndianRed;
                     TB_LotwStatus.Text = "LoTW rejected the login — check your username and password.";
                     return;
@@ -4751,6 +4756,7 @@ namespace HolyLogger
                 {
                     bool looksHtml = adifOne.IndexOf("<html", StringComparison.OrdinalIgnoreCase) >= 0
                                   || adifOne.IndexOf("<!doctype", StringComparison.OrdinalIgnoreCase) >= 0;
+                    Log.Warn("LoTW check: not an ADIF report. LoTW said: " + DownloadLog.PageText(adifOne, pass));
                     TB_LotwStatus.Foreground = System.Windows.Media.Brushes.IndianRed;
                     TB_LotwStatus.Text = looksHtml
                         ? "LoTW returned a web page, not data — the login was likely rejected. Check your username and password."
@@ -4907,6 +4913,7 @@ namespace HolyLogger
                 // - typically the last confirmation, over and over. It is recognised as already seen
                 // and changes nothing, but saying "downloaded 1" made it look like something had
                 // arrived each time. What matters is how many were new, which is 0.
+                Log.Warn("LoTW check: finished, " + qslCount + " QSL(s) read, " + newCount + " new");
                 ShowCheckSummary(ConfSource.Lotw, incremental ? newCount : qslCount, incremental,
                                  anythingChanged: !incremental || newCount > 0);
 
@@ -4919,6 +4926,7 @@ namespace HolyLogger
             }
             catch (OperationCanceledException)
             {
+                Log.Warn("LoTW check: stopped by the user");
                 TB_LotwStatus.Foreground = System.Windows.Media.Brushes.ForestGreen;
                 TB_LotwStatus.Text = "";
                 HolyMessageBox.Show("LoTW update stopped — no changes were made.",
@@ -4926,6 +4934,7 @@ namespace HolyLogger
             }
             catch (Exception ex)
             {
+                Log.Warn("LoTW check: failed - " + ex.GetType().Name + ": " + DownloadLog.Inner(ex));
                 TB_LotwStatus.Foreground = System.Windows.Media.Brushes.IndianRed;
                 TB_LotwStatus.Text = "LoTW download failed: " + ex.Message;
             }
@@ -5286,7 +5295,10 @@ namespace HolyLogger
         // marker stored is the moment of the check.
         private async System.Threading.Tasks.Task<bool> RunEqslCheck(bool incremental)
         {
-            if (BlockedAsAnotherStationsLog("eQSL")) return false;
+            // Each way out is written to the log (his request, 2026-12-09), so "it did not answer me"
+            // can be traced afterwards.
+            Log.Warn("eQSL check: started (" + (incremental ? "quick check" : "full download") + ")");
+            if (BlockedAsAnotherStationsLog("eQSL")) { Log.Warn("eQSL check: not run - this log is another station's"); return false; }
 
             string since = incremental ? LogState("EqslLastCheck") : string.Empty;
             if (string.IsNullOrWhiteSpace(since)) incremental = false;   // nothing to be incremental from
@@ -5295,7 +5307,7 @@ namespace HolyLogger
 
             List<EqslAccount> accounts;
             try { accounts = Dal?.GetEqslAccounts() ?? new List<EqslAccount>(); }
-            catch (Exception ex) { HolyMessageBox.Show("Couldn't read eQSL accounts: " + ex.Message, "eQSL confirmations", HolyMsgType.Warning, this); return false; }
+            catch (Exception ex) { Log.Warn("eQSL check: could not read the eQSL accounts: " + ex.Message); HolyMessageBox.Show("Couldn't read eQSL accounts: " + ex.Message, "eQSL confirmations", HolyMsgType.Warning, this); return false; }
 
             accounts = accounts.Where(a => !string.IsNullOrWhiteSpace(a.Username) && !string.IsNullOrWhiteSpace(a.Password)).ToList();
 
@@ -5313,6 +5325,7 @@ namespace HolyLogger
                 var mine = accounts.Where(a => CallsignIdentity.IsStationOfLog(a.Callsign, stations)).ToList();
                 if (mine.Count == 0)
                 {
+                    Log.Warn("eQSL check: not run - no eQSL account for " + eqslLogCall);
                     HolyMessageBox.Show(
                         $"No eQSL account is set up for {eqslLogCall}, the callsign this log belongs to.\n\n" +
                         "Add one in Options → eQSL, or open the log whose callsign you do have an account for.",
@@ -5329,12 +5342,13 @@ namespace HolyLogger
                     var missing = CallsWithoutAccount(stations, mine.Select(a => a.Callsign));
                     if (!GoOnWithoutAccounts("eQSL", "eQSL account", missing,
                             () => { var o = new OptionsWindow { Owner = this }; o.EqslItem.IsSelected = true; o.ShowDialog(); }))
-                        return false;
+                    { Log.Warn("eQSL check: not run - the user stopped it (callsigns with no account)"); return false; }
                 }
             }
 
             if (accounts.Count == 0)
             {
+                Log.Warn("eQSL check: not run - no eQSL account with a user name and password");
                 bool openOptions = HolyMessageBox.ShowConfirm(
                     "No eQSL account with a user name and password is set, so eQSL confirmations can't be downloaded.\n\n" +
                     "Open Options → eQSL to add one now?",
@@ -5365,7 +5379,9 @@ namespace HolyLogger
                 {
                     TB_LotwLoadingText.Text = "Downloading eQSL's list of AG stations...";
                     TB_LotwLoadingSub.Text = "";
+                    Log.Warn("eQSL check: getting eQSL's AG list");
                     if (await EqslAgList.RefreshAsync()) _certResults = null;
+                    Log.Warn("eQSL check: AG list step done");
                 }
                 var all = new List<DataAccess.LotwConfirmation>();
                 var failed = new List<string>();
@@ -5387,6 +5403,8 @@ namespace HolyLogger
                     else failed.Add($"{acct.Callsign}: {r.Reason}");
                 }
 
+                Log.Warn("eQSL check: " + all.Count + " card(s) from " + accounts.Count + " account(s)"
+                         + (failed.Count > 0 ? "; failed: " + string.Join("; ", failed) : ""));
                 if (all.Count == 0)
                 {
                     // An empty result is still an answer and has to be written down, or the folder
@@ -5479,17 +5497,20 @@ namespace HolyLogger
                 //
                 // After the summary, never instead of it: the operator is told what the check did
                 // before being asked anything.
+                Log.Warn("eQSL check: finished, " + marked + " QSO(s) marked");
                 await OfferEqslRestore(unmatched);
                 return true;
             }
             catch (OperationCanceledException)
             {
+                Log.Warn("eQSL check: stopped by the user");
                 // The marking rolls its transaction back on cancel, so nothing was changed.
                 HolyMessageBox.Show("eQSL update stopped — no changes were made.",
                     "eQSL confirmations", HolyMsgType.Info, this);
             }
             catch (Exception ex)
             {
+                Log.Warn("eQSL check: failed - " + ex.GetType().Name + ": " + ex.Message);
                 HolyMessageBox.Show("eQSL download failed: " + ex.Message,
                     "eQSL confirmations", HolyMsgType.Warning, this);
             }

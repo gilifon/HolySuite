@@ -243,13 +243,18 @@ namespace HolyLogger
                                                                    System.Threading.CancellationToken ct = default(System.Threading.CancellationToken))
         {
             var result = new ClublogFetchResult();
+            string who = "Club Log confirmations " + (callsign ?? "").Trim().ToUpperInvariant() + ": ";
             if (!HasApiKey || string.IsNullOrWhiteSpace(email) || string.IsNullOrWhiteSpace(password) || string.IsNullOrWhiteSpace(callsign))
             {
+                Log.Warn(who + "no application key, login or callsign - not asked");
                 result.Reason = "missing application key, credentials, or callsign";
                 return result;
             }
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            Log.Warn(who + "asking Club Log for the log");
 
             string adif;
+            int status;
             try
             {
                 var fields = new List<KeyValuePair<string, string>>
@@ -261,19 +266,39 @@ namespace HolyLogger
                 };
                 using (var content = new FormUrlEncodedContent(fields))
                 using (var resp = await Task.Run(() => _http.PostAsync(GetAdifEndpoint, content, ct), ct))
-                    adif = await resp.Content.ReadAsStringAsync();
+                {
+                    adif = await resp.Content.ReadAsStringAsync() ?? string.Empty;
+                    status = (int)resp.StatusCode;
+                }
+                Log.Warn(who + "Club Log answered HTTP " + status + ", " + adif.Length + " characters, after " + clock.ElapsedMilliseconds + " ms");
             }
-            catch (OperationCanceledException) { throw; }
-            catch
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
+                Log.Warn(who + "stopped by the user after " + clock.ElapsedMilliseconds + " ms");
+                throw;
+            }
+            catch (Exception ex)
+            {
+                Log.Warn(who + "no answer after " + clock.ElapsedMilliseconds + " ms: "
+                         + (ex is OperationCanceledException ? "time limit of " + _http.Timeout.TotalSeconds + " s reached" : ex.GetType().Name + ": " + DownloadLog.Inner(ex)));
                 result.NetworkError = true;
                 return result;
             }
 
-            // A bad login (or a call not in the account) returns Club Log's HTML page, not an ADIF export.
-            string head = (adif ?? string.Empty).TrimStart();
-            if (head.StartsWith("<!DOCTYPE", StringComparison.OrdinalIgnoreCase) || head.StartsWith("<html", StringComparison.OrdinalIgnoreCase))
+            // A SERVER ERROR IS NOT AN EMPTY LOG (2026-12-09, after eQSL's server failed and was read as
+            // "nothing new"): an HTTP error status is Club Log failing, whatever the page says.
+            if (status >= 500)
             {
+                Log.Warn(who + "Club Log had an error. It said: " + DownloadLog.PageText(adif, password));
+                result.Reason = "Club Log had an error on its own side (HTTP " + status + "). Try again later.";
+                return result;
+            }
+
+            // A bad login (or a call not in the account) returns Club Log's HTML page, not an ADIF export.
+            string head = adif.TrimStart();
+            if (status >= 400 || head.StartsWith("<!DOCTYPE", StringComparison.OrdinalIgnoreCase) || head.StartsWith("<html", StringComparison.OrdinalIgnoreCase))
+            {
+                Log.Warn(who + "not an ADIF log. Club Log said: " + DownloadLog.PageText(adif, password));
                 result.Reason = "Club Log rejected the login (or the callsign is not in this account)";
                 return result;
             }
@@ -281,6 +306,7 @@ namespace HolyLogger
             result.Confirmations = ParseLog(adif, callsign.Trim().ToUpperInvariant());
             result.Count = result.Confirmations.Count;
             result.Ok = true;
+            Log.Warn(who + result.Count + " confirmed QSO(s) read, " + clock.ElapsedMilliseconds + " ms in all");
             return result;
         }
 
