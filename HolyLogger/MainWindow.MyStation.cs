@@ -948,7 +948,7 @@ namespace HolyLogger
                                 hit = d as MenuItem;
                             if (hit == null || hit == s || hit.HasItems) return;   // a menu header: works as always
                             e.Handled = true;
-                            WizardSpotlight.Diary("menu item \"" + hit.Header + "\" clicked during the tour" + (_tourGuided.ContainsKey(hit) ? " - its guided part" : " - disabled, said so"));
+                            WizardSpotlight.Diary("menu item \"" + (hit.Header is TextBlock htb ? htb.Text : hit.Header) + "\" clicked during the tour" + (_tourGuided.ContainsKey(hit) ? " - its guided part" : " - disabled, said so"));
                             if (_tourGuided.TryGetValue(hit, out int part))
                                 Dispatcher.BeginInvoke(new Action(() => WizardSpotlight.JumpTo(part)));
                             else
@@ -1062,6 +1062,35 @@ namespace HolyLogger
         // same way as the Log Manager. Both need an open log; with none, their parts are passed over.
         private void AddToolsWindowParts(List<WizardSpotlight.Part> parts, MenuItem tools)
         {
+            // THE UPLOAD QUEUES (his request, 2026-12-10): the Tools menu open, its four queue items
+            // marked in yellow (a menu is its own window above the dim cover, so they cannot be lit the
+            // way the boxes are). The mark comes off in CloseAllMenus, which every part runs first.
+            var queues = new[] { SendQueueToEqslMenuItem, SendQueueToLotwMenuItem, UploadQueueToQrzMenuItem, UploadQueueToClublogMenuItem };
+            int queuesAt = parts.Count;
+            foreach (var q in queues) if (q != null) _tourGuided[q] = queuesAt;
+            parts.Add(new WizardSpotlight.Part("The upload queues (marked in yellow): QSOs waiting to be sent to eQSL, LoTW, "
+                + "QRZ Logbook and Club Log. The number is how many are waiting.\n"
+                + "Click one to send them now. Right-click it to view the queue or clear it.", tools)
+            {
+                Enter = () =>
+                {
+                    CloseAllMenus();
+                    Action open = () =>
+                    {
+                        tools.IsSubmenuOpen = true;
+                        foreach (var q in queues)
+                        {
+                            if (q == null || _tourMarked.ContainsKey(q)) continue;
+                            _tourMarked[q] = (q.ReadLocalValue(Control.BackgroundProperty), q.ReadLocalValue(Control.ForegroundProperty));
+                            q.Background = new SolidColorBrush(Color.FromRgb(0xFF, 0xF1, 0x76));
+                            q.Foreground = Brushes.Black;   // readable on yellow in the dark schemes too
+                        }
+                    };
+                    open();
+                    _tourReopen = open;
+                },
+                Above = () => PopupOf(tools),
+            });
             AddGuidedWindowPart(parts, tools, SearchMenuItem, "The Log Workshop opens.",
                 () =>
                 {
@@ -1289,9 +1318,24 @@ namespace HolyLogger
         private int _tourItemClickedAt = int.MinValue / 2;   // when an item in a toured menu was last clicked
         private bool _tourReopenHooked;
 
+        // Menu items the tour has marked, with the background each had before.
+        private readonly Dictionary<MenuItem, (object bg, object fg)> _tourMarked = new Dictionary<MenuItem, (object bg, object fg)>();
+
         private void CloseAllMenus()
         {
             _tourReopen = null;
+            foreach (var m in _tourMarked)
+            {
+                try
+                {
+                    if (m.Value.bg == DependencyProperty.UnsetValue) m.Key.ClearValue(Control.BackgroundProperty);
+                    else m.Key.SetValue(Control.BackgroundProperty, m.Value.bg);
+                    if (m.Value.fg == DependencyProperty.UnsetValue) m.Key.ClearValue(Control.ForegroundProperty);
+                    else m.Key.SetValue(Control.ForegroundProperty, m.Value.fg);
+                }
+                catch (Exception swallowed) { Log.Swallow(swallowed); }
+            }
+            _tourMarked.Clear();
             try
             {
                 // The tour's mail window goes - unless he has started writing in it: that is his mail now.
@@ -1487,8 +1531,11 @@ namespace HolyLogger
             // AN OPEN MENU TAKES THE MOUSE: the first click anywhere else only closes it. A click on
             // Skip / I did while the tour has a menu open must still do its job, with one click.
             Mouse.AddPreviewMouseDownOutsideCapturedElementHandler(win, _current.ClickPastCapture);
-            // Esc = Skip (his request, 2026-12-10), wherever the keyboard is in the window toured.
-            win.PreviewKeyDown += _current.EscIsSkip;
+            // Esc = Skip (his request, 2026-12-10), wherever the keyboard is in the window toured - and in
+            // a menu the tour opened (his report, 2026-12-10: on the Links menu Esc did nothing - the open
+            // menu took the key and closed itself, and the tour opened it again). So the key is caught
+            // before any window or menu sees it.
+            if (!_escHooked) { InputManager.Current.PreProcessInput += EscBeforeAll; _escHooked = true; }
             _current.GoTo(Math.Max(0, Math.Min(start, parts.Length - 1)), fromBack);
         }
 
@@ -1616,12 +1663,24 @@ namespace HolyLogger
             c.InvalidateArrange();
         }
 
-        private void EscIsSkip(object sender, KeyEventArgs e)
+        private static bool _escHooked;
+
+        private static void EscBeforeAll(object sender, PreProcessInputEventArgs e)
         {
-            if (e.Key != Key.Escape || _current != this) return;
-            e.Handled = true;
-            Diary("Esc pressed: as Skip");
-            Dispatcher.BeginInvoke(new Action(() => { if (_current == this) _skipAll?.Invoke(); }));
+            try
+            {
+                var c = _current;
+                if (c == null) return;
+                if (!(e.StagingItem.Input is KeyEventArgs k) || k.RoutedEvent != Keyboard.PreviewKeyDownEvent || k.Key != Key.Escape) return;
+                // Only for the window toured, or a menu (a menu is in no window of its own). Esc in any
+                // other window - a message box, a dialog - does what it always does there.
+                var w = k.OriginalSource is DependencyObject d ? Window.GetWindow(d) : null;
+                if (w != null && w != c._host) return;
+                e.Cancel();
+                Diary("Esc pressed: as Skip");
+                c.Dispatcher.BeginInvoke(new Action(() => { if (_current == c) c._skipAll?.Invoke(); }));
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
         }
 
         private void GoTo(int i, bool fromBack = false)
@@ -1787,7 +1846,6 @@ namespace HolyLogger
             {
                 ((FrameworkElement)c.AdornedElement).LayoutUpdated -= c.Follow;
                 if (c._host != null) Mouse.RemovePreviewMouseDownOutsideCapturedElementHandler(c._host, c.ClickPastCapture);
-                if (c._host != null) c._host.PreviewKeyDown -= c.EscIsSkip;
                 System.Windows.Documents.AdornerLayer.GetAdornerLayer(c.AdornedElement)?.Remove(c);
             }
             catch (Exception swallowed) { Log.Swallow(swallowed); }
@@ -2334,7 +2392,7 @@ namespace HolyLogger
                     Subs = new[] { "File", ">Log Manager",
                                    ">>*Your logs", ">>*New log", ">>*Import", ">>*Activate & Open, Callsigns",
                                    ">>*Deleted Logs, Copy, Search, Log Fixer", ">>*Export", ">>*Database sync",
-                                   "View", "Tools", ">Log Workshop",
+                                   "View", "Tools", ">Upload queues", ">Log Workshop",
                                    ">>*Search boxes", ">>*Confirmed on", ">>*Uploaded to", ">>*Dates and Search",
                                    ">>*Statistics and Log Fixer", ">>*The QSOs found",
                                    ">Statistics", ">>*The folders", ">>*QSO and DXCC", ">>*Entities", ">>*LoTW confirmations",
