@@ -2640,8 +2640,11 @@ namespace HolyLogger
             _actions.Children.Clear();
             foreach (var (label, open) in st.Buttons)
             {
-                var b = new Button { Content = label, MinWidth = 120, Height = 34, FontSize = 16,
-                                     Padding = new Thickness(14, 0, 14, 0), Margin = new Thickness(0, 0, 10, 10) };
+                // White over green, the program's "go" key (his request, 2026-12-10). Its template
+                // ignores Padding, so the room at the sides is the label's own margin.
+                var b = new Button { Content = new TextBlock { Text = label, Margin = new Thickness(10, 0, 10, 0) },
+                                     MinWidth = 120, Height = 34, FontSize = 16, Margin = new Thickness(0, 0, 10, 10) };
+                b.SetResourceReference(StyleProperty, "GoActionButtonStyle");
                 b.Click += (s, e) =>
                 {
                     try { open(); }
