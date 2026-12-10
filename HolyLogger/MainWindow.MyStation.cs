@@ -1174,6 +1174,7 @@ namespace HolyLogger
                     bool mine = got.mine;
                     if (win == null)
                     {
+                        WizardSpotlight.NextAsideStart = -1;   // the part picked in the list is not there
                         Dispatcher.BeginInvoke(new Action(() => WizardSpotlight.JumpTo(at + 1)));
                         return;
                     }
@@ -1456,6 +1457,9 @@ namespace HolyLogger
         // Back into the previous step - starts that window's side trip at its LAST part.
         // NextFromEnd: set by the wizard before a step's tour is opened at its last part.
         internal static bool NextFromEnd;
+        // A part of a window's own tour picked in the wizard's list (the Log Manager's "Export"): the
+        // next side trip starts there. Used once, then back to -1.
+        internal static int NextAsideStart = -1;
         private static bool _asideAtEnd;
         // HOW THE TOUR ENDED, for its done (his concept, 2026-12-10: every sub-step is one item in one
         // long list). OK on the last part = on to the next step's FIRST part; Back on the first part =
@@ -1531,7 +1535,9 @@ namespace HolyLogger
             };
             bool atEnd = _asideAtEnd;
             _asideAtEnd = false;
-            Show(win, parts, back, back, atEnd ? parts.Length - 1 : 0, pParts != null && (!thenNext || pIndex > 0 || pBackable), atEnd);
+            int first = atEnd ? parts.Length - 1 : 0;
+            if (NextAsideStart >= 0) { first = NextAsideStart; NextAsideStart = -1; }
+            Show(win, parts, back, back, first, pParts != null && (!thenNext || pIndex > 0 || pBackable), atEnd);
         }
 
         internal static bool Running => _current != null;
@@ -2145,6 +2151,8 @@ namespace HolyLogger
             public (string Label, Action Open)[] Buttons;
             // The parts of the step's tour, in the tour's order (his request, 2026-12-10): listed under
             // the step, and a click starts the tour at that part. KEEP IN STEP with the tour's parts.
+            // A name starting with a tab is one level further in, under the sub-step before it (his
+            // request, 2026-12-10: Log Workshop and Statistics under Tools); the index is still the part.
             public string[] Subs;
         }
 
@@ -2320,7 +2328,17 @@ namespace HolyLogger
                 new Step
                 {
                     Title = "Main Window Menus",
-                    Subs = new[] { "File", "Log Manager", "View", "Tools", "Log Workshop", "Statistics", "Links", "My Favorite Channels", "Help", "Help > Support", "The mail window" },
+                    // KEEP IN STEP with the tour's parts (TourMenus) and the windows' own parts
+                    // (AddLogManagerPart, AddToolsWindowParts): '>' = under the one above, '*' = a part
+                    // of the window it opens.
+                    Subs = new[] { "File", ">Log Manager",
+                                   ">>*Your logs", ">>*New log", ">>*Import", ">>*Activate & Open, Callsigns",
+                                   ">>*Deleted Logs, Copy, Search, Log Fixer", ">>*Export", ">>*Database sync",
+                                   "View", "Tools", ">Log Workshop",
+                                   ">>*Search boxes", ">>*Confirmed on", ">>*Uploaded to", ">>*Dates and Search",
+                                   ">>*Statistics and Log Fixer", ">>*The QSOs found",
+                                   ">Statistics", ">>*The folders", ">>*QSO and DXCC", ">>*Entities", ">>*LoTW confirmations",
+                                   "Links", "My Favorite Channels", "Help", ">Help > Support", ">The mail window" },
                     Text = "What is in each menu at the top of the main window.",
                     Buttons = new (string, Action)[] { ("Show the Menus", () =>
                     {
@@ -2530,13 +2548,21 @@ namespace HolyLogger
             // and a click on one opens the tour right there. Rebuilt by ShowStep (FillList).
             _list = new ListBox { FontSize = 16, Margin = new Thickness(0, 0, 18, 0) };
             ScrollViewer.SetHorizontalScrollBarVisibility(_list, ScrollBarVisibility.Disabled);
+            // Scrolled by pixels, not by lines: the list is short, and FillList puts the scroll back
+            // exactly where it was after rebuilding it.
+            ScrollViewer.SetCanContentScroll(_list, false);
             _list.SelectionChanged += (s, e) =>
             {
                 if (_filling || !(_list.SelectedItem is ListBoxItem li) || !(li.Tag is int[] at)) return;
                 int step = at[0], sub = at[1];
-                WizardSpotlight.Diary("list: " + (sub < 0 ? "step " + step + " " + _steps[step].Title : "sub-step " + _steps[step].Subs[sub] + " of step " + step) + " clicked");
+                WizardSpotlight.Diary("list: " + (sub < 0 ? "step " + step + " " + _steps[step].Title : "sub-step " + SubName(_steps[step].Subs[sub]) + " of step " + step) + " clicked");
                 if (sub < 0) { if (step != _step) ShowStep(step); return; }
                 if (step != _step) ShowStep(step);
+                var all = _steps[step].Subs;
+                // Tools and the like: the press opens or closes its list (its own handler, on the release),
+                // no tour. The list is NOT rebuilt here: rebuilt while the button is still down, it could
+                // scroll, and the release would land on another line.
+                if (HasChildren(all, sub)) return;
                 // The selection goes back to the step, so the same sub-step can be clicked again.
                 Dispatcher.BeginInvoke(new Action(FillList), System.Windows.Threading.DispatcherPriority.Background);
                 // ONLY ONCE THE MOUSE BUTTON IS LET GO (his report, 2026-12-10: File from the list showed
@@ -2548,7 +2574,8 @@ namespace HolyLogger
                 {
                     if (Mouse.LeftButton == MouseButtonState.Pressed && ++tries < 100) return;   // 3 s at most
                     wait.Stop();
-                    StartTourAt(sub);
+                    var at2 = PlaceOf(all, sub);
+                    StartTourAt(at2.part, at2.aside);
                 };
                 wait.Start();
             };
@@ -2661,14 +2688,67 @@ namespace HolyLogger
             // One step open at a time (his request, 2026-12-10): opening a step closes the others.
             if (want) { _openSteps.Clear(); _openSteps.Add(step); }
             else _openSteps.Remove(step);
-            FillList();
+            FillList(false);
         }
 
         private static bool HasSubs(Step st) => st.Subs != null && st.Subs.Length >= 2;
 
-        private void FillList()
+        private static ScrollViewer FindScroller(DependencyObject d)
+        {
+            if (d == null) return null;
+            if (d is ScrollViewer found) return found;
+            for (int k = 0; k < VisualTreeHelper.GetChildrenCount(d); k++)
+            {
+                var r = FindScroller(VisualTreeHelper.GetChild(d, k));
+                if (r != null) return r;
+            }
+            return null;
+        }
+
+        // Sub-steps with sub-steps of their own (Tools), open: (step, sub).
+        private readonly HashSet<(int, int)> _openSubs = new HashSet<(int, int)>();
+        // THE NAMES IN Subs: each leading '>' is one level further in, under the sub-step above it
+        // (his request, 2026-12-10: Log Workshop and Statistics under Tools, and the same wherever a
+        // sub-step has sub-steps). A '*' after them marks a part of the WINDOW that sub-step opens
+        // (the Log Manager's own parts): those are not parts of the step's tour, but of its side trip.
+        private static int Depth(string sub) { int d = 0; while (d < (sub ?? "").Length && sub[d] == '>') d++; return d; }
+        private static bool IsWindowPart(string sub) => (sub ?? "").TrimStart('>').StartsWith("*");
+        private static string SubName(string sub) => (sub ?? "").TrimStart('>').TrimStart('*');
+        private static bool HasChildren(string[] subs, int k) => k + 1 < subs.Length && Depth(subs[k + 1]) > Depth(subs[k]);
+        private static int ParentOf(string[] subs, int k)
+        {
+            int d = Depth(subs[k]);
+            for (int j = k - 1; j >= 0; j--) if (Depth(subs[j]) < d) return j;
+            return -1;
+        }
+        private bool AncestorsOpen(int step, string[] subs, int k)
+        {
+            for (int j = ParentOf(subs, k); j >= 0; j = ParentOf(subs, j))
+                if (!_openSubs.Contains((step, j))) return false;
+            return true;
+        }
+        // Where a sub-step is in the tour: its part, and for a window's part, its place in the window's
+        // side trip (-1 for an ordinary part).
+        private static (int part, int aside) PlaceOf(string[] subs, int k)
+        {
+            int part = -1, aside = -1;
+            for (int j = 0; j <= k; j++)
+            {
+                if (IsWindowPart(subs[j])) aside++;
+                else { part++; aside = -1; }
+            }
+            return (Math.Max(0, part), aside);
+        }
+
+        // scrollToCurrent: false when only a list was opened or closed - the list stays where it is.
+        private void FillList() => FillList(true);
+        private void FillList(bool scrollToCurrent)
         {
             _filling = true;
+            // THE LIST STAYS WHERE IT WAS (found 2026-12-10): rebuilt, it jumped back to the top, so
+            // the line under the mouse changed between the press and the release.
+            var sv = FindScroller(_list);
+            double offset = sv?.VerticalOffset ?? 0;
             try
             {
                 _list.Items.Clear();
@@ -2725,26 +2805,66 @@ namespace HolyLogger
                     var subs = _steps[i].Subs;
                     if (!open) continue;
                     for (int k = 0; k < subs.Length; k++)
-                        _list.Items.Add(new ListBoxItem
+                    {
+                        int depth = Depth(subs[k]);
+                        // A deeper sub-step shows only when every sub-step above it is open.
+                        if (!AncestorsOpen(i, subs, k)) continue;
+                        bool parent = HasChildren(subs, k);
+                        var sli = new ListBoxItem
                         {
-                            Content = subs[k],
-                            Padding = new Thickness(64, 3, 8, 3),   // well to the right of its step (his request, 2026-12-10)
+                            // well to the right of its step (his request, 2026-12-10), each level further;
+                            // one with an arrow starts the arrow's width earlier, so the names line up
+                            Padding = new Thickness(64 + 30 * depth - (parent ? 26 : 0), 3, 8, 3),
                             Tag = new[] { i, k },
-                            ToolTip = "Start the tour here",
-                        });
+                            ToolTip = parent ? "Show or hide what is under it" : "Start the tour here",
+                        };
+                        if (parent)
+                        {
+                            // THE SAME ARROW AS A MAIN STEP, on its left (his request, 2026-12-10). A press
+                            // opens or closes the sub-steps under it; the tour starts from those.
+                            bool subOpen = _openSubs.Contains((i, k));
+                            var head2 = new StackPanel { Orientation = Orientation.Horizontal };
+                            head2.Children.Add(new TextBlock
+                            {
+                                Text = subOpen ? "" : "",   // chevron down / chevron right
+                                FontFamily = new FontFamily("Segoe MDL2 Assets"),
+                                FontSize = 12, Width = 26, VerticalAlignment = VerticalAlignment.Center,
+                            });
+                            head2.Children.Add(new TextBlock { Text = SubName(subs[k]) });
+                            sli.Content = head2;
+                            int step = i, sub = k;
+                            sli.AddHandler(UIElement.MouseLeftButtonUpEvent, new MouseButtonEventHandler((s, e) =>
+                            {
+                                e.Handled = true;
+                                Dispatcher.BeginInvoke(new Action(() =>
+                                {
+                                    if (!_openSubs.Remove((step, sub))) _openSubs.Add((step, sub));
+                                    FillList(false);
+                                }));
+                            }), true);
+                        }
+                        else sli.Content = SubName(subs[k]);
+                        _list.Items.Add(sli);
+                    }
                 }
                 _list.SelectedItem = current;
-                if (current != null) _list.ScrollIntoView(current);
+                if (sv != null)
+                {
+                    _list.UpdateLayout();
+                    sv.ScrollToVerticalOffset(offset);
+                }
+                if (current != null && scrollToCurrent) _list.ScrollIntoView(current);   // only if out of sight
             }
             finally { _filling = false; }
         }
 
         // A sub-step was clicked: the step's tour starts at that part.
-        private void StartTourAt(int sub)
+        private void StartTourAt(int sub, int aside = -1)
         {
             var st = _steps[_step];
             if (st.Buttons == null || st.Buttons.Length == 0) return;
             WizardSpotlight.NextStart = sub;
+            WizardSpotlight.NextAsideStart = aside;   // a part of the window that part opens
             WizardSpotlight.NextBackable = true;
             try { st.Buttons[0].Open(); }
             catch (Exception swallowed) { Log.Swallow(swallowed); WizardSpotlight.NextStart = 0; WizardSpotlight.NextBackable = false; }
