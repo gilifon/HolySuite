@@ -1524,8 +1524,10 @@ namespace HolyLogger
 
         private void Window_Loaded(object sender, RoutedEventArgs e)
         {
+            // Begun here and finished later: Windows can take thirty seconds over an OmniRig that
+            // does not answer, and the program's start does not wait for that. See StartOmniRigAsync.
             if (Properties.Settings.Default.EnableOmniRigCAT)
-                StartOmniRig();
+                StartOmniRigAtStartup();
             UpdateStatus();
             UpdateShareStatusButtonState();
 

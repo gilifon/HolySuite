@@ -277,20 +277,32 @@ namespace HolyLogger
         private void RigLabel_MouseLeftButtonUp(object sender, System.Windows.Input.MouseButtonEventArgs e)
             => OptionsMenuItemMenuItem_Click(null, null);
 
-        private void GeneralSettingsControlControlInstance_OmniRigEngine_Changed()
+        private async void GeneralSettingsControlControlInstance_OmniRigEngine_Changed()
         {
-            if (Properties.Settings.Default.EnableOmniRigCAT)
+            try
             {
-                StartOmniRig();
-                options.GeneralSettingsControlControlInstance.Rig1 = Rig1;
-                options.GeneralSettingsControlControlInstance.Rig2 = Rig2;
-            }
-            else
-                StopOmniRig();
+                if (Properties.Settings.Default.EnableOmniRigCAT)
+                {
+                    await StartOmniRigAsync();
 
-            SelectRig();
-            ShowRigParams();
-            UpdateVoiceMessageAvailabilityState();
+                    // HE MAY HAVE UNTICKED IT WHILE WINDOWS WAS STILL STARTING OMNIRIG, or shut the
+                    // Options window. What is true now is what counts, not what was true at the tick.
+                    if (!Properties.Settings.Default.EnableOmniRigCAT)
+                        StopOmniRig();
+                    else if (options != null && options.GeneralSettingsControlControlInstance != null)
+                    {
+                        options.GeneralSettingsControlControlInstance.Rig1 = Rig1;
+                        options.GeneralSettingsControlControlInstance.Rig2 = Rig2;
+                    }
+                }
+                else
+                    StopOmniRig();
+
+                SelectRig();
+                ShowRigParams();
+                UpdateVoiceMessageAvailabilityState();
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
         }
 
         /// <summary>
@@ -305,11 +317,15 @@ namespace HolyLogger
             OpenOmniRigMenuItem_Click(null, null);
         }
 
-        private void OpenOmniRigMenuItem_Click(object sender, RoutedEventArgs e)
+        private async void OpenOmniRigMenuItem_Click(object sender, RoutedEventArgs e)
         {
             // The window belongs to the OmniRig engine, so there has to be one. If CAT has never been
             // started in this run, start it now - opening its settings is a reason to.
-            if (OmniRigEngine == null) StartOmniRig();
+            if (OmniRigEngine == null)
+            {
+                try { await StartOmniRigAsync(); }
+                catch (Exception swallowed) { Log.Swallow(swallowed); }
+            }
 
             // StartOmniRig says why itself (wrong version, not installed) and says it once.
             if (OmniRigEngine == null) return;
@@ -364,6 +380,74 @@ namespace HolyLogger
         OmniRig.RigX Rig;
         private bool _showRigParamsQueued;
 
+        // -- STARTING OMNIRIG WITHOUT STOPPING THE WINDOW ---------------------------------------------
+        //
+        // OmniRig is another program. Asking Windows for it starts OmniRig.exe and waits for it to
+        // answer, and when it never does Windows waits THIRTY SECONDS before saying so. That wait used
+        // to be on the window's own thread: a user's log of 2026-12-10 has the whole program not
+        // answering for 60.6 s after one tick of the CAT box (the tick was pressed twice, thirty
+        // seconds each), and a 33-second start the next time.
+        //
+        // So the waiting is done on another thread. OmniRig is woken there and HELD, and only when it
+        // has answered is the engine this window uses made - here, on the window's thread, where its
+        // events have always arrived - which then takes no time because OmniRig is already up. The
+        // held one is let go after that. Nothing else about how the engine is used has changed.
+        //
+        // ONE START AT A TIME. A second tick, or a second window asking while the first wait is still
+        // on, is handed the same wait instead of beginning another thirty seconds.
+        private Task _omniRigStarting;
+
+        private Task StartOmniRigAsync()
+        {
+            if (OmniRigEngine != null) return Task.CompletedTask;
+            if (_omniRigStarting == null) _omniRigStarting = StartOmniRigOffTheWindowAsync();
+            return _omniRigStarting;
+        }
+
+        private async Task StartOmniRigOffTheWindowAsync()
+        {
+            bool catWasOn = Properties.Settings.Default.EnableOmniRigCAT;
+            object held = null;
+            Exception fault = null;
+            try
+            {
+                await Task.Run(() =>
+                {
+                    try { held = OmniRigStart.Wake(); }
+                    catch (Exception e) { fault = e; }
+                });
+
+                // SWITCHED OFF WHILE WE WAITED: he does not want it any more, so nothing is started
+                // and nothing is said - a warning about a thing he has just turned off is noise.
+                if (catWasOn && !Properties.Settings.Default.EnableOmniRigCAT) return;
+
+                if (fault != null) OmniRigStartFailed(fault);
+                else StartOmniRig();
+            }
+            finally
+            {
+                _omniRigStarting = null;
+                if (held != null)
+                {
+                    try { Marshal.ReleaseComObject(held); }
+                    catch (Exception swallowed) { Log.Swallow(swallowed); }
+                }
+            }
+        }
+
+        // The start of the program: begun, and the rest of the start does not wait for it.
+        private async void StartOmniRigAtStartup()
+        {
+            try
+            {
+                await StartOmniRigAsync();
+                UpdateStatus();
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+        }
+
+        // Makes this window's own engine. Called only once OmniRig has been woken (see above), so the
+        // "new" below does not wait.
         private void StartOmniRig()
         {
             try
@@ -405,6 +489,18 @@ namespace HolyLogger
             }
             catch (Exception e)
             {
+                OmniRigStartFailed(e);
+            }
+        }
+
+        private void OmniRigStartFailed(Exception e)
+        {
+            {
+                // WHAT IS ON THIS COMPUTER RIGHT NOW: is OmniRig.exe running, and with the same rights
+                // as HolyLogger? That is what turns "Server execution failed" into something the
+                // operator can put right, and it is written to the log for whoever reads it after him.
+                OmniRigStart.Seen seen = OmniRigStart.Look();
+
                 // SAID ONCE, NOT FORTY-FOUR TIMES. 4X6OE's log carried the same line 44 times in one
                 // day - StartOmniRig runs at every start and every time the CAT setting is touched -
                 // which buries everything else in the log. The first one is written in full; the ones
@@ -415,6 +511,8 @@ namespace HolyLogger
                     _lastOmniRigFailure = what;
                     _omniRigFailureRepeats = 0;
                     Log.Warn("OmniRig could not be started: " + what);
+                    Log.Warn("OmniRig on this computer: " + seen
+                             + " | HolyLogger runs as administrator: " + (OmniRigStart.WeAreAdmin() ? "yes" : "no"));
                 }
                 else if (++_omniRigFailureRepeats % 20 == 0)
                 {
@@ -434,54 +532,10 @@ namespace HolyLogger
                 //
                 // Only reached when CAT is switched ON in Options, so an operator with no radio
                 // interface is never shown it.
-                ReportOmniRigProblem(OmniRigProblemText(e));
+                bool weAreAdmin = OmniRigStart.WeAreAdmin();
+                ReportOmniRigProblem(OmniRigStart.ProblemText(e, seen, weAreAdmin),
+                                     OmniRigStart.CanOfferToClose(e, seen, weAreAdmin));
             }
-        }
-
-        // WHAT WENT WRONG, AND WHAT TO DO ABOUT IT - in the message itself, so the operator can put it
-        // right without writing to anybody.
-        //
-        // The old text said "if it is not installed, install it" whatever had happened. 4X6OE read that
-        // with OmniRig installed and working for his other logger, and it told him nothing: his real
-        // fault was that OmniRig is set to run as administrator, and Windows will not let a program
-        // that is not elevated start one that is. Windows says which it is in the error code; these two
-        // are the ones that reach real operators.
-        private static string OmniRigProblemText(Exception e)
-        {
-            const int RequiresElevation = unchecked((int)0x800702E4);
-            const int ClassNotRegistered = unchecked((int)0x80040154);
-
-            string head = "HolyLogger could not start OmniRig, so radio control (CAT) will not work.\n\n";
-            string tail = "\n\nIf you do not use a radio interface, switch CAT off in "
-                        + "Options > General and this will not come back.";
-
-            int hr = e is System.Runtime.InteropServices.COMException com ? com.HResult : 0;
-
-            if (hr == RequiresElevation)
-                return head
-                    + "OmniRig on this computer is set to run as administrator, and Windows does not "
-                    + "let HolyLogger start it.\n\n"
-                    + "To put it right:\n"
-                    + "1. Find OmniRig.exe - usually in C:\\Program Files (x86)\\Afreet\\OmniRig\n"
-                    + "2. Right-click it and choose Properties, then the Compatibility tab.\n"
-                    + "3. Untick \"Run this program as an administrator\".\n"
-                    + "4. If there is a \"Change settings for all users\" button, untick it there too.\n"
-                    + "5. Restart the computer, then start HolyLogger."
-                    + tail;
-
-            if (hr == ClassNotRegistered)
-                return head
-                    + "Windows cannot find OmniRig on this computer.\n\n"
-                    + "OmniRig is a separate free program that HolyLogger uses to talk to the radio, "
-                    + "and HolyLogger works with OmniRig version 1. Install it, then start HolyLogger "
-                    + "again."
-                    + tail;
-
-            return head
-                + "Reason: " + e.Message + "\n\n"
-                + "OmniRig is a separate free program that HolyLogger uses to talk to the radio. If it "
-                + "is not installed, install it and start HolyLogger again."
-                + tail;
         }
 
         // See the catch in StartOmniRig: the same fault is written to the log once, not every time.
@@ -492,10 +546,40 @@ namespace HolyLogger
         // message box that comes back on every visit to Options is a message box nobody reads.
         private bool _omniRigProblemReported;
 
-        private void ReportOmniRigProblem(string message)
+        // offerToClose: OmniRig is running, with the same rights as HolyLogger, and does not answer.
+        // The message then carries a button that closes it and tries again - advice to "close OmniRig"
+        // with no way to do it from here would send him hunting through Task Manager. Offered once in
+        // a run: if closing it did not help, a second go would not either.
+        private bool _omniRigCloseOffered;
+
+        private void ReportOmniRigProblem(string message, bool offerToClose = false)
         {
             if (_omniRigProblemReported) return;
             _omniRigProblemReported = true;
+
+            if (offerToClose && !_omniRigCloseOffered)
+            {
+                _omniRigCloseOffered = true;
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    try
+                    {
+                        bool yes = HolyMessageBox.ShowConfirm(message, "Radio control (OmniRig)",
+                            HolyMsgType.Warning, this,
+                            yesText: "Close OmniRig and try again", noText: "Not now");
+                        if (!yes) return;
+
+                        int closed = OmniRigStart.CloseRunning();
+                        Log.Warn("OmniRig: the operator asked to close it and try again - closed " + closed + ".");
+
+                        // The next failure, if there is one, is a different one and is to be said.
+                        _omniRigProblemReported = false;
+                        GeneralSettingsControlControlInstance_OmniRigEngine_Changed();
+                    }
+                    catch (Exception swallowed) { Log.Swallow(swallowed); }
+                }), DispatcherPriority.ApplicationIdle);
+                return;
+            }
 
             // NOT WHILE THE WINDOW IS STILL COMING UP. One caller is Window_Loaded, and a dialog there
             // stands in front of a window that has not finished appearing - the operator sees a warning
@@ -1004,5 +1088,234 @@ namespace HolyLogger
             return this;
         }
 
+    }
+
+    // -- OMNIRIG: WAKING IT, AND SAYING WHY IT WOULD NOT WAKE -------------------------------------
+    //
+    // Kept apart from the window so the wording and the rule behind it can be tested without one.
+    internal static class OmniRigStart
+    {
+        // OmniRig's own class, the one "new OmniRig.OmniRigX()" asks Windows for.
+        private static readonly Guid OmniRigClass = new Guid("0839E8C6-ED30-4950-8087-966F970F0CAE");
+
+        internal const int ServerExecFailure = unchecked((int)0x80080005);
+        internal const int RequiresElevation = unchecked((int)0x800702E4);
+        internal const int ClassNotRegistered = unchecked((int)0x80040154);
+
+        // Starts OmniRig.exe if it is not running and returns once it has answered. This is the call
+        // that can take thirty seconds, so it is made off the window's thread. The caller holds what
+        // comes back until its own engine exists, so OmniRig does not shut down in between.
+        internal static object Wake()
+        {
+            return Activator.CreateInstance(Type.GetTypeFromCLSID(OmniRigClass, true));
+        }
+
+        // What was found of OmniRig.exe in this Windows session.
+        //   Running    - at least one OmniRig.exe is there
+        //   AsAdmin    - true: it runs as administrator. false: it does not. null: Windows would not say.
+        internal struct Seen
+        {
+            public bool Running;
+            public bool? AsAdmin;
+
+            public override string ToString()
+            {
+                if (!Running) return "OmniRig.exe is not running";
+                return "OmniRig.exe is running, as administrator: "
+                     + (AsAdmin.HasValue ? (AsAdmin.Value ? "yes" : "no") : "unknown");
+            }
+        }
+
+        internal static bool WeAreAdmin()
+        {
+            try
+            {
+                using (var me = System.Security.Principal.WindowsIdentity.GetCurrent())
+                    return new System.Security.Principal.WindowsPrincipal(me)
+                        .IsInRole(System.Security.Principal.WindowsBuiltInRole.Administrator);
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); return false; }
+        }
+
+        internal static Seen Look()
+        {
+            var seen = new Seen();
+            try
+            {
+                int mySession = Process.GetCurrentProcess().SessionId;
+                bool weAreAdmin = WeAreAdmin();
+
+                foreach (Process p in Process.GetProcessesByName("OmniRig"))
+                {
+                    using (p)
+                    {
+                        // Another person logged on to the same computer may have his own OmniRig. It
+                        // is not the one Windows would give us, so it is not looked at.
+                        int session;
+                        try { session = p.SessionId; } catch { continue; }
+                        if (session != mySession) continue;
+
+                        seen.Running = true;
+                        bool? admin = RunsAsAdmin(p.Id, weAreAdmin);
+                        if (admin == true) seen.AsAdmin = true;
+                        else if (admin == false && seen.AsAdmin != true) seen.AsAdmin = false;
+                    }
+                }
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+            return seen;
+        }
+
+        // Ends the OmniRig.exe of this session. Only ever on the operator's own press of the button
+        // that says so - other programs may be using the same OmniRig. Returns how many were ended.
+        internal static int CloseRunning()
+        {
+            int closed = 0;
+            try
+            {
+                int mySession = Process.GetCurrentProcess().SessionId;
+                foreach (Process p in Process.GetProcessesByName("OmniRig"))
+                {
+                    using (p)
+                    {
+                        try
+                        {
+                            if (p.SessionId != mySession) continue;
+                            p.Kill();
+                            p.WaitForExit(3000);
+                            closed++;
+                        }
+                        catch (Exception swallowed) { Log.Swallow(swallowed); }
+                    }
+                }
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+            return closed;
+        }
+
+        // THE BUTTON IS ONLY OFFERED WHERE IT CAN WORK: OmniRig is there, did not answer, and has the
+        // same rights as HolyLogger - so HolyLogger is allowed to close it, and a different-rights
+        // fault (which closing would not cure) has been ruled out.
+        internal static bool CanOfferToClose(Exception e, Seen seen, bool weAreAdmin)
+        {
+            return HResultOf(e) == ServerExecFailure
+                && seen.Running && seen.AsAdmin.HasValue && seen.AsAdmin.Value == weAreAdmin;
+        }
+
+        private static int HResultOf(Exception e)
+        {
+            return e is COMException com ? com.HResult : 0;
+        }
+
+        // WHAT WENT WRONG, AND WHAT TO DO ABOUT IT - in the message itself, so the operator can put it
+        // right without writing to anybody.
+        //
+        // The old text said "if it is not installed, install it" whatever had happened. 4X6OE read that
+        // with OmniRig installed and working for his other logger, and it told him nothing: his real
+        // fault was that OmniRig is set to run as administrator, and Windows will not let a program
+        // that is not elevated start one that is. A second user (log of 2026-12-10) was told only
+        // "Server execution failed" while OmniRig.exe sat there running. Windows gives the error code,
+        // and what is running with which rights is looked up (Look, above); the two together say
+        // which case it is.
+        internal static string ProblemText(Exception e, Seen seen, bool weAreAdmin)
+        {
+            string head = "HolyLogger could not start OmniRig, so radio control (CAT) will not work.\n\n";
+            string tail = "\n\nIf you do not use a radio interface, switch CAT off in "
+                        + "Options > General and this will not come back.";
+
+            int hr = HResultOf(e);
+
+            // OmniRig as administrator, HolyLogger not. Either Windows said so in the code, or OmniRig
+            // is seen running that way.
+            if (hr == RequiresElevation
+                || (hr == ServerExecFailure && seen.Running && seen.AsAdmin == true && !weAreAdmin))
+                return head
+                    + "OmniRig on this computer runs as administrator, and Windows does not "
+                    + "let HolyLogger use it.\n\n"
+                    + "To put it right:\n"
+                    + "1. Find OmniRig.exe - usually in C:\\Program Files (x86)\\Afreet\\OmniRig\n"
+                    + "2. Right-click it and choose Properties, then the Compatibility tab.\n"
+                    + "3. Untick \"Run this program as an administrator\".\n"
+                    + "4. If there is a \"Change settings for all users\" button, untick it there too.\n"
+                    + "5. Restart the computer, then start HolyLogger."
+                    + tail;
+
+            // The other way round: HolyLogger as administrator, OmniRig not.
+            if (hr == ServerExecFailure && seen.Running && seen.AsAdmin == false && weAreAdmin)
+                return head
+                    + "HolyLogger is running as administrator and OmniRig is not, and Windows does "
+                    + "not let the two work together.\n\n"
+                    + "To put it right:\n"
+                    + "1. Close HolyLogger.\n"
+                    + "2. Start it with a normal double-click, not \"Run as administrator\".\n"
+                    + "3. If it still says this: right-click the HolyLogger icon, choose Properties, "
+                    + "then the Compatibility tab, and untick \"Run this program as an administrator\"."
+                    + tail;
+
+            // Running, same rights, no answer. The window that shows this adds the button.
+            if (CanOfferToClose(e, seen, weAreAdmin))
+                return head
+                    + "OmniRig is running on this computer, but it does not answer HolyLogger.\n\n"
+                    + "HolyLogger can close OmniRig and start it again. Other programs that are using "
+                    + "OmniRig will lose the radio until they are started again."
+                    + tail;
+
+            if (hr == ClassNotRegistered)
+                return head
+                    + "Windows cannot find OmniRig on this computer.\n\n"
+                    + "OmniRig is a separate free program that HolyLogger uses to talk to the radio, "
+                    + "and HolyLogger works with OmniRig version 1. Install it, then start HolyLogger "
+                    + "again."
+                    + tail;
+
+            return head
+                + "Reason: " + e.Message + "\n\n"
+                + "OmniRig is a separate free program that HolyLogger uses to talk to the radio. If it "
+                + "is not installed, install it and start HolyLogger again."
+                + tail;
+        }
+
+        // DOES THIS PROCESS RUN AS ADMINISTRATOR? Windows is asked for the process's own answer.
+        // When it refuses to let us look at all, and we are not administrator ourselves, the refusal
+        // is the answer: a program of our own session that we may not look at is one running with
+        // more rights than we have. Anything else that goes wrong is "unknown", never a guess.
+        private static bool? RunsAsAdmin(int pid, bool weAreAdmin)
+        {
+            const uint QueryLimited = 0x1000, TokenQuery = 0x0008;
+            const int TokenElevation = 20, AccessDenied = 5;
+
+            IntPtr process = OpenProcess(QueryLimited, false, pid);
+            if (process == IntPtr.Zero)
+                return (Marshal.GetLastWin32Error() == AccessDenied && !weAreAdmin) ? (bool?)true : null;
+            try
+            {
+                IntPtr token;
+                if (!OpenProcessToken(process, TokenQuery, out token))
+                    return (Marshal.GetLastWin32Error() == AccessDenied && !weAreAdmin) ? (bool?)true : null;
+                try
+                {
+                    int elevated, got;
+                    if (!GetTokenInformation(token, TokenElevation, out elevated, sizeof(int), out got)) return null;
+                    return elevated != 0;
+                }
+                finally { CloseHandle(token); }
+            }
+            finally { CloseHandle(process); }
+        }
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern IntPtr OpenProcess(uint access, bool inherit, int pid);
+
+        [DllImport("advapi32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool OpenProcessToken(IntPtr process, uint access, out IntPtr token);
+
+        [DllImport("advapi32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool GetTokenInformation(IntPtr token, int infoClass, out int info, int length, out int returned);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool CloseHandle(IntPtr handle);
     }
 }

@@ -326,6 +326,9 @@ namespace HolyLogger
             {
                 GenerateNewOptionsWindow();
             }
+            // Taken off before it is put on: this runs at every Tools > Options, and without it the
+            // same Options window called the handler once for each time it had been opened.
+            options.GeneralSettingsControlControlInstance.OmniRigEngine_Changed -= GeneralSettingsControlControlInstance_OmniRigEngine_Changed;
             options.GeneralSettingsControlControlInstance.OmniRigEngine_Changed += GeneralSettingsControlControlInstance_OmniRigEngine_Changed;
             options.GeneralSettingsControlControlInstance.Rig1 = Rig1;
             options.GeneralSettingsControlControlInstance.Rig2 = Rig2;
