@@ -68,6 +68,9 @@ namespace HolyLogger
             public bool Settled, FromNet, Doubted;   // Doubted: grey - a network letter just over the edge of the next stretch may still claim it
             public string Call;                      // on a word's first letter: the callsign the word is shown as, or null
             public string Judged;                    // on a word's first letter: the word as it read when last judged
+            public string SaidAs;                    // on a word's first letter: the callsign it was handed to the voice as (SayWhenFinal)
+            public InlineUIContainer Bar;            // the band bar (AddBand): Text and Run are empty, the bar stands after the Run
+            public LineBreak BarBreak;               // and its own line break after it - not a Break: the stretches never move or drop it
             public string SplitSeen;                 // on a word's first letter: the word as it read when last looked at for 5NN, QSB ...
             public LineBreak Break;                  // a new transmission: Text is " " (a word gap), Run is empty
             public double GapSeconds, GapEnd;        // on the network's word gap: the silence before GapEnd, its next letter
@@ -182,7 +185,8 @@ namespace HolyLogger
                 _changed = true;
                 return;
             }
-            if (!_inSent && _entries.Count > 0) AddBreak();       // our over starts a line of its own
+            // our over starts a line of its own - which it already has, right under the band bar
+            if (!_inSent && _entries.Count > 0 && _entries[_entries.Count - 1].Bar == null) AddBreak();
             _inSent = true;
             _breakNext = true;                                     // and whoever answers starts the next one
             _lastSentT = t;
@@ -191,6 +195,50 @@ namespace HolyLogger
             _entries.Add(e);
             _changed = true;
             PaintOwnCallInSent();
+        }
+
+        // THE BAND BAR (his request, 2026-12-10) - see CwDecodedText.BandBar: a red bar the width of the box with
+        // the band printed in it, when the decoder opens and when the radio changes band. Kept in the text the
+        // way our own sending is - settled from the start and never judged or replaced - with no letters of its
+        // own: the bar stands after an empty Run.
+        //
+        // THE BAR ENDS ITS OWN LINE, with a line break that is the bar's and nobody else's (BarBreak). The first
+        // one left that to the next letter's line break, like our own sending does - and a K stood at the bar's
+        // right end (his screen, 2026-12-10): the network's stretch took that break for a second break of the same
+        // new over, found the one above the bar "a moment before", and dropped it (MoveToSilence). A break the
+        // stretches never see cannot be dropped. So nothing after the bar asks for a line of its own any more -
+        // see the three places that look at Bar: AddPlain's space, NewTransmission, AddSent.
+        /// <summary>The band bar, on a line of its own. bandAbove: the band of the text over it, or null.</summary>
+        public void AddBand(string band, string bandAbove)
+        {
+            if (string.IsNullOrEmpty(band)) return;
+            if (_entries.Count > 0 && _entries[_entries.Count - 1].Break == null) AddBreak();
+
+            // "Now" on the readers' clock: the network reads late, and its letters from before the bar must not
+            // land under it - the same care as for our own sending (_lastSentT).
+            double t = double.IsNaN(_clockT) ? 0 : _clockT + (DateTime.UtcNow - _clockUtc).TotalSeconds;
+            var e = new Entry
+            {
+                Text = string.Empty, T = t, Run = new Run(string.Empty), Settled = true, Sent = true,
+                Bar = CwDecodedText.BandBar(_box, band, bandAbove), BarBreak = new LineBreak()
+            };
+            _paragraph.Inlines.Add(e.Run);
+            _paragraph.Inlines.Add(e.Bar);
+            _paragraph.Inlines.Add(e.BarBreak);
+            _entries.Add(e);
+            _inSent = false;
+            _breakNext = false;
+            _handOver = false;
+            _lastSentT = t;
+            _changed = true;
+
+            // In the saved text file too, as a row of its own.
+            var told = RowFinished;
+            if (told != null)
+            {
+                try { told(DateTime.UtcNow, "--- " + band + " ---"); }
+                catch (Exception swallowed) { Log.Swallow(swallowed); }
+            }
         }
 
         // HIS OWN CALLSIGN IN WHAT HE SENT IS ORANGE (his request, 2026-12-05), as it is when others send it:
@@ -250,6 +298,7 @@ namespace HolyLogger
                     lineShown = false; wordShown = false;
                     continue;
                 }
+                if (e.Bar != null) { lineShown = true; wordShown = false; continue; }   // the band bar always shows
                 if (e.Text == " ")
                 {
                     string want = !_hide || wordShown ? " " : string.Empty;
@@ -313,6 +362,7 @@ namespace HolyLogger
             if (space)
             {
                 if (_entries.Count == 0 || _entries[_entries.Count - 1].Text == " ") return;
+                if (_entries[_entries.Count - 1].Bar != null) return;      // no space at the start of the line under the band bar
                 string closed = LastWord();
                 if (closed == "K" || closed == "BK") _handOver = true;
             }
@@ -339,6 +389,8 @@ namespace HolyLogger
                 {
                     _paragraph.Inlines.Remove(_entries[i].Run);
                     if (_entries[i].Break != null && _entries[i].Break.Parent != null) _paragraph.Inlines.Remove(_entries[i].Break);
+                    if (_entries[i].Bar != null && _entries[i].Bar.Parent != null) _paragraph.Inlines.Remove(_entries[i].Bar);
+                    if (_entries[i].BarBreak != null && _entries[i].BarBreak.Parent != null) _paragraph.Inlines.Remove(_entries[i].BarBreak);
                     if (_entries[i].Call != null) gone.Add(_entries[i].Call);
                 }
                 _entries.RemoveRange(0, 500);
@@ -354,6 +406,7 @@ namespace HolyLogger
         bool NewTransmission(double t, double note, double wpm)
         {
             if (_entries.Count == 0 || _entries[_entries.Count - 1].Break != null) return false;
+            if (_entries[_entries.Count - 1].Bar != null) return false;    // the band bar has ended its line itself
             if (_breakNext) return true;
             if (double.IsNaN(_lastLetterT) || double.IsNaN(t)) return false;
             bool somebodyElse = (_lastNote > 0 && note > 0 && Math.Abs(note - _lastNote) >= CwDecodedText.DifferentNoteHz)
@@ -833,6 +886,7 @@ namespace HolyLogger
                         Paint(i, j, inside, a, b);
                     }
                 }
+                SayWhenFinal(i, j);   // aloud, once nothing can change the word any more
                 i = j;
             }
         }
@@ -885,7 +939,69 @@ namespace HolyLogger
             if (call != null && QrzLookup.HasLogin) MarkIfRegistered(runs, call);
         }
 
+        // SAID ALOUD ONLY ONCE THE READING IS FINAL (his report, 2026-12-10: "I heard ZL3XDJ even though it was
+        // not displayed"; the log had HB9E, HB9EZQ and HB9EPE said within ten seconds, and ZL3XD before ZL3XDJ).
+        // A word is judged twice - at once on Plain's letters, so the patch is there without a wait, and again
+        // when the network has read it. Plain's first reading is often a callsign QRZ knows and still not what
+        // was sent; the network then changes it, and what was said is no longer on the screen. The patch may be
+        // early and move; a voice cannot take a word back. So it speaks only when nothing can change the word
+        // any more:
+        //   - every letter of it read by the network (Settled);
+        //   - AND the network has read the next letter after it too. A stretch of the network's ends at a letter,
+        //     and the space after that letter is still Plain's - "the next stretch decides" it. The log, same
+        //     day, after the first rule alone: SP9Y said, and three seconds later SP9YCW - the stretch had ended
+        //     inside the call. So the last word of an over is said when the next thing is read, not before;
+        //   - AND the callsign stands in the letters that show - the grey ones (Doubted) are left out, hidden or not.
+        bool IsFinalReading(int from, int to, string call)
+        {
+            var shown = new System.Text.StringBuilder();
+            for (int k = from; k < to; k++)
+            {
+                if (!_entries[k].Settled) return false;
+                if (!_entries[k].Doubted) shown.Append(_entries[k].Text);
+            }
+            if (shown.ToString().IndexOf(call, StringComparison.Ordinal) < 0) return false;
+
+            for (int k = to; k < _entries.Count; k++)
+                if (!double.IsNaN(_entries[k].T)) return _entries[k].Settled;      // the next letter
+            return false;
+        }
+
+        // The line a word stands in, for "once per over": the line break before it (the text itself for the
+        // first line). Only ever compared - see VoiceAlerts.SayCallsign.
+        object OverOf(int from)
+        {
+            for (int k = from - 1; k >= 0; k--)
+                if (_entries[k].Break != null) return _entries[k].Break;
+            return _paragraph;
+        }
+
+        // A word shown as a callsign, final, and not said yet: said now if QRZ.com knows it. Called for every
+        // word on every judging and not from Paint, because a word turns final without changing - the network
+        // reads on past it - and a word that reads the same is not painted again.
+        void SayWhenFinal(int from, int to)
+        {
+            Entry first = _entries[from];
+            if (first.Call == null || first.SaidAs == first.Call) return;
+            if (!QrzLookup.HasLogin || !IsFinalReading(from, to, first.Call)) return;
+            first.SaidAs = first.Call;
+            SayIfRegistered(first.Run, first.Call, OverOf(from));
+        }
+
+        async void SayIfRegistered(Run firstLetter, string call, object over)
+        {
+            try
+            {
+                QrzResult result = await QrzLookup.CheckAsync(call);     // asked already for the patch: comes at once
+                if (result.Answer != QrzAnswer.Registered) return;
+                if (firstLetter.Parent == null || !_box.IsVisible) return;   // gone from the text, or not the text he sees
+                VoiceAlerts.SayCallsign(call, over);
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+        }
+
         // Asks QRZ.com in the background; green if it knows the call (and the word still shows that call).
+        // Saying it aloud is not done here but in SayWhenFinal: the patch may be early, the voice may not.
         async void MarkIfRegistered(List<Run> runs, string call)
         {
             try

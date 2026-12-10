@@ -213,6 +213,142 @@ namespace HolyLogger
             ScrollToEndInFrame(_box);
         }
 
+        // THE BAND BAR (his request, 2026-12-10): a red bar across the whole width of the decoder with the band
+        // printed in it several times - "20M   20M   20M" - put into the text when the decoder opens and every
+        // time the radio changes band, so he can see which band everything under it was heard on. A bar and not a
+        // line of letters, so that it cannot be mistaken for something a station sent. The window decides when
+        // (CwDecodeWindow.ShowBandWhenChanged); this draws it, for this box and for the Mix box alike.
+        //
+        // WHICH WAY EACH BAND LIES (his screen, 2026-12-10): a down arrow by the band - "▼ 20M" - because the bar
+        // names what is UNDER it; and when there is text of another band above, that band too, with up arrows -
+        // "▲ 40M" - so the bar reads as the border between the two.
+        const int BandTimesInBar = 5;
+        static readonly Brush BandBarBrush = Frozen(Color.FromRgb(0xD3, 0x2F, 0x2F));   // the CW key's red
+
+        /// <summary>bandAbove: the band of the text over the bar, or null when there is none (the decoder has
+        /// just opened, or the text was cleared).</summary>
+        internal static InlineUIContainer BandBar(RichTextBox box, string band, string bandAbove)
+        {
+            // ONE BAR, ONE LINE, EXACTLY (his screen, 2026-12-10: the bars lay over the text above and below).
+            // Every line of the decoded text is CwStripes.LineHeight tall whatever stands in it (BlockLineHeight),
+            // so anything taller simply spills over its neighbours: the first bar had a margin, and the second a
+            // second row for the band above. Measured in a test window: a bar of exactly that height, no margin,
+            // lands exactly on its own line, for every font and size tried. So there is never a second row.
+            //
+            // His layout for a change of band: the old band at the two ends with up arrows, the new band in the
+            // three places between with down arrows -  "▲ 20M   ▼ 40M   ▼ 40M   ▼ 40M   ▲ 20M".
+            // With nothing above (just opened, or cleared) all five are the band below.
+            bool change = !string.IsNullOrEmpty(bandAbove) && bandAbove != band;
+            var row = new System.Windows.Controls.Primitives.UniformGrid { Rows = 1 };
+            for (int i = 0; i < BandTimesInBar; i++)
+            {
+                bool end = i == 0 || i == BandTimesInBar - 1;
+                string name = change && end ? bandAbove : band;
+                string arrow = change && end ? "▲" : "▼";
+                // The arrow stands before the band everywhere but in the last place, where it stands after
+                // it - the two ends mirror each other (his request, 2026-12-10): "▲ 20M  ...  20M ▲".
+                bool arrowAfter = i == BandTimesInBar - 1;
+                row.Children.Add(new TextBlock
+                {
+                    Text = arrowAfter ? name + " " + arrow : arrow + " " + name,
+                    FontFamily = new FontFamily("Segoe UI"),
+                    FontSize = 16,
+                    FontWeight = FontWeights.Bold,
+                    Foreground = Brushes.White,
+                    // The two end ones pushed out to the bar's edges, the three between left where they
+                    // were, in the middle of their places (his request, 2026-12-10).
+                    HorizontalAlignment = i == 0 ? HorizontalAlignment.Left
+                                        : i == BandTimesInBar - 1 ? HorizontalAlignment.Right
+                                        : HorizontalAlignment.Center,
+                    Margin = new Thickness(i == 0 ? 8 : 0, 0, i == BandTimesInBar - 1 ? 8 : 0, 0),
+                    VerticalAlignment = VerticalAlignment.Center
+                });
+            }
+            var bar = new Border
+            {
+                Background = BandBarBrush,
+                Height = CwStripes.LineHeight,
+                Child = row,
+                SnapsToDevicePixels = true,
+                Width = BandBarWidth(box)
+            };
+            var holder = new InlineUIContainer(bar) { BaselineAlignment = BaselineAlignment.Top };
+
+            // AS WIDE AS THE LINE, to the last pixel a letter could stand in (the first one was a scroll bar's width
+            // short, and a decoded K sat at its right end - his screen). It follows the box when the window is made
+            // wider or narrower, and when the scroll bar comes or goes. A bar no longer in the text (Clear, or
+            // trimmed off the top) lets go of the box at the next change.
+            ScrollViewer watched = null;
+            SizeChangedEventHandler fit = null;
+            ScrollChangedEventHandler scrolled = null;
+            Action letGo = () =>
+            {
+                box.SizeChanged -= fit;
+                if (watched != null) watched.ScrollChanged -= scrolled;
+            };
+            scrolled = (s, e) =>
+            {
+                if (holder.Parent == null) { letGo(); return; }
+                if (e.ViewportWidthChange != 0) bar.Width = BandBarWidth(box);
+            };
+            fit = (s, e) =>
+            {
+                if (holder.Parent == null) { letGo(); return; }
+                if (watched == null)
+                {
+                    watched = TextScroller(box);
+                    if (watched != null) watched.ScrollChanged += scrolled;
+                }
+                bar.Width = BandBarWidth(box);
+            };
+            box.SizeChanged += fit;
+            watched = TextScroller(box);
+            if (watched != null) watched.ScrollChanged += scrolled;
+            return holder;
+        }
+
+        static ScrollViewer TextScroller(RichTextBox box)
+        {
+            return box.Template != null ? box.Template.FindName("PART_ContentHost", box) as ScrollViewer : null;
+        }
+
+        // The width of a line of the text: what the box shows (less the scroll bar when there is one), less the
+        // page's side padding. A box not shown yet has no width; the bar is fitted when it gets one.
+        static double BandBarWidth(RichTextBox box)
+        {
+            ScrollViewer scroller = TextScroller(box);
+            double shown = scroller != null && scroller.ViewportWidth > 0 ? scroller.ViewportWidth : box.ActualWidth;
+            double padding = 8;
+            var page = box.Document;
+            if (page != null) padding = page.PagePadding.Left + page.PagePadding.Right;
+            return Math.Max(120, shown - padding - 2);
+        }
+
+        /// <summary>The band bar, on a line of its own; what is decoded next starts under it.</summary>
+        public void AppendBand(string band, string bandAbove)
+        {
+            if (string.IsNullOrEmpty(band)) return;
+            EndWordHere();
+            _word = null;
+            _sentWord = null;
+            if (!_atLineStart) BreakLineNow();
+
+            _paragraph.Inlines.Add(BandBar(_box, band, bandAbove));
+            _paragraph.Inlines.Add(new LineBreak());
+            _atLineStart = true;
+            _over = new object();
+
+            // In the saved text file too, as a row of its own.
+            var told = RowFinished;
+            if (told != null)
+            {
+                try { told(DateTime.UtcNow, "--- " + band + " ---"); }
+                catch (Exception swallowed) { Log.Swallow(swallowed); }
+            }
+            Trim();
+            ScrollToEndInFrame(_box);
+        }
+
         // THE SCROLL MUST NOT LAY THE TEXT OUT BY ITSELF (2026-12-08; found in the Hybrid box, see CwMixText.Show):
         // RichTextBox.ScrollToEnd lays the document out on the spot, inside the screen timer, which takes the
         // changed row's old drawing off the screen a frame before its new one goes out - the row blinks when
@@ -243,6 +379,7 @@ namespace HolyLogger
             TellRowEnded();
             _paragraph.Inlines.Add(new LineBreak());
             _atLineStart = true;
+            _over = new object();   // a callsign is said once per over
             var told = TurnChanged;
             if (told != null) told();
         }
@@ -487,6 +624,7 @@ namespace HolyLogger
             TellRowEnded();
             _paragraph.Inlines.Add(new LineBreak());
             _atLineStart = true;
+            _over = new object();   // a callsign is said once per over
             _handedOverAt = DateTime.MinValue;
         }
 
@@ -715,15 +853,22 @@ namespace HolyLogger
 
         // Asks QRZ.com in the background and turns the patch green if it knows the callsign. The text
         // keeps coming while it asks; a word already trimmed off the top by then is simply not seen.
+        // Stands for the line being printed: a callsign is said aloud once per over (VoiceAlerts.SayCallsign),
+        // and an over is a line here. A new one at every line break.
+        object _over = new object();
+
         async void MarkIfRegistered(Run word, string call)
         {
             try
             {
+                object over = _over;   // the line the word stands in, before the wait: QRZ may answer a line later
                 QrzResult result = await QrzLookup.CheckAsync(call);
                 if (result.Answer != QrzAnswer.Registered) return;
 
                 word.Background = RegisteredPatch;
                 word.ToolTip = call + " is registered on QRZ.com.\nDouble-click to put it in the DX Callsign box.\nRight-click to see it.";
+                // Aloud too, if he ticked the box in Options - from the text he is looking at only.
+                if (_box.IsVisible) VoiceAlerts.SayCallsign(call, over);
             }
             catch (Exception swallowed) { Log.Swallow(swallowed); }
         }
@@ -1139,12 +1284,14 @@ namespace HolyLogger
         {
             if (string.IsNullOrWhiteSpace(call)) return;
             lock (Gate) Asked.Remove(call.Trim().ToUpperInvariant());
+            VoiceAlerts.ForgetSaid(call);
         }
 
         /// <summary>The decoded text was cleared; nothing in it needs an answer any more.</summary>
         public static void ForgetAll()
         {
             lock (Gate) Asked.Clear();
+            VoiceAlerts.ForgetAllSaid();
         }
 
         // One login for the whole session, shared by every lookup running at once. QRZ keys last

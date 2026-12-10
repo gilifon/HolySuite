@@ -149,6 +149,7 @@ namespace HolyLogger.OptionsUserControls
             TB_CwPitch.Text = Properties.Settings.Default.CwPitchHz.ToString(System.Globalization.CultureInfo.InvariantCulture);
             _loadingCwPitch = false;
             CBX_MixHideUnconfirmed.IsChecked = Properties.Settings.Default.HybridHideUnconfirmed;
+            CBX_CwSayConfirmedCall.IsChecked = Properties.Settings.Default.CwSayConfirmedCall;
 
             HasChanged = false;
         }
@@ -193,6 +194,25 @@ namespace HolyLogger.OptionsUserControls
                     TB_CwPitch.SelectAll();
                 }), System.Windows.Threading.DispatcherPriority.Input);
             }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+        }
+
+        // Saved at once; the next callsign QRZ.com confirms is said aloud (VoiceAlerts.SayCallsign).
+        private void CBX_CwSayConfirmedCall_Click(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                Properties.Settings.Default.CwSayConfirmedCall = CBX_CwSayConfirmedCall.IsChecked == true;
+                Properties.Settings.Default.Save();
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+            CwDecodeWindow.RaisePitchChanged();   // an open decoder's loudspeaker key follows at once
+        }
+
+        // Says his own station callsign (My Station), so he hears what a confirmed callsign will sound like.
+        private void BTN_TestSayCallsign_Click(object sender, RoutedEventArgs e)
+        {
+            try { VoiceAlerts.SayCallsignNow(Properties.Settings.Default.my_callsign); }
             catch (Exception swallowed) { Log.Swallow(swallowed); }
         }
 

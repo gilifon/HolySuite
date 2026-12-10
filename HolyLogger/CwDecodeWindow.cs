@@ -709,6 +709,41 @@ namespace HolyLogger
             };
             DockPanel.SetDock(keepOnTop, Dock.Left);
 
+            // THE LOUDSPEAKER (his request, 2026-12-10): turns "say a callsign when QRZ.com confirms it" on and
+            // off from here, without a trip to Options - the same setting as the box there (CwSayConfirmedCall).
+            // A loudspeaker when on, a crossed-out one when off. Framed like the gear.
+            _sayBtn = new Button
+            {
+                FontFamily = new FontFamily("Segoe MDL2 Assets"),
+                FontSize = 16,
+                Width = 26,
+                Height = 26,
+                Padding = new Thickness(0),
+                Margin = new Thickness(8, 0, 0, 0),
+                VerticalAlignment = VerticalAlignment.Center,
+                Foreground = Brushes.Black,
+                Background = Brushes.White,
+                BorderBrush = GroupEdgeBrush,
+                BorderThickness = new Thickness(1),
+                Cursor = System.Windows.Input.Cursors.Hand,
+                Style = GearStyle(),
+                UseLayoutRounding = true,
+                SnapsToDevicePixels = true
+            };
+            System.Windows.Shell.WindowChrome.SetIsHitTestVisibleInChrome(_sayBtn, true);
+            _sayBtn.Click += (s, e) =>
+            {
+                try
+                {
+                    Properties.Settings.Default.CwSayConfirmedCall = !Properties.Settings.Default.CwSayConfirmedCall;
+                    SettingsFlush.RequestSave();
+                }
+                catch (Exception swallowed) { Log.Swallow(swallowed); }
+                ShowSayOnBar();
+            };
+            DockPanel.SetDock(_sayBtn, Dock.Left);
+            ShowSayOnBar();
+
             var bar = new DockPanel { LastChildFill = false };
             bar.Children.Add(right);
             bar.Children.Add(keepOnTop);
@@ -717,9 +752,25 @@ namespace HolyLogger
             bar.Children.Add(gearBtn);
             bar.Children.Add(autoPanel);
             bar.Children.Add(pitchBox);
+            bar.Children.Add(_sayBtn);
             WizGear = gearBtn; WizAuto = autoPanel; WizPitch = pitchBox;
 
             return new Border { Height = 32, Child = bar, Background = CwKeyBrush };
+        }
+
+        Button _sayBtn;
+
+        // The loudspeaker on the bar shows the setting as it is now - also after the box in Options changed it.
+        void ShowSayOnBar()
+        {
+            if (_sayBtn == null) return;
+            bool on = false;
+            try { on = Properties.Settings.Default.CwSayConfirmedCall; }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+            _sayBtn.Content = on ? "" : "";   // Segoe MDL2: Volume / Mute
+            _sayBtn.ToolTip = on
+                ? "Callsigns QRZ.com confirms are said aloud. Click to turn off."
+                : "Callsigns are not said aloud. Click to turn on.";
         }
 
         internal static Style GearStyle()
@@ -1068,6 +1119,8 @@ namespace HolyLogger
             _timeLine.Show();
             _mix.Clear();
             _text.Clear();
+            _bandShown = null;   // the band bar went with the text: it is put back (ShowBandWhenChanged)
+            _bandFirstTicks = 0; // ...on the very next tick
             if (_networkText != null) _networkText.Clear();
             if (_deepText != null) _deepText.Clear();
             var deepReader = _deep;
@@ -1183,6 +1236,7 @@ namespace HolyLogger
                 ShowPitchOnBar();
                 PlacePitchMarks();
                 ApplyMixHide();
+                ShowSayOnBar();
             }));
         }
 
@@ -1930,12 +1984,53 @@ namespace HolyLogger
 
         void ScreenTimer_Tick(object sender, EventArgs e)
         {
+            // The first band bar goes in before any letter waiting to be shown - see ShowBandWhenChanged.
+            // On the very first tick, and then 4 times a second while there is still no bar (no radio yet, or
+            // the dial outside the ham bands) - not on every tick: asking is a call to the radio's driver.
+            if (_bandShown == null && _bandFirstTicks++ % 5 == 0) ShowBandWhenChanged();
 
             FlushPendingText();
             UpdateLamp();
             UpdateSpeed();
             // The filter and the dial, 4 times a second; the picture itself moves on every frame (OnSpectrumFrame).
             if (_spectrum != null && ++_spectrumTicks % 5 == 0) { UpdateSpectrumSpan(); AutoSnap(); }
+            // Once a second. Until the first bar is in (just opened, or cleared) it is asked on every tick, at the
+            // top of this method, so that it stands at the top and not under the first letters decoded.
+            if (_bandShown != null && _bandTicks++ % 20 == 0) ShowBandWhenChanged();
+        }
+
+        // THE BAND BAR IN THE TEXT (his request, 2026-12-10): when the decoder opens, and every time the radio
+        // changes band, a red bar with the band in it goes into the decoded text (CwDecodedText.BandBar), so he
+        // sees which band everything under it was heard on. Again after Clear, which wipes the one that was there.
+        //
+        // The band is the radio's own dial, asked once a second. No radio connected, or a dial outside the ham
+        // bands: no bar - there is nothing true to print. And a band counts only when two askings running agree:
+        // stepping through the band keys - 20, 17, 15 - would otherwise leave a bar for each band passed through.
+        string _bandShown, _bandSeen;
+        int _bandTicks, _bandFirstTicks;
+
+        void ShowBandWhenChanged()
+        {
+            try
+            {
+                if (DialHz == null) return;
+                double dial = DialHz();
+                string band = dial > 0 ? FreqEntry.BandOf((long)dial) : null;
+                // The first bar does not wait to be sure (his screen, 2026-12-10: "/D" was decoded in the two
+                // seconds before it, and the bar came under it): there is nothing above it to mislabel.
+                bool steady = band != null && (band == _bandSeen || _bandShown == null);
+                _bandSeen = band;
+                if (!steady || band == _bandShown) return;
+
+                string above = _bandShown;   // the band of the text over the bar; none after opening or Clear
+                _bandShown = band;
+                _mix.AddBand(band, above);
+                _text.AppendBand(band, above);
+                if (_networkText != null) _networkText.AppendBand(band, above);
+                if (_deepText != null) _deepText.AppendBand(band, above);
+                if (Showing == Reader.Mix) _mix.Show();
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
         }
 
         void FlushPendingText()

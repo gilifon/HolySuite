@@ -139,6 +139,18 @@
                     <TextBox x:Name="TB_CwPitch" Width="70" VerticalAlignment="Center" FontSize="16"
                              TextChanged="TB_CwPitch_TextChanged"/>
                     <TextBlock Text="Hz" VerticalAlignment="Center" FontSize="16" Margin="6,0,0,0"/>
+                    <!-- SAY THE CALLSIGN (his request, 2026-12-10): a decoded callsign QRZ.com confirms is
+                         spoken in the phonetic alphabet - VoiceAlerts.SayCallsign. On the pitch row, where the
+                         right side was empty, so the frame grows no taller. -->
+                    <CheckBox x:Name="CBX_CwSayConfirmedCall" Content="Say a callsign when QRZ.com confirms it"
+                              Margin="24,0,0,0" VerticalAlignment="Center" FontSize="16"
+                              Click="CBX_CwSayConfirmedCall_Click"
+                              ToolTip="Spoken letter by letter: Alfa, Bravo, Charlie..."/>
+                    <!-- THE TEST (his request, 2026-12-10): says his own station callsign, ticked or not. -->
+                    <Button x:Name="BTN_TestSayCallsign" Content="Test" Style="{StaticResource GoActionButtonStyle}"
+                            Margin="8,0,0,0" VerticalAlignment="Center" Width="76" Height="32" FontSize="16"
+                            Click="BTN_TestSayCallsign_Click"
+                            ToolTip="Says your station callsign."/>
                 </StackPanel>
                 <TextBlock x:Name="CwPitchNote" TextWrapping="Wrap" Margin="0,6,0,0" FontSize="16" Foreground="Gray"
                            Text="The note you like to hear CW on, 300 to 1000 Hz. It is marked on the decoder's waterfall."/>

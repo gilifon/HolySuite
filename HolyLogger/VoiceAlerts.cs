@@ -167,6 +167,194 @@ namespace HolyLogger
             catch (Exception swallowed) { Log.Swallow(swallowed); }
         }
 
+        // A CALLSIGN SAID ALOUD, LETTER BY LETTER (his request, 2026-12-10). The CW decoder turns a
+        // callsign green the moment QRZ.com says it is a real one; with the box in Options ticked
+        // the callsign is also spoken then, in the phonetic alphabet - "Four, Zulu, Five, Sierra,
+        // Lima" - so he hears who it is without looking at the screen.
+        //
+        // SAID ONCE PER OVER (agreed with him, 2026-12-10). A station sends its callsign two or
+        // three times in one over - "CQ CQ DE 4Z5SL 4Z5SL K" - and each printing asks for its QRZ
+        // answer again (the answer is remembered, so it comes at once). Said every time it would
+        // be a chatterbox; so a callsign is said the first time in an over and not again until the
+        // next one. An over is what the decoded text shows as a line: the text starts a new line
+        // when the turn changes hands, and says which line a callsign stands in (SayCallsign's
+        // "over"). Only the text he is looking at speaks - the hidden ones read the same sound and
+        // would say it twice.
+        //
+        // ONE AT A TIME. Two callsigns confirmed together would talk over each other, so they wait
+        // in a line. In a pile-up the line would fall minutes behind the text, so only the newest
+        // few wait and the oldest is dropped: a callsign said late is worse than one not said.
+        const int MostCallsWaiting = 3;
+
+        // HOW FAST A CALLSIGN IS SAID. With a pause after every word it was too slow; run together
+        // at the voice's own speed (1.0) "even too fast" - "reduce the speed slightly" (his words,
+        // 2026-12-10). So: run together, a little under the voice's own speed.
+        const double CallsignRate = 0.88;
+
+        static readonly Dictionary<char, string> Phonetic = new Dictionary<char, string>
+        {
+            { 'A', "Alfa" },    { 'B', "Bravo" },   { 'C', "Charlie" }, { 'D', "Delta" },
+            { 'E', "Echo" },    { 'F', "Foxtrot" }, { 'G', "Golf" },    { 'H', "Hotel" },
+            { 'I', "India" },   { 'J', "Juliett" }, { 'K', "Kilo" },    { 'L', "Lima" },
+            { 'M', "Mike" },    { 'N', "November" },{ 'O', "Oscar" },   { 'P', "Papa" },
+            { 'Q', "Quebec" },  { 'R', "Romeo" },   { 'S', "Sierra" },  { 'T', "Tango" },
+            { 'U', "Uniform" }, { 'V', "Victor" },  { 'W', "Whiskey" }, { 'X', "X-ray" },
+            { 'Y', "Yankee" },  { 'Z', "Zulu" },
+            { '0', "Zero" },    { '1', "One" },     { '2', "Two" },     { '3', "Three" },
+            { '4', "Four" },    { '5', "Five" },    { '6', "Six" },     { '7', "Seven" },
+            { '8', "Eight" },   { '9', "Nine" },
+            { '/', "Stroke" },
+        };
+
+        // "4Z5SL" -> "Four Zulu Five Sierra Lima". No commas: with them the voice stopped after
+        // every word, and he found it too slow (2026-12-10) - it has to run on like a man saying
+        // his call. Anything that is not a letter, a figure or a stroke is left out.
+        internal static string PhoneticWords(string call)
+        {
+            var words = new List<string>();
+            foreach (char c in (call ?? string.Empty).Trim().ToUpperInvariant())
+            {
+                string word;
+                if (Phonetic.TryGetValue(c, out word)) words.Add(word);
+            }
+            return string.Join(" ", words);
+        }
+
+        static readonly object SayGate = new object();
+        // Each callsign said, and the over it was last said in. The over is whatever the decoded
+        // text hands in to stand for one line of it - only ever compared, never looked into.
+        static readonly Dictionary<string, object> Said = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
+        static readonly Queue<string> ToSay = new Queue<string>();
+        static bool _saying;
+        static string _lastSaid;   // the callsign said last - not said twice running
+
+        // Called when QRZ.com has confirmed a decoded callsign. over: the line of the decoded text
+        // the callsign stands in - the same callsign in the same over is not said twice. The voice
+        // can come after the next line has begun (the reading has to be final first), so "which
+        // over" is asked of the word itself and not of the clock. Returns at once; the speaking
+        // and the playing happen on a background thread.
+        internal static void SayCallsign(string call, object over)
+        {
+            try
+            {
+                if (!Properties.Settings.Default.CwSayConfirmedCall) return;
+                call = (call ?? string.Empty).Trim().ToUpperInvariant();
+                if (call.Length == 0) return;
+
+                // NEVER HIS OWN CALLSIGN, only the DX station's (his request, 2026-12-10). The
+                // decoded text already keeps his own call orange and never asks QRZ about it, so it
+                // should not get here at all; this is the lock on the door in case one path does.
+                // /P and /M forms of his call count as his own. The Test key says it on purpose.
+                if (CwDecodedText.IsOwnCall(call)) return;
+
+                lock (SayGate)
+                {
+                    object lastOver;
+                    bool before = Said.TryGetValue(call, out lastOver);
+                    if (before && ReferenceEquals(lastOver, over)) return;   // already said in this over
+
+                    // NOT THE SAME CALLSIGN TWICE RUNNING (agreed with him, 2026-12-10). A station
+                    // calling CQ again and again starts a new over with every call, and the log had
+                    // II2ZME said every ten seconds. He knows who it is after the first time; it is
+                    // said again only once a different callsign has been said in between.
+                    if (string.Equals(call, _lastSaid, StringComparison.OrdinalIgnoreCase)) return;
+                    _lastSaid = call;
+                    Said[call] = over;
+                    // A line in holylogger.log each time: "she says it too often" cannot be judged
+                    // by ear, only by reading when and why.
+                    Log.Warn("SAY " + call + (before ? "  (again: a new over, another callsign in between)" : "  (first time)"));
+                    ToSay.Enqueue(call);
+                    while (ToSay.Count > MostCallsWaiting) ToSay.Dequeue();
+                    if (_saying) return;                            // the line is already moving
+                    _saying = true;
+                }
+                System.Threading.ThreadPool.QueueUserWorkItem(_ => SayWaitingCalls());
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+        }
+
+        // THE TEST KEY beside the box in Options (his request, 2026-12-10): says a callsign now,
+        // whether or not the box is ticked and whether or not it was said before - so he hears the
+        // voice, the speed and which loudspeaker it comes out of. It waits in the same line, so it
+        // never talks over a callsign being said for real.
+        internal static void SayCallsignNow(string call)
+        {
+            try
+            {
+                call = (call ?? string.Empty).Trim().ToUpperInvariant();
+                if (call.Length == 0) return;
+
+                lock (SayGate)
+                {
+                    ToSay.Enqueue(call);
+                    if (_saying) return;
+                    _saying = true;
+                }
+                System.Threading.ThreadPool.QueueUserWorkItem(_ => SayWaitingCalls());
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+        }
+
+        /// <summary>The callsign has left the decoded text; if it comes back it is said again.</summary>
+        internal static void ForgetSaid(string call)
+        {
+            if (string.IsNullOrWhiteSpace(call)) return;
+            lock (SayGate)
+            {
+                Said.Remove(call.Trim());
+                if (string.Equals(call.Trim(), _lastSaid, StringComparison.OrdinalIgnoreCase)) _lastSaid = null;
+            }
+        }
+
+        /// <summary>The decoded text was cleared.</summary>
+        internal static void ForgetAllSaid()
+        {
+            lock (SayGate) { Said.Clear(); ToSay.Clear(); _lastSaid = null; }
+        }
+
+        static void SayWaitingCalls()
+        {
+            while (true)
+            {
+                string call;
+                lock (SayGate)
+                {
+                    if (ToSay.Count == 0) { _saying = false; return; }
+                    call = ToSay.Dequeue();
+                }
+                try { SayNow(call); }
+                catch (Exception swallowed) { Log.Swallow(swallowed); }
+            }
+        }
+
+        // Speaks the callsign into one WAV (written over each time - callsigns never end, so they
+        // are not kept like the three alert phrases) and plays it to the end on the alert sounds'
+        // output device, the one chosen in Options.
+        static void SayNow(string call)
+        {
+            string words = PhoneticWords(call);
+            if (words.Length == 0) return;
+
+            Directory.CreateDirectory(VoiceFolder());
+            string path = Path.Combine(VoiceFolder(), "Callsign.wav");
+            try { if (File.Exists(path)) File.Delete(path); }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+
+            if (!WinRt.TrySpeakToFile(words, path, SelectedVoice(), CallsignRate)) OldEngineSpeak(words, path);
+            if (!File.Exists(path) || new FileInfo(path).Length == 0) return;
+
+            uint device = WaveOutPlayer.ResolveDeviceId(Properties.Settings.Default.SoundOutputDevice);
+            using (var finished = new System.Threading.ManualResetEvent(false))
+            {
+                WaveOutPlayer.Play(path, device, 1, () =>
+                {
+                    try { finished.Set(); }
+                    catch (ObjectDisposedException) { }   // it ran past the wait below
+                });
+                finished.WaitOne(20000);
+            }
+        }
+
         // Same company/product folder the database and the log file use, with the voice files in
         // their own subfolder so they can be deleted or replaced without hunting.
         static string VoiceFolder()
@@ -233,6 +421,11 @@ namespace HolyLogger
             // voiceName null -> whatever Windows picks. Returns false if this PC has no such
             // engine, or anything at all goes wrong, so the caller can use the old one.
             internal static bool TrySpeakToFile(string words, string path, string voiceName)
+                => TrySpeakToFile(words, path, voiceName, 1.0);
+
+            // rate: 1.0 is the voice's own speed, below it slower. Windows before 1709 has no such
+            // setting; there the voice simply keeps its own speed.
+            internal static bool TrySpeakToFile(string words, string path, string voiceName, double rate)
             {
                 try
                 {
@@ -250,6 +443,16 @@ namespace HolyLogger
                             string.Equals(v.GetType().GetProperty("DisplayName").GetValue(v, null) as string,
                                           voiceName, StringComparison.OrdinalIgnoreCase));
                         if (wanted != null) synthType.GetProperty("Voice").SetValue(synth, wanted, null);
+                    }
+
+                    if (rate != 1.0)
+                    {
+                        try
+                        {
+                            object options = synthType.GetProperty("Options").GetValue(synth, null);
+                            options.GetType().GetProperty("SpeakingRate").SetValue(options, rate, null);
+                        }
+                        catch (Exception swallowed) { Log.Swallow(swallowed); }   // an older Windows: own speed
                     }
 
                     object op = synthType.GetMethod("SynthesizeTextToStreamAsync", new[] { typeof(string) })
