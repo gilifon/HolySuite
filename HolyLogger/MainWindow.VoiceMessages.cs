@@ -672,7 +672,7 @@ namespace HolyLogger
                 else if (cwKeyboard == null)
                     Log.Warn("CW WINDOW  radio came into CW: CW keyer not opened - "
                              + (!Properties.Settings.Default.OpenCwKeyerOnCw ? "opening it with CW is turned off in Options"
-                                                                             : "it was closed by hand last time (Ctrl+K opens it)"));
+                                                                             : "it was closed by hand in CW last time (Ctrl+K opens it)"));
                 OpenCwDecodeOnCw();     // the CW decoder comes into CW with the radio too (see MainWindow.CwDecode)
                 _cwKeyboardWasWanted = true;
             }

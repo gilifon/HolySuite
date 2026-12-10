@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Windows;
 
 namespace HolyLogger
@@ -37,7 +37,7 @@ namespace HolyLogger
             {
                 if (cwDecodeWindow != null) return;
                 if (Properties.Settings.Default.CwDecodeWindowWasOpen) OpenCwDecodeWindow();
-                else Log.Warn("CW WINDOW  radio came into CW: CW decoder not opened - it was closed by hand last time (the View menu opens it)");
+                else Log.Warn("CW WINDOW  radio came into CW: CW decoder not opened - it was closed by hand in CW last time (the View menu opens it)");
             }
             catch (Exception swallowed) { Log.Swallow(swallowed); }
         }
@@ -109,9 +109,12 @@ namespace HolyLogger
                 {
                     cwDecodeWindow = null;
                     StopCwFilterAsk();
-                    // Closed by him, it stays closed - next time and in CW; closed by the program (leaving CW,
-                    // or the program going), it comes back.
-                    if (!_isShutdownCleanupDone && !_cwDecodeClosingByProgram) RememberCwDecodeOpen(false);
+                    // Closed by him IN CW, it stays closed the next time the radio comes into CW. Closed by
+                    // him outside CW says nothing about CW (see CwWindowRule); closed by the program
+                    // (leaving CW, or the program going), it comes back.
+                    if (!_isShutdownCleanupDone && !_cwDecodeClosingByProgram)
+                        RememberCwDecodeOpen(CwWindowRule.OpensWithCwAfterClose(
+                            Properties.Settings.Default.CwDecodeWindowWasOpen, byHand: true, inCw: IsCwModeActive()));
                     LogCwWindowClosed("CW decoder", ref _cwDecodeCloseWhy, Properties.Settings.Default.CwDecodeWindowWasOpen);
                 };
                 cwDecodeWindow.CallsignChosen += TakeCallsignFromDecode;

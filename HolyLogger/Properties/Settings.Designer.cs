@@ -4393,6 +4393,18 @@ namespace HolyLogger.Properties {
                 this["CwKeyerWindowWasOpen"] = value;
             }
         }
+
+        [global::System.Configuration.UserScopedSettingAttribute()]
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
+        [global::System.Configuration.DefaultSettingValueAttribute("False")]
+        public bool CwKeyerShutOutsideCw {
+            get {
+                return ((bool)(this["CwKeyerShutOutsideCw"]));
+            }
+            set {
+                this["CwKeyerShutOutsideCw"] = value;
+            }
+        }
         
         [global::System.Configuration.UserScopedSettingAttribute()]
         [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]

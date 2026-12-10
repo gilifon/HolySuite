@@ -234,8 +234,16 @@ namespace HolyLogger
             cwKeyboard.Closed += (s, e) =>
             {
                 cwKeyboard = null;
-                // Closed by him: closed at the next start too. Not when the program closed it, or is going.
-                if (!_keyerClosingByProgram && !_isShutdownCleanupDone) RememberCwKeyerOpen(false);
+                // Closed by him IN CW: closed at the next start too, and the next time the radio comes
+                // into CW. Closed by him OUTSIDE CW says nothing about CW - see CwWindowRule. Not when
+                // the program closed it, or is going.
+                if (!_keyerClosingByProgram && !_isShutdownCleanupDone)
+                {
+                    bool inCw = IsCwModeActive();
+                    RememberCwKeyerOpen(CwWindowRule.OpensWithCwAfterClose(
+                        Properties.Settings.Default.CwKeyerWindowWasOpen, byHand: true, inCw: inCw));
+                    RememberCwKeyerShutOutsideCw(!inCw);
+                }
                 LogCwWindowClosed("CW keyer", ref _cwKeyerCloseWhy,
                                   Properties.Settings.Default.OpenCwKeyerOnCw && Properties.Settings.Default.CwKeyerWindowWasOpen);
                 UpdateActionKeyLabels();
@@ -246,6 +254,7 @@ namespace HolyLogger
             };
             cwKeyboard.Show();
             RememberCwKeyerOpen(true);
+            RememberCwKeyerShutOutsideCw(false);
             Log.Warn("CW WINDOW  CW keyer opened, asked for by " + from + " | " + CwWindowsRadioNote());
 
             // The CW decoder is NOT opened or closed with the keyer (his rule, 2026-10-21): each window
@@ -542,15 +551,56 @@ namespace HolyLogger
             SettingsFlush.RequestSave();
         }
 
+        private static void RememberCwKeyerShutOutsideCw(bool shut)
+        {
+            if (Properties.Settings.Default.CwKeyerShutOutsideCw == shut) return;
+            Properties.Settings.Default.CwKeyerShutOutsideCw = shut;
+            SettingsFlush.RequestSave();
+        }
+
         private void ReopenCwKeyerIfItWasOpen()
         {
             try
             {
                 // A clean first start (ApplyFirstStartLayoutIfNeeded) brings the keyer up with CW only.
                 if (_firstStartLayout && !IsCwModeActive()) return;
-                if (cwKeyboard == null && Properties.Settings.Default.CwKeyerWindowWasOpen) OpenCwKeyboard();
+                if (cwKeyboard != null) return;
+
+                if (CwWindowRule.OpensAtStart(Properties.Settings.Default.CwKeyerWindowWasOpen,
+                                              Properties.Settings.Default.CwKeyerShutOutsideCw, IsCwModeActive()))
+                    OpenCwKeyboard();
+                else if (Properties.Settings.Default.CwKeyerWindowWasOpen)
+                    Log.Warn("CW WINDOW  start: CW keyer not opened - it was closed by hand outside CW; it opens when the radio comes into CW");
             }
             catch (Exception swallowed) { Log.Swallow(swallowed); }
+        }
+    }
+
+    // -- WHEN A CW WINDOW CLOSED BY HAND STAYS CLOSED -----------------------------------------------
+    //
+    // The CW keyer and the CW decoder open by themselves when the radio comes into CW, unless the
+    // operator closed them himself. A friend's log of 2026-12-10 showed where that went wrong: the
+    // keyer came up at the start with the radio in DIGI, he closed it there - it had nothing to do
+    // in DIGI - and that was taken as "not in CW either", so going to CW opened nothing.
+    //
+    // HIS RULE NOW (2026-12-10): a close by hand counts only while the radio is IN CW. Closed outside
+    // CW, the window still opens the next time the radio comes into CW.
+    //
+    // And the start of the program: a keyer closed by hand outside CW does not come back at the next
+    // start outside CW either - that would be the same window he has just closed, in the same place
+    // he closed it. It waits for CW.
+    internal static class CwWindowRule
+    {
+        // "Opens by itself with CW" after a close. was: what it said before the close.
+        internal static bool OpensWithCwAfterClose(bool was, bool byHand, bool inCw)
+        {
+            return (byHand && inCw) ? false : was;
+        }
+
+        // Does the keyer come up at the start of the program?
+        internal static bool OpensAtStart(bool wasOpen, bool shutOutsideCw, bool inCwNow)
+        {
+            return wasOpen && (!shutOutsideCw || inCwNow);
         }
     }
 }
