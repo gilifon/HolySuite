@@ -1742,7 +1742,14 @@ namespace HolyLogger
         private readonly Border _frame, _bubble;
         private Button _skipBtn, _okBtn, _backBtn;
         private Window _host;
-        private readonly TextBlock _text, _count;
+        private readonly TextBlock _text, _count, _stepName;
+        // WHERE IN THE WIZARD THIS IS, in yellow at the bubble's top, as a path (his request, 2026-12-10):
+        // "Main Window Menus > Tools > Log Workshop > Search boxes". PathOf(part, aside) is given by the
+        // wizard as it shows a step (part: the tour's part; aside: the part of the window it opened, or
+        // -1); null when the wizard is closed.
+        internal static Func<int, int, string> PathOf;
+        private int _asideOf = -1;          // a side trip: the part of the tour that opened it
+        private static int _pendingAsideOf = -1;
         private Rect _hole = Rect.Empty;
 
         internal static void Show(Window win, FrameworkElement[] targets, string say, Action done = null)
@@ -1788,7 +1795,8 @@ namespace HolyLogger
             if (root == null) return;
             var layer = System.Windows.Documents.AdornerLayer.GetAdornerLayer(root);
             if (layer == null) return;
-            _current = new WizardSpotlight(root, parts, done) { _lost = lost, _host = win, _done = done, _backable = backable };
+            _current = new WizardSpotlight(root, parts, done) { _lost = lost, _host = win, _done = done, _backable = backable, _asideOf = _pendingAsideOf };
+            _pendingAsideOf = -1;
             Diary("tour shown on " + win.GetType().Name + ": " + parts.Length + " parts, starting at " + (Math.Max(0, Math.Min(start, parts.Length - 1)) + 1)
                   + (backable ? ", Back allowed on its first part" : ""));
             layer.Add(_current);
@@ -1848,6 +1856,7 @@ namespace HolyLogger
             _asideAtEnd = false;
             int first = atEnd ? parts.Length - 1 : 0;
             if (NextAsideStart >= 0) { first = NextAsideStart; NextAsideStart = -1; }
+            _pendingAsideOf = pParts != null ? pIndex : -1;
             Show(win, parts, back, back, first, pParts != null && (!thenNext || pIndex > 0 || pBackable), atEnd);
         }
 
@@ -1968,6 +1977,11 @@ namespace HolyLogger
             _targets = (part.Targets ?? new FrameworkElement[0]).Where(t => t != null).ToArray();
             _text.Text = SayOf(part);
             _count.Text = (i + 1) + " of " + _parts.Length;
+            string path = "";
+            try { path = PathOf?.Invoke(_asideOf < 0 ? i : _asideOf, _asideOf < 0 ? -1 : i) ?? ""; }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+            _stepName.Text = path;
+            _stepName.Visibility = string.IsNullOrEmpty(_stepName.Text) ? Visibility.Collapsed : Visibility.Visible;
             _count.Visibility = _parts.Length > 1 ? Visibility.Visible : Visibility.Collapsed;
             if (_backBtn != null) _backBtn.Visibility = i > 0 || _backable ? Visibility.Visible : Visibility.Collapsed;
             _hole = Rect.Empty;
@@ -2198,8 +2212,20 @@ namespace HolyLogger
             buttons.Children.Add(back);
             buttons.Children.Add(ok);
             buttons.Children.Add(skip);
+            _stepName = new TextBlock
+            {
+                FontSize = 16,
+                FontWeight = FontWeights.Bold,
+                Foreground = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xFF, 0xEB, 0x3B)),   // yellow
+                Margin = new Thickness(0, 0, 12, 4),
+                TextWrapping = TextWrapping.Wrap,
+                MaxWidth = BubbleTextWidth - 80,   // the count beside it
+            };
+            var topLine = new StackPanel { Orientation = Orientation.Horizontal };
+            topLine.Children.Add(_stepName);
+            topLine.Children.Add(_count);
             var stack = new StackPanel();
-            stack.Children.Add(_count);
+            stack.Children.Add(topLine);
             stack.Children.Add(_text);
             stack.Children.Add(buttons);
             _bubble = new Border
@@ -3027,7 +3053,7 @@ namespace HolyLogger
             ShowStep(0);
 
             WindowBounds.Attach(this, "SetupWizard");
-            Closed += (s, e) => _closed = true;
+            Closed += (s, e) => { _closed = true; WizardSpotlight.PathOf = null; };
             // Esc closes the wizard, as Close does (his request, 2026-12-10) - the list or any button
             // having the keyboard.
             PreviewKeyDown += (s, e) =>
@@ -3113,6 +3139,24 @@ namespace HolyLogger
         private static bool IsWindowPart(string sub) => (sub ?? "").TrimStart('>').StartsWith("*");
         private static string SubName(string sub) => (sub ?? "").TrimStart('>').TrimStart('*');
         private static bool HasChildren(string[] subs, int k) => k + 1 < subs.Length && Depth(subs[k + 1]) > Depth(subs[k]);
+        // The bubble's path: the step, then the sub-step the part is, under the ones it is in.
+        private string PathIn(int step, int part, int aside)
+        {
+            if (step < 0 || step >= _steps.Length) return "";
+            var st = _steps[step];
+            string path = st.Title;
+            var subs = st.Subs;
+            if (subs == null) return path;
+            for (int k = 0; k < subs.Length; k++)
+            {
+                if (PlaceOf(subs, k) != (part, aside) || (k == 0 && part == 0 && aside < 0 && IsWindowPart(subs[0]))) continue;
+                var chain = new List<string>();
+                for (int j = k; j >= 0; j = ParentOf(subs, j)) chain.Insert(0, SubName(subs[j]));
+                return path + " > " + string.Join(" > ", chain);
+            }
+            return path;
+        }
+
         private static int ParentOf(string[] subs, int k)
         {
             int d = Depth(subs[k]);
@@ -3325,6 +3369,7 @@ namespace HolyLogger
             if (step != _step) WizardSpotlight.Diary("wizard page: step " + step + " " + _steps[step].Title);
             _step = step;
             var st = _steps[step];
+            WizardSpotlight.PathOf = (part, aside) => PathIn(step, part, aside);
             _counter.Text = step == 0 || step == _steps.Length - 1
                 ? "Setup Wizard"
                 : "Step " + step + " of " + (_steps.Length - 2);
