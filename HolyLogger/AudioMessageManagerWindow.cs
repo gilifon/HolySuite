@@ -134,6 +134,10 @@ namespace HolyLogger
 
         const double MeterWidth = 260;
 
+        // THE SETUP WIZARD'S TOUR of this window (MainWindow, the Macro Buttons step) lights these.
+        internal FrameworkElement WizMic, WizRows, WizOuts;
+        internal FrameworkElement[] WizSource => new FrameworkElement[] { _rbPc, _rbRadio };
+
         internal AudioMessageManagerWindow(Func<int, string> buttonName, Action<int> rename, Func<string> radioMemoryNote)
         {
             _buttonName = buttonName;
@@ -201,6 +205,7 @@ namespace HolyLogger
             _gainText = new TextBlock { Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, Width = 300, TextWrapping = TextWrapping.Wrap };
             AddRow(mic, 2, Label("Microphone level"), _gain, _gainText);
             page.Children.Add(mic);
+            WizMic = mic;
 
             // ── THE FOUR MESSAGES ───────────────────────────────────────────────────────────────────
             page.Children.Add(Heading("Messages", 14));
@@ -267,6 +272,7 @@ namespace HolyLogger
                 Put(rows, browse, n - 1, 7);
             }
             page.Children.Add(rows);
+            WizRows = rows;
             _status = Muted("Play sends the sound to your speakers, so you can hear it before it goes on the air.");
             _status.Margin = new Thickness(0, 6, 0, 0);
             page.Children.Add(_status);
@@ -300,6 +306,7 @@ namespace HolyLogger
             AddRow(outs, 4, portLabel, portParts, new TextBlock());
             _pttPortRow = outs.RowDefinitions[4];
             page.Children.Add(outs);
+            WizOuts = outs;
             // NEW RADIOS AND OLD ONES (his request, 2026-11-25). A radio with no USB sound - an FT-897, say -
             // takes the PC's sound through an interface box into its microphone jack; its DATA jack input
             // is documented for DIG mode only, and these buttons play in SSB.

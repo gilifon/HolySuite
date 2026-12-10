@@ -278,6 +278,12 @@ namespace HolyLogger
             };
         }
 
+        // THE SETUP WIZARD'S TOUR of this window (MainWindow.TourCwDecoder) lights these.
+        internal FrameworkElement WizWaterfall, WizSpectrum, WizSave, WizClear, WizGear, WizAuto, WizPitch;
+        internal FrameworkElement WizWhich => _whichFrame as FrameworkElement;
+        internal FrameworkElement[] WizLevel => new FrameworkElement[] { _lamp, _speedText };
+        internal FrameworkElement[] WizTexts => new FrameworkElement[] { _mainFrame, _mixFrame, _networkFrame, _deepFrame, _timePlainFrame, _timeNetFrame };
+
         // ---- what is on screen ----
 
         void BuildContent()
@@ -352,6 +358,7 @@ namespace HolyLogger
             // THE WATERFALL ON TOP, THE TEXT UNDER IT (his placing, 2026-10-03; it sat between the two
             // boxes before): the sound first, then what was read from it.
             var waterfall = BuildWaterfall();
+            WizWaterfall = waterfall as FrameworkElement;
 
             Grid.SetRow(waterfall, 0);
             Grid.SetRow(_plainLabel, 1);
@@ -377,6 +384,7 @@ namespace HolyLogger
 
             // THE FILTER WATERFALL DOWN THE RIGHT SIDE, the whole height under the bar (his design, 2026-11-22).
             var spectrum = BuildSpectrum();
+            WizSpectrum = spectrum as FrameworkElement;
             DockPanel.SetDock(spectrum, Dock.Right);
 
             var body = new DockPanel();
@@ -570,8 +578,8 @@ namespace HolyLogger
             _whichFrame.Visibility = _devMode ? Visibility.Visible : Visibility.Collapsed;
             right.Children.Add(_whichFrame);
             // Save text in a frame of its own, not with Clear (his request, 2026-12-03).
-            right.Children.Add(GroupFrame(savePanel));
-            right.Children.Add(GroupFrame(clearPanel));
+            right.Children.Add(GroupFrame(savePanel)); WizSave = right.Children[right.Children.Count - 1] as FrameworkElement;
+            right.Children.Add(GroupFrame(clearPanel)); WizClear = right.Children[right.Children.Count - 1] as FrameworkElement;
             right.Children.Add(closeBtn);
 
             var titleText = new TextBlock
@@ -709,6 +717,7 @@ namespace HolyLogger
             bar.Children.Add(gearBtn);
             bar.Children.Add(autoPanel);
             bar.Children.Add(pitchBox);
+            WizGear = gearBtn; WizAuto = autoPanel; WizPitch = pitchBox;
 
             return new Border { Height = 32, Child = bar, Background = CwKeyBrush };
         }

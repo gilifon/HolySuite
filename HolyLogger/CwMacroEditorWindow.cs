@@ -60,6 +60,9 @@ namespace HolyLogger
         private readonly Func<int, string> _getMsgText;
         private readonly Action<int, string> _setMsgText;
 
+        // THE SETUP WIZARD'S TOUR of this window (MainWindow, the Macro Buttons step) lights these.
+        internal FrameworkElement WizFolders, WizKeyerTable, WizMsgTable, WizShortcuts, WizQrl, WizSave;
+
         internal CwMacroEditorWindow(Window owner, Func<int, string> getMsgText, Action<int, string> setMsgText)
         {
             _getMsgText = getMsgText;
@@ -116,9 +119,11 @@ namespace HolyLogger
             // Macro buttons heading came up beside it (2026-12-01) that heading lay over the button and took
             // its clicks (measured: the heading's TextBlock was hit at the button's centre).
             var keyerTable = BuildKeyerTable();
+            WizKeyerTable = keyerTable as FrameworkElement;
             Panel.SetZIndex(keyerTable, 1);
             stack.Children.Add(keyerTable);
             stack.Children.Add(BuildMsgTable());
+            WizMsgTable = stack.Children[stack.Children.Count - 1] as FrameworkElement;
             LoadColorsIntoBoxes();   // each macro's key colour, onto the boxes just built (MacroColors)
 
             // THE MACRO SET'S FRAME (his request, 2026-12-01): the tabs' line goes on down the left,
@@ -145,6 +150,7 @@ namespace HolyLogger
                 HorizontalAlignment = HorizontalAlignment.Left
             };
             var folderBar = BuildFolderBar();
+            WizFolders = folderBar as FrameworkElement;
             Panel.SetZIndex(folderBar, 1);
             setPanel.Children.Add(folderBar);
             setPanel.Children.Add(setFrame);
@@ -187,6 +193,7 @@ namespace HolyLogger
             var shortcutsFrame = BuildShortcutsFrame(() => _lastMacroBox,
                                                      () => _book.Folders.ConvertAll(f => f.Name));
             shortcutsFrame.VerticalAlignment = VerticalAlignment.Top;
+            WizShortcuts = shortcutsFrame as FrameworkElement;
             shortcutsFrame.Margin = new Thickness(0, 16, 0, 0);
             // ITS BLUE LINE LEVEL WITH THE MACRO SET FRAME'S TOP LINE (his choice, 2026-12-01; until then its
             // top was on the General and Contest frames' top, 2026-11-27). The "Shortcuts" caption then stands
@@ -204,6 +211,7 @@ namespace HolyLogger
             // THE RIGHT COLUMN: the Shortcuts, and under them the QRL question (his hint, 2026-12-01 - it sat
             // under the two Macro sets and made the window a row taller while this room stood empty).
             var qrl = (FrameworkElement)BuildQrlSection();
+            WizQrl = qrl;
             qrl.Margin = new Thickness(0, 24, 0, 0);
             var rightTop = new StackPanel { VerticalAlignment = VerticalAlignment.Top };
             rightTop.Children.Add(shortcutsFrame);
@@ -213,6 +221,7 @@ namespace HolyLogger
             // empty, and the row they had under the tables made the window taller than a 1080 screen.
             // Their bottom on the bottom of the last Macro frame - the column ends 16 up, as the tables do.
             var saveCancel = (FrameworkElement)BuildButtons();
+            WizSave = saveCancel;
             saveCancel.Margin = new Thickness(0);
             saveCancel.VerticalAlignment = VerticalAlignment.Bottom;
 

@@ -755,6 +755,8 @@ namespace HolyLogger
             DockPanel.SetDock(_history, Dock.Top);
 
             var buttonGrid = BuildButtons(typeface);
+            WizButtons = buttonGrid;
+            WizSendLine = sendFrame;
             DockPanel.SetDock(buttonGrid, Dock.Top);
 
             _body.Children.Add(titleBar);
@@ -3820,6 +3822,12 @@ namespace HolyLogger
 
         // Our own caption: the title, then the gear, then the X. The gear is the way in to anything
         // this window ever needs asking about - today the history rows, tomorrow whatever else.
+        // THE SETUP WIZARD'S TOUR of this window (MainWindow.TourCwKeyer) lights these.
+        internal FrameworkElement WizSendLine, WizButtons, WizSpeed, WizFolder, WizGear;
+        internal FrameworkElement WizHistory => _history;
+        internal FrameworkElement WizEsm => _esmOffBtn?.Parent as FrameworkElement;
+        internal FrameworkElement WizSendMode => _sendNowBtn?.Parent as FrameworkElement;
+
         private Border BuildTitleBar()
         {
             var gearBtn = new Button
@@ -3836,7 +3844,7 @@ namespace HolyLogger
                 ToolTip = "CW keyer settings"
             };
             System.Windows.Shell.WindowChrome.SetIsHitTestVisibleInChrome(gearBtn, true);
-            gearBtn.Click += (s, e) => ShowSettings();
+            gearBtn.Click += (s, e) => ShowSettings(); WizGear = gearBtn;
 
             var closeBtn = new Button
             {
@@ -3862,6 +3870,7 @@ namespace HolyLogger
             right.Children.Add(_breakIn);
 
             right.Children.Add(BuildSpeedReadout());
+            WizSpeed = right.Children[right.Children.Count - 1] as FrameworkElement;
             right.Children.Add(gearBtn);
             right.Children.Add(closeBtn);
 
@@ -3934,6 +3943,7 @@ namespace HolyLogger
             };
             System.Windows.Shell.WindowChrome.SetIsHitTestVisibleInChrome(folderTag, true);
             DockPanel.SetDock(folderTag, Dock.Left);
+            WizFolder = folderTag;
             RefreshFolderName();
             // FOLLOWS EVERY SAVE (his screen, 2026-12-01): it said Holyland while the title bar - and the
             // settings - said Main, because Save in CW Macros opened from the main window never told this

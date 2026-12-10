@@ -639,6 +639,33 @@ namespace HolyLogger.ToolsUserControls
             catch (System.Exception swallowed) { Log.Swallow(swallowed); }
         }
 
+        // THE SETUP WIZARD'S FRAME, drawn inside the page (his report, 2026-12-10: the map's own buttons
+        // were not framed the way the wizard frames everything else). The wizard's light cannot reach into
+        // the page, so the page draws the same amber frame round the elements named (ids, comma-separated);
+        // an empty list takes the frames away. An id the loaded page does not have is passed over.
+        public void WizardMark(string ids)
+        {
+            try
+            {
+                string list = (ids ?? string.Empty).Replace("'", "");
+                MapBrowser.InvokeScript("eval", new object[] { @"
+(function(ids){
+  var old = document.querySelectorAll('.wiz-mark');
+  for (var i = 0; i < old.length; i++) { old[i].style.outline = ''; old[i].style.outlineOffset = ''; old[i].className = old[i].className.replace(/\s*wiz-mark/g, ''); }
+  if (!ids) return;
+  var a = ids.split(',');
+  for (var j = 0; j < a.length; j++) {
+    var e = document.getElementById(a[j]);
+    if (!e || e.offsetWidth === 0) continue;
+    e.style.outline = '3px solid #FFB300';
+    e.style.outlineOffset = '2px';
+    e.className += ' wiz-mark';
+  }
+})('" + list + "');" });
+            }
+            catch (System.Exception swallowed) { Log.Swallow(swallowed); }
+        }
+
         // Restores all spot dots to their normal size (called when the hover leaves the row/grid).
         public void ClearSpotHighlight()
         {

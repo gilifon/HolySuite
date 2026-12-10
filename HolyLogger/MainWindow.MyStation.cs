@@ -851,6 +851,234 @@ namespace HolyLogger
             catch (Exception swallowed) { Log.Swallow(swallowed); lost?.Invoke(); }
         }
 
+        // THE MACRO BUTTONS (his request, 2026-12-10): the four Msg buttons, the CQ / ANS choice (CW only),
+        // the macro set in the title, and the two windows they are written in - the Macros Editor (CW)
+        // and Audio Messages (the SSB recordings). KEEP IN STEP with the step's Subs in the wizard.
+        internal void TourMacroButtons(Action done, Action lost = null)
+        {
+            try
+            {
+                if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+                Activate();
+                var parts = new List<WizardSpotlight.Part>
+                {
+                    new WizardSpotlight.Part("The four macro buttons, Msg1 to Msg4 - also on F5 to F8.\n"
+                        + "Click one to send it: in SSB your voice message, in CW its CW text, in RTTY its RTTY text.\n"
+                        + "Right-click one to change it.",
+                        PlayCommandsBorder),
+                    new WizardSpotlight.Part("CQ or ANS (in CW): CQ - the four buttons call CQ. "
+                        + "ANS - they answer somebody else's CQ.",
+                        MsgSetToggle),
+                    new WizardSpotlight.Part("The macro set the CW buttons send from.\n"
+                        + "Click it to pick another set. Right-click it to edit the macros.",
+                        TitleMacroSetTag),
+                };
+                // THE MACROS EDITOR. A dialog (its Save and Cancel answer as a dialog does), so it is opened
+                // as one - a moment later, so this part has finished first; the tour then runs inside it.
+                AddGuidedWindowPart(parts, PlayCommandsBorder, null, "The Macros Editor opens.", () =>
+                {
+                    var editor = new CwMacroEditorWindow(this,
+                        n => GetCwMessageTextIn(false, n),
+                        (n, text) => { SetCwMessageTextIn(false, n, text); UpdateMessageButtonLabels(); });
+                    Dispatcher.BeginInvoke(new Action(() =>
+                    {
+                        try
+                        {
+                            if (editor.ShowDialog() != true) return;
+                            UpdateMessageButtonLabels();
+                            if (cwKeyboard != null) cwKeyboard.ReloadButtonTexts();
+                        }
+                        catch (Exception swallowed) { Log.Swallow(swallowed); }
+                    }));
+                    return (editor, true);
+                }, w =>
+                {
+                    var ed = (CwMacroEditorWindow)w;
+                    return new[]
+                    {
+                        new WizardSpotlight.Part("This is the Macros Editor: every CW macro in one place.\n"
+                            + "The macro sets, as folder tabs. Click a tab to see its set; + adds a set.",
+                            ed.WizFolders),
+                        new WizardSpotlight.Part("The CW Keyer's twelve keys, F1 to F12: the button text and the macro "
+                            + "for everyday use, and for contests the Run and S&P macros.",
+                            ed.WizKeyerTable),
+                        new WizardSpotlight.Part("The four Msg buttons of the main window.",
+                            ed.WizMsgTable),
+                        new WizardSpotlight.Part("The shortcuts, like your callsign or his.\n"
+                            + "Click one to put it in the macro box you are in.",
+                            ed.WizShortcuts),
+                        new WizardSpotlight.Part("QRL?: what the CQ button sends first, to ask if the frequency is free.\n"
+                            + "Use the standard contest texts: ready texts for F1 to F12, to accept or change.",
+                            ed.WizQrl),
+                        new WizardSpotlight.Part("Nothing is kept until you press Save. Cancel throws the changes away.",
+                            ed.WizSave),
+                    };
+                });
+                // AUDIO MESSAGES: the SSB recordings. Its own window (not a dialog); one already open is left open.
+                AddGuidedWindowPart(parts, PlayCommandsBorder, null, "The Audio Messages window opens: your voice messages for SSB.", () =>
+                {
+                    bool mine = _audioMessagesWindow == null;
+                    OpenAudioMessagesWindow(1);
+                    return (_audioMessagesWindow, mine);
+                }, w =>
+                {
+                    var am = (AudioMessageManagerWindow)w;
+                    return new[]
+                    {
+                        new WizardSpotlight.Part("Where the Msg buttons play from in SSB: your recordings on this computer, "
+                            + "or the messages stored in the radio.",
+                            am.WizSource),
+                        new WizardSpotlight.Part("Your microphone, how loud it is now, and its level.",
+                            am.WizMic),
+                        new WizardSpotlight.Part("The four messages. Press Record, speak, then Stop. "
+                            + "Play lets you hear it first.\nRename Button gives the button your own name.",
+                            am.WizRows),
+                        new WizardSpotlight.Part("Playing: the speakers you hear it on, the sound card to the radio and its level, "
+                            + "and how the transmitter goes on - CAT, a COM port, or the radio's VOX.",
+                            am.WizOuts),
+                    };
+                });
+                WizardSpotlight.Show(this, parts.ToArray(), done, lost);
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); lost?.Invoke(); }
+        }
+
+        // THE MAP (his request, 2026-12-10). The map is a web page in a window of its own, laid over the
+        // main window when pinned, so its buttons cannot be lit one by one: the bubble names them, and the
+        // light is on the map's place. Shown for the tour if it was hidden, and hidden again after.
+        internal void TourMap(Action done, Action lost = null)
+        {
+            try
+            {
+                if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+                Activate();
+                if (_mapWindow == null) { lost?.Invoke(); return; }
+                bool opened = !_mapWindow.IsVisible;
+                if (opened) ShowMapWindow();
+                // The page frames the buttons each part is about (WizardMark); the frames go with the tour.
+                Action<string> mark = ids => { try { _mapWindow?.Map?.WizardMark(ids); } catch (Exception swallowed) { Log.Swallow(swallowed); } };
+                Action close = () =>
+                {
+                    mark("");
+                    try { if (opened && _mapWindow != null && _mapWindow.IsVisible) { _mapWindow.HideMap(); MapMenuItem.IsChecked = false; } }
+                    catch (Exception swallowed) { Log.Swallow(swallowed); }
+                };
+                Func<FrameworkElement> floating = () => _mapWindow != null && _mapWindow.IsVisible && !_mapWindow.IsPinned ? _mapWindow : null;
+                Func<string, Func<string>> say = text => () =>
+                    (floating() != null ? "The map floats in its own window now. The pin in its corner puts it back here.\n" : "") + text;
+                Action go = () => WizardSpotlight.Show(this, new[]
+                {
+                    new WizardSpotlight.Part(say("The map: the path from you to the DX station, and its distance (bottom right).\n"
+                        + "With Plot spots on map ticked in Cluster Settings, the spots are dots: rest the mouse on one "
+                        + "to read it, click it to tune your radio to it."), MapPinArea) { Above = floating, Enter = () => mark("distance-stack") },
+                    new WizardSpotlight.Part(say("At the bottom left: back to your home, and how far the map reaches.\n"
+                        + "On the round map with spots, Auto Zoom (top left) fits all the spots in view."), MapPinArea)
+                        { Above = floating, Enter = () => mark("radius-stack,autozoom-wrap") },
+                    new WizardSpotlight.Part(say("At the top right: the map button goes round Flat, Polar and 4X (the map of Israel).\n"
+                        + "The pin beside it: pinned, the map sits here on the main window. Click it to let the map float.\n"
+                        + "View > Map shows or hides the map."), MapPinArea) { Above = floating, Enter = () => mark("proj-btn,hl-pin-btn") },
+                }, () => { close(); done?.Invoke(); }, () => { close(); lost?.Invoke(); });
+                if (opened) Dispatcher.BeginInvoke(go, System.Windows.Threading.DispatcherPriority.ContextIdle);
+                else go();
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); lost?.Invoke(); }
+        }
+
+        // A TOUR ON A WINDOW OF ITS OWN (the CW Keyer, the CW Decoder). Opened for the tour if it was
+        // closed, and closed again after it (shut); one that was open is left open.
+        private void TourOwnWindow(Func<Window> get, Action open, Action shut, Func<Window, WizardSpotlight.Part[]> partsOf,
+            Action done, Action lost)
+        {
+            try
+            {
+                bool mine = get() == null;
+                if (mine) open();
+                var win = get();
+                if (win == null) { lost?.Invoke(); return; }
+                if (win.WindowState == WindowState.Minimized) win.WindowState = WindowState.Normal;
+                win.Activate();
+                Action close = () => { if (mine) { try { shut(); } catch (Exception swallowed) { Log.Swallow(swallowed); } } };
+                Action go = () => win.Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    try
+                    {
+                        if (!win.IsVisible) { close(); lost?.Invoke(); return; }
+                        WizardSpotlight.Show(win, partsOf(win), () => { close(); done?.Invoke(); }, () => { close(); lost?.Invoke(); });
+                    }
+                    catch (Exception swallowed) { Log.Swallow(swallowed); close(); lost?.Invoke(); }
+                }), System.Windows.Threading.DispatcherPriority.ContextIdle);
+                if (win.IsLoaded) go();
+                else
+                {
+                    RoutedEventHandler once = null;
+                    once = (s, e) => { win.Loaded -= once; go(); };
+                    win.Loaded += once;
+                }
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); lost?.Invoke(); }
+        }
+
+        // THE CW KEYER (his request, 2026-12-10). Closed again by the program, so whether it opens at the
+        // next start stays as it was.
+        internal void TourCwKeyer(Action done, Action lost = null)
+        {
+            bool wasOpenAtStart = Properties.Settings.Default.CwKeyerWindowWasOpen;
+            TourOwnWindow(() => cwKeyboard, () => OpenCwKeyboard(), () =>
+            {
+                CloseCwKeyboardByProgram("the Setup Wizard's tour of it ended");
+                RememberCwKeyerOpen(wasOpenAtStart);
+            }, w =>
+            {
+                var k = (CwKeyboardWindow)w;
+                return new[]
+                {
+                    new WizardSpotlight.Part("The CW Keyer. Type here and your radio sends it in CW.\n"
+                        + "Ctrl+K opens and closes this window.", k.WizSendLine),
+                    new WizardSpotlight.Part("What has been sent, in blue.", k.WizHistory),
+                    new WizardSpotlight.Part("Twelve macro buttons - also on F1 to F12.\n"
+                        + "Click one to send its text. Right-click one to change it.", k.WizButtons),
+                    new WizardSpotlight.Part("Gen, Run or S&P: which macros the buttons hold.\n"
+                        + "Gen - your everyday macros. Run - you call CQ. S&P - you answer others.\n"
+                        + "In Run and S&P, Enter sends the next macro of the QSO.", k.WizEsm),
+                    new WizardSpotlight.Part("Type - each letter goes out as you type it.\n"
+                        + "Enter - the whole line goes out when you press Enter.", k.WizSendMode),
+                    new WizardSpotlight.Part("Your radio's keyer speed. Roll the mouse wheel over it to change it.", k.WizSpeed),
+                    new WizardSpotlight.Part("The macro set the buttons send from: click it to pick another, "
+                        + "right-click it to edit the macros.\nThe gear: the keyer's settings and its keys.", k.WizFolder, k.WizGear),
+                };
+            }, done, lost);
+        }
+
+        // THE CW DECODER (his request, 2026-12-10). Closed again by the program, as the keyer is.
+        internal void TourCwDecoder(Action done, Action lost = null)
+        {
+            bool wasOpenAtStart = Properties.Settings.Default.CwDecodeWindowWasOpen;
+            TourOwnWindow(() => cwDecodeWindow, () => OpenCwDecodeWindow(), () =>
+            {
+                CloseCwDecodeByProgram("the Setup Wizard's tour of it ended");
+                RememberCwDecodeOpen(wasOpenAtStart);
+            }, w =>
+            {
+                var d = (CwDecodeWindow)w;
+                return new[]
+                {
+                    new WizardSpotlight.Part("The CW Decoder listens to your radio and reads the CW.\n"
+                        + "The waterfall: the sound, with your pitch marked in red.", d.WizWaterfall),
+                    new WizardSpotlight.Part("What the other station is sending.\n"
+                        + "Double-click a callsign in it to put it in the DX Callsign box.", d.WizTexts),
+                    new WizardSpotlight.Part("Just what your radio's filter lets through.\n"
+                        + "Click a station on it and the radio moves it onto your pitch.", d.WizSpectrum),
+                    new WizardSpotlight.Part("Auto: a station heard steadily near your pitch is moved onto it by itself.\n"
+                        + "Your pitch: click it to change it.", d.WizAuto, d.WizPitch),
+                    new WizardSpotlight.Part("The lamp: grey - no sound, green - a good level, red - too loud.\n"
+                        + "Beside it, the speed and the note being read.", d.WizLevel),
+                    new WizardSpotlight.Part("Save text: each row goes to a file, with its time. The folder button opens them.\n"
+                        + "Clear empties the text.", d.WizSave, d.WizClear),
+                    new WizardSpotlight.Part("The gear: the decoder's settings.", d.WizGear),
+                };
+            }, done, lost);
+        }
+
         // THE MAIN WINDOW'S MENUS (his request, 2026-12-09). One part per menu: the wizard opens it,
         // its name is lit, the open list stands bright above the dimmed window, and the bubble - kept
         // clear of the list - says what the menu is for. Every item carries its own tooltip, so the
@@ -1186,11 +1414,13 @@ namespace HolyLogger
         // opened it (one that was already open is left open - leftOpen runs for it), and the tour goes
         // on. A click on the menu item during the tour comes here too (_tourGuided). No window (e.g. no
         // log open): the part is passed over.
-        private void AddGuidedWindowPart(List<WizardSpotlight.Part> parts, MenuItem menuOf, MenuItem item, string opening,
+        // menuOf: what the opening part lights - a menu, or (outside the menu tour) any box; item: the
+        // menu item a click on which comes here, or null.
+        private void AddGuidedWindowPart(List<WizardSpotlight.Part> parts, FrameworkElement menuOf, MenuItem item, string opening,
             Func<(Window win, bool mine)> open, Func<Window, WizardSpotlight.Part[]> tour, Action<Window> leftOpen = null)
         {
             int at = parts.Count;
-            _tourGuided[item] = at;
+            if (item != null) _tourGuided[item] = at;
             parts.Add(new WizardSpotlight.Part(opening, menuOf)
             {
                 Enter = () =>
@@ -1677,6 +1907,10 @@ namespace HolyLogger
                 var w = k.OriginalSource is DependencyObject d ? Window.GetWindow(d) : null;
                 if (w != null && w != c._host) return;
                 e.Cancel();
+                // SENDING STOPS FIRST, as Esc does everywhere in the program: with a message or CW going
+                // out, Esc stops it and the tour stays where it is.
+                var main = Application.Current?.MainWindow as MainWindow;
+                if (main != null && main.StopTransmissionFromEsc()) { Diary("Esc pressed: stopped the sending; the tour stays"); return; }
                 Diary("Esc pressed: as Skip");
                 c.Dispatcher.BeginInvoke(new Action(() => { if (_current == c) c._skipAll?.Invoke(); }));
             }
@@ -2403,6 +2637,59 @@ namespace HolyLogger
                         var done = Done();
                         Hide();
                         _main.TourMenus(done, () => { if (!IsVisible) Show(); Activate(); });
+                    }) }
+                },
+                // THE MACRO BUTTONS, THE MAP, THE CW KEYER AND THE CW DECODER (his request, 2026-12-10).
+                // KEEP IN STEP with the tours' parts (TourMacroButtons, TourMap, TourCwKeyer, TourCwDecoder).
+                new Step
+                {
+                    Title = "Macro Buttons",
+                    Subs = new[] { "The Msg buttons", "CQ or ANS", "The macro set",
+                                   "Macros Editor", ">*Macro sets", ">*Keyer keys", ">*Msg buttons", ">*Shortcuts",
+                                   ">*QRL? and contest texts", ">*Save",
+                                   "Audio Messages", ">*Play from", ">*Microphone", ">*The four messages", ">*Playing" },
+                    Text = "The four macro buttons on the main window, and where their CW texts and SSB recordings are made.",
+                    Buttons = new (string, Action)[] { ("Show the Macro Buttons", () =>
+                    {
+                        var done = Done();
+                        Hide();
+                        _main.TourMacroButtons(done, () => { if (!IsVisible) Show(); Activate(); });
+                    }) }
+                },
+                new Step
+                {
+                    Title = "Map",
+                    Subs = new[] { "Path and spots", "Home and zoom", "Map kind and pin" },
+                    Text = "The map on the main window: the path to the DX station and the cluster spots.",
+                    Buttons = new (string, Action)[] { ("Show the Map", () =>
+                    {
+                        var done = Done();
+                        Hide();
+                        _main.TourMap(done, () => { if (!IsVisible) Show(); Activate(); });
+                    }) }
+                },
+                new Step
+                {
+                    Title = "CW Keyer",
+                    Subs = new[] { "Typing line", "Sent text", "Macro buttons", "Gen, Run, S&P", "Type or Enter", "Speed", "Macro set and settings" },
+                    Text = "Type CW and your radio sends it.",
+                    Buttons = new (string, Action)[] { ("Show the CW Keyer", () =>
+                    {
+                        var done = Done();
+                        Hide();
+                        _main.TourCwKeyer(done, () => { if (!IsVisible) Show(); Activate(); });
+                    }) }
+                },
+                new Step
+                {
+                    Title = "CW Decoder",
+                    Subs = new[] { "Waterfall", "Decoded text", "Filter waterfall", "Auto and pitch", "Level and speed", "Save and Clear", "Settings" },
+                    Text = "It listens to your radio and reads the CW.",
+                    Buttons = new (string, Action)[] { ("Show the CW Decoder", () =>
+                    {
+                        var done = Done();
+                        Hide();
+                        _main.TourCwDecoder(done, () => { if (!IsVisible) Show(); Activate(); });
                     }) }
                 },
                 // ONE STEP PER LOGBOOK, so "I did" always has a next step to go to.
