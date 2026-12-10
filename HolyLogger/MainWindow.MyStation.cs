@@ -2977,6 +2977,7 @@ namespace HolyLogger
             nav.Children.Add(close);
             _next = new Button { Content = "Next", MinWidth = 100, Height = 34, FontSize = 16, FontWeight = FontWeights.Bold,
                                  IsDefault = true };
+            _next.SetResourceReference(StyleProperty, "BlueActionButtonStyle");   // white over blue (his request, 2026-12-10)
             _next.Click += (s, e) => { if (_step >= _steps.Length - 1) Close(); else ShowStep(_step + 1); };
             DockPanel.SetDock(_next, Dock.Right);
             nav.Children.Add(_next);
