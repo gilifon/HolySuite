@@ -2454,6 +2454,14 @@ namespace HolyLogger
                 };
                 wait.Start();
             };
+            // The keys too, as in any such list: Right opens the step picked, Left closes it.
+            _list.PreviewKeyDown += (s, e) =>
+            {
+                if (!(_list.SelectedItem is ListBoxItem li) || !(li.Tag is int[] at) || at[1] >= 0) return;
+                if (!HasSubs(_steps[at[0]])) return;
+                if (e.Key == Key.Right && !_openSteps.Contains(at[0])) { ToggleStep(at[0], true); e.Handled = true; }
+                else if (e.Key == Key.Left && _openSteps.Contains(at[0])) { ToggleStep(at[0], false); e.Handled = true; }
+            };
             Grid.SetColumn(_list, 0);
             outer.Children.Add(_list);
 
@@ -2522,6 +2530,19 @@ namespace HolyLogger
         }
 
         private bool _filling;   // the list is being rebuilt: its selection changes are not clicks
+        // THE STEPS WHOSE SUB-STEPS ARE OPEN (his request, 2026-12-10: the list grew too long). Each
+        // main step has an arrow, as in Outlook's folder list: pointing right = closed, down = open.
+        // All closed when the wizard opens.
+        private readonly HashSet<int> _openSteps = new HashSet<int>();
+
+        private void ToggleStep(int step, bool? open = null)
+        {
+            bool want = open ?? !_openSteps.Contains(step);
+            if (want) _openSteps.Add(step); else _openSteps.Remove(step);
+            FillList();
+        }
+
+        private static bool HasSubs(Step st) => st.Subs != null && st.Subs.Length >= 2;
 
         private void FillList()
         {
@@ -2533,13 +2554,45 @@ namespace HolyLogger
                 for (int i = 0; i < _steps.Length; i++)
                 {
                     bool numbered = i > 0 && i < _steps.Length - 1;
+                    bool hasSubs = HasSubs(_steps[i]);
+                    bool open = hasSubs && _openSteps.Contains(i);
+                    // The arrow shows whether the sub-steps are open. A step with no sub-steps keeps the same room empty,
+                    // so all the step names start in one line.
+                    var arrow = new TextBlock
+                    {
+                        Text = hasSubs ? (open ? "\uE70D" : "\uE76C") : "",   // chevron down / chevron right
+                        FontFamily = new FontFamily("Segoe MDL2 Assets"),
+                        FontSize = 12,   // a little smaller than the text (his request, 2026-12-10); an icon, not text
+                        Width = 26,
+                        VerticalAlignment = VerticalAlignment.Center,
+                        Background = Brushes.Transparent,   // the whole box is clickable, not only the glyph's ink
+                        Cursor = hasSubs ? Cursors.Hand : null,
+                        ToolTip = hasSubs ? (open ? "Hide the sub-steps" : "Show the sub-steps") : null,
+                    };
+                    var head = new StackPanel { Orientation = Orientation.Horizontal };
+                    head.Children.Add(arrow);
+                    head.Children.Add(new TextBlock { Text = numbered ? i + ".  " + _steps[i].Title : _steps[i].Title });
                     var li = new ListBoxItem
                     {
-                        Content = numbered ? i + ".  " + _steps[i].Title : _steps[i].Title,
-                        Padding = new Thickness(8, 4, 8, 4),
+                        Content = head,
+                        Padding = new Thickness(4, 4, 8, 4),
                         Tag = new[] { i, -1 },
                         FontWeight = FontWeights.Bold,   // every main step bold (his request, 2026-12-10)
                     };
+                    // A CLICK ON THE STEP OPENS ITS SUB-STEPS, a second click closes them (his request,
+                    // 2026-12-10) - the arrow included. On the RELEASE: the press selects the step (and
+                    // shows it), and the step already shown gets no selection change at all, so only
+                    // the release is seen on both the first click and the second. HandledEventsToo:
+                    // the list item takes the mouse for itself.
+                    if (hasSubs)
+                    {
+                        int step = i;
+                        li.AddHandler(UIElement.MouseLeftButtonUpEvent, new MouseButtonEventHandler((s, e) =>
+                        {
+                            e.Handled = true;
+                            Dispatcher.BeginInvoke(new Action(() => ToggleStep(step)));
+                        }), true);
+                    }
                     if (i == _step)
                     {
                         // The step shown stands out: in the accent colour.
@@ -2548,8 +2601,7 @@ namespace HolyLogger
                     }
                     _list.Items.Add(li);
                     var subs = _steps[i].Subs;
-                    // Every step's sub-steps, always (his choice, 2026-12-10: "keep all of them visible").
-                    if (subs == null || subs.Length < 2) continue;
+                    if (!open) continue;
                     for (int k = 0; k < subs.Length; k++)
                         _list.Items.Add(new ListBoxItem
                         {
