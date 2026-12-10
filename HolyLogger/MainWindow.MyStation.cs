@@ -1138,6 +1138,7 @@ namespace HolyLogger
                         Enter = () => { CloseAllMenus(); it.IsSubmenuOpen = true; _tourReopen = () => it.IsSubmenuOpen = true; },
                         Above = () => PopupOf(it),
                     });
+                    if (name == "View") AddWindowLayoutPart(parts, it);
                     if (name == "Help") AddSupportParts(parts, it);
                     if (name == "File") AddLogManagerPart(parts, it);
                     if (name == "Tools") AddToolsWindowParts(parts, it);
@@ -1466,6 +1467,39 @@ namespace HolyLogger
                         win.Loaded += once;
                     }
                 },
+            });
+        }
+
+        // VIEW > WINDOW LAYOUT (his request, 2026-12-10): the View menu and its Window Layout list open,
+        // and the bubble says what its three items do. A click on any of them during the tour comes here.
+        private void AddWindowLayoutPart(List<WizardSpotlight.Part> parts, MenuItem view)
+        {
+            int at = parts.Count;
+            foreach (var m in new[] { WindowLayoutMenuItem, ResetWindowLayoutMenuItem, MyLayoutMenuItem, SaveMyLayoutMenuItem })
+                if (m != null) _tourGuided[m] = at;
+            parts.Add(new WizardSpotlight.Part("Window Layout: where your windows stand.\n"
+                + "Factory Layout puts the Radio Control Panel, the log and the Cluster side by side.\n"
+                + "Save My Layout remembers where the Radio Control Panel, the log, the Cluster and the CW Decoder are now; "
+                + "My Layout puts them back there.", view)
+            {
+                Enter = () =>
+                {
+                    CloseAllMenus();
+                    Action open = () =>
+                    {
+                        view.IsSubmenuOpen = true;
+                        // The Window Layout item exists on the screen only once the View menu has opened.
+                        Dispatcher.BeginInvoke(new Action(() =>
+                        {
+                            try { if (view.IsSubmenuOpen) WindowLayoutMenuItem.IsSubmenuOpen = true; }
+                            catch (Exception swallowed) { Log.Swallow(swallowed); }
+                        }), System.Windows.Threading.DispatcherPriority.Loaded);
+                    };
+                    open();
+                    _tourReopen = open;
+                },
+                Above = () => PopupOf(view),
+                Above2 = () => PopupOf(WindowLayoutMenuItem),
             });
         }
 
@@ -2626,7 +2660,7 @@ namespace HolyLogger
                     Subs = new[] { "File", ">Log Manager",
                                    ">>*Your logs", ">>*New log", ">>*Import", ">>*Activate & Open, Callsigns",
                                    ">>*Deleted Logs, Copy, Search, Log Fixer", ">>*Export", ">>*Database sync",
-                                   "View", "Tools", ">Upload queues", ">Log Workshop",
+                                   "View", ">Window Layout", "Tools", ">Upload queues", ">Log Workshop",
                                    ">>*Search boxes", ">>*Confirmed on", ">>*Uploaded to", ">>*Dates and Search",
                                    ">>*Statistics and Log Fixer", ">>*The QSOs found",
                                    ">Statistics", ">>*The folders", ">>*QSO and DXCC", ">>*Entities", ">>*LoTW confirmations",
@@ -3028,6 +3062,14 @@ namespace HolyLogger
                 if (!IsVisible) Show();   // stepped aside for a tour of the main window
                 if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
                 Activate();
+                // AND AGAIN ONCE THE TOURED WINDOW HAS GONE (his report, 2026-12-10: Esc did not close the
+                // wizard after the CW Keyer's tour). The keyer is closed just before this, and Windows hands
+                // the keyboard to another window only after that close is over - after this Activate.
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    try { if (!_closed && IsVisible && !IsActive) { WizardSpotlight.Diary("wizard window active again"); Activate(); } }
+                    catch (Exception swallowed) { Log.Swallow(swallowed); }
+                }), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
             };
         }
 
