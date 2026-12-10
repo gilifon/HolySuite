@@ -121,6 +121,7 @@ namespace HolyLogger
                 cwDecodeWindow.DialHz = CwDialHz;
                 cwDecodeWindow.CwSide = CwSideNow;
                 cwDecodeWindow.Show();
+                cwDecodeWindow.CheckBandNow();   // the band bar is there with the window, not a moment after
                 ApplyAlwaysOnTop();   // its Keep on top arrow, remembered (TopmostCwDecoder)
                 StartCwFilterAsk();
                 RememberCwDecodeOpen(true);
@@ -637,6 +638,23 @@ namespace HolyLogger
         }
 
         /// <summary>The radio's dial in Hz, for the filter waterfall's ruler; 0 when there is no radio.</summary>
+        // THE BAND BAR FOLLOWS THE RADIO'S OWN REPORT (his word, 2026-12-10: "faster than now"). OmniRig raises
+        // ParamsChange the moment it has read a new frequency; the decoder is told then, instead of finding out at
+        // its next look, up to a quarter of a second later. The event comes for every step of the dial and not on
+        // the screen's thread, so one look is queued at a time.
+        int _cwBandLookQueued;
+        internal void CwBandMayHaveChanged()
+        {
+            if (cwDecodeWindow == null) return;
+            if (System.Threading.Interlocked.Exchange(ref _cwBandLookQueued, 1) == 1) return;
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                _cwBandLookQueued = 0;
+                try { if (cwDecodeWindow != null) cwDecodeWindow.CheckBandNow(); }
+                catch (Exception swallowed) { Log.Swallow(swallowed); }
+            }));
+        }
+
         internal double CwDialHz()
         {
             if (!IsCatLive()) return 0;

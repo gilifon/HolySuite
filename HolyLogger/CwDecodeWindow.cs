@@ -2008,6 +2008,10 @@ namespace HolyLogger
         string _bandShown;
         int _bandTicks, _bandFirstTicks;
 
+        /// <summary>The main window: the radio just reported a change, or the window was just shown - look at the
+        /// band now, not at the next quarter second (his word, 2026-12-10: "faster than now").</summary>
+        internal void CheckBandNow() { ShowBandWhenChanged(); }
+
         void ShowBandWhenChanged()
         {
             try

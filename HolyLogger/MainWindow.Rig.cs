@@ -752,6 +752,7 @@ namespace HolyLogger
         {
             LogRigModeChange();
             QueueShowRigParams();
+            CwBandMayHaveChanged();   // the CW decoder's band bar - see MainWindow.CwDecode.cs
         }
 
         // The last raw mode value seen, so only CHANGES are logged - OmniRig raises ParamsChange for

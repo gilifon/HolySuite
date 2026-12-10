@@ -862,6 +862,7 @@ namespace HolyLogger
             try
             {
                 object over = _over;   // the line the word stands in, before the wait: QRZ may answer a line later
+                VoiceAlerts.PrepareCallsign(call);   // the sound is made while QRZ.com is being asked
                 QrzResult result = await QrzLookup.CheckAsync(call);
                 if (result.Answer != QrzAnswer.Registered) return;
 

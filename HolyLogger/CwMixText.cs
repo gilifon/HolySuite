@@ -962,6 +962,7 @@ namespace HolyLogger
         {
             try
             {
+                VoiceAlerts.PrepareCallsign(call);   // the sound is made while QRZ.com is being asked
                 QrzResult result = await QrzLookup.CheckAsync(call);
                 if (result.Answer != QrzAnswer.Registered) return;
                 bool green = false;

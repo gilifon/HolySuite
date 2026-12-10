@@ -327,21 +327,96 @@ namespace HolyLogger
             }
         }
 
-        // Speaks the callsign into one WAV (written over each time - callsigns never end, so they
-        // are not kept like the three alert phrases) and plays it to the end on the alert sounds'
-        // output device, the one chosen in Options.
+        // THE VOICE MADE READY AHEAD (his word, 2026-12-10: "the green is ahead of the voice, very
+        // little - can that be improved?"). Turning the words into sound takes a moment, and it used
+        // to start only when the callsign turned green. Now the decoded text calls PrepareCallsign
+        // the moment it sees a callsign - while QRZ.com is still being asked - so when the answer
+        // comes the sound is already there and only has to be played. Kept per callsign, so a
+        // station heard again needs no work at all. The newest MostCallsReady are kept; the folder
+        // is emptied at the first callsign of each run.
+        const int MostCallsReady = 40;
+        static readonly Dictionary<string, System.Threading.Tasks.Task<string>> Ready =
+            new Dictionary<string, System.Threading.Tasks.Task<string>>(StringComparer.OrdinalIgnoreCase);
+        static readonly Queue<string> ReadyOrder = new Queue<string>();
+        static readonly object ReadyGate = new object(), SynthGate = new object();
+        static bool _oldCallsignFilesGone;
+
+        /// <summary>A callsign was seen in the decoded text: get its sound ready in the background.</summary>
+        internal static void PrepareCallsign(string call)
+        {
+            try
+            {
+                if (!Properties.Settings.Default.CwSayConfirmedCall) return;
+                call = (call ?? string.Empty).Trim().ToUpperInvariant();
+                if (call.Length == 0 || CwDecodedText.IsOwnCall(call)) return;
+                ReadyFile(call);
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+        }
+
+        // The callsign's sound file - being made, or made. Null in the end if it could not be made.
+        static System.Threading.Tasks.Task<string> ReadyFile(string call)
+        {
+            string voice = SelectedVoice();
+            string key = call + "|" + voice;      // another voice chosen in Options: made again
+            lock (ReadyGate)
+            {
+                System.Threading.Tasks.Task<string> made;
+                if (Ready.TryGetValue(key, out made)) return made;
+                made = System.Threading.Tasks.Task.Run(() => MakeCallsignFile(call, voice));
+                Ready[key] = made;
+                ReadyOrder.Enqueue(key);
+                while (ReadyOrder.Count > MostCallsReady)
+                {
+                    string old = ReadyOrder.Dequeue();
+                    System.Threading.Tasks.Task<string> gone;
+                    if (!Ready.TryGetValue(old, out gone)) continue;
+                    Ready.Remove(old);
+                    gone.ContinueWith(t =>
+                    {
+                        try { if (t.Result != null) File.Delete(t.Result); }
+                        catch (Exception swallowed) { Log.Swallow(swallowed); }   // being played just now: left behind
+                    });
+                }
+                return made;
+            }
+        }
+
+        static string MakeCallsignFile(string call, string voice)
+        {
+            try
+            {
+                string words = PhoneticWords(call);
+                if (words.Length == 0) return null;
+                string folder = Path.Combine(VoiceFolder(), "Callsigns");
+                Directory.CreateDirectory(folder);
+                string path = Path.Combine(folder, SafeFileName(call + "_" + voice) + ".wav");
+                lock (SynthGate)     // one at a time: the engine is not asked to speak two at once
+                {
+                    if (!_oldCallsignFilesGone)
+                    {
+                        _oldCallsignFilesGone = true;
+                        foreach (string old in Directory.GetFiles(folder, "*.wav"))
+                        {
+                            try { File.Delete(old); }
+                            catch (Exception swallowed) { Log.Swallow(swallowed); }
+                        }
+                    }
+                    try { if (File.Exists(path)) File.Delete(path); }
+                    catch (Exception swallowed) { Log.Swallow(swallowed); }
+                    if (!WinRt.TrySpeakToFile(words, path, voice, CallsignRate)) OldEngineSpeak(words, path);
+                }
+                return File.Exists(path) && new FileInfo(path).Length > 0 ? path : null;
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); return null; }
+        }
+
+        // Plays the callsign's sound (made ahead by PrepareCallsign, or made now) to the end on the
+        // alert sounds' output device, the one chosen in Options.
         static void SayNow(string call)
         {
-            string words = PhoneticWords(call);
-            if (words.Length == 0) return;
-
-            Directory.CreateDirectory(VoiceFolder());
-            string path = Path.Combine(VoiceFolder(), "Callsign.wav");
-            try { if (File.Exists(path)) File.Delete(path); }
-            catch (Exception swallowed) { Log.Swallow(swallowed); }
-
-            if (!WinRt.TrySpeakToFile(words, path, SelectedVoice(), CallsignRate)) OldEngineSpeak(words, path);
-            if (!File.Exists(path) || new FileInfo(path).Length == 0) return;
+            string path = ReadyFile(call).Result;
+            if (path == null || !File.Exists(path)) return;
 
             uint device = WaveOutPlayer.ResolveDeviceId(Properties.Settings.Default.SoundOutputDevice);
             using (var finished = new System.Threading.ManualResetEvent(false))
