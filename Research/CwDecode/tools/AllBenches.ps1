@@ -1,4 +1,4 @@
-# Scores one value of one constant on ALL FOUR benches at once.
+﻿# Scores one value of one constant on ALL FOUR benches at once.
 #
 # THE FOURTH, 4Z5SL: the operator's own IC-7610 at 30 W on 7028, keyed from HolyLogger's CW keyer
 # on 16 September 2026, heard in Austria, Czechia and Hungary through public KiwiSDRs. Every letter
@@ -25,12 +25,14 @@ param(
     [string[]]$Values,
     [string]$Label = "value",
     [string]$Also,
-    [string]$BulletinOnly = "K1RA,Milton,W3PIE"      # three receivers is enough to see a real change
+    [string]$BulletinOnly = "K1RA,Milton,W3PIE",      # three receivers is enough to see a real change
+    [string]$App = ""                                  # another HolyLogger source folder (gui-v3: C:\Dev\HolySuite\HolyLogger)
 )
 
 $tools = $PSScriptRoot
 $build = Join-Path $tools "..\build"
-$app = Join-Path $tools "..\..\..\HolyLogger"
+$app = if ($App) { $App } else { Join-Path $tools "..\..\..\HolyLogger" }
+$extra = @(); if (Test-Path (Join-Path $app "CwWords.cs")) { $extra = @((Join-Path $app "CwWords.cs")) }     # the word list Plain may use (2026-11-22)
 $recordings = Join-Path $tools "..\recordings"
 $bulletin = Join-Path $tools "..\training\w1aw\20260915-bulletin0000"
 $own = Join-Path $recordings "4z5sl"
@@ -56,9 +58,9 @@ foreach ($v in $Values) {
     $variant = if ($Find) { $src.Replace($Find, ($Pattern -f $v)) } else { $src }
     [System.IO.File]::WriteAllText("$build\AbVar.cs", $variant)
 
-    & $csc /nologo /o /out:"$build\AbDT.exe"  "$tools\DecoderTest.cs"  "$build\AbVar.cs" 2>&1 | Select-Object -First 2
-    & $csc /nologo /o /out:"$build\AbRB.exe"  "$tools\RealBench.cs"    "$build\AbVar.cs" 2>&1 | Select-Object -First 2
-    & $csc /nologo /o /out:"$build\AbBul.exe" "$tools\BulletinText.cs" "$build\AbVar.cs" 2>&1 | Select-Object -First 2
+    & $csc /nologo /o /out:"$build\AbDT.exe"  "$tools\DecoderTest.cs"  "$build\AbVar.cs" @extra 2>&1 | Select-Object -First 2
+    & $csc /nologo /o /out:"$build\AbRB.exe"  "$tools\RealBench.cs"    "$build\AbVar.cs" @extra 2>&1 | Select-Object -First 2
+    & $csc /nologo /o /out:"$build\AbBul.exe" "$tools\BulletinText.cs" "$build\AbVar.cs" @extra 2>&1 | Select-Object -First 2
 
     $tot = 0; $pass = 0
     foreach ($s in 0,100,200,300,400,500,600,700) {

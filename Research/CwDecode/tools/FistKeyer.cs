@@ -89,12 +89,41 @@ static class FistKeyer
     // places, rigs, weather, numbers, and the Q-codes and abbreviations of a ragchew. Different every
     // part, so a network trained on some parts has never seen the words of the others.
     static readonly string[] Prefixes = { "DL", "G", "F", "I", "EA", "OK", "SP", "HA", "YO", "LZ", "SV", "9A", "S5", "OE", "HB9", "ON", "PA", "OZ", "SM", "LA", "OH", "ES", "YL", "LY", "UR", "UA", "RA", "4X", "4Z", "5B", "SU", "A6", "JA", "VK", "ZL", "W", "K", "N", "AA", "VE", "PY", "LU", "ZS", "EI", "GM", "CT", "EA8", "IS0", "TA", "UN" };
-    static readonly string[] Names = { "DAN", "JOHN", "PETER", "MARIO", "HANS", "JAN", "PAVEL", "YURI", "MIKE", "TOM", "BOB", "LUIS", "ANDRE", "NICK", "KURT", "OLE", "LARS", "ARI", "SAM", "EVA", "ANNA", "MOSHE", "AVI", "RON", "GIL", "TONY", "JOSE", "IVAN", "BORIS", "MARC" };
-    static readonly string[] Places = { "BERLIN", "PARIS", "ROME", "MADRID", "PRAGUE", "WARSAW", "VIENNA", "ZURICH", "OSLO", "HELSINKI", "RIGA", "KIEV", "MOSCOW", "ATHENS", "SOFIA", "HAIFA", "TEL AVIV", "NICOSIA", "CAIRO", "TOKYO", "SYDNEY", "BOSTON", "OHIO", "TEXAS", "LISBON", "DUBLIN", "MILAN", "LYON", "MUNICH", "LEEDS" };
-    static readonly string[] Rigs = { "IC7610", "IC7300", "FT991", "FTDX10", "K3", "TS590", "FT817", "IC705", "KX3", "FTDX101" };
-    static readonly string[] Ants = { "DIPOLE", "YAGI", "VERTICAL", "LOOP", "WINDOM", "BEAM", "LONG WIRE", "HEXBEAM" };
-    static readonly string[] Wx = { "SUNNY", "CLOUDY", "RAIN", "WARM", "COLD", "WINDY", "FOG", "HOT", "SNOW" };
-    static readonly string[] Words = { "TNX", "FER", "CALL", "UR", "SIGS", "FB", "OM", "HR", "ES", "PSE", "AGN", "QSL", "VIA", "BURO", "LOTW", "HPE", "CUAGN", "GL", "DX", "73", "88", "QRM", "QSB", "QRN", "RIG", "ANT", "PWR", "WATTS", "WX", "TEMP", "NAME", "QTH", "RST", "CONDX", "BAND", "OPEN", "NICE", "SOLID", "COPY", "AR", "BK" };
+    // Lists widened 2026-11-21 at his request ("a wide range of text"): more names, places, rigs and ham words,
+    // and a new kind of part with plain English (kind 6, Plain list) so the network hears many more words.
+    static readonly string[] Names = { "DAN", "JOHN", "PETER", "MARIO", "HANS", "JAN", "PAVEL", "YURI", "MIKE", "TOM", "BOB", "LUIS", "ANDRE", "NICK", "KURT", "OLE", "LARS", "ARI", "SAM", "EVA", "ANNA", "MOSHE", "AVI", "RON", "GIL", "TONY", "JOSE", "IVAN", "BORIS", "MARC",
+        "STEVE", "DAVE", "JIM", "BILL", "FRANK", "GEORGE", "KEN", "RICK", "PAUL", "MARK", "CHRIS", "ALEX", "OLEG", "SERGEI", "DMITRI", "VLAD", "ANDRZEJ", "TOMAS", "MIROSLAV", "ZOLTAN", "ISTVAN", "GABOR", "STEFAN", "WOLFGANG", "DIETER", "KLAUS", "JURGEN", "BERND", "PIERRE", "JEAN", "MICHEL", "ALAIN", "GIUSEPPE", "FRANCO", "PAOLO", "ROBERTO", "CARLOS", "MIGUEL", "PEDRO", "ANTONIO", "HIRO", "KENJI", "TAKESHI", "RAJ", "AHMED", "YOSSI", "DAVID", "ERIK", "SVEN", "MATTI", "JUHA", "PIOTR", "NIKOS", "COSTAS", "DIMITAR", "VASILE", "GORAN", "MILAN", "LEO", "MAX" };
+    static readonly string[] Places = { "BERLIN", "PARIS", "ROME", "MADRID", "PRAGUE", "WARSAW", "VIENNA", "ZURICH", "OSLO", "HELSINKI", "RIGA", "KIEV", "MOSCOW", "ATHENS", "SOFIA", "HAIFA", "TEL AVIV", "NICOSIA", "CAIRO", "TOKYO", "SYDNEY", "BOSTON", "OHIO", "TEXAS", "LISBON", "DUBLIN", "MILAN", "LYON", "MUNICH", "LEEDS",
+        "HAMBURG", "COLOGNE", "DRESDEN", "LEIPZIG", "STUTTGART", "BREMEN", "HANOVER", "MARSEILLE", "TOULOUSE", "BORDEAUX", "NANTES", "LILLE", "NAPLES", "TURIN", "GENOA", "FLORENCE", "BOLOGNA", "PALERMO", "BARCELONA", "VALENCIA", "SEVILLE", "BILBAO", "PORTO", "BRNO", "KRAKOW", "GDANSK", "POZNAN", "BUDAPEST", "DEBRECEN", "BUCHAREST", "CLUJ", "BELGRADE", "ZAGREB", "LJUBLJANA", "BRATISLAVA", "VILNIUS", "TALLINN", "MINSK", "ODESSA", "STOCKHOLM", "GOTEBORG", "BERGEN", "COPENHAGEN", "AARHUS", "TAMPERE", "AMSTERDAM", "UTRECHT", "BRUSSELS", "GHENT", "GENEVA", "BERN", "SALZBURG", "GRAZ", "LONDON", "MANCHESTER", "GLASGOW", "EDINBURGH", "CARDIFF", "BELFAST", "CORK", "ISTANBUL", "ANKARA", "IZMIR", "JERUSALEM", "EILAT", "NETANYA", "AMMAN", "BEIRUT", "DUBAI", "OSAKA", "SEOUL", "PERTH", "AUCKLAND", "TORONTO", "MONTREAL", "CHICAGO", "DENVER", "MIAMI", "SEATTLE", "ATLANTA", "PHOENIX", "DALLAS", "RIO", "LIMA", "SANTIAGO", "CAPE TOWN", "NAIROBI" };
+    static readonly string[] Rigs = { "IC7610", "IC7300", "FT991", "FTDX10", "K3", "TS590", "FT817", "IC705", "KX3", "FTDX101",
+        "IC9700", "IC7851", "IC7100", "IC718", "FT891", "FT710", "FTDX3000", "FT450", "FT857", "FT818", "TS890", "TS990", "TS480", "TS2000", "K4", "KX2", "K2", "FLEX6600", "FLEX6400", "ANAN", "HERMES", "QCX", "IC756", "TS850" };
+    static readonly string[] Ants = { "DIPOLE", "YAGI", "VERTICAL", "LOOP", "WINDOM", "BEAM", "LONG WIRE", "HEXBEAM",
+        "INV V", "G5RV", "MOXON", "QUAD", "DELTA LOOP", "END FED", "GP", "SPIDERBEAM", "LOG PERIODIC", "WIRE", "RANDOM WIRE", "OCF DIPOLE", "MAGLOOP", "HB9CV", "3 ELE YAGI", "5 ELE YAGI", "4 SQUARE", "BEVERAGE" };
+    static readonly string[] Wx = { "SUNNY", "CLOUDY", "RAIN", "WARM", "COLD", "WINDY", "FOG", "HOT", "SNOW",
+        "DRY", "WET", "CLEAR", "OVERCAST", "STORM", "THUNDER", "HAIL", "MILD", "COOL", "FREEZING", "HUMID", "CALM", "SHOWERS", "MISTY" };
+    static readonly string[] Words = { "TNX", "FER", "CALL", "UR", "SIGS", "FB", "OM", "HR", "ES", "PSE", "AGN", "QSL", "VIA", "BURO", "LOTW", "HPE", "CUAGN", "GL", "DX", "73", "88", "QRM", "QSB", "QRN", "RIG", "ANT", "PWR", "WATTS", "WX", "TEMP", "NAME", "QTH", "RST", "CONDX", "BAND", "OPEN", "NICE", "SOLID", "COPY", "AR", "BK",
+        "ABT", "BCNU", "CFM", "CPY", "CUL", "DR", "ENUF", "FREQ", "GA", "GE", "GM", "GN", "GUD", "HAM", "HV", "HI", "KEY", "MNI", "MSG", "NR", "NW", "OP", "QRL", "QRP", "QRO", "QRS", "QRQ", "QRT", "QRX", "QRV", "QSO", "QSY", "QRU", "QSK", "RCVR", "RPT", "SKED", "SRI", "STN", "TU", "TKS", "TMW", "TX", "RX", "VY", "WID", "WKD", "WL", "WUD", "XYL", "YL", "ELE", "KW", "MTR", "CQ", "POTA", "SOTA", "WWFF", "IOTA", "PARK", "SUMMIT", "EME", "AGE", "YRS", "LIC", "PADDLE", "BUG", "STRAIGHT", "KEYER", "AMP", "TUNER", "COAX", "MAST", "TOWER", "ROTATOR", "SHACK", "EQSL", "CARD", "DIRECT", "MGR", "UP", "DWN", "SPLIT", "LSN", "QRG" };
+
+    // Plain English for kind 6. Ordinary words of daily talk, written for this tool. DELIBERATELY NOT taken from
+    // any bench text (W1AW ARLP037, IC-7610, his 4Z5SL benches): checked against them when added, so a win on a
+    // bench cannot come from memory.
+    static readonly string[] Plain = {
+        "THE", "A", "AND", "BUT", "OR", "IF", "THEN", "SO", "BECAUSE", "WHEN", "WHILE", "AFTER", "BEFORE", "UNTIL", "SINCE", "ALSO", "STILL", "JUST", "ONLY", "VERY",
+        "I", "WE", "YOU", "HE", "SHE", "THEY", "MY", "YOUR", "OUR", "THEIR", "ME", "US", "THEM", "THIS", "THAT", "THESE", "THOSE", "SOME", "MANY", "FEW",
+        "HAVE", "HAD", "WAS", "WERE", "WILL", "WOULD", "CAN", "COULD", "SHOULD", "MUST", "MAY", "MIGHT", "DO", "DID", "DONE", "GET", "GOT", "MAKE", "MADE", "TAKE",
+        "TOOK", "GIVE", "GAVE", "GO", "WENT", "COME", "CAME", "SEE", "SAW", "HEAR", "HEARD", "LISTEN", "SAY", "SAID", "TELL", "TOLD", "THINK", "KNOW", "KNEW", "WANT",
+        "LIKE", "LOVE", "HELP", "TRY", "TRIED", "WORK", "WORKED", "PLAY", "BUILD", "BUILT", "FIX", "FIXED", "BUY", "BOUGHT", "SELL", "SEND", "SENT", "READ", "WRITE", "WROTE",
+        "HOUSE", "HOME", "GARDEN", "ROOF", "WINDOW", "DOOR", "TABLE", "CHAIR", "KITCHEN", "ROOM", "STREET", "ROAD", "CAR", "TRAIN", "BUS", "PLANE", "SHIP", "BOAT", "BIKE", "BRIDGE",
+        "CITY", "TOWN", "VILLAGE", "COUNTRY", "RIVER", "LAKE", "SEA", "HILL", "MOUNTAIN", "FOREST", "TREE", "FARM", "BEACH", "ISLAND", "DESERT", "VALLEY", "SKY", "MOON",
+        "STAR", "WATER", "FIRE", "STONE", "SAND", "GRASS", "FLOWER", "BIRD", "DOG", "CAT", "HORSE", "FISH", "BREAD", "COFFEE", "TEA", "MILK", "WINE", "BEER", "DINNER",
+        "BREAKFAST", "LUNCH", "SUPPER", "FOOD", "FRUIT", "APPLE", "ORANGE", "CHEESE", "SOUP", "CAKE", "FRIEND", "FAMILY", "WIFE", "HUSBAND", "SON", "DAUGHTER", "FATHER", "MOTHER", "BROTHER", "SISTER",
+        "CHILD", "CHILDREN", "PEOPLE", "MAN", "WOMAN", "BOY", "GIRL", "TEACHER", "DOCTOR", "ENGINEER", "PILOT", "FARMER", "STUDENT", "CLUB", "MEMBER", "MEETING", "SCHOOL", "OFFICE", "SHOP", "MARKET",
+        "MORNING", "NIGHT", "TODAY", "TOMORROW", "YESTERDAY", "YEAR", "HOUR", "MINUTE", "SUMMER", "WINTER", "SPRING", "AUTUMN", "MONDAY", "TUESDAY", "FRIDAY", "SUNDAY", "HOLIDAY",
+        "GOOD", "BAD", "BIG", "SMALL", "LONG", "SHORT", "NEW", "OLD", "YOUNG", "FAST", "SLOW", "EARLY", "HAPPY", "BUSY", "LOUD", "EASY", "HARD", "STRONG",
+        "WEAK", "FULL", "EMPTY", "CLEAN", "HEAVY", "LIGHT", "DARK", "BRIGHT", "GREEN", "BLUE", "RED", "WHITE", "BLACK", "YELLOW", "BROWN", "FINE", "GREAT", "LITTLE", "FIRST", "LAST",
+        "NEVER", "ALWAYS", "OFTEN", "SOMETIMES", "AGAIN", "SOON", "NOW", "HERE", "THERE", "AWAY", "BACK", "DOWN", "OUT", "OVER", "UNDER", "NEAR", "FAR", "INSIDE", "OUTSIDE", "AROUND",
+        "WIRES", "SOLDER", "BATTERY", "POWER", "SUPPLY", "MICROPHONE", "HEADPHONES", "SPEAKER", "COMPUTER", "SCREEN", "CABLE", "PLUG", "SWITCH", "KNOB", "METER", "CRYSTAL", "VALVE", "TRANSISTOR", "CIRCUIT",
+        "MUSIC", "SONG", "BOOK", "LETTER", "PICTURE", "CAMERA", "PHONE", "NEWS", "STORY", "GAME", "WALK", "SWIM", "RUN", "DRIVE", "CLIMB", "FLY", "SLEEP", "COOK", "PAINT", "PLANT" };
 
     // Other languages' QSO words (2026-10-18): the network learned English and ham talk only, and on the IC-7610
     // bench's French QSO it wrote nonsense for words it had never seen. DELIBERATELY NOT the bench's own words
@@ -136,7 +165,7 @@ static class FistKeyer
     {
         var parts = new List<string>();
         string other = Call(r);
-        int kind = r.Next(6);
+        int kind = r.Next(7);
         if (kind == 0)
         {
             parts.Add(other + " DE 4Z5SL");
@@ -167,6 +196,18 @@ static class FistKeyer
             parts.Add(string.Join(" ", w.Take(3)) + " " + Rst(r));
             parts.Add(string.Join(" ", w.Skip(3)));
             parts.Add(Names[r.Next(Names.Length)] + " " + Places[r.Next(Places.Length)]);
+        }
+        else if (kind == 6)
+        {
+            // plain English (2026-11-21): three short runs of everyday words
+            parts.Add(other + " DE 4Z5SL");
+            for (int k = 0; k < 3; k++)
+            {
+                var w = new List<string>();
+                int n = 5 + r.Next(5);
+                for (int i = 0; i < n; i++) w.Add(Plain[r.Next(Plain.Length)]);
+                parts.Add(string.Join(" ", w));
+            }
         }
         else if (kind == 5)
         {
@@ -267,12 +308,14 @@ static class FistKeyer
         return plan;
     }
 
-    static void Make(string path, int parts, int seed)
+    static void Make(string path, int parts, int seed, string only = null)
     {
         var r = new Random(seed);
+        // only = "careful,average,fast,racer": use just those hand styles (his decision 2026-11-21: even sending only)
+        var use = only == null ? Fists : Fists.Where(f => only.Split(',').Contains(f.Name)).ToArray();
         var lines = new List<string> { "# fist<TAB>text - made with seed " + seed };
         for (int i = 0; i < parts; i++)
-            lines.Add(Fists[i % Fists.Length].Name + "\t" + MakeText(r));
+            lines.Add(use[i % use.Length].Name + "\t" + MakeText(r));
         File.WriteAllLines(path, lines);
         Console.WriteLine("plan with {0} parts written to {1}", parts, path);
     }
@@ -405,7 +448,7 @@ static class FistKeyer
 
     static int Main(string[] args)
     {
-        if (args.Length >= 4 && args[0] == "make") { Make(args[1], int.Parse(args[2]), int.Parse(args[3])); return 0; }
+        if (args.Length >= 4 && args[0] == "make") { Make(args[1], int.Parse(args[2]), int.Parse(args[3]), args.Length > 4 ? args[4] : null); return 0; }
         if (args.Length >= 3 && args[0] == "dry") return Run(args[1], args[2], null, false, 1e9, true);
         if (args.Length >= 4 && args[0] == "key")
         {

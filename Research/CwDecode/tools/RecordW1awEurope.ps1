@@ -24,7 +24,10 @@
 # Receivers: each tested on W1AW's 40 m frequency on 18 September 2026 and recording past the
 # ten-second cut-off some receivers impose. Output: training\w1aw\<yyyyMMdd>-europe\.
 
-param([int]$EasternHour = 20, [int]$Minutes = 35, [int]$SegmentSeconds = 600, [switch]$Now)
+# BOTH LATE BULLETINS (2026-12-01, his words: "record as much as you can"). W1AW sends a code bulletin at
+# 17:00, 20:00 and 23:00 Eastern (arrl.org/w1aw-operating-schedule). 17:00 is not heard here (above); 20:00 and
+# 23:00 are both recorded, one after the other. The 23:00 one goes to <date>-europe-23; 20:00 keeps <date>-europe.
+param([int[]]$EasternHour = @(20, 23), [int]$Minutes = 35, [int]$SegmentSeconds = 600, [switch]$Now)
 
 $tools = $PSScriptRoot
 $py = Join-Path $tools "..\training\pyenv\Scripts\python.exe"
@@ -38,17 +41,26 @@ $receivers = @(
     @("websdr.heppen.be",        "8073", "3581.5",  "ON_Heppen_80m")   # 20 m is shut at midnight UTC; 80 m can be open
 )
 
+# KEEP THE PC AWAKE while this runs (2026-11-23: the PC slept at 00:15, ten minutes into the recording, and
+# both nights were lost). Only for as long as this script runs; Windows sleeps normally again afterwards.
+Add-Type -Name Power -Namespace W1aw -MemberDefinition '[System.Runtime.InteropServices.DllImport("kernel32.dll")] public static extern uint SetThreadExecutionState(uint f);'
+[void][W1aw.Power]::SetThreadExecutionState([uint32]2147483649)     # ES_CONTINUOUS | ES_SYSTEM_REQUIRED
+
 $eastern = [System.TimeZoneInfo]::FindSystemTimeZoneById("Eastern Standard Time")
+foreach ($hour in $EasternHour) {
 $nowUtc = (Get-Date).ToUniversalTime()
 $todayEastern = [System.TimeZoneInfo]::ConvertTimeFromUtc($nowUtc, $eastern).Date
-$bulletinEastern = [datetime]::SpecifyKind($todayEastern.AddHours($EasternHour), [System.DateTimeKind]::Unspecified)
+# Started before midnight Israel time it may still be the PREVIOUS day in the US - fine, the bulletin is that day's.
+$bulletinEastern = [datetime]::SpecifyKind($todayEastern.AddHours($hour), [System.DateTimeKind]::Unspecified)
 $bulletinUtc = [System.TimeZoneInfo]::ConvertTimeToUtc($bulletinEastern, $eastern)
 $startUtc = $bulletinUtc.AddMinutes(-3)
+# W1AW sends Monday to Friday only (see RecordW1awAmerica.ps1).
+if ($bulletinEastern.DayOfWeek -eq 'Saturday' -or $bulletinEastern.DayOfWeek -eq 'Sunday') { "weekend in the US - no bulletin"; continue }
 
 if ($Now) { $startUtc = $nowUtc }
-elseif ($nowUtc -gt $startUtc.AddMinutes(5)) { "today's bulletin began at $($bulletinUtc.ToString('HH:mm')) UTC - too late, nothing to do"; exit 0 }
+elseif ($nowUtc -gt $startUtc.AddMinutes(5)) { "the $($hour):00 ET bulletin began at $($bulletinUtc.ToString('HH:mm')) UTC - too late"; continue }
 
-$dir = Join-Path $tools ("..\training\w1aw\" + $bulletinUtc.ToString("yyyyMMdd") + "-europe")
+$dir = Join-Path $tools ("..\training\w1aw\" + $bulletinUtc.ToString("yyyyMMdd") + $(if ($hour -eq 20) { "-europe" } else { "-europe-$hour" }))
 New-Item -ItemType Directory -Force $dir | Out-Null
 $log = Join-Path $dir "session.log"
 
@@ -64,3 +76,5 @@ $procs = foreach ($r in $receivers) {
 }
 $procs | ForEach-Object { $_.WaitForExit() }
 "$(Get-Date -Format s) done: $((Get-ChildItem $dir -Filter *.wav).Count) files" | Out-File $log -Append
+if ($Now) { break }
+}

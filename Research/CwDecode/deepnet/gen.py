@@ -346,6 +346,11 @@ def make_sample(rng, seconds=15.0, silent_prob=0.12, ease=0.0, with_track=False)
                 li += 1
             track[f] = cur
         track = track + rng.normal(0, 2.0, frames).astype(np.float32)
+        # NOTE_JITTER (2026-11-25): a wide-hearing net (track up to +-J Hz off the station) needs the crowd at least J+25 Hz
+        # away, or the practice says "read a station 30 Hz off" and "do not read a station 30 Hz off" at once.
+        # Without NOTE_JITTER set, exactly as before (crowd > 25 Hz, no offset).
+        jit = float(os.environ['NOTE_JITTER']) if 'NOTE_JITTER' in os.environ else 0.0
+        gap = max(25.0, jit + 25.0)
         # THE CROWD: 1-3 other stations, mostly close to a followed note (25-250 Hz off), keying at the same time,
         # from much weaker to stronger than the one followed. Never within 25 Hz of the track (that would be the
         # same station). Not in the label. Also on silent samples: the network must not read a station that is
@@ -355,8 +360,8 @@ def make_sample(rng, seconds=15.0, silent_prob=0.12, ease=0.0, with_track=False)
             for _ in range(int(rng.integers(1, 4))):
                 for _try in range(10):
                     base = notes[int(rng.integers(len(notes)))]
-                    f1 = base + rng.choice([-1, 1]) * rng.uniform(25, 250) if rng.random() < 0.7 else rng.uniform(320, 1080)
-                    if 300 < f1 < 1100 and np.min(np.abs(track - f1)) > 25:
+                    f1 = base + rng.choice([-1, 1]) * rng.uniform(gap, 250) if rng.random() < 0.7 else rng.uniform(320, 1080)
+                    if 300 < f1 < 1100 and np.min(np.abs(track - f1)) > gap:
                         break
                 else:
                     continue
@@ -396,6 +401,8 @@ def make_sample(rng, seconds=15.0, silent_prob=0.12, ease=0.0, with_track=False)
         level = lfilter([1 - a], [1, -a], np.abs(audio))
         audio = audio / (1 + k * np.maximum(level - 1.2, 0))
     if with_track:
+        if jit > 0:
+            track = track + np.float32(rng.uniform(-jit, jit))    # the net is told a note up to +-J off the station
         return audio.astype(np.float32), ' '.join(parts), events, track
     return audio.astype(np.float32), ' '.join(parts), events
 

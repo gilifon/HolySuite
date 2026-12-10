@@ -23,6 +23,11 @@ from the start - every earlier real-sound run only adjusted a network first taug
 2026-10-28 that adjusting had stopped gaining. As train_gpu.py did from zero: lr 1e-3 with 1000 warm-up steps and
 easy practice sound at first (ease 14 for 600 steps, down to 0 by step 2400); the real shares grow from 0 to the
 given ones over the first 3000 steps, as a network that cannot read yet learns nothing from hard real sound.
+
+--swa-from STEP (2026-12-03, his OK "build a new one which you think will be better"): THE AVERAGING BUILT IN. The best
+network so far (mixav120) was an average of many rounds made by hand on his PC. Here, from STEP on, the learning rate is
+held at --swa-lr and the weights are averaged every --swa-every steps into ckpt_swa.pt (a running mean, saved with every
+ckpt_last so a Colab drop loses nothing). Without --swa-from nothing changes.
 """
 import argparse
 import json
@@ -50,7 +55,10 @@ FRAMES = 1 + N // HOP
 
 def centres_for(note, rng):
     """Centre bins for a whole window on one station's note, a few Hz off as Plain's measurement is."""
-    tr = np.full(FRAMES, float(note) + rng.uniform(-8, 8)) + rng.normal(0, 2.0, FRAMES)
+    # NOTE_JITTER (2026-11-25): with +-8 Hz the net heard only ~+-12 Hz around the note (25 Hz off = half the letters wrong,
+    # 37 Hz off = deaf). His point: stations are not 20 Hz apart, so practise a wider spread (e.g. NOTE_JITTER=40).
+    j = float(os.environ.get('NOTE_JITTER', '8'))
+    tr = np.full(FRAMES, float(note) + rng.uniform(-j, j)) + rng.normal(0, 2.0, FRAMES)
     return centre_bins(tr, FRAMES)
 
 
@@ -76,8 +84,9 @@ class Cut:
 
 
 class Mixed(torch.utils.data.IterableDataset):
-    def __init__(self, own, quiet, w1aw, own_share, w1aw_share, centred=False, ease=None, real=None):
+    def __init__(self, own, quiet, w1aw, own_share, w1aw_share, centred=False, ease=None, real=None, clean=None, clean_share=0.0):
         self.own, self.quiet, self.w1aw, self.own_share, self.w1aw_share = own, quiet, w1aw, own_share, w1aw_share
+        self.clean, self.clean_share = clean, (clean_share if clean is not None else 0.0)
         self.centred = centred
         self.ease = ease    # --scratch: how easy the practice sound is now (shared with the main process)
         self.real = real    # --scratch: the part of the real shares in use now, 0..1
@@ -93,7 +102,23 @@ class Mixed(torch.utils.data.IterableDataset):
             cen = None
             f = 1.0 if self.real is None else self.real.value
             ease = 0.0 if self.ease is None else self.ease.value
-            if self.w1aw is not None and u < self.w1aw_share * f:
+            if self.clean_share and u < self.clean_share * f:
+                # STRONG CLEAN real copies (2026-11-22, his OK): W1AW heard loud in America, NO noise laid on -
+                # all other real practice is weak, and the net was forgetting how a loud clean signal looks
+                sizes = np.array([len(c.windows['train']) for c in self.clean], float)
+                c = self.clean[rng.choice(len(sizes), p=sizes / sizes.sum())]
+                wt = c.windows['train']
+                i = wt[rng.integers(len(wt))]
+                x, txt, ev = c.sample(i)
+                x = x / (x.std() + 1e-9)
+                if self.centred:
+                    cen = centres_for(c.meta[i]['note'], rng)
+                u = 2.0   # taken: skip the branches below
+            elif self.clean_share:
+                u = (u - self.clean_share * f) / (1.0 - self.clean_share * f) * 1.0
+            if u > 1.5:
+                pass
+            elif self.w1aw is not None and u < self.w1aw_share * f:
                 wt = self.w1aw.windows['train']
                 i = wt[rng.integers(len(wt))]
                 x, txt, ev = self.w1aw.sample(i)
@@ -168,6 +193,12 @@ def main():
     ap.add_argument('--w1aw-share', type=float, default=0.25)
     ap.add_argument('--w1aw-hold', default='ARLP042,ARLD041,ARLD038,ARLD039')
     ap.add_argument('--centred', action='store_true')
+    ap.add_argument('--clean', default=None, help='comma-separated cut prefixes; their practice windows at --clean-db or more are ALSO read with no noise added')
+    ap.add_argument('--clean-share', type=float, default=0.15)
+    ap.add_argument('--clean-db', type=float, default=20.0)
+    ap.add_argument('--swa-from', type=int, default=None, help='average the weights from this step on (ckpt_swa.pt)')
+    ap.add_argument('--swa-every', type=int, default=250)
+    ap.add_argument('--swa-lr', type=float, default=5e-5)
     a = ap.parse_args()
     if bool(a.init) == bool(a.scratch):
         ap.error('give either --init or --scratch')
@@ -181,6 +212,9 @@ def main():
     hold = set(a.w1aw_hold.split(','))
     w1 = Cut(a.w1aw, lambda m: not m.get('drop') and m['code'] not in hold,
              lambda m: not m.get('drop') and m['code'] in hold and not m['rx'].startswith('F_')) if a.w1aw else None
+    # STRONG copies only, never a held-out one: his sessions' 'train' windows, W1AW's practice bulletins
+    clean = [Cut(p, lambda m: m.get('kind', 'train') == 'train' and not m.get('drop') and m.get('code') not in hold
+                 and m['db'] >= a.clean_db, lambda m: False) for p in a.clean.split(',')] if a.clean else None
 
     if a.scratch:
         size = a.scratch
@@ -206,12 +240,18 @@ def main():
         return (o if w is None else 0.5 * (o + w)), o, w
 
     step, best = 0, None
+    swa, swa_n = None, 0              # running mean of the weights (fp32) and how many went into it
     last = os.path.join(a.out, 'ckpt_last.pt')
     if os.path.exists(last):
         r = torch.load(last, map_location=dev, weights_only=False)
         net.load_state_dict(r['net']); opt.load_state_dict(r['opt']); step = r['step']; best = r['best']
-        if 'scaler' in r and dev.type == 'cuda':
+        if r.get('swa') is not None:
+            swa, swa_n = {k: v.to(dev) for k, v in r['swa'].items()}, r['swa_n']
+        if r.get('scaler') and dev.type == 'cuda':      # empty when the last save was on a CPU machine
             scaler.load_state_dict(r['scaler'])
+    if clean:
+        say("STRONG CLEAN practice (%.0f dB or more): %s windows, %.0f%% of every batch, no noise added" % (
+            a.clean_db, ' + '.join(str(len(c.windows['train'])) for c in clean), 100 * a.clean_share))
     say("device %s, params %d, his windows %d to teach / %d held out / %d empty band, W1AW %s, from step %d of %d" % (
         dev, n_params(net), len(own.windows['train']), len(own.windows['hold']), len(quiet.windows['train']),
         '-' if not w1 else '%d to teach / %d held out' % (len(w1.windows['train']), len(w1.windows['hold'])), step, a.steps))
@@ -223,9 +263,12 @@ def main():
     ease = mp.Value('d', 14.0 if a.scratch else 0.0)
     real = mp.Value('d', 0.0 if a.scratch else 1.0)
     loader = torch.utils.data.DataLoader(Mixed(own, quiet, w1, a.own_share, a.w1aw_share, a.centred,
-                                               ease if a.scratch else None, real if a.scratch else None), batch_size=a.batch,
+                                               ease if a.scratch else None, real if a.scratch else None,
+                                               clean, a.clean_share), batch_size=a.batch,
                                          num_workers=a.workers, collate_fn=collate_c if a.centred else collate,
-                                         prefetch_factor=4, persistent_workers=True)
+                                         **(dict(prefetch_factor=4, persistent_workers=True) if a.workers > 0 else {}))
+                                         # --workers 0: everything in this process (a quick test on Windows, where
+                                         # worker processes cannot be handed the memory-mapped recordings)
     t0, step0 = time.time(), step
     for batch in loader:
         audio, y, lens, ft = batch[:4]
@@ -235,6 +278,8 @@ def main():
             lr = a.lr * min(1.0, (step + 1) / 1000) * (0.05 + 0.95 * 0.5 * (1 + np.cos(np.pi * min(1.0, step / a.steps))))
             ease.value = 14.0 if step < 600 else max(0.0, 14.0 * (2400 - step) / 1800)
             real.value = min(1.0, step / 3000.0)
+        elif a.swa_from is not None and step >= a.swa_from:
+            lr = a.swa_lr                  # held steady while averaging
         else:
             lr = a.lr * min(1.0, (step + 1) / 100) * (0.1 + 0.9 * 0.5 * (1 + np.cos(np.pi * step / a.steps)))
         for g in opt.param_groups:
@@ -258,6 +303,18 @@ def main():
         scaler.step(opt)
         scaler.update()
         step += 1
+        if a.swa_from is not None and step >= a.swa_from and (step - a.swa_from) % a.swa_every == 0:
+            with torch.no_grad():
+                cur = {k: v.detach().float() for k, v in net.state_dict().items()}
+                if swa is None:
+                    swa, swa_n = {k: v.clone() for k, v in cur.items()}, 1
+                else:
+                    swa_n += 1
+                    for k in swa:
+                        swa[k] += (cur[k] - swa[k]) / swa_n
+            torch.save({'net': swa, 'step': step, 'swa_n': swa_n, 'size': size}, os.path.join(a.out, 'ckpt_swa.pt.tmp'))
+            os.replace(os.path.join(a.out, 'ckpt_swa.pt.tmp'), os.path.join(a.out, 'ckpt_swa.pt'))
+            say("  SWA: %d networks averaged (step %d)" % (swa_n, step))
         if step % 25 == 0:
             say("step %5d  ctc %.2f frame %.3f  lr %.1e  %.2f s/step" % (step, float(l_ctc), float(l_frame), lr, (time.time() - t0) / (step - step0)))
         if step % 250 == 0 or step == a.steps:
@@ -267,7 +324,7 @@ def main():
                 best = cer
                 torch.save({'net': net.state_dict(), 'step': step, 'cer': cer, 'size': size}, os.path.join(a.out, 'ckpt_best.pt'))
             torch.save({'net': net.state_dict(), 'opt': opt.state_dict(), 'scaler': scaler.state_dict(), 'step': step,
-                        'best': best, 'size': size}, last + '.tmp')
+                        'best': best, 'size': size, 'swa': swa, 'swa_n': swa_n}, last + '.tmp')
             os.replace(last + '.tmp', last)
 
 

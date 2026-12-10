@@ -94,10 +94,13 @@ def to_model_rate(x, rate):
     return resample_poly(x, RATE // g, rate // g).astype(np.float32)
 
 
-def _cached_lp(feats, start_s):
+def _cached_lp(feats, start_s, which=None):
     """The network's answer for a window; with LPCACHE=<folder> kept on disk per recording and window start, so
-    a second run (another word list, another bonus) reads it back instead of running the network again."""
+    a second run (another word list, another bonus) reads it back instead of running the network again.
+    which: None = CKPT's network; else the name of another checkpoint (STRONG, below), cached in <folder>_<name>."""
     folder = os.environ.get('LPCACHE')
+    if folder and which:
+        folder = folder + '_' + which
     path = None
     if folder and _last_path:
         os.makedirs(folder, exist_ok=True)
@@ -106,10 +109,29 @@ def _cached_lp(feats, start_s):
         if os.path.exists(path):
             return torch.from_numpy(np.load(path))
     with torch.no_grad():
-        lp = net()(torch.from_numpy(feats)[None])[0]
+        lp = (strong_net(which) if which else net())(torch.from_numpy(feats)[None])[0]
     if path:
         np.save(path, lp.numpy())
     return lp
+
+
+# TWO NETWORKS, SWITCHED BY SIGNAL STRENGTH (his idea 2026-12-07): the new large net reads weak signals and bad fists
+# better, HolyLogger's mixdec reads strong clean ones better (clean W1AW night, IC-7610). STRONG=<ckpt> STRONG_DB=<dB>:
+# a window whose followed note stands STRONG_DB or more above its floor is read by STRONG, any other by CKPT.
+_strong = {}
+
+
+def strong_net(name):
+    if name not in _strong:
+        _strong[name] = _load(name)
+    return _strong[name]
+
+
+def window_db(feats):
+    """How far the followed note stands above its floor in this window: 90th percentile of the centre column's
+    magnitude over its 25th-percentile floor, in dB (the features are log1p(magnitude / floor))."""
+    r = np.expm1(feats[:, CENTRE_COL])
+    return 20 * np.log10(max(float(np.percentile(r, 90)), 1e-6))
 
 
 def decode_window(a, start_s=0.0):
@@ -118,7 +140,15 @@ def decode_window(a, start_s=0.0):
         feats = spectrogram_centred(a, track_for(start_s, 1 + len(a) // HOP))
     else:
         feats = spectrogram_slice(a, float(sl)) if sl else spectrogram(a)
-    lp = _cached_lp(feats, start_s)
+    which = None
+    if os.environ.get('STRONG') and os.environ.get('CENTRED'):
+        db = window_db(feats)
+        if os.environ.get('DBLOG'):
+            with open(os.environ['DBLOG'], 'a') as f:
+                f.write('%s\t%.3f\t%.1f\n' % (_last_path, start_s, db))
+        if db >= float(os.environ.get('STRONG_DB', '20')):
+            which = os.environ['STRONG']
+    lp = _cached_lp(feats, start_s, which)
     if os.environ.get('BEAM'):
         # the smarter reading (beam.py): a few spellings kept, known words rewarded
         from beam import beam_decode

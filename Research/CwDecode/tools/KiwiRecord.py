@@ -6,8 +6,9 @@ firmware 1.902 answer that with silence and hang up after ten seconds - measured
 own web page opens "kiwi/<stamp>/SND", and on that path the receiver talks at once. So this is a
 small recorder on the path that works, and nothing more.
 
-TUNED AS USB WITH THE DIAL 500 Hz BELOW THE STATION, so the station sounds at 500 Hz in a 200-900 Hz
-passband. Not the receiver's "cw" mode: whether that mode's frequency means the carrier or the dial
+TUNED AS USB WITH THE DIAL 700 Hz BELOW THE STATION, so the station sounds at 700 Hz in a 400-1100 Hz
+passband - the pitch he listens at on his own radio (his choice, 2026-12-01; every recording before that
+night has the station at 500 Hz in 200-900 Hz). Not the receiver's "cw" mode: whether that mode's frequency means the carrier or the dial
 is exactly the kind of thing that silently puts the signal out of the passband, and USB with a stated
 dial leaves no doubt where the tone lands.
 
@@ -28,7 +29,7 @@ from scipy.signal import resample_poly
 
 
 def record(host, port, station_khz, seconds, out):
-    dial = station_khz - 0.5
+    dial = station_khz - 0.7
     ws = websocket.create_connection("ws://%s:%s/kiwi/%d/SND" % (host, port, int(time.time())), timeout=15)
 
     verbose = bool(int(__import__("os").environ.get("KIWI_VERBOSE", "0")))
@@ -76,7 +77,7 @@ def record(host, port, station_khz, seconds, out):
                     say("SET genattn=0")
                     say("SET gen=0 mix=-1")
                     say("SET ident_user=HolyLogger-CW-research")
-                    say("SET mod=usb low_cut=200 high_cut=900 freq=%.3f" % dial)
+                    say("SET mod=usb low_cut=400 high_cut=1100 freq=%.3f" % dial)
                     say("SET agc=1 hang=0 thresh=-100 slope=6 decay=1000 manGain=50")
                     say("SET compression=0")
                     say("SET keepalive")
