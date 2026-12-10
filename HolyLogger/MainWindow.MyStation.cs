@@ -675,13 +675,29 @@ namespace HolyLogger
             {
                 if (_setupWizard != null)
                 {
+                    // HIDDEN, NOT GONE (his report, 2026-12-10: "Tools > Setup Wizard is not opening"):
+                    // the wizard steps out of sight while a tour runs on the main window, and only
+                    // bringing it forward did nothing for a hidden window. Any tour still running ends.
+                    WizardSpotlight.Diary("menu pressed, the wizard was already open" + (_setupWizard.IsVisible ? "" : " but hidden")
+                             + (WizardSpotlight.Running ? "; a tour was running - ended" : ""));
+                    if (WizardSpotlight.Running) WizardSpotlight.SkipNow();
+                    if (!_setupWizard.IsVisible) _setupWizard.Show();
                     if (_setupWizard.WindowState == WindowState.Minimized) _setupWizard.WindowState = WindowState.Normal;
                     _setupWizard.Activate();
                     return;
                 }
-                _setupWizard = new SetupWizardWindow(this) { Owner = this };
-                _setupWizard.Closed += (s, e) => _setupWizard = null;
-                _setupWizard.Show();
+                WizardSpotlight.Diary("opened" + (WizardSpotlight.Running ? "; a tour was still running - ended" : ""));
+                if (WizardSpotlight.Running) WizardSpotlight.SkipNow();
+                var wiz = new SetupWizardWindow(this) { Owner = this };
+                _setupWizard = wiz;
+                wiz.Closed += (s, e) =>
+                {
+                    if (_setupWizard == wiz) _setupWizard = null;
+                    // Closing the wizard ends its tour too: menus and the windows the tour opened close.
+                    WizardSpotlight.Diary("closed" + (WizardSpotlight.Running ? "; its tour ended" : ""));
+                    if (WizardSpotlight.Running) WizardSpotlight.SkipNow();
+                };
+                wiz.Show();
             }
             catch (Exception ex)
             {
@@ -932,6 +948,7 @@ namespace HolyLogger
                                 hit = d as MenuItem;
                             if (hit == null || hit == s || hit.HasItems) return;   // a menu header: works as always
                             e.Handled = true;
+                            WizardSpotlight.Diary("menu item \"" + hit.Header + "\" clicked during the tour" + (_tourGuided.ContainsKey(hit) ? " - its guided part" : " - disabled, said so"));
                             if (_tourGuided.TryGetValue(hit, out int part))
                                 Dispatcher.BeginInvoke(new Action(() => WizardSpotlight.JumpTo(part)));
                             else
@@ -1030,7 +1047,11 @@ namespace HolyLogger
                                         win.Btn_DeletedLogs, win.Btn_CopySettings, win.Btn_Search, win.Btn_Verify),
                                     new WizardSpotlight.Part("Export the selected log to an ADIF or a Cabrillo file.",
                                         win.Btn_Adif, win.Btn_Cabrillo),
-                                    new WizardSpotlight.Part("Green: your logs are kept in step with Google Drive. "
+                                    // Begins with the button's own words (his request, 2026-12-10): "Database
+                                    // synced" or "Database not synced".
+                                    new WizardSpotlight.Part("\"" + win.SyncText.Text + "\" lets you sync the database "
+                                        + "among your other computers.\n"
+                                        + "Green: your logs are kept in step with Google Drive. "
                                         + "Red: they are only on this computer.\nPress it to set up Google Drive Sync.",
                                         win.Btn_Sync),
                     };
@@ -1402,6 +1423,7 @@ namespace HolyLogger
         private Action _lost;
         private Action _advance;   // on to the next part, or the end of the tour
         private Action _skipAll;   // the end of the tour at once
+        private Action<End> _end;  // the end of the tour, saying how it ended (Ending)
         private Action _done;      // kept so a side trip (ShowAside) can bring this tour back
         private bool _pastCapturePending;   // ClickPastCapture is handling the click: the button's Click is not
         private bool _moving;      // between GoTo and the part being shown
@@ -1424,21 +1446,46 @@ namespace HolyLogger
         // at that part. Used once, then back to 0.
         internal static int NextStart;
 
-        internal static void Show(Window win, Part[] parts, Action done = null, Action lost = null, int start = 0)
+        // BACK FROM A STEP'S FIRST PART (his request, 2026-12-10): to the LAST part of the step before.
+        // Set by the wizard just before it opens a step's tour: the tour shown next has a Back on its
+        // first part too. That Back ends the tour the ordinary way (its done: windows and menus
+        // close as on Skip) with Ending = Back, and the wizard's done goes back instead of on.
+        internal static bool NextBackable;
+        // COMING BACK INTO A WINDOW'S TOUR FROM THE END (his report, 2026-12-10: Back from View opened
+        // the Log Manager at 1 of 7, not 7 of 7). Back to a part that opens a window - and the wizard's
+        // Back into the previous step - starts that window's side trip at its LAST part.
+        // NextFromEnd: set by the wizard before a step's tour is opened at its last part.
+        internal static bool NextFromEnd;
+        private static bool _asideAtEnd;
+        // HOW THE TOUR ENDED, for its done (his concept, 2026-12-10: every sub-step is one item in one
+        // long list). OK on the last part = on to the next step's FIRST part; Back on the first part =
+        // the previous step's LAST part; Skip (or the window closed by hand) = the wizard's next page.
+        internal enum End { Skip, Ok, Back }
+        internal static End Ending;
+        private bool _backable;
+
+        internal static void Show(Window win, Part[] parts, Action done = null, Action lost = null, int start = 0,
+                                  bool backable = false, bool fromBack = false)
         {
             if (NextStart > 0) { start = NextStart; NextStart = 0; }
+            if (NextBackable) { backable = true; NextBackable = false; }
+            if (NextFromEnd) { fromBack = true; NextFromEnd = false; }
             Remove();
             if (win == null || parts == null || parts.Length == 0) return;
             var root = win.Content as FrameworkElement;
             if (root == null) return;
             var layer = System.Windows.Documents.AdornerLayer.GetAdornerLayer(root);
             if (layer == null) return;
-            _current = new WizardSpotlight(root, parts, done) { _lost = lost, _host = win, _done = done };
+            _current = new WizardSpotlight(root, parts, done) { _lost = lost, _host = win, _done = done, _backable = backable };
+            Diary("tour shown on " + win.GetType().Name + ": " + parts.Length + " parts, starting at " + (Math.Max(0, Math.Min(start, parts.Length - 1)) + 1)
+                  + (backable ? ", Back allowed on its first part" : ""));
             layer.Add(_current);
             // AN OPEN MENU TAKES THE MOUSE: the first click anywhere else only closes it. A click on
             // Skip / I did while the tour has a menu open must still do its job, with one click.
             Mouse.AddPreviewMouseDownOutsideCapturedElementHandler(win, _current.ClickPastCapture);
-            _current.GoTo(Math.Max(0, Math.Min(start, parts.Length - 1)));
+            // Esc = Skip (his request, 2026-12-10), wherever the keyboard is in the window toured.
+            win.PreviewKeyDown += _current.EscIsSkip;
+            _current.GoTo(Math.Max(0, Math.Min(start, parts.Length - 1)), fromBack);
         }
 
         // A SIDE TRIP (his report, 2026-12-09: the "Sounds" link in Cluster Settings, pressed during the
@@ -1450,29 +1497,41 @@ namespace HolyLogger
 
         internal static void ShowAside(Window win, Part[] parts, Action after, bool thenNext = false)
         {
+            Diary("side trip on " + win?.GetType().Name + " (" + (parts?.Length ?? 0) + " parts), from part " + ((_current?._index ?? -1) + 1)
+                  + " of the tour on " + _current?._host?.GetType().Name);
             var prev = _current;
             Window pWin = prev?._host;
             Part[] pParts = prev?._parts;
             int pIndex = prev?._index ?? 0;
             Action pDone = prev?._done, pLost = prev?._lost;
+            bool pBackable = prev?._backable ?? false;
             Action back = () =>
             {
+                // Back on the side trip's first part: to the part before the one that opened it (that
+                // one would only open it again) - or, from the tour's own first part, out of the tour.
+                var how = Ending;
+                bool goingBack = how == End.Back;
+                Ending = End.Skip;
+                Diary("side trip on " + win?.GetType().Name + " ended by " + how);
                 try { after?.Invoke(); }
                 catch (Exception swallowed) { Log.Swallow(swallowed); }
                 if (pParts == null || pWin == null || !pWin.IsVisible) return;
-                int at = thenNext ? pIndex + 1 : pIndex;
+                int at = goingBack ? (thenNext ? pIndex - 1 : pIndex) : (thenNext ? pIndex + 1 : pIndex);
                 pWin.Dispatcher.BeginInvoke(new Action(() =>
                 {
                     try
                     {
                         pWin.Activate();
-                        if (at >= pParts.Length) pDone?.Invoke();   // it was the last part: the tour is over
-                        else Show(pWin, pParts, pDone, pLost, at);
+                        if (at < 0) { Ending = End.Back; pDone?.Invoke(); }   // out of the tour, backwards
+                        else if (at >= pParts.Length) { Ending = how; pDone?.Invoke(); }   // it was the last part: the tour is over
+                        else Show(pWin, pParts, pDone, pLost, at, pBackable, goingBack);
                     }
                     catch (Exception swallowed) { Log.Swallow(swallowed); }
                 }), System.Windows.Threading.DispatcherPriority.Loaded);
             };
-            Show(win, parts, back, back);
+            bool atEnd = _asideAtEnd;
+            _asideAtEnd = false;
+            Show(win, parts, back, back, atEnd ? parts.Length - 1 : 0, pParts != null && (!thenNext || pIndex > 0 || pBackable), atEnd);
         }
 
         internal static bool Running => _current != null;
@@ -1504,11 +1563,32 @@ namespace HolyLogger
             }
         }
 
+        // THE WIZARD'S DIARY (his request, 2026-12-10: "add logs about the wizard"): every tour, part,
+        // button and window it opens goes into holylogger.log, as "WIZARD ...".
+        internal static void Diary(string what) => Log.Warn("WIZARD  " + what);
+        private static string Short(string t)
+        {
+            t = (t ?? "").Replace("\n", " / ");
+            return t.Length > 70 ? t.Substring(0, 70) + "..." : t;
+        }
+
+        // End the tour shown, as Skip would (the wizard was closed, or opened again).
+        internal static void SkipNow()
+        {
+            var c = _current;
+            if (c == null) return;
+            Diary("tour on " + c._host?.GetType().Name + " ended from outside");
+            try { c._skipAll?.Invoke(); }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+            if (_current == c) Remove();   // no Skip of its own: just take it away
+        }
+
         // The window the spotlight is on was closed by hand: end this part as Skip would.
         internal static void EndIfOn(Window win)
         {
             var c = _current;
             if (c == null || c._host != win) return;
+            Diary(win.GetType().Name + " closed by hand during the tour: as Skip");
             try { c._skipAll?.Invoke(); }
             catch (Exception swallowed) { Log.Swallow(swallowed); }
         }
@@ -1530,14 +1610,24 @@ namespace HolyLogger
             c.InvalidateArrange();
         }
 
-        private void GoTo(int i)
+        private void EscIsSkip(object sender, KeyEventArgs e)
         {
+            if (e.Key != Key.Escape || _current != this) return;
+            e.Handled = true;
+            Diary("Esc pressed: as Skip");
+            Dispatcher.BeginInvoke(new Action(() => { if (_current == this) _skipAll?.Invoke(); }));
+        }
+
+        private void GoTo(int i, bool fromBack = false)
+        {
+            _asideAtEnd = fromBack;   // a window this part opens starts its tour at the end
             // MOVING: from here until the part is shown, the spotlight does not judge where its boxes
             // are. Enter may force a layout pass before the new boxes are set (opening a menu does -
             // its popup is laid out on the spot), and that pass used to find "no box on screen" and end
             // the tour before it began (his report, 2026-12-09: "Show the Menus" did nothing).
             _moving = true;
             _index = i;
+            Diary("part " + (i + 1) + " of " + _parts.Length + " on " + _host?.GetType().Name + ": \"" + Short(SayOf(_parts[i])) + "\"");
             _text.MaxWidth = BubbleTextWidth;   // a part may have widened it to find room (ArrangeOverride)
             var part = _parts[i];
             try { part.Enter?.Invoke(); }
@@ -1546,7 +1636,7 @@ namespace HolyLogger
             _text.Text = SayOf(part);
             _count.Text = (i + 1) + " of " + _parts.Length;
             _count.Visibility = _parts.Length > 1 ? Visibility.Visible : Visibility.Collapsed;
-            if (_backBtn != null) _backBtn.Visibility = i > 0 ? Visibility.Visible : Visibility.Collapsed;
+            if (_backBtn != null) _backBtn.Visibility = i > 0 || _backable ? Visibility.Visible : Visibility.Collapsed;
             _hole = Rect.Empty;
 
             // SCROLL FIRST, SHOW AFTER (his rule, 2026-12-09). The spotlight is hidden while the page
@@ -1598,8 +1688,10 @@ namespace HolyLogger
             for (int j = _index - 1; j >= 0; j--)
             {
                 var t = (_parts[j].Targets ?? new FrameworkElement[0]).Where(x => x != null);
-                if (_parts[j].Enter != null || t.Any(x => x.IsVisible)) { GoTo(j); return; }
+                if (_parts[j].Enter != null || t.Any(x => x.IsVisible)) { GoTo(j, true); return; }
             }
+            if (!_backable) { Diary("Back: nothing before this part"); return; }
+            _end?.Invoke(End.Back);
         }
 
         private void ClickPastCapture(object sender, MouseButtonEventArgs e)
@@ -1620,6 +1712,7 @@ namespace HolyLogger
                         Action act = () =>
                         {
                             if (_current != this) return;
+                            Diary((which == _backBtn ? "Back" : which == _skipBtn ? "Skip" : "OK") + " pressed (past an open menu)");
                             if (which == _backBtn) GoBack();
                             else if (which == _skipBtn) _skipAll?.Invoke();
                             else _advance?.Invoke();
@@ -1688,6 +1781,7 @@ namespace HolyLogger
             {
                 ((FrameworkElement)c.AdornedElement).LayoutUpdated -= c.Follow;
                 if (c._host != null) Mouse.RemovePreviewMouseDownOutsideCapturedElementHandler(c._host, c.ClickPastCapture);
+                if (c._host != null) c._host.PreviewKeyDown -= c.EscIsSkip;
                 System.Windows.Documents.AdornerLayer.GetAdornerLayer(c.AdornedElement)?.Remove(c);
             }
             catch (Exception swallowed) { Log.Swallow(swallowed); }
@@ -1735,34 +1829,36 @@ namespace HolyLogger
             // "I did" and "Skip" (his request, 2026-12-09) do the same thing - on to the next part,
             // and after the last one the settings window closes and the wizard moves on - and say
             // two different things: set, or not wanted.
+            _end = how =>
+            {
+                Remove();
+                Ending = how;
+                try { done?.Invoke(); }
+                catch (Exception swallowed) { Log.Swallow(swallowed); }
+                finally { Ending = End.Skip; }
+            };
             _advance = () =>
             {
                 if (_index < _parts.Length - 1) { GoTo(_index + 1); return; }
-                Remove();
-                try { done?.Invoke(); }
-                catch (Exception swallowed) { Log.Swallow(swallowed); }
+                _end(End.Ok);
             };
             // SKIP LEAVES THE WHOLE TOUR (his rule, 2026-12-09): straight back to the wizard's window,
             // on its next step - the rest of this page is not wanted. "I did" goes part by part.
-            _skipAll = () =>
-            {
-                Remove();
-                try { done?.Invoke(); }
-                catch (Exception swallowed) { Log.Swallow(swallowed); }
-            };
+            _skipAll = () => _end(End.Skip);
             RoutedEventHandler finish = (s, e) => _advance();
             var skip = new Button { Content = "Skip", FontSize = 16, MinWidth = 90, Height = 32 };
             _skipBtn = skip;
-            skip.Click += (s, e) => { if (!_pastCapturePending) _skipAll(); };
-            var ok = new Button { Content = "I did", FontSize = 16, FontWeight = FontWeights.Bold, MinWidth = 90, Height = 32,
+            skip.Click += (s, e) => { if (!_pastCapturePending) { Diary("Skip pressed"); _skipAll(); } };
+            // "OK", was "I did" until 2026-12-10 (his request); the comments here still call it "I did".
+            var ok = new Button { Content = "OK", FontSize = 16, FontWeight = FontWeights.Bold, MinWidth = 90, Height = 32,
                                   Margin = new Thickness(10, 0, 0, 0) };
             _okBtn = ok;
-            ok.Click += (s, e) => { if (!_pastCapturePending) finish(s, e); };
+            ok.Click += (s, e) => { if (!_pastCapturePending) { Diary("OK pressed"); finish(s, e); } };
             // BACK (his request, 2026-12-09): to the part before, on the left, away from the two that
             // go forward. Not there on the first part, which has nothing before it.
             var back = new Button { Content = "Back", FontSize = 16, MinWidth = 90, Height = 32, Margin = new Thickness(0, 0, 10, 0) };
             _backBtn = back;
-            back.Click += (s, e) => { if (!_pastCapturePending) GoBack(); };
+            back.Click += (s, e) => { if (!_pastCapturePending) { Diary("Back pressed"); GoBack(); } };
             var buttons = new DockPanel { LastChildFill = false, Margin = new Thickness(0, 12, 0, 0) };
             DockPanel.SetDock(back, Dock.Left);
             DockPanel.SetDock(ok, Dock.Right);
@@ -1806,6 +1902,7 @@ namespace HolyLogger
             }
             if (r.IsEmpty)
             {
+                Diary("LOST: part " + (_index + 1) + " - its boxes are not on the screen; the tour ends");
                 Remove();
                 try { _lost?.Invoke(); }
                 catch (Exception swallowed) { Log.Swallow(swallowed); }
@@ -2074,7 +2171,7 @@ namespace HolyLogger
                     Title = "Welcome",
                     Text = "This wizard takes you through the settings HolyLogger needs.\n\n"
                          + "Each step has a button that opens the right settings window, with the place to set lit up. "
-                         + "Set it, then press I did.\n\n"
+                         + "Set it, then press OK.\n\n"
                          + "All the steps are in the list on the left. Click any step to go to it.",
                     Buttons = new (string, Action)[0]
                 },
@@ -2381,7 +2478,7 @@ namespace HolyLogger
                                 + "for SSB and for CW, and the mouse wheel step.",
                                 p.SplitSettings) { Enter = () => p.LB_Folder.SelectedIndex = 0 },
                             new WizardSpotlight.Part("Press Spectrum width manager and choose your radio scope's width for each mode.\n"
-                                + "Close it, then press I did.",
+                                + "Close it, then press OK.",
                                 p.Btn_SpectrumWidths),
                         };
                     }, Done())) }
@@ -2437,6 +2534,7 @@ namespace HolyLogger
             {
                 if (_filling || !(_list.SelectedItem is ListBoxItem li) || !(li.Tag is int[] at)) return;
                 int step = at[0], sub = at[1];
+                WizardSpotlight.Diary("list: " + (sub < 0 ? "step " + step + " " + _steps[step].Title : "sub-step " + _steps[step].Subs[sub] + " of step " + step) + " clicked");
                 if (sub < 0) { if (step != _step) ShowStep(step); return; }
                 if (step != _step) ShowStep(step);
                 // The selection goes back to the step, so the same sub-step can be clicked again.
@@ -2512,6 +2610,16 @@ namespace HolyLogger
             ShowStep(0);
 
             WindowBounds.Attach(this, "SetupWizard");
+            Closed += (s, e) => _closed = true;
+            // Esc closes the wizard, as Close does (his request, 2026-12-10) - the list or any button
+            // having the keyboard.
+            PreviewKeyDown += (s, e) =>
+            {
+                if (e.Key != Key.Escape) return;
+                e.Handled = true;
+                WizardSpotlight.Diary("Esc pressed in the wizard window: closed");
+                Close();
+            };
         }
 
         // What "I did" in the spotlight does: the settings window closes and the wizard goes to the
@@ -2521,7 +2629,18 @@ namespace HolyLogger
             int from = _step;
             return () =>
             {
+                // ONE LONG LIST OF SUB-STEPS (his concept, 2026-12-10): Back on the tour's first part
+                // goes to the previous step's last part, OK on its last part to the next step's first.
+                // Skip still leaves the tour for the wizard's next page.
+                var how = WizardSpotlight.Ending;
+                WizardSpotlight.Ending = WizardSpotlight.End.Skip;
+                WizardSpotlight.NextBackable = false;   // in case a step's button opened no tour
+                WizardSpotlight.Diary("tour of step " + from + " (" + _steps[from].Title + ") ended by " + how
+                         + (_closed ? " - the wizard is closed" : ""));
                 _main.CloseOptionsFromWizard();
+                if (_closed) return;   // closed meanwhile: nothing to show
+                if (how == WizardSpotlight.End.Back && _step == from) { TourOf(from - 1, int.MaxValue); return; }
+                if (how == WizardSpotlight.End.Ok && _step == from) { TourOf(from + 1, 0); return; }
                 if (_step == from) ShowStep(from + 1);
                 if (!IsVisible) Show();   // stepped aside for a tour of the main window
                 if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
@@ -2530,6 +2649,7 @@ namespace HolyLogger
         }
 
         private bool _filling;   // the list is being rebuilt: its selection changes are not clicks
+        private bool _closed;    // the wizard window has closed: a tour that ends now shows nothing
         // THE STEPS WHOSE SUB-STEPS ARE OPEN (his request, 2026-12-10: the list grew too long). Each
         // main step has an arrow, as in Outlook's folder list: pointing right = closed, down = open.
         // All closed when the wizard opens.
@@ -2625,13 +2745,41 @@ namespace HolyLogger
             var st = _steps[_step];
             if (st.Buttons == null || st.Buttons.Length == 0) return;
             WizardSpotlight.NextStart = sub;
+            WizardSpotlight.NextBackable = true;
             try { st.Buttons[0].Open(); }
-            catch (Exception swallowed) { Log.Swallow(swallowed); WizardSpotlight.NextStart = 0; }
+            catch (Exception swallowed) { Log.Swallow(swallowed); WizardSpotlight.NextStart = 0; WizardSpotlight.NextBackable = false; }
+        }
+
+        // A step's tour, started at a part: from Back, the step before at its LAST part (Show keeps
+        // the start inside the tour, so "the last" is any number past it); from OK, the step after at
+        // its first. A step with no tour (Welcome, All done) is only shown.
+        private void TourOf(int step, int part)
+        {
+            WizardSpotlight.Diary("on to step " + step + (part == 0 ? ", first part" : ", last part"));
+            if (step < 0) step = 0;
+            if (step >= _steps.Length) step = _steps.Length - 1;
+            ShowStep(step);
+            var st = _steps[step];
+            if (st.Buttons == null || st.Buttons.Length == 0)
+            {
+                if (!IsVisible) Show();
+                if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+                Activate();
+                return;
+            }
+            // After the window the last tour closed has gone.
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                WizardSpotlight.NextFromEnd = part > 0;
+                StartTourAt(part);
+            }),
+                                   System.Windows.Threading.DispatcherPriority.Background);
         }
 
         private void ShowStep(int step)
         {
             if (step < 0 || step >= _steps.Length) return;
+            if (step != _step) WizardSpotlight.Diary("wizard page: step " + step + " " + _steps[step].Title);
             _step = step;
             var st = _steps[step];
             _counter.Text = step == 0 || step == _steps.Length - 1
@@ -2649,8 +2797,10 @@ namespace HolyLogger
                 b.SetResourceReference(StyleProperty, "GoActionButtonStyle");
                 b.Click += (s, e) =>
                 {
+                    WizardSpotlight.Diary("button \"" + label + "\" pressed on step " + step);
+                    WizardSpotlight.NextBackable = true;   // Back on its first part: to the step before
                     try { open(); }
-                    catch (Exception swallowed) { Log.Swallow(swallowed); }
+                    catch (Exception swallowed) { Log.Swallow(swallowed); WizardSpotlight.NextBackable = false; }
                 };
                 _actions.Children.Add(b);
             }
