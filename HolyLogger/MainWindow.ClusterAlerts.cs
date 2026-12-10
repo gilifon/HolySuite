@@ -546,6 +546,37 @@ namespace HolyLogger
             return IsClusterAlertMode(mode) || IsClusterAlertBand(bandText);
         }
 
+        // The reason a spot is an alert, in the words of the Alerts window - one line per reason, since
+        // a spot can be on the list twice over (a watched callsign on a ticked band). Shown in the
+        // popup of a pinned alert line.
+        private string ClusterAlertReason(ClusterSpotViewItem spot)
+        {
+            if (spot == null) return string.Empty;
+            var why = new List<string>();
+            string call = (spot.DXCallsign ?? string.Empty).Trim();
+            string mode = (spot.Mode ?? string.Empty).Trim();
+
+            if (IsClusterAlertCallsign(call))
+            {
+                string wanted = ClusterAlertCallMode(call);
+                if (string.IsNullOrEmpty(wanted))
+                    why.Add("Alert: " + call + " is on your Alerts list.");
+                else if (string.Equals(wanted, mode, StringComparison.OrdinalIgnoreCase))
+                    why.Add("Alert: " + call + " is on your Alerts list for " + mode + ".");
+            }
+            if (spot.IsDxpedition && ClusterAlertOnDxpeditions)
+                why.Add("Alert: it is a DXpedition.");
+            if (IsClusterAlertMode(mode))
+                why.Add("Alert: every " + mode + " spot.");
+            if (IsClusterAlertBand(spot.BandText))
+            {
+                string band = ClusterBands.NormalizeClusterBandKey(spot.BandText);
+                if (band.Length > 0 && char.IsDigit(band[0])) band += "m";
+                why.Add("Alert: every " + band + " spot.");
+            }
+            return string.Join(Environment.NewLine, why);
+        }
+
         // ── Alerts: every DXpedition ──────────────────────────────────────────────────
         // One tick in the Alerts window (user, 2026-12-05). The feed marks DXpedition spots itself, so
         // the operator does not have to know in advance which callsign is on the air this week: ticked,
@@ -741,6 +772,15 @@ namespace HolyLogger
                 // Scale it wears the drag pointer like the rest of the list.
                 ToolTip = "An alert, pinned here so you can see it. Double-click to tune to it.",
                 Child = cells
+            };
+            // WHY IS THIS ONE AN ALERT (user, 2026-12-10): the popup says which line of the Alerts
+            // window put the spot here. Worked out as the popup opens, so it is true to the list as
+            // it stands now.
+            frame.ToolTipOpening += (s, e) =>
+            {
+                string why = ClusterAlertReason(spot);
+                frame.ToolTip = (why.Length > 0 ? why + Environment.NewLine : string.Empty)
+                                + "Double-click to tune to it.";
             };
             frame.SetResourceReference(Border.BackgroundProperty, "GridRowBg");
             frame.MouseLeftButtonDown += (s, e) =>
