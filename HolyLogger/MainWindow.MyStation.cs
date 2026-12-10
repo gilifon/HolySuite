@@ -2614,32 +2614,42 @@ namespace HolyLogger
                 if (_filling || !(_list.SelectedItem is ListBoxItem li) || !(li.Tag is int[] at)) return;
                 int step = at[0], sub = at[1];
                 WizardSpotlight.Diary("list: " + (sub < 0 ? "step " + step + " " + _steps[step].Title : "sub-step " + SubName(_steps[step].Subs[sub]) + " of step " + step) + " clicked");
-                if (sub < 0) { if (step != _step) ShowStep(step); return; }
+                // ONE CLICK OPENS, A DOUBLE-CLICK STARTS (his rule, 2026-12-10). One click picks the line
+                // (and opens or closes its list - the line's own handler, on the release); the tour
+                // starts on a double-click (below) or Enter. The list is NOT rebuilt here: rebuilt while
+                // the button is still down, it could scroll, and the release would land on another line.
                 if (step != _step) ShowStep(step);
-                var all = _steps[step].Subs;
-                // Tools and the like: the press opens or closes its list (its own handler, on the release),
-                // no tour. The list is NOT rebuilt here: rebuilt while the button is still down, it could
-                // scroll, and the release would land on another line.
-                if (HasChildren(all, sub)) return;
-                // The selection goes back to the step, so the same sub-step can be clicked again.
-                Dispatcher.BeginInvoke(new Action(FillList), System.Windows.Threading.DispatcherPriority.Background);
-                // ONLY ONCE THE MOUSE BUTTON IS LET GO (his report, 2026-12-10: File from the list showed
-                // the bubble but no menu). The list selects on the press; a menu opened then was closed
-                // again by the release, in this window.
-                var wait = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(30) };
-                int tries = 0;
-                wait.Tick += (s2, e2) =>
-                {
-                    if (Mouse.LeftButton == MouseButtonState.Pressed && ++tries < 100) return;   // 3 s at most
-                    wait.Stop();
-                    var at2 = PlaceOf(all, sub);
-                    StartTourAt(at2.part, at2.aside);
-                };
-                wait.Start();
             };
-            // The keys too, as in any such list: Right opens the step picked, Left closes it.
+            // THE DOUBLE-CLICK: the tour starts at that line - a main step at its first part.
+            // Counted here, not by Windows (his report, 2026-12-10: a double-click on Tools did nothing):
+            // the first click opens Tools' list, which REBUILDS the lines, and Windows starts counting
+            // again on a new line. Two presses on the same step or sub-step, quickly, are a double-click.
+            _list.PreviewMouseLeftButtonDown += (s, e) =>
+            {
+                var item = ItemsControl.ContainerFromElement(_list, e.OriginalSource as DependencyObject) as ListBoxItem;
+                if (!(item?.Tag is int[] at)) { _clicks = 1; return; }
+                int now = Environment.TickCount;
+                bool twice = _lastPress != null && _lastPress[0] == at[0] && _lastPress[1] == at[1]
+                             && unchecked(now - _lastPressAt) <= System.Windows.Forms.SystemInformation.DoubleClickTime;
+                _lastPress = twice ? null : at;   // a third press starts again
+                _lastPressAt = now;
+                _clicks = twice ? 2 : 1;
+                if (!twice) return;
+                e.Handled = true;
+                WizardSpotlight.Diary("list: double-click on " + (at[1] < 0 ? "step " + at[0] + " " + _steps[at[0]].Title : "sub-step " + SubName(_steps[at[0]].Subs[at[1]])));
+                StartFromList(at[0], at[1]);
+            };
+            // The keys too, as in any such list: Right opens the step picked, Left closes it, Enter
+            // starts the tour there (as a double-click does).
             _list.PreviewKeyDown += (s, e) =>
             {
+                if (e.Key == Key.Enter && _list.SelectedItem is ListBoxItem sel && sel.Tag is int[] at0)
+                {
+                    e.Handled = true;
+                    WizardSpotlight.Diary("list: Enter on " + (at0[1] < 0 ? "step " + at0[0] : "sub-step " + SubName(_steps[at0[0]].Subs[at0[1]])));
+                    StartFromList(at0[0], at0[1]);
+                    return;
+                }
                 if (!(_list.SelectedItem is ListBoxItem li) || !(li.Tag is int[] at) || at[1] >= 0) return;
                 if (!HasSubs(_steps[at[0]])) return;
                 if (e.Key == Key.Right && !_openSteps.Contains(at[0])) { ToggleStep(at[0], true); e.Handled = true; }
@@ -2827,7 +2837,7 @@ namespace HolyLogger
                         VerticalAlignment = VerticalAlignment.Center,
                         Background = Brushes.Transparent,   // the whole box is clickable, not only the glyph's ink
                         Cursor = hasSubs ? Cursors.Hand : null,
-                        ToolTip = hasSubs ? (open ? "Hide the sub-steps" : "Show the sub-steps") : null,
+                        ToolTip = hasSubs ? (open ? "Hide the sub-steps" : "Show the sub-steps") : null,   // the arrow
                     };
                     var head = new StackPanel { Orientation = Orientation.Horizontal };
                     head.Children.Add(arrow);
@@ -2850,6 +2860,7 @@ namespace HolyLogger
                         li.AddHandler(UIElement.MouseLeftButtonUpEvent, new MouseButtonEventHandler((s, e) =>
                         {
                             e.Handled = true;
+                            if (_clicks >= 2) return;   // the end of a double-click: the tour starts instead
                             Dispatcher.BeginInvoke(new Action(() => ToggleStep(step)));
                         }), true);
                     }
@@ -2874,7 +2885,8 @@ namespace HolyLogger
                             // one with an arrow starts the arrow's width earlier, so the names line up
                             Padding = new Thickness(64 + 30 * depth - (parent ? 26 : 0), 3, 8, 3),
                             Tag = new[] { i, k },
-                            ToolTip = parent ? "Show or hide what is under it" : "Start the tour here",
+                            ToolTip = parent ? "Click: show or hide what is under it. Double-click: start the tour here"
+                                             : "Double-click: start the tour here",
                         };
                         if (parent)
                         {
@@ -2894,6 +2906,7 @@ namespace HolyLogger
                             sli.AddHandler(UIElement.MouseLeftButtonUpEvent, new MouseButtonEventHandler((s, e) =>
                             {
                                 e.Handled = true;
+                                if (_clicks >= 2) return;   // the end of a double-click: the tour starts instead
                                 Dispatcher.BeginInvoke(new Action(() =>
                                 {
                                     if (!_openSubs.Remove((step, sub))) _openSubs.Add((step, sub));
@@ -2917,6 +2930,28 @@ namespace HolyLogger
         }
 
         // A sub-step was clicked: the step's tour starts at that part.
+        private int _clicks;   // the last press in the list: 1, or 2 = the second press of a double-click
+        private int[] _lastPress;   // the line of the press before, and when
+        private int _lastPressAt;
+
+        // A double-click or Enter in the list: the tour starts at that line, once the mouse button is
+        // let go (his report, 2026-12-10: File from the list showed the bubble but no menu - a menu
+        // opened while the button was down was closed again by the release, in this window).
+        private void StartFromList(int step, int sub)
+        {
+            if (step != _step) ShowStep(step);
+            var at2 = sub < 0 ? (part: 0, aside: -1) : PlaceOf(_steps[step].Subs, sub);
+            var wait = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(30) };
+            int tries = 0;
+            wait.Tick += (s2, e2) =>
+            {
+                if (Mouse.LeftButton == MouseButtonState.Pressed && ++tries < 100) return;   // 3 s at most
+                wait.Stop();
+                StartTourAt(at2.part, at2.aside);
+            };
+            wait.Start();
+        }
+
         private void StartTourAt(int sub, int aside = -1)
         {
             var st = _steps[_step];
