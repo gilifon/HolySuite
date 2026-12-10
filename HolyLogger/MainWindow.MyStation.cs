@@ -2538,7 +2538,9 @@ namespace HolyLogger
         private void ToggleStep(int step, bool? open = null)
         {
             bool want = open ?? !_openSteps.Contains(step);
-            if (want) _openSteps.Add(step); else _openSteps.Remove(step);
+            // One step open at a time (his request, 2026-12-10): opening a step closes the others.
+            if (want) { _openSteps.Clear(); _openSteps.Add(step); }
+            else _openSteps.Remove(step);
             FillList();
         }
 
