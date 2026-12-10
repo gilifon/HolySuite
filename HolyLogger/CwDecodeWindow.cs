@@ -1994,19 +1994,18 @@ namespace HolyLogger
             UpdateSpeed();
             // The filter and the dial, 4 times a second; the picture itself moves on every frame (OnSpectrumFrame).
             if (_spectrum != null && ++_spectrumTicks % 5 == 0) { UpdateSpectrumSpan(); AutoSnap(); }
-            // Once a second. Until the first bar is in (just opened, or cleared) it is asked on every tick, at the
-            // top of this method, so that it stands at the top and not under the first letters decoded.
-            if (_bandShown != null && _bandTicks++ % 20 == 0) ShowBandWhenChanged();
+            // Four times a second, so the bar follows a band change at once. The first bar (just opened, or
+            // cleared) is asked for at the top of this method, so that it stands over the first letters decoded.
+            if (_bandShown != null && _bandTicks++ % 5 == 0) ShowBandWhenChanged();
         }
 
         // THE BAND BAR IN THE TEXT (his request, 2026-12-10): when the decoder opens, and every time the radio
         // changes band, a red bar with the band in it goes into the decoded text (CwDecodedText.BandBar), so he
         // sees which band everything under it was heard on. Again after Clear, which wipes the one that was there.
         //
-        // The band is the radio's own dial, asked once a second. No radio connected, or a dial outside the ham
-        // bands: no bar - there is nothing true to print. And a band counts only when two askings running agree:
-        // stepping through the band keys - 20, 17, 15 - would otherwise leave a bar for each band passed through.
-        string _bandShown, _bandSeen;
+        // The band is the radio's own dial, asked four times a second. No radio connected, or a dial outside the
+        // ham bands: no bar - there is nothing true to print.
+        string _bandShown;
         int _bandTicks, _bandFirstTicks;
 
         void ShowBandWhenChanged()
@@ -2016,11 +2015,12 @@ namespace HolyLogger
                 if (DialHz == null) return;
                 double dial = DialHz();
                 string band = dial > 0 ? FreqEntry.BandOf((long)dial) : null;
-                // The first bar does not wait to be sure (his screen, 2026-12-10: "/D" was decoded in the two
-                // seconds before it, and the bar came under it): there is nothing above it to mislabel.
-                bool steady = band != null && (band == _bandSeen || _bandShown == null);
-                _bandSeen = band;
-                if (!steady || band == _bandShown) return;
+                // AT ONCE (his word, 2026-12-10). It used to be asked once a second and believed only when two
+                // askings agreed, so that stepping through the band keys would not leave a bar for every band
+                // passed through - and the bar came one to two seconds after the band changed: "very long".
+                // Now the dial is asked four times a second and the first answer is taken. Stepping through
+                // bands leaves a bar for each one stopped on for a quarter of a second; that is the price.
+                if (band == null || band == _bandShown) return;
 
                 string above = _bandShown;   // the band of the text over the bar; none after opening or Clear
                 _bandShown = band;

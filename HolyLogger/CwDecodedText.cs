@@ -970,6 +970,16 @@ namespace HolyLogger
             if (_calls.Count > 100) _calls.RemoveAt(0);
         }
 
+        /// <summary>Was this very callsign heard as a word of its own before - an earlier word, not this one
+        /// judged a second time (a callsign takes more than a second to send)?</summary>
+        public bool SawBefore(string call, double t)
+        {
+            if (string.IsNullOrEmpty(call) || double.IsNaN(t)) return false;
+            foreach (var c in _calls)
+                if (c.Key == call && t - c.Value <= KeepSeconds && c.Value < t - 1) return true;
+            return false;
+        }
+
         public string Inside(string word, double t)
         {
             if (string.IsNullOrEmpty(word) || double.IsNaN(t)) return null;

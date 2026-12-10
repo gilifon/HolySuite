@@ -68,7 +68,6 @@ namespace HolyLogger
             public bool Settled, FromNet, Doubted;   // Doubted: grey - a network letter just over the edge of the next stretch may still claim it
             public string Call;                      // on a word's first letter: the callsign the word is shown as, or null
             public string Judged;                    // on a word's first letter: the word as it read when last judged
-            public string SaidAs;                    // on a word's first letter: the callsign it was handed to the voice as (SayWhenFinal)
             public InlineUIContainer Bar;            // the band bar (AddBand): Text and Run are empty, the bar stands after the Run
             public LineBreak BarBreak;               // and its own line break after it - not a Break: the stretches never move or drop it
             public string SplitSeen;                 // on a word's first letter: the word as it read when last looked at for 5NN, QSB ...
@@ -865,7 +864,11 @@ namespace HolyLogger
                         : CwDecodedText.IsOfferableCall(word) ? word
                         : CwDecodedText.RepeatedCall(word) ?? CwDecodedText.RepeatedCall(all.ToString());
                     double at = WordTime(i, j);
-                    if (call != null) { _seen.Saw(call, at); if (call != _entries[i].Call) Paint(i, j, call); }
+                    if (call != null)
+                    {
+                        _seen.Saw(call, at);
+                        if (call != _entries[i].Call) Paint(i, j, call);
+                    }
                     else
                     {
                         // A call heard a moment ago, inside this word: only its own letters get the patch.
@@ -886,7 +889,6 @@ namespace HolyLogger
                         Paint(i, j, inside, a, b);
                     }
                 }
-                SayWhenFinal(i, j);   // aloud, once nothing can change the word any more
                 i = j;
             }
         }
@@ -936,35 +938,7 @@ namespace HolyLogger
                 }
             }
             _changed = true;
-            if (call != null && QrzLookup.HasLogin) MarkIfRegistered(runs, call);
-        }
-
-        // SAID ALOUD ONLY ONCE THE READING IS FINAL (his report, 2026-12-10: "I heard ZL3XDJ even though it was
-        // not displayed"; the log had HB9E, HB9EZQ and HB9EPE said within ten seconds, and ZL3XD before ZL3XDJ).
-        // A word is judged twice - at once on Plain's letters, so the patch is there without a wait, and again
-        // when the network has read it. Plain's first reading is often a callsign QRZ knows and still not what
-        // was sent; the network then changes it, and what was said is no longer on the screen. The patch may be
-        // early and move; a voice cannot take a word back. So it speaks only when nothing can change the word
-        // any more:
-        //   - every letter of it read by the network (Settled);
-        //   - AND the network has read the next letter after it too. A stretch of the network's ends at a letter,
-        //     and the space after that letter is still Plain's - "the next stretch decides" it. The log, same
-        //     day, after the first rule alone: SP9Y said, and three seconds later SP9YCW - the stretch had ended
-        //     inside the call. So the last word of an over is said when the next thing is read, not before;
-        //   - AND the callsign stands in the letters that show - the grey ones (Doubted) are left out, hidden or not.
-        bool IsFinalReading(int from, int to, string call)
-        {
-            var shown = new System.Text.StringBuilder();
-            for (int k = from; k < to; k++)
-            {
-                if (!_entries[k].Settled) return false;
-                if (!_entries[k].Doubted) shown.Append(_entries[k].Text);
-            }
-            if (shown.ToString().IndexOf(call, StringComparison.Ordinal) < 0) return false;
-
-            for (int k = to; k < _entries.Count; k++)
-                if (!double.IsNaN(_entries[k].T)) return _entries[k].Settled;      // the next letter
-            return false;
+            if (call != null && QrzLookup.HasLogin) MarkIfRegistered(runs, call, OverOf(from));
         }
 
         // The line a word stands in, for "once per over": the line break before it (the text itself for the
@@ -976,44 +950,29 @@ namespace HolyLogger
             return _paragraph;
         }
 
-        // A word shown as a callsign, final, and not said yet: said now if QRZ.com knows it. Called for every
-        // word on every judging and not from Paint, because a word turns final without changing - the network
-        // reads on past it - and a word that reads the same is not painted again.
-        void SayWhenFinal(int from, int to)
-        {
-            Entry first = _entries[from];
-            if (first.Call == null || first.SaidAs == first.Call) return;
-            if (!QrzLookup.HasLogin || !IsFinalReading(from, to, first.Call)) return;
-            first.SaidAs = first.Call;
-            SayIfRegistered(first.Run, first.Call, OverOf(from));
-        }
-
-        async void SayIfRegistered(Run firstLetter, string call, object over)
-        {
-            try
-            {
-                QrzResult result = await QrzLookup.CheckAsync(call);     // asked already for the patch: comes at once
-                if (result.Answer != QrzAnswer.Registered) return;
-                if (firstLetter.Parent == null || !_box.IsVisible) return;   // gone from the text, or not the text he sees
-                VoiceAlerts.SayCallsign(call, over);
-            }
-            catch (Exception swallowed) { Log.Swallow(swallowed); }
-        }
-
         // Asks QRZ.com in the background; green if it knows the call (and the word still shows that call).
-        // Saying it aloud is not done here but in SayWhenFinal: the patch may be early, the voice may not.
-        async void MarkIfRegistered(List<Run> runs, string call)
+        //
+        // SAID ALOUD AT THE MOMENT IT TURNS GREEN (his word, 2026-12-10: "big delay !!!"). It was tried the other
+        // way the same day - speak only once the network had read the word and nothing could change it - because
+        // an early green reading is sometimes changed afterwards (HB9E, then HB9EZQ; ZL3XD before ZL3XDJ). That
+        // made the voice seconds late, and he will not have it. So: green and voice together, and now and then
+        // a callsign is said that the text then corrects. VoiceAlerts still keeps it to once per over and never
+        // the same callsign twice running.
+        async void MarkIfRegistered(List<Run> runs, string call, object over)
         {
             try
             {
                 QrzResult result = await QrzLookup.CheckAsync(call);
                 if (result.Answer != QrzAnswer.Registered) return;
+                bool green = false;
                 foreach (Run r in runs)
                 {
                     if (r.Tag == null || r.Tag.ToString() != call) continue;
                     r.Background = CwDecodedText.RegisteredPatch;
                     r.ToolTip = call + " is registered on QRZ.com.\nDouble-click to put it in the DX Callsign box.\nRight-click to see it.";
+                    if (r.Parent != null) green = true;
                 }
+                if (green && _box.IsVisible) VoiceAlerts.SayCallsign(call, over);
             }
             catch (Exception swallowed) { Log.Swallow(swallowed); }
         }
