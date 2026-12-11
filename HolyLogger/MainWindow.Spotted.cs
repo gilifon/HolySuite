@@ -38,8 +38,14 @@ namespace HolyLogger
             {
                 try
                 {
-                    bool needCountry = string.IsNullOrEmpty(report.Country);
-                    bool needPlace = !report.Lat.HasValue || !report.Lon.HasValue;
+                    // NOT A CALLSIGN ("WESSEX", a PSK Reporter receiver's own name): no country at all
+                    // (his decision, 2026-12-11). A country made from a name that is not a callsign is
+                    // a guess - PSK Reporter called WESSEX, in England, "United States" for its W. Its
+                    // dot is still drawn where its locator says; with no locator it gets no dot.
+                    bool isCall = CallsignIdentity.LooksLikeCallsign(StripSkimmerSuffix(report.HeardBy));
+                    if (!isCall) report.Country = string.Empty;
+                    bool needCountry = isCall && string.IsNullOrEmpty(report.Country);
+                    bool needPlace = isCall && (!report.Lat.HasValue || !report.Lon.HasValue);
                     if ((needCountry || needPlace) && !string.IsNullOrWhiteSpace(report.HeardBy))
                     {
                         try
