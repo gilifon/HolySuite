@@ -353,6 +353,14 @@
                     <TextBlock x:Name="RttyViaNote" TextWrapping="Wrap" Margin="0,6,0,0" FontSize="16" Visibility="Collapsed"/>
                 </StackPanel>
             </GroupBox>
+
+            <!-- THE UPDATE CHECK THAT RUNS BY ITSELF (at the start and every hour, MainWindow.Updates.cs).
+                 The setting was always there and on, with no box to turn it off (his request,
+                 2026-12-11). Help > Check for updates asks whether or not this is ticked. -->
+            <CheckBox x:Name="CBX_AutoCheckUpdates" Content="Tell me when there is a new version"
+                      HorizontalAlignment="Left" Margin="0,16,0,0" FontSize="16"
+                      IsChecked="{Binding Default.isAutoCheckUpdates, Mode=TwoWay, Source={StaticResource Settings}}"
+                      ToolTip="HolyLogger looks for a new version when it starts and every hour. Help &gt; Check for updates works either way."/>
         </StackPanel>
 
     </Grid>
