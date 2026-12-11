@@ -1047,6 +1047,7 @@ namespace HolyLogger
         readonly StackPanel _details;
         string _call;
         string _entity;   // the entity the callsign belongs to (FindEntity), or null
+        bool _byHover;    // opened because the mouse came onto a callsign: closes when it leaves
         int _revision;
 
         // byHover: the mouse rested on a green callsign - nobody clicked. The card then opens
@@ -1054,6 +1055,7 @@ namespace HolyLogger
         // left alone when it already shows this callsign.
         public static void Open(string call, Window owner, bool byHover = false)
         {
+            if (_closeSoon != null) _closeSoon.Stop();
             if (!QrzLookup.HasLogin)
             {
                 if (!byHover) OpenWebPage(call);
@@ -1073,16 +1075,70 @@ namespace HolyLogger
                 // it clear of the text once and it stays there.
                 WindowBounds.Attach(_open, "QrzCallsignCard");
                 _open.ShowActivated = !byHover;
+                _open._byHover = byHover;
                 _open.Closed += (s, a) => _open = null;
                 _open.Lookup(call);
                 _open.Show();
             }
             else
             {
+                if (!byHover) _open._byHover = false;   // asked for by a click: it stays
                 if (byHover && string.Equals(_open._call, call, StringComparison.OrdinalIgnoreCase)) return;
                 _open.Lookup(call);
                 if (!byHover) _open.Activate();
             }
+        }
+
+        // THE MOUSE LEFT THE CALLSIGN: a card the mouse opened goes away again (his request,
+        // 2026-12-11). A card opened by a right-click stays until he closes it.
+        //
+        // Not while the mouse is on the card itself. The card may lie over the callsign it was opened
+        // from; the mouse is then "off the text" the moment the card appears, and closing it would
+        // open it again, and so on for ever.
+        public static void CloseIfOpenedByMouse()
+        {
+            QrzCallsignWindow card = _open;
+            if (card == null || !card._byHover) return;
+            if (_closeSoon == null)
+            {
+                _closeSoon = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
+                _closeSoon.Tick += (s, a) =>
+                {
+                    _closeSoon.Stop();
+                    QrzCallsignWindow now = _open;
+                    if (now != null && now._byHover && !now.MouseIsOnCard()) now.Close();
+                };
+            }
+            _closeSoon.Stop();
+            _closeSoon.Start();
+        }
+
+        // 0.1 second passes between the mouse leaving and the card closing; coming back onto a
+        // callsign (or a click on one) within that time keeps the card.
+        static System.Windows.Threading.DispatcherTimer _closeSoon;
+
+        [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+        struct ScreenPoint { public int X, Y; }
+        [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+        struct ScreenRect { public int Left, Top, Right, Bottom; }
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        static extern bool GetCursorPos(out ScreenPoint point);
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        static extern bool GetWindowRect(IntPtr window, out ScreenRect rect);
+
+        // The whole window, title bar included - he may be on his way to drag it. Both numbers come
+        // from Windows in screen pixels, so no scaling is involved.
+        bool MouseIsOnCard()
+        {
+            try
+            {
+                IntPtr handle = new System.Windows.Interop.WindowInteropHelper(this).Handle;
+                ScreenPoint at;
+                ScreenRect card;
+                if (handle == IntPtr.Zero || !GetCursorPos(out at) || !GetWindowRect(handle, out card)) return false;
+                return at.X >= card.Left && at.X < card.Right && at.Y >= card.Top && at.Y < card.Bottom;
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); return false; }
         }
 
         static void OpenWebPage(string call)
@@ -1169,6 +1225,10 @@ namespace HolyLogger
             page.Children.Add(body);
             page.Children.Add(buttons);
             Content = page;
+
+            // The mouse went from the callsign onto the card and now leaves it: gone, as if it had
+            // left the callsign. (Onto the title bar is still on the card.)
+            MouseLeave += (s, a) => CloseIfOpenedByMouse();
         }
 
         async void Lookup(string call)
@@ -1325,20 +1385,24 @@ namespace HolyLogger
         }
     }
 
-    // THE MOUSE RESTS ON A GREEN CALLSIGN: its QRZ card opens by itself (his request, 2026-12-11).
+    // THE MOUSE COMES ONTO A GREEN CALLSIGN: its QRZ card opens by itself, and closes again when the
+    // mouse leaves the callsign (his requests, 2026-12-11).
     //
     // The word under the mouse is found the way the double-click and the right-click find it - by
     // asking the box what stands at that point. The first try hooked the word's own tooltip question
     // (ToolTipOpening) and nothing happened: in this box the words never get the mouse, the box
     // does, so they are never asked. (Their tooltips have never shown either.)
     //
-    // "Rests" is half a second on the same callsign. The callsign is compared, not the word: the
-    // decoder rewrites its words while it prints, and the green word under a still mouse may be a
-    // new one saying the same thing.
+    // AT ONCE, with no wait. A half-second "rest" was tried first and he found it slow. The answer
+    // is already here (the word is green because QRZ was asked), and there is one card that changes
+    // what it shows, so passing over several callsigns costs nothing.
+    //
+    // The callsign is remembered, not the word: the decoder rewrites its words while it prints, and
+    // the green word under the mouse may be a new one saying the same thing. So the card opens once
+    // per visit to a callsign - closing it and staying on the word does not bring it straight back.
     internal sealed class CwCallsignHover
     {
         readonly RichTextBox _box;
-        readonly System.Windows.Threading.DispatcherTimer _rest;
         string _over;   // the green callsign the mouse is on, or null
 
         public static void Attach(RichTextBox box)
@@ -1349,11 +1413,9 @@ namespace HolyLogger
         CwCallsignHover(RichTextBox box)
         {
             _box = box;
-            _rest = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
-            _rest.Tick += OnRested;
             // Preview: the box's own text handling may keep the plain MouseMove to itself.
             box.PreviewMouseMove += OnMouseMove;
-            box.MouseLeave += (s, e) => { _over = null; _rest.Stop(); };
+            box.MouseLeave += (s, e) => { _over = null; QrzCallsignWindow.CloseIfOpenedByMouse(); };
         }
 
         void OnMouseMove(object sender, System.Windows.Input.MouseEventArgs e)
@@ -1364,26 +1426,8 @@ namespace HolyLogger
                 if (call == _over) return;
 
                 _over = call;
-                _rest.Stop();
-                if (call != null) _rest.Start();
-            }
-            catch (Exception swallowed) { Log.Swallow(swallowed); }
-        }
-
-        void OnRested(object sender, EventArgs e)
-        {
-            _rest.Stop();
-            try
-            {
-                string call = _over;
-                if (call == null || !_box.IsVisible) return;
-                // Still on it? The text may have scrolled under a mouse that did not move.
-                if (GreenCallsignAt(_box, System.Windows.Input.Mouse.GetPosition(_box)) != call)
-                {
-                    _over = null;
-                    return;
-                }
-                QrzCallsignWindow.Open(call, Window.GetWindow(_box), true);
+                if (call != null) QrzCallsignWindow.Open(call, Window.GetWindow(_box), true);
+                else QrzCallsignWindow.CloseIfOpenedByMouse();
             }
             catch (Exception swallowed) { Log.Swallow(swallowed); }
         }
