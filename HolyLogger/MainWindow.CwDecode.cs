@@ -78,16 +78,36 @@ namespace HolyLogger
             catch (Exception swallowed) { Log.Swallow(swallowed); }
         }
 
-        // Ctrl+E, from the main window, the keyer or the decoder itself: opens it, or puts it away.
+        // Ctrl+D, from the main window, the keyer or the decoder itself: opens it, or puts it away.
         // Put away with the key, it is closed by hand - the same as its X.
         internal void ToggleCwDecodeWindow()
         {
             try
             {
+                Log.Warn("CW WINDOW  Ctrl+D pressed: the CW decoder is " + (cwDecodeWindow != null ? "open, closing it" : "closed, opening it"));
                 if (cwDecodeWindow != null) cwDecodeWindow.Close();
                 else OpenCwDecodeWindow();
             }
             catch (Exception swallowed) { Log.Swallow(swallowed); }
+        }
+
+        // THE KEYBOARD STAYS WITH THE PROGRAM WHEN THE DECODER GOES AWAY (his report, 2026-12-11: Ctrl+D
+        // closed it and then would not open it). The same thing the keyer had - see TakeBackTheKeyboard:
+        // the window that held the keys is gone and no other window of ours has them, so the next
+        // Ctrl+D goes nowhere. If none of our windows is active once the close has finished, the main
+        // window takes the keys.
+        void KeepTheKeyboardAfterDecoderClosed()
+        {
+            if (_isShutdownCleanupDone) return;
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                try
+                {
+                    foreach (Window w in Application.Current.Windows) if (w.IsActive) return;
+                    Activate();
+                }
+                catch (Exception swallowed) { Log.Swallow(swallowed); }
+            }), System.Windows.Threading.DispatcherPriority.Background);
         }
 
         private void CwDecodeMenuItem_Click(object sender, RoutedEventArgs e)
@@ -129,6 +149,7 @@ namespace HolyLogger
                         RememberCwDecodeOpen(CwWindowRule.OpensWithCwAfterClose(
                             Properties.Settings.Default.CwDecodeWindowWasOpen, byHand: true, inCw: IsCwModeActive()));
                     LogCwWindowClosed("CW decoder", ref _cwDecodeCloseWhy, Properties.Settings.Default.CwDecodeWindowWasOpen);
+                    KeepTheKeyboardAfterDecoderClosed();
                 };
                 cwDecodeWindow.CallsignChosen += TakeCallsignFromDecode;
                 cwDecodeWindow.ShiftRadio = ShiftRigForPitch;

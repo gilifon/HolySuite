@@ -1064,7 +1064,7 @@ namespace HolyLogger
                 {
                     new WizardSpotlight.Part("The CW Decoder listens to your radio and reads the CW.\n"
                         + "The waterfall: the sound, with your pitch marked in red.\n"
-                        + "Ctrl+E opens and closes this window.", d.WizWaterfall),
+                        + "Ctrl+D opens and closes this window.", d.WizWaterfall),
                     new WizardSpotlight.Part("What the other station is sending.\n"
                         + "Double-click a callsign in it to put it in the DX Callsign box.\n"
                         + "A green callsign is registered on QRZ.com: put the mouse on it to see its QRZ card.", d.WizTexts),

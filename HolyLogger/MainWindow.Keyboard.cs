@@ -44,6 +44,17 @@ namespace HolyLogger
         // can clear a selected log row even though keyboard focus normally stays on the entry fields.
         private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
         {
+            // Ctrl+D: the CW decoder, the way Ctrl+K is the keyer (his request, 2026-12-11). It toggles.
+            // It was Ctrl+E first, and on his computer another program holds Ctrl+E for all of Windows
+            // (RegisterHotKey said so), so HolyLogger never heard it. Plain Ctrl only: in the decoder
+            // Ctrl+Shift+D is developer mode. Here, on the way down, so no box with the cursor can keep it.
+            if (e.Key == Key.D && Keyboard.Modifiers == ModifierKeys.Control)
+            {
+                ToggleCwDecodeWindow();
+                e.Handled = true;
+                return;
+            }
+
             if (e.Key != Key.Escape) return;
             if (QSODataGrid == null) return;
 
@@ -76,14 +87,6 @@ namespace HolyLogger
             if (e.Key == Key.K && (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control)
             {
                 if (cwKeyboard != null) CloseCwKeyboard(); else OpenCwKeyboard();
-                e.Handled = true;
-                return;
-            }
-
-            // Ctrl+E: the CW decoder, the way Ctrl+K is the keyer (his request, 2026-12-11). It toggles.
-            if (e.Key == Key.E && (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control)
-            {
-                ToggleCwDecodeWindow();
                 e.Handled = true;
                 return;
             }

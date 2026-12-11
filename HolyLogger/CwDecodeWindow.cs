@@ -257,9 +257,9 @@ namespace HolyLogger
             {
                 var mods = System.Windows.Input.Keyboard.Modifiers;
 
-                // Ctrl+E puts the window away - the key that opens it from the main window.
-                if (e.Key == System.Windows.Input.Key.E
-                    && (mods & System.Windows.Input.ModifierKeys.Control) == System.Windows.Input.ModifierKeys.Control)
+                // Ctrl+D puts the window away - the key that opens it from the main window.
+                if (e.Key == System.Windows.Input.Key.D
+                    && mods == System.Windows.Input.ModifierKeys.Control)   // only Ctrl: Ctrl+Shift+D is developer mode
                 {
                     e.Handled = true;
                     Close();

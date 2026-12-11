@@ -609,6 +609,19 @@ namespace HolyLogger
             // queue the CQ twenty times over.
             PreviewKeyDown += (s2, e2) =>
             {
+                // Ctrl+D: the CW decoder, opened or put away from anywhere in this window - not only
+                // from the typing row, where it was first put and where the cursor often is not.
+                if (e2.Key == Key.D && Keyboard.Modifiers == ModifierKeys.Control)
+                {
+                    foreach (Window w in Application.Current.Windows)
+                    {
+                        var main = w as MainWindow;
+                        if (main != null) { main.ToggleCwDecodeWindow(); break; }
+                    }
+                    e2.Handled = true;
+                    return;
+                }
+
                 // ESC STOPS THE SENDING FROM ANYWHERE IN THE WINDOW. It used to be heard only by the
                 // typing row, so with the focus on a button, the gear or the record below - one click
                 // away, and invisible - the most urgent key in the window did nothing while the radio
@@ -983,18 +996,6 @@ namespace HolyLogger
                 && (e.Key == Key.Back || e.Key == Key.Delete || e.Key == Key.Left || e.Key == Key.Right
                     || e.Key == Key.Home || e.Key == Key.End))
                 _lastTypedUtc = DateTime.UtcNow;
-
-            // Ctrl+E: the CW decoder, opened or put away from here too - his hands are in this window.
-            if (e.Key == Key.E && (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control)
-            {
-                foreach (Window w in Application.Current.Windows)
-                {
-                    var main = w as MainWindow;
-                    if (main != null) { main.ToggleCwDecodeWindow(); break; }
-                }
-                e.Handled = true;
-                return;
-            }
 
             // Ctrl+K again puts the window away - the key that opened it. The X in the corner does the
             // same thing; this is only so the operator's hands need not leave the keyboard.
