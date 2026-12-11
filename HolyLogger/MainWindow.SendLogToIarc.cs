@@ -110,7 +110,7 @@ namespace HolyLogger
                 {
                     { "data", participantJSON }
                 };
-            var content = new FormUrlEncodedContent(values);
+            var content = FormBody(values);
             try
             {
                 // Started off the UI thread: on .NET Framework the proxy for a request is resolved on
@@ -123,6 +123,27 @@ namespace HolyLogger
             {
                 return ex.Message + " Connection with server failed! Check your internet connection";
             }
+        }
+
+        // The body of a form post (name=value&name=value), the same thing FormUrlEncodedContent makes
+        // and the server reads the same way. FormUrlEncodedContent is not used because on .NET
+        // Framework it escapes each value with Uri.EscapeDataString, which throws "Invalid URI: The
+        // Uri string is too long" for any value over 65,520 characters - and a group of 50 QSOs as
+        // JSON is longer than that, so the log could not be sent at all. WebUtility.UrlEncode has no
+        // length limit.
+        internal static HttpContent FormBody(IEnumerable<KeyValuePair<string, string>> values)
+        {
+            var body = new StringBuilder();
+            foreach (var pair in values)
+            {
+                if (body.Length > 0) body.Append('&');
+                body.Append(WebUtility.UrlEncode(pair.Key ?? string.Empty));
+                body.Append('=');
+                body.Append(WebUtility.UrlEncode(pair.Value ?? string.Empty));
+            }
+            var content = new ByteArrayContent(Encoding.ASCII.GetBytes(body.ToString()));
+            content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/x-www-form-urlencoded");
+            return content;
         }
 
         private const string LogSentOk = "Log sent successfully, 73!";
@@ -141,7 +162,7 @@ namespace HolyLogger
                 {
                     { "data", chunkJSON }
                 };
-                var content = new FormUrlEncodedContent(values);
+                var content = FormBody(values);
                 try
                 {
                     var response = await Task.Run(() => _sharedHttpClient.PostAsync("https://tools.iarc.org/Holyland/Server/AddQSO.php", content));
