@@ -869,6 +869,15 @@
     <Setting Name="OpenCwKeyerOnCw" Type="System.Boolean" Scope="User">
       <Value Profile="(Default)">True</Value>
     </Setting>
+    <Setting Name="AlwaysOpenCwKeyerOnCw" Type="System.Boolean" Scope="User">
+      <Value Profile="(Default)">False</Value>
+    </Setting>
+    <Setting Name="AlwaysOpenCwDecoderOnCw" Type="System.Boolean" Scope="User">
+      <Value Profile="(Default)">False</Value>
+    </Setting>
+    <Setting Name="CwDecodeOnBandSwitch" Type="System.String" Scope="User">
+      <Value Profile="(Default)">Leave</Value>
+    </Setting>
     <Setting Name="OmniRigPollNagOff" Type="System.Boolean" Scope="User">
       <Value Profile="(Default)">False</Value>
     </Setting>

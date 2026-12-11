@@ -3473,6 +3473,42 @@ namespace HolyLogger.Properties {
         [global::System.Configuration.UserScopedSettingAttribute()]
         [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
         [global::System.Configuration.DefaultSettingValueAttribute("False")]
+        public bool AlwaysOpenCwKeyerOnCw {
+            get {
+                return ((bool)(this["AlwaysOpenCwKeyerOnCw"]));
+            }
+            set {
+                this["AlwaysOpenCwKeyerOnCw"] = value;
+            }
+        }
+
+        [global::System.Configuration.UserScopedSettingAttribute()]
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
+        [global::System.Configuration.DefaultSettingValueAttribute("False")]
+        public bool AlwaysOpenCwDecoderOnCw {
+            get {
+                return ((bool)(this["AlwaysOpenCwDecoderOnCw"]));
+            }
+            set {
+                this["AlwaysOpenCwDecoderOnCw"] = value;
+            }
+        }
+
+        [global::System.Configuration.UserScopedSettingAttribute()]
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
+        [global::System.Configuration.DefaultSettingValueAttribute("Leave")]
+        public string CwDecodeOnBandSwitch {
+            get {
+                return ((string)(this["CwDecodeOnBandSwitch"]));
+            }
+            set {
+                this["CwDecodeOnBandSwitch"] = value;
+            }
+        }
+
+        [global::System.Configuration.UserScopedSettingAttribute()]
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
+        [global::System.Configuration.DefaultSettingValueAttribute("False")]
         public bool OmniRigPollNagOff {
             get {
                 return ((bool)(this["OmniRigPollNagOff"]));

@@ -80,6 +80,14 @@ namespace HolyLogger
                 return;
             }
 
+            // Ctrl+E: the CW decoder, the way Ctrl+K is the keyer (his request, 2026-12-11). It toggles.
+            if (e.Key == Key.E && (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control)
+            {
+                ToggleCwDecodeWindow();
+                e.Handled = true;
+                return;
+            }
+
             // Ctrl+M: ESM off and on, the same key N1MM uses.
             if (e.Key == Key.M && (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control)
             {

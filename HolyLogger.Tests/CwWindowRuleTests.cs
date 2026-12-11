@@ -36,5 +36,19 @@ namespace HolyLogger.Tests
             Check.True(CwWindowRule.OpensAtStart(wasOpen: true, shutOutsideCw: false, inCwNow: false), "was open, DIGI");
             Check.True(!CwWindowRule.OpensAtStart(wasOpen: false, shutOutsideCw: false, inCwNow: true), "closed in CW");
         }
+
+        // "Open on any switching to CW" in Options (2026-12-11).
+        [Test] public static void Ticked_it_opens_with_CW_also_after_a_close_by_hand()
+        {
+            Check.True(CwWindowRule.OpensOnComingIntoCw(always: true, allowed: true, wasOpen: false), "closed by hand in CW");
+            Check.True(CwWindowRule.OpensOnComingIntoCw(always: true, allowed: false, wasOpen: false), "older keyer box off");
+        }
+
+        [Test] public static void Not_ticked_it_is_as_before()
+        {
+            Check.True(CwWindowRule.OpensOnComingIntoCw(always: false, allowed: true, wasOpen: true), "was open");
+            Check.True(!CwWindowRule.OpensOnComingIntoCw(always: false, allowed: true, wasOpen: false), "closed by hand in CW");
+            Check.True(!CwWindowRule.OpensOnComingIntoCw(always: false, allowed: false, wasOpen: true), "older keyer box off");
+        }
     }
 }

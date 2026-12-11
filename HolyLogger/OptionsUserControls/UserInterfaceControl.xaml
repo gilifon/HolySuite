@@ -19,19 +19,29 @@
                   HorizontalAlignment="Left" VerticalAlignment="Top" FontSize="16" Margin="0,182,0,0"
                   IsChecked="{Binding Default.OpenCwKeyerOnCw, Source={StaticResource Settings}, Mode=TwoWay}"
                   ToolTip="Off: the keyer only opens when you ask for it with Ctrl+K or from the View menu."/>
+        <!-- Ticked: the window opens every time the radio goes into CW, also after he closed it by
+             hand in CW. Not ticked: as before - a window closed by hand in CW stays closed. -->
+        <CheckBox x:Name="CBX_AlwaysOpenCwKeyerOnCw" Content="Open CW Keyer on any switching to CW"
+                  HorizontalAlignment="Left" VerticalAlignment="Top" FontSize="16" Margin="0,208,0,0"
+                  IsChecked="{Binding Default.AlwaysOpenCwKeyerOnCw, Source={StaticResource Settings}, Mode=TwoWay}"
+                  ToolTip="Ticked: the keyer opens every time the radio goes into CW, also after you closed it."/>
+        <CheckBox x:Name="CBX_AlwaysOpenCwDecoderOnCw" Content="Open CW Decoder on any switching to CW"
+                  HorizontalAlignment="Left" VerticalAlignment="Top" FontSize="16" Margin="0,234,0,0"
+                  IsChecked="{Binding Default.AlwaysOpenCwDecoderOnCw, Source={StaticResource Settings}, Mode=TwoWay}"
+                  ToolTip="Ticked: the decoder opens every time the radio goes into CW, also after you closed it."/>
 
         <!-- The dropdown itself is switched by the Suggest button on the main window, which is where
              a man is when he wants it on or off. This is only how many lines it shows. -->
-        <Label x:Name="LBL_SuggestRows" Content="Number of lines in Suggest list" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="0,208,0,0" FontSize="16"/>
-        <ComboBox x:Name="CB_CallsignSuggestionRows" HorizontalAlignment="Left" VerticalAlignment="Top" Width="60" Height="28" Margin="260,214,0,0" SelectionChanged="CB_CallsignSuggestionRows_SelectionChanged" FontSize="16">
+        <Label x:Name="LBL_SuggestRows" Content="Number of lines in Suggest list" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="0,260,0,0" FontSize="16"/>
+        <ComboBox x:Name="CB_CallsignSuggestionRows" HorizontalAlignment="Left" VerticalAlignment="Top" Width="60" Height="28" Margin="260,266,0,0" SelectionChanged="CB_CallsignSuggestionRows_SelectionChanged" FontSize="16">
             <ComboBoxItem Content="10"/>
             <ComboBoxItem Content="15"/>
             <ComboBoxItem Content="20"/>
             <ComboBoxItem Content="25"/>
             <ComboBoxItem Content="30"/>
         </ComboBox>
-        <Label x:Name="LBL_MapAutoFit" Content="Auto Fit Map Radius increase by" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="0,254,0,0" FontSize="16"/>
-        <ComboBox x:Name="CB_MapAutoFitMargin" HorizontalAlignment="Left" VerticalAlignment="Top" Width="60" Height="28" Margin="260,260,0,0" SelectionChanged="CB_MapAutoFitMargin_SelectionChanged" FontSize="16">
+        <Label x:Name="LBL_MapAutoFit" Content="Auto Fit Map Radius increase by" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="0,306,0,0" FontSize="16"/>
+        <ComboBox x:Name="CB_MapAutoFitMargin" HorizontalAlignment="Left" VerticalAlignment="Top" Width="60" Height="28" Margin="260,312,0,0" SelectionChanged="CB_MapAutoFitMargin_SelectionChanged" FontSize="16">
             <ComboBoxItem Content="0"/>
             <ComboBoxItem Content="5"/>
             <ComboBoxItem Content="10"/>
@@ -39,13 +49,13 @@
             <ComboBoxItem Content="20"/>
             <ComboBoxItem Content="25"/>
         </ComboBox>
-        <Label x:Name="LBL_MapAutoFitPct" Content="%" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="326,260,0,0" FontSize="16"/>
-        <Label x:Name="LBL_DistanceUnit" Content="DX station distance unit" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="0,298,0,0" FontSize="16"/>
-        <ComboBox x:Name="CB_MapDistanceUnit" HorizontalAlignment="Left" VerticalAlignment="Top" Width="90" Height="28" Margin="260,304,0,0" SelectionChanged="CB_MapDistanceUnit_SelectionChanged" FontSize="16">
+        <Label x:Name="LBL_MapAutoFitPct" Content="%" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="326,312,0,0" FontSize="16"/>
+        <Label x:Name="LBL_DistanceUnit" Content="DX station distance unit" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="0,350,0,0" FontSize="16"/>
+        <ComboBox x:Name="CB_MapDistanceUnit" HorizontalAlignment="Left" VerticalAlignment="Top" Width="90" Height="28" Margin="260,356,0,0" SelectionChanged="CB_MapDistanceUnit_SelectionChanged" FontSize="16">
             <ComboBoxItem Content="KM"/>
             <ComboBoxItem Content="Miles"/>
         </ComboBox>
-        <GroupBox x:Name="groupBox" Header="When 'Enter' is pressed" Height="90" Margin="0,344,0,0" VerticalAlignment="Top" Width="360" FontSize="16" HorizontalAlignment="Left">
+        <GroupBox x:Name="groupBox" Header="When 'Enter' is pressed" Height="90" Margin="0,396,0,0" VerticalAlignment="Top" Width="360" FontSize="16" HorizontalAlignment="Left">
             <Grid>
             <!-- The key itself, at the right: the tall ISO Enter key, so it is plain which key this is
                  about (his word, 2026-12-07). Drawn, not a picture, so it is sharp at any size. -->
@@ -66,7 +76,7 @@
         </GroupBox>
         <!-- Placed below the Color Theme box; the options pages sit in a ScrollViewer, so content
              past the design height is reachable rather than cut off. -->
-        <GroupBox Header="Log and Search tables" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="0,444,0,0" Width="360" Height="177" FontSize="16">
+        <GroupBox Header="Log and Search tables" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="0,496,0,0" Width="360" Height="177" FontSize="16">
             <StackPanel Margin="10,6,10,8">
                 <!-- Used by View > Reset Window Layout: the log window is made just tall enough for
                      this many QSO rows (never taller than the screen). -->

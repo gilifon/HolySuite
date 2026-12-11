@@ -668,7 +668,8 @@ namespace HolyLogger
                 // The state still moves, so switching it back on does not open the keyer retrospectively
                 // for a mode change that happened while it was off: the next time he comes INTO CW is the
                 // next time it opens.
-                if (Properties.Settings.Default.OpenCwKeyerOnCw && Properties.Settings.Default.CwKeyerWindowWasOpen) OpenCwKeyboard();
+                if (CwWindowRule.OpensOnComingIntoCw(Properties.Settings.Default.AlwaysOpenCwKeyerOnCw,
+                        Properties.Settings.Default.OpenCwKeyerOnCw, Properties.Settings.Default.CwKeyerWindowWasOpen)) OpenCwKeyboard();
                 else if (cwKeyboard == null)
                     Log.Warn("CW WINDOW  radio came into CW: CW keyer not opened - "
                              + (!Properties.Settings.Default.OpenCwKeyerOnCw ? "opening it with CW is turned off in Options"

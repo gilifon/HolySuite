@@ -2619,6 +2619,9 @@ namespace HolyLogger
                             new WizardSpotlight.Part("Show CW keyer when the radio goes into CW.\n"
                                 + "Unticked, the keyer opens only with Ctrl+K or from the View menu.",
                                 u.CBX_OpenCwKeyerOnCw),
+                            new WizardSpotlight.Part("Open on any switching to CW: ticked, the CW Keyer or the CW Decoder opens "
+                                + "every time the radio goes into CW, also after you closed it.",
+                                u.CBX_AlwaysOpenCwKeyerOnCw, u.CBX_AlwaysOpenCwDecoderOnCw),
                             new WizardSpotlight.Part("Suggest: how many callsigns the Suggest list shows while you type a callsign.",
                                 u.LBL_SuggestRows, u.CB_CallsignSuggestionRows),
                             new WizardSpotlight.Part("How much Auto Fit enlarges the map around the stations, "

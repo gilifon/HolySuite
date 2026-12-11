@@ -597,6 +597,15 @@ namespace HolyLogger
             return (byHand && inCw) ? false : was;
         }
 
+        // Does the window open as the radio comes into CW? always: his tick in Options, "Open ... on
+        // any switching to CW" - it then opens also after he closed it by hand in CW. Not ticked, it
+        // is as before: allowed (the keyer's older Options box; the decoder has none) and not closed
+        // by hand in CW last time.
+        internal static bool OpensOnComingIntoCw(bool always, bool allowed, bool wasOpen)
+        {
+            return always || (allowed && wasOpen);
+        }
+
         // Does the keyer come up at the start of the program?
         internal static bool OpensAtStart(bool wasOpen, bool shutOutsideCw, bool inCwNow)
         {

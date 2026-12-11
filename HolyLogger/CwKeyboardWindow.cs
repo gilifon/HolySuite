@@ -984,6 +984,18 @@ namespace HolyLogger
                     || e.Key == Key.Home || e.Key == Key.End))
                 _lastTypedUtc = DateTime.UtcNow;
 
+            // Ctrl+E: the CW decoder, opened or put away from here too - his hands are in this window.
+            if (e.Key == Key.E && (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control)
+            {
+                foreach (Window w in Application.Current.Windows)
+                {
+                    var main = w as MainWindow;
+                    if (main != null) { main.ToggleCwDecodeWindow(); break; }
+                }
+                e.Handled = true;
+                return;
+            }
+
             // Ctrl+K again puts the window away - the key that opened it. The X in the corner does the
             // same thing; this is only so the operator's hands need not leave the keyboard.
             if (e.Key == Key.K && (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control)

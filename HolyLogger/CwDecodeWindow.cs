@@ -257,6 +257,15 @@ namespace HolyLogger
             {
                 var mods = System.Windows.Input.Keyboard.Modifiers;
 
+                // Ctrl+E puts the window away - the key that opens it from the main window.
+                if (e.Key == System.Windows.Input.Key.E
+                    && (mods & System.Windows.Input.ModifierKeys.Control) == System.Windows.Input.ModifierKeys.Control)
+                {
+                    e.Handled = true;
+                    Close();
+                    return;
+                }
+
                 // ESC STOPS OUR CW HERE TOO (his report, 2026-12-03): this window is in front while he works
                 // CW, and Esc in it did nothing while the radio went on transmitting. Same stop as the main
                 // window's Esc; with nothing going out the key is left alone.
@@ -2012,6 +2021,13 @@ namespace HolyLogger
         /// band now, not at the next quarter second (his word, 2026-12-10: "faster than now").</summary>
         internal void CheckBandNow() { ShowBandWhenChanged(); }
 
+        // What the Options choice means. The bar only when he chose it (his word, 2026-12-11); anything
+        // unknown leaves the text as it is.
+        internal static string BandSwitchChoice(string setting)
+        {
+            return setting == "Clear" || setting == "Bar" ? setting : "Leave";
+        }
+
         void ShowBandWhenChanged()
         {
             try
@@ -2027,6 +2043,19 @@ namespace HolyLogger
                 if (band == null || band == _bandShown) return;
 
                 string above = _bandShown;   // the band of the text over the bar; none after opening or Clear
+
+                // HIS CHOICE IN OPTIONS (2026-12-11), "On band switch": a bar, the text wiped,
+                // or the text left as it is - then with no bar at all, the one at the top included: a bar
+                // saying 20m over text heard on 40m would be a lie.
+                string choice = BandSwitchChoice(Properties.Settings.Default.CwDecodeOnBandSwitch);
+                if (choice != "Bar")
+                {
+                    // No bar at all unless he selected it - not after a wipe either (his word, 2026-12-11).
+                    // "Clear": wiped as the Clear key wipes it, on a real change of band only.
+                    if (choice == "Clear" && above != null) ClearEverything();
+                    _bandShown = band;
+                    return;
+                }
                 _bandShown = band;
                 _mix.AddBand(band, above);
                 _text.AppendBand(band, above);

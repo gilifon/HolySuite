@@ -36,7 +36,8 @@ namespace HolyLogger
             try
             {
                 if (cwDecodeWindow != null) return;
-                if (Properties.Settings.Default.CwDecodeWindowWasOpen) OpenCwDecodeWindow();
+                if (CwWindowRule.OpensOnComingIntoCw(Properties.Settings.Default.AlwaysOpenCwDecoderOnCw, true,
+                        Properties.Settings.Default.CwDecodeWindowWasOpen)) OpenCwDecodeWindow();
                 else Log.Warn("CW WINDOW  radio came into CW: CW decoder not opened - it was closed by hand in CW last time (the View menu opens it)");
             }
             catch (Exception swallowed) { Log.Swallow(swallowed); }
@@ -73,6 +74,18 @@ namespace HolyLogger
                     }
                     catch (Exception swallowed) { Log.Swallow(swallowed); }
                 }));
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+        }
+
+        // Ctrl+E, from the main window, the keyer or the decoder itself: opens it, or puts it away.
+        // Put away with the key, it is closed by hand - the same as its X.
+        internal void ToggleCwDecodeWindow()
+        {
+            try
+            {
+                if (cwDecodeWindow != null) cwDecodeWindow.Close();
+                else OpenCwDecodeWindow();
             }
             catch (Exception swallowed) { Log.Swallow(swallowed); }
         }
