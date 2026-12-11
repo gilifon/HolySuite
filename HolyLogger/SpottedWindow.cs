@@ -9,8 +9,23 @@ namespace HolyLogger
 {
     // ONE REPORT THAT SOMEBODY HEARD OR SPOTTED THE OPERATOR: a cluster spot of his callsign, an RBN
     // skimmer that decoded him, or a PSK Reporter reception report.
-    public class SpottedReport
+    public class SpottedReport : System.ComponentModel.INotifyPropertyChanged
     {
+        public event System.ComponentModel.PropertyChangedEventHandler PropertyChanged;
+
+        // True while the mouse is on this station's dot on the map: the row lights up.
+        private bool _isMapHover;
+        public bool IsMapHover
+        {
+            get => _isMapHover;
+            set
+            {
+                if (_isMapHover == value) return;
+                _isMapHover = value;
+                PropertyChanged?.Invoke(this, new System.ComponentModel.PropertyChangedEventArgs(nameof(IsMapHover)));
+            }
+        }
+
         public DateTime TimeUtc { get; set; }
         public string Source { get; set; }      // Cluster, RBN, PSK Reporter
         public string HeardBy { get; set; }     // the spotter, skimmer or receiving station
@@ -66,6 +81,7 @@ namespace HolyLogger
         private readonly Image _map;
         private readonly TextBlock _mapNote;
         private readonly System.Windows.Threading.DispatcherTimer _mapLater;
+        private readonly DataGrid _grid;
         private readonly Canvas _overlay;
         private readonly System.Windows.Shapes.Ellipse _bigDot;
         private readonly Border _label;
@@ -92,9 +108,11 @@ namespace HolyLogger
 
             // The smallest size is the one he chose from the screen (2026-12-11): the narrow columns,
             // the whole map and its note under it.
-            Width = 1100;
+            // Then wider (same day): with "Fed. Rep. of Germany" in Country the Remark column was cut
+            // to "20 WPI". 1250 leaves Remark its 160 for "Locator KM08qr" and "19 WPM NCDXF B".
+            Width = 1250;
             Height = 633;
-            MinWidth = 1100;
+            MinWidth = 1250;
             MinHeight = 633;
             FontSize = 16;
             Background = ThemeManager.Brush("WindowBg");
@@ -186,7 +204,13 @@ namespace HolyLogger
             {
                 if (((s as DataGridRow)?.Item as SpottedReport) == _hoverRow) { _hoverRow = null; ShowHighlight(); }
             })));
+            // The rows of the dot under the mouse on the map light up (his request, 2026-12-11).
+            var lit = new DataTrigger { Binding = new Binding(nameof(SpottedReport.IsMapHover)), Value = true };
+            lit.Setters.Add(new Setter(Control.BackgroundProperty, new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xFF, 0xE8, 0x80))));
+            lit.Setters.Add(new Setter(Control.ForegroundProperty, System.Windows.Media.Brushes.Black));
+            rowStyle.Triggers.Add(lit);
             grid.RowStyle = rowStyle;
+            _grid = grid;
 
             // The Source word in the same colour, bold.
             var sourceText = new Style(typeof(TextBlock));
@@ -207,6 +231,7 @@ namespace HolyLogger
                 Header = "Remark",
                 Binding = new Binding(nameof(SpottedReport.Remark)),
                 Width = new DataGridLength(1, DataGridLengthUnitType.Star),
+                MinWidth = 160,
             });
             Grid.SetRow(grid, 1);
             root.Children.Add(grid);
@@ -263,7 +288,7 @@ namespace HolyLogger
             mapArea.Children.Add(_map);
             mapArea.Children.Add(_overlay);
             mapArea.MouseMove += (s, e) => HoverMapAt(e.GetPosition(mapArea));
-            mapArea.MouseLeave += (s, e) => { _hoverOnMap = null; ShowHighlight(); };
+            mapArea.MouseLeave += (s, e) => { _hoverOnMap = null; ShowHighlight(); LightRowsOf(null); };
             mapPanel.Children.Add(mapArea);
             Grid.SetRow(mapPanel, 1);
             Grid.SetColumn(mapPanel, 1);
@@ -364,6 +389,7 @@ namespace HolyLogger
                 _mapNote.Text = "You are the red cross in the middle. Each dot is a station that heard you, in its source's colour. Point at a dot to see its callsign.";
                 _hoverOnMap = null;
                 ShowHighlight();
+                LightRowsOf(null);
             }
             catch (Exception swallowed) { Log.Swallow(swallowed); }
         }
@@ -383,6 +409,25 @@ namespace HolyLogger
             if (best == _hoverOnMap) return;
             _hoverOnMap = best;
             ShowHighlight();
+            LightRowsOf(best);
+        }
+
+        // The table rows of that dot's station and source light up, and the first is scrolled into
+        // view. null puts every row back.
+        private void LightRowsOf(MapDot dot)
+        {
+            SpottedReport first = null;
+            foreach (var r in _reports)
+            {
+                bool on = dot != null && r.Source == dot.Source && string.Equals(r.HeardBy, dot.HeardBy, StringComparison.OrdinalIgnoreCase);
+                r.IsMapHover = on;
+                if (on && first == null) first = r;
+            }
+            if (first != null)
+            {
+                try { _grid.ScrollIntoView(first); }
+                catch (Exception swallowed) { Log.Swallow(swallowed); }
+            }
         }
 
         // Shows the label for the dot under the mouse, or else the big dot for the hovered row.
