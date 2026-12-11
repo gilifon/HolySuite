@@ -82,6 +82,9 @@ namespace HolyLogger
         private readonly TextBlock _mapNote;
         private readonly System.Windows.Threading.DispatcherTimer _mapLater;
         private readonly DataGrid _grid;
+
+        // What the Setup Wizard lights (AddSpottedPart): the source tick boxes, the table, the map.
+        internal readonly FrameworkElement WizSources, WizTable, WizMap;
         private readonly Canvas _overlay;
         private readonly System.Windows.Shapes.Ellipse _bigDot;
         private readonly Border _label;
@@ -293,6 +296,9 @@ namespace HolyLogger
             Grid.SetRow(mapPanel, 1);
             Grid.SetColumn(mapPanel, 1);
             root.Children.Add(mapPanel);
+            WizSources = head;
+            WizTable = grid;
+            WizMap = mapPanel;
 
             // Reports come in bursts (one CQ brought 46): the map is drawn once the burst is over.
             _mapLater = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) };

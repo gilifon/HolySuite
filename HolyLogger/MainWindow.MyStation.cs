@@ -1103,7 +1103,7 @@ namespace HolyLogger
                     { "File", "File: your logs. The Log Manager, export to ADIF, Cabrillo or CSV, Send Log to IARC, "
                         + "backups and restore, Google Drive Sync, Profile Manager and Exit." },
                     { "View", "View: colors and window layout, and the other windows - Signboard, CW Keyer, "
-                        + "CW and RTTY Decoders, Radio Control Panel, Timer, Matrix, Cluster and Map." },
+                        + "CW and RTTY Decoders, Radio Control Panel, Timer, Matrix, Cluster, Who Spotted Me and Map." },
                     { "Tools", "Tools: this Setup Wizard, Open OmniRig (your radio and its COM port), Audio Messages, "
                         + "the upload queues, Log Workshop, Statistics and Options.\n"
                         + "Right-click an upload queue to view or clear it." },
@@ -1141,7 +1141,7 @@ namespace HolyLogger
                         Enter = () => { CloseAllMenus(); it.IsSubmenuOpen = true; _tourReopen = () => it.IsSubmenuOpen = true; },
                         Above = () => PopupOf(it),
                     });
-                    if (name == "View") AddWindowLayoutPart(parts, it);
+                    if (name == "View") { AddWindowLayoutPart(parts, it); AddSpottedPart(parts, it); }
                     if (name == "Help") AddSupportParts(parts, it);
                     if (name == "File") AddLogManagerPart(parts, it);
                     if (name == "Tools") AddToolsWindowParts(parts, it);
@@ -1401,6 +1401,41 @@ namespace HolyLogger
                     // Left open (it was open before the tour): back on the folder it was on.
                     var win = (StatisticsWindow)w;
                     if (folderBefore >= 0 && folderBefore < win.LB_Source.Items.Count) win.LB_Source.SelectedIndex = folderBefore;
+                });
+        }
+
+        // VIEW > WHO SPOTTED ME, SHOWN (his request, 2026-12-11), after Window Layout, the same way as
+        // the Log Manager. Its list may well be empty during the wizard - the parts say what will be there.
+        private void AddSpottedPart(List<WizardSpotlight.Part> parts, MenuItem view)
+        {
+            AddGuidedWindowPart(parts, view, SpottedMenuItem, "Who Spotted Me opens.",
+                () =>
+                {
+                    bool mine = _spottedWindow == null;
+                    RefreshSpottedMyCall();
+                    OpenSpottedWindow();
+                    return (_spottedWindow, mine);
+                },
+                w =>
+                {
+                    var win = (SpottedWindow)w;
+                    return new[]
+                    {
+                        new WizardSpotlight.Part("Who Spotted Me: the stations that heard you or spotted you, "
+                            + "since the program started.\n"
+                            + "Three sources, each in its own colour: Cluster (blue), RBN skimmers (orange) "
+                            + "and PSK Reporter (purple). Untick a source to hide it.",
+                            win.WizSources),
+                        new WizardSpotlight.Part("Who heard you: the time, the station, its country, the frequency, "
+                            + "the mode and your signal there.\n"
+                            + "Call CQ on CW or FT8 and the skimmers usually report you within a minute. "
+                            + "PSK Reporter is asked every 5 minutes.",
+                            win.WizTable),
+                        new WizardSpotlight.Part("The map: you in the middle, a dot for each station that heard you, "
+                            + "in its source's colour.\n"
+                            + "Point at a dot to see its callsign. Point at a row to see its dot.",
+                            win.WizMap),
+                    };
                 });
         }
 
@@ -2699,7 +2734,8 @@ namespace HolyLogger
                     Subs = new[] { "File", ">Log Manager",
                                    ">>*Your logs", ">>*New log", ">>*Import", ">>*Activate & Open, Callsigns",
                                    ">>*Deleted Logs, Copy, Search, Log Fixer", ">>*Export", ">>*Database sync",
-                                   "View", ">Window Layout", "Tools", ">Upload queues", ">Log Workshop",
+                                   "View", ">Window Layout", ">Who Spotted Me",
+                                   ">>*Sources and colours", ">>*Who heard you", ">>*The map", "Tools", ">Upload queues", ">Log Workshop",
                                    ">>*Search boxes", ">>*Confirmed on", ">>*Uploaded to", ">>*Dates and Search",
                                    ">>*Statistics and Log Fixer", ">>*The QSOs found",
                                    ">Statistics", ">>*The folders", ">>*QSO and DXCC", ">>*Entities", ">>*LoTW confirmations",
