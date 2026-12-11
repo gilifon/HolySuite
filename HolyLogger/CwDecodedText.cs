@@ -867,7 +867,10 @@ namespace HolyLogger
                 if (result.Answer != QrzAnswer.Registered) return;
 
                 word.Background = RegisteredPatch;
-                word.ToolTip = call + " is registered on QRZ.com.\nDouble-click to put it in the DX Callsign box.\nRight-click to see it.";
+                // Never seen: resting the mouse opens the QRZ card instead (OnToolTipOpening). It must
+                // still be set - a word with no tooltip is never asked whether to show one.
+                word.ToolTip = call + " is registered on QRZ.com.\nDouble-click to put it in the DX Callsign box.";
+                word.ToolTipOpening += OnToolTipOpening;
                 // Aloud too, if he ticked the box in Options - from the text he is looking at only.
                 if (_box.IsVisible) VoiceAlerts.SayCallsign(call, over);
             }
@@ -915,6 +918,32 @@ namespace HolyLogger
                 QrzCallsignWindow.Open(call, Window.GetWindow(_box));
             }
             catch (Exception swallowed) { Log.Swallow(swallowed); }
+        }
+
+        // THE MOUSE RESTS ON A GREEN CALLSIGN: its QRZ card opens by itself (his request, 2026-12-11).
+        // "Rests" is Windows' own wait before a tooltip - the green word has one, and the card is
+        // shown in its place. A blue word (not yet known to QRZ) keeps its tooltip and its right-click.
+        // The question is put to the word itself and goes no further (a Direct event), so this is
+        // hooked on every word as it turns green - not once on the box.
+        void OnToolTipOpening(object sender, ToolTipEventArgs e)
+        {
+            try
+            {
+                string call = GreenCallsignOf(sender as Run);
+                if (call == null) return;
+
+                e.Handled = true;   // no tooltip: the card says it all
+                QrzCallsignWindow.Open(call, Window.GetWindow(_box), true);
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+        }
+
+        // The callsign of a word QRZ.com has confirmed (the green patch), or null for any other word.
+        internal static string GreenCallsignOf(Run run)
+        {
+            if (run == null || run.Tag == null || !ReferenceEquals(run.Background, RegisteredPatch)) return null;
+            string call = run.Tag.ToString().Trim().ToUpperInvariant();
+            return call.Length == 0 ? null : call;
         }
 
         // The document is trimmed from the front, so the newest text is always kept and a window
@@ -1031,6 +1060,8 @@ namespace HolyLogger
         static QrzCallsignWindow _open;
 
         readonly TextBlock _callText, _status;
+        readonly Image _flag;
+        readonly Border _flagFrame;
         Button _fullPage;
         readonly Image _photo;
         readonly Border _photoFrame;
@@ -1038,11 +1069,14 @@ namespace HolyLogger
         string _call;
         int _revision;
 
-        public static void Open(string call, Window owner)
+        // byHover: the mouse rested on a green callsign - nobody clicked. The card then opens
+        // WITHOUT taking the keyboard (he may be typing a callsign), never opens a web page, and is
+        // left alone when it already shows this callsign.
+        public static void Open(string call, Window owner, bool byHover = false)
         {
             if (!QrzLookup.HasLogin)
             {
-                OpenWebPage(call);
+                if (!byHover) OpenWebPage(call);
                 return;
             }
 
@@ -1055,14 +1089,19 @@ namespace HolyLogger
                     _open.WindowStartupLocation = WindowStartupLocation.CenterOwner;
                 }
                 else _open.WindowStartupLocation = WindowStartupLocation.CenterScreen;
+                // Where he last left the card. It now opens by itself over the decoder, so he drags
+                // it clear of the text once and it stays there.
+                WindowBounds.Attach(_open, "QrzCallsignCard");
+                _open.ShowActivated = !byHover;
                 _open.Closed += (s, a) => _open = null;
                 _open.Lookup(call);
                 _open.Show();
             }
             else
             {
+                if (byHover && string.Equals(_open._call, call, StringComparison.OrdinalIgnoreCase)) return;
                 _open.Lookup(call);
-                _open.Activate();
+                if (!byHover) _open.Activate();
             }
         }
 
@@ -1089,11 +1128,29 @@ namespace HolyLogger
                 Foreground = Brushes.White,
                 FontFamily = new FontFamily("Consolas")
             };
+            // The flag of the callsign's entity, at the right end of the blue header - the same flag
+            // the cluster shows for this callsign. A thin white edge keeps a blue flag off the blue.
+            // The flag pictures are 20 x 13: shown at exactly twice that, so they stay sharp.
+            _flag = new Image { Width = 40, Height = 26, Stretch = Stretch.Fill };
+            RenderOptions.SetBitmapScalingMode(_flag, BitmapScalingMode.HighQuality);
+            _flagFrame = new Border
+            {
+                BorderBrush = Brushes.White,
+                BorderThickness = new Thickness(1),
+                VerticalAlignment = VerticalAlignment.Center,
+                Child = _flag,
+                Visibility = Visibility.Collapsed
+            };
+            var headerRow = new DockPanel();
+            DockPanel.SetDock(_flagFrame, Dock.Right);
+            headerRow.Children.Add(_flagFrame);
+            _callText.VerticalAlignment = VerticalAlignment.Center;
+            headerRow.Children.Add(_callText);
             var header = new Border
             {
                 Background = HeaderPatch,
                 Padding = new Thickness(16, 10, 16, 10),
-                Child = _callText
+                Child = headerRow
             };
 
             _status = new TextBlock
@@ -1164,6 +1221,7 @@ namespace HolyLogger
             _photo.Source = null;
             _photoFrame.Visibility = Visibility.Collapsed;
             _fullPage.Visibility = Visibility.Visible;
+            ShowFlag(call);
 
             try
             {
@@ -1236,6 +1294,24 @@ namespace HolyLogger
                 }
                 catch (Exception swallowed) { Log.Swallow(swallowed); }
             }
+        }
+
+        // The flag comes from the callsign itself (its entity), not from the address QRZ holds.
+        void ShowFlag(string call)
+        {
+            _flag.Source = null;
+            _flagFrame.Visibility = Visibility.Collapsed;
+            try
+            {
+                string country, flagPath;
+                MainWindow.ResolveCallsignCountry(call, out country, out flagPath);
+                if (string.IsNullOrEmpty(flagPath)) return;
+
+                _flag.Source = new System.Windows.Media.Imaging.BitmapImage(new Uri(flagPath));
+                _flagFrame.ToolTip = country;
+                _flagFrame.Visibility = Visibility.Visible;
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
         }
 
         void AddRow(string label, string value)

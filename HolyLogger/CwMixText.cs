@@ -970,7 +970,10 @@ namespace HolyLogger
                 {
                     if (r.Tag == null || r.Tag.ToString() != call) continue;
                     r.Background = CwDecodedText.RegisteredPatch;
-                    r.ToolTip = call + " is registered on QRZ.com.\nDouble-click to put it in the DX Callsign box.\nRight-click to see it.";
+                    // Never seen - the card opens instead - but needed, see CwDecodedText.MarkIfRegistered.
+                    r.ToolTip = call + " is registered on QRZ.com.\nDouble-click to put it in the DX Callsign box.";
+                    r.ToolTipOpening -= OnToolTipOpening;   // a word can be marked more than once
+                    r.ToolTipOpening += OnToolTipOpening;
                     if (r.Parent != null) green = true;
                 }
                 if (green && _box.IsVisible) VoiceAlerts.SayCallsign(call, over);
@@ -1008,6 +1011,20 @@ namespace HolyLogger
                 if (call.Length == 0) return;
                 e.Handled = true;
                 QrzCallsignWindow.Open(call, Window.GetWindow(_box));
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+        }
+
+        // The mouse rests on a green callsign: its QRZ card opens by itself, in place of the tooltip
+        // (see the same handler in CwDecodedText).
+        void OnToolTipOpening(object sender, ToolTipEventArgs e)
+        {
+            try
+            {
+                string call = CwDecodedText.GreenCallsignOf(sender as Run);
+                if (call == null) return;
+                e.Handled = true;
+                QrzCallsignWindow.Open(call, Window.GetWindow(_box), true);
             }
             catch (Exception swallowed) { Log.Swallow(swallowed); }
         }
