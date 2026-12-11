@@ -243,7 +243,6 @@ namespace HolyLogger
                     bool inCw = IsCwModeActive();
                     RememberCwKeyerOpen(CwWindowRule.OpensWithCwAfterClose(
                         Properties.Settings.Default.CwKeyerWindowWasOpen, byHand: true, inCw: inCw));
-                    RememberCwKeyerShutOutsideCw(!inCw);
                 }
                 LogCwWindowClosed("CW keyer", ref _cwKeyerCloseWhy,
                                   Properties.Settings.Default.OpenCwKeyerOnCw && Properties.Settings.Default.CwKeyerWindowWasOpen);
@@ -255,7 +254,6 @@ namespace HolyLogger
             };
             cwKeyboard.Show();
             RememberCwKeyerOpen(true);
-            RememberCwKeyerShutOutsideCw(false);
             Log.Warn("CW WINDOW  CW keyer opened, asked for by " + from + " | " + CwWindowsRadioNote());
 
             // The CW decoder is NOT opened or closed with the keyer (his rule, 2026-10-21): each window
@@ -496,7 +494,7 @@ namespace HolyLogger
         // radio was in CW; then, closed in CW, it came up again the moment the radio went to SSB and back.
         // Now one rule: closed BY HIM, it stays closed - at the next start and when the radio comes back into
         // CW - until he opens it himself (Ctrl+K, the View menu). Not closed by him, it comes up at start
-        // whatever the radio's mode, and with the radio coming into CW as before. Closed by the program (the
+        // only with the radio in CW (2026-12-11 - before, in any mode), and with the radio coming into CW. Closed by the program (the
         // radio leaving CW, a contest without CW) does not count as his.
         private bool _keyerClosingByProgram;
 
@@ -552,13 +550,6 @@ namespace HolyLogger
             SettingsFlush.RequestSave();
         }
 
-        private static void RememberCwKeyerShutOutsideCw(bool shut)
-        {
-            if (Properties.Settings.Default.CwKeyerShutOutsideCw == shut) return;
-            Properties.Settings.Default.CwKeyerShutOutsideCw = shut;
-            SettingsFlush.RequestSave();
-        }
-
         private void ReopenCwKeyerIfItWasOpen()
         {
             try
@@ -567,11 +558,10 @@ namespace HolyLogger
                 if (_firstStartLayout && !IsCwModeActive()) return;
                 if (cwKeyboard != null) return;
 
-                if (CwWindowRule.OpensAtStart(Properties.Settings.Default.CwKeyerWindowWasOpen,
-                                              Properties.Settings.Default.CwKeyerShutOutsideCw, IsCwModeActive()))
+                if (CwWindowRule.OpensAtStart(Properties.Settings.Default.CwKeyerWindowWasOpen, IsCwModeActive()))
                     OpenCwKeyboard();
                 else if (Properties.Settings.Default.CwKeyerWindowWasOpen)
-                    Log.Warn("CW WINDOW  start: CW keyer not opened - it was closed by hand outside CW; it opens when the radio comes into CW");
+                    Log.Warn("CW WINDOW  start: CW keyer not opened - the radio is not in CW; it opens when the radio comes into CW");
             }
             catch (Exception swallowed) { Log.Swallow(swallowed); }
         }
@@ -587,9 +577,7 @@ namespace HolyLogger
     // HIS RULE NOW (2026-12-10): a close by hand counts only while the radio is IN CW. Closed outside
     // CW, the window still opens the next time the radio comes into CW.
     //
-    // And the start of the program: a keyer closed by hand outside CW does not come back at the next
-    // start outside CW either - that would be the same window he has just closed, in the same place
-    // he closed it. It waits for CW.
+    // And the start of the program: the keyer comes up only with the radio in CW (2026-12-11).
     internal static class CwWindowRule
     {
         // "Opens by itself with CW" after a close. was: what it said before the close.
@@ -607,10 +595,12 @@ namespace HolyLogger
             return always || (allowed && wasOpen);
         }
 
-        // Does the keyer come up at the start of the program?
-        internal static bool OpensAtStart(bool wasOpen, bool shutOutsideCw, bool inCwNow)
+        // Does the keyer come up at the start of the program? HIS RULE (2026-12-11, log 33: it came up
+        // at the start with the radio in SSB): only with the radio in CW. Outside CW it waits, and opens
+        // when the radio comes into CW. This replaces the 2026-10-21 rule that brought it up in any mode.
+        internal static bool OpensAtStart(bool wasOpen, bool inCwNow)
         {
-            return wasOpen && (!shutOutsideCw || inCwNow);
+            return wasOpen && inCwNow;
         }
     }
 }

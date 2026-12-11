@@ -25,16 +25,12 @@ namespace HolyLogger.Tests
             Check.True(!CwWindowRule.OpensWithCwAfterClose(was: false, byHand: true, inCw: false), "stays no");
         }
 
-        [Test] public static void At_the_start_a_keyer_closed_outside_CW_waits_for_CW()
+        // Log 33 (2026-12-11): the keyer came up at the start with the radio in SSB. CW only now.
+        [Test] public static void At_the_start_the_keyer_opens_only_in_CW()
         {
-            Check.True(!CwWindowRule.OpensAtStart(wasOpen: true, shutOutsideCw: true, inCwNow: false), "start in DIGI");
-            Check.True(CwWindowRule.OpensAtStart(wasOpen: true, shutOutsideCw: true, inCwNow: true), "start in CW");
-        }
-
-        [Test] public static void At_the_start_a_keyer_that_was_open_comes_back_in_any_mode()
-        {
-            Check.True(CwWindowRule.OpensAtStart(wasOpen: true, shutOutsideCw: false, inCwNow: false), "was open, DIGI");
-            Check.True(!CwWindowRule.OpensAtStart(wasOpen: false, shutOutsideCw: false, inCwNow: true), "closed in CW");
+            Check.True(!CwWindowRule.OpensAtStart(wasOpen: true, inCwNow: false), "was open, SSB");
+            Check.True(CwWindowRule.OpensAtStart(wasOpen: true, inCwNow: true), "was open, CW");
+            Check.True(!CwWindowRule.OpensAtStart(wasOpen: false, inCwNow: true), "closed in CW");
         }
 
         // "Open on any switching to CW" in Options (2026-12-11).
