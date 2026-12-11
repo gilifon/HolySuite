@@ -3075,6 +3075,7 @@ namespace HolyLogger
                 // row and is wrong the moment the press sends.
                 if (logsQso) _logQso();
                 else if (wipesForm) _wipeForm();
+                TellMacroPressed();
                 return;
             }
 
@@ -3092,6 +3093,19 @@ namespace HolyLogger
             // both run.
             if (logsQso) _logQso();
             else if (wipesForm) _wipeForm();
+            TellMacroPressed();
+        }
+
+        /// <summary>The main window: a button's text has just been sent from here. It puts the cursor
+        /// in the DX Callsign box (his request, 2026-12-11).</summary>
+        public Action MacroPressed;
+
+        void TellMacroPressed()
+        {
+            var told = MacroPressed;
+            if (told == null) return;
+            try { told(); }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
         }
 
         private void EditButton(int index)

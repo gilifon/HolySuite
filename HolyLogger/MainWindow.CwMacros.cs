@@ -145,6 +145,42 @@ namespace HolyLogger
 
             // {MACROSET:name} last: the text has gone out from the folder it was written in.
             if (!string.IsNullOrEmpty(folder)) ActivateMacroFolder(folder);
+
+            PutCursorInDxCallsign();
+        }
+
+        // AFTER ANY MACRO THE CURSOR IS IN THE DX CALLSIGN BOX (his request, 2026-12-11), to the right
+        // of whatever is written there - the next thing he types is a callsign. From the main window
+        // and from the keyer alike (CwKeyboardWindow.MacroPressed). It used to stay wherever the press
+        // left it: on the Msg button after a click, in the keyer's row after a keyer button.
+        //
+        // Posted, not done here: {LOG} and {WIPE} have just run the Add and Clear buttons, and this
+        // must be the last word on where the cursor is.
+        internal void PutCursorInDxCallsign()
+        {
+            try
+            {
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    try
+                    {
+                        if (TB_DXCallsign == null || !TB_DXCallsign.IsEnabled || !TB_DXCallsign.IsVisible) return;
+
+                        // Only when the keyboard is with HolyLogger now: a macro must not pull the
+                        // program in front of another one he has moved to.
+                        bool ours = false;
+                        foreach (Window w in Application.Current.Windows) if (w.IsActive) { ours = true; break; }
+                        if (!ours) return;
+
+                        if (!IsActive) Activate();   // the press was in the keyer: the keys come back here
+                        TB_DXCallsign.Focus();
+                        System.Windows.Input.Keyboard.Focus(TB_DXCallsign);
+                        TB_DXCallsign.CaretIndex = (TB_DXCallsign.Text ?? string.Empty).Length;
+                    }
+                    catch (Exception swallowed) { Log.Swallow(swallowed); }
+                }), System.Windows.Threading.DispatcherPriority.Input);
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
         }
 
         // {RUN:name} - starts each program the stored text names, its arguments filled in from the form

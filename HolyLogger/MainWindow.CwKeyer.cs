@@ -229,6 +229,7 @@ namespace HolyLogger
             // Where the radio is listening, so the CQ button can tell a frequency it has already called
             // on from one it has only just arrived at - see ShouldAskQrl.
             cwKeyboard.RadioFrequencyHz = RxFrequencyHz;
+            cwKeyboard.MacroPressed = PutCursorInDxCallsign;
             ApplyAlwaysOnTop();   // Options > User Interface > Always on top
 
             cwKeyboard.Closed += (s, e) =>
