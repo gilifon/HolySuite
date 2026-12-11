@@ -146,6 +146,33 @@ namespace HolyLogger
             return content;
         }
 
+        // The only QSO fields IARC's AddQSO.php reads - confirmed by the IARC server admin, 2026-12-11.
+        // The whole QSO record used to be sent (62 fields: confirmations, QSL, notes...), five times
+        // the size, none of it used there. A field added to QSO later is NOT sent unless it is added
+        // here, and it is added here only when the server reads it.
+        internal static readonly string[] IarcQsoFields =
+        {
+            "my_callsign", "operator", "my_square", "my_locator", "dx_locator", "frequency", "band",
+            "dx_callsign", "rst_rcvd", "rst_sent", "date", "time", "mode", "exchange", "comment",
+            "name", "country", "continent", "prop_mode", "sat_name", "soapbox",
+        };
+
+        // A group of QSOs as the JSON sent to AddQSO.php. Each QSO is first written the way it always
+        // was (same names, same values), then only the fields above are kept.
+        internal static string IarcQsoJson(IEnumerable<QSO> qsos)
+        {
+            var group = new JArray();
+            foreach (QSO qso in qsos)
+            {
+                JObject whole = JObject.FromObject(qso);
+                var kept = new JObject();
+                foreach (string field in IarcQsoFields)
+                    kept[field] = whole[field] ?? JValue.CreateNull();
+                group.Add(kept);
+            }
+            return group.ToString(Formatting.None).Replace("'", "");
+        }
+
         private const string LogSentOk = "Log sent successfully, 73!";
 
         private async Task<string> UploadLogToIARC(IProgress<int> progress, ObservableCollection<QSO> QSOList)
@@ -156,7 +183,7 @@ namespace HolyLogger
             int c = 1;
             foreach (var chunk in ChunkedQSOs)
             {
-                string chunkJSON = JsonConvert.SerializeObject(chunk).Replace("'", "");
+                string chunkJSON = IarcQsoJson(chunk);
 
                 var values = new Dictionary<string, string>
                 {

@@ -41,6 +41,35 @@ namespace HolyLogger.Tests
                 MainWindow.FormBody(values).Headers.ContentType.ToString(), "same content type as before");
         }
 
+        // Only the 21 fields IARC's server reads are sent, under the server's own names.
+        [Test] public static void Only_the_fields_the_IARC_server_reads_are_sent()
+        {
+            var qso = new HolyParser.QSO
+            {
+                MyCall = "4Z8NER", Operator = "4X6FB", STX = "H-10-TA", MyLocator = "KM72", DXLocator = "JO31",
+                Freq = "21.028", Band = "15M", DXCall = "DL/UY5AB", RST_RCVD = "599", RST_SENT = "579",
+                Date = "20261209", Time = "110221", Mode = "CW", SRX = "14", Comment = "it's a test",
+                Name = "Slava Kovalev", Country = "Fed. Rep. of Germany", Continent = "EU",
+                PROP_MODE = "SAT", SAT_NAME = "QO-100", SOAPBOX = "hello",
+                // Not for IARC:
+                Notes = "private note", Qth = "Berlin", CQZone = "14", QslVia = "bureau",
+            };
+
+            string json = MainWindow.IarcQsoJson(new[] { qso });
+
+            Check.Equal("[{\"my_callsign\":\"4Z8NER\",\"operator\":\"4X6FB\",\"my_square\":\"H-10-TA\","
+                + "\"my_locator\":\"KM72\",\"dx_locator\":\"JO31\",\"frequency\":\"21.028\",\"band\":\"15M\","
+                + "\"dx_callsign\":\"DL/UY5AB\",\"rst_rcvd\":\"599\",\"rst_sent\":\"579\",\"date\":\"20261209\","
+                + "\"time\":\"110221\",\"mode\":\"CW\",\"exchange\":\"14\",\"comment\":\"its a test\","
+                + "\"name\":\"Slava Kovalev\",\"country\":\"Fed. Rep. of Germany\",\"continent\":\"EU\","
+                + "\"prop_mode\":\"SAT\",\"sat_name\":\"QO-100\",\"soapbox\":\"hello\"}]", json);
+            Check.Equal(21, MainWindow.IarcQsoFields.Length, "21 fields");
+
+            string empty = MainWindow.IarcQsoJson(new[] { new HolyParser.QSO() });
+            foreach (string field in MainWindow.IarcQsoFields)
+                Check.True(empty.Contains("\"" + field + "\":"), "an empty QSO still carries " + field);
+        }
+
         [Test] public static void A_group_of_50_QSOs_is_packed_whatever_its_length()
         {
             // One QSO as the program sends it is well over 1,300 characters; 50 of them here.
