@@ -78,6 +78,50 @@ namespace HolyLogger
             catch (Exception swallowed) { Log.Swallow(swallowed); }
         }
 
+        // CTRL+K AND CTRL+D FROM ANY HOLYLOGGER WINDOW (his report, 2026-12-11: with the focus on another
+        // of our windows - the Cluster, the Radio Control Panel, the log - neither key did anything; each
+        // was heard only by the main window, the keyer and the decoder). Caught here, before any window,
+        // box or menu sees the key, for every window of the program at once.
+        //
+        // Not while a dialog waits for an answer (a message box, Options): a window opening behind it
+        // could not be used anyway, and the dialog's own keys stay its own. Held keys repeat; a repeat
+        // is ignored, or holding Ctrl+K would open and close the keyer over and over.
+        bool _cwKeysHooked;
+
+        void HookCwWindowKeys()
+        {
+            if (_cwKeysHooked) return;
+            _cwKeysHooked = true;
+            System.Windows.Input.InputManager.Current.PreProcessInput += CwWindowKeysBeforeAll;
+        }
+
+        void CwWindowKeysBeforeAll(object sender, System.Windows.Input.PreProcessInputEventArgs e)
+        {
+            try
+            {
+                var k = e.StagingItem.Input as System.Windows.Input.KeyEventArgs;
+                if (k == null || k.RoutedEvent != System.Windows.Input.Keyboard.PreviewKeyDownEvent) return;
+                if (k.Key != System.Windows.Input.Key.K && k.Key != System.Windows.Input.Key.D) return;
+                if (System.Windows.Input.Keyboard.Modifiers != System.Windows.Input.ModifierKeys.Control) return;   // Ctrl+Shift+D is the decoder's developer mode
+                if (System.Windows.Interop.ComponentDispatcher.IsThreadModal) return;
+                e.Cancel();
+                if (k.IsRepeat) return;
+
+                bool keyer = k.Key == System.Windows.Input.Key.K;
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    try
+                    {
+                        if (!keyer) ToggleCwDecodeWindow();
+                        else if (cwKeyboard != null) CloseCwKeyboard();
+                        else OpenCwKeyboard();
+                    }
+                    catch (Exception swallowed) { Log.Swallow(swallowed); }
+                }));
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+        }
+
         // Ctrl+D, from the main window, the keyer or the decoder itself: opens it, or puts it away.
         // Put away with the key, it is closed by hand - the same as its X.
         internal void ToggleCwDecodeWindow()

@@ -1524,6 +1524,7 @@ namespace HolyLogger
 
         private void Window_Loaded(object sender, RoutedEventArgs e)
         {
+            HookCwWindowKeys();   // Ctrl+K and Ctrl+D from any HolyLogger window
             // Begun here and finished later: Windows can take thirty seconds over an OmniRig that
             // does not answer, and the program's start does not wait for that. See StartOmniRigAsync.
             if (Properties.Settings.Default.EnableOmniRigCAT)
