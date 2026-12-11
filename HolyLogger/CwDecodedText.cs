@@ -426,6 +426,7 @@ namespace HolyLogger
             };
             _box.MouseDoubleClick += OnDoubleClick;
             _box.ContextMenuOpening += OnContextMenuOpening;
+            CwCallsignHover.Attach(_box);
         }
 
         public void Clear()
@@ -867,10 +868,7 @@ namespace HolyLogger
                 if (result.Answer != QrzAnswer.Registered) return;
 
                 word.Background = RegisteredPatch;
-                // Never seen: resting the mouse opens the QRZ card instead (OnToolTipOpening). It must
-                // still be set - a word with no tooltip is never asked whether to show one.
                 word.ToolTip = call + " is registered on QRZ.com.\nDouble-click to put it in the DX Callsign box.";
-                word.ToolTipOpening += OnToolTipOpening;
                 // Aloud too, if he ticked the box in Options - from the text he is looking at only.
                 if (_box.IsVisible) VoiceAlerts.SayCallsign(call, over);
             }
@@ -916,24 +914,6 @@ namespace HolyLogger
 
                 e.Handled = true;
                 QrzCallsignWindow.Open(call, Window.GetWindow(_box));
-            }
-            catch (Exception swallowed) { Log.Swallow(swallowed); }
-        }
-
-        // THE MOUSE RESTS ON A GREEN CALLSIGN: its QRZ card opens by itself (his request, 2026-12-11).
-        // "Rests" is Windows' own wait before a tooltip - the green word has one, and the card is
-        // shown in its place. A blue word (not yet known to QRZ) keeps its tooltip and its right-click.
-        // The question is put to the word itself and goes no further (a Direct event), so this is
-        // hooked on every word as it turns green - not once on the box.
-        void OnToolTipOpening(object sender, ToolTipEventArgs e)
-        {
-            try
-            {
-                string call = GreenCallsignOf(sender as Run);
-                if (call == null) return;
-
-                e.Handled = true;   // no tooltip: the card says it all
-                QrzCallsignWindow.Open(call, Window.GetWindow(_box), true);
             }
             catch (Exception swallowed) { Log.Swallow(swallowed); }
         }
@@ -1060,13 +1040,13 @@ namespace HolyLogger
         static QrzCallsignWindow _open;
 
         readonly TextBlock _callText, _status;
-        readonly Image _flag;
-        readonly Border _flagFrame;
+        ImageSource _flagPicture;   // the flag of the callsign's entity (FindEntity), or null
         Button _fullPage;
         readonly Image _photo;
         readonly Border _photoFrame;
         readonly StackPanel _details;
         string _call;
+        string _entity;   // the entity the callsign belongs to (FindEntity), or null
         int _revision;
 
         // byHover: the mouse rested on a green callsign - nobody clicked. The card then opens
@@ -1128,29 +1108,11 @@ namespace HolyLogger
                 Foreground = Brushes.White,
                 FontFamily = new FontFamily("Consolas")
             };
-            // The flag of the callsign's entity, at the right end of the blue header - the same flag
-            // the cluster shows for this callsign. A thin white edge keeps a blue flag off the blue.
-            // The flag pictures are 20 x 13: shown at exactly twice that, so they stay sharp.
-            _flag = new Image { Width = 40, Height = 26, Stretch = Stretch.Fill };
-            RenderOptions.SetBitmapScalingMode(_flag, BitmapScalingMode.HighQuality);
-            _flagFrame = new Border
-            {
-                BorderBrush = Brushes.White,
-                BorderThickness = new Thickness(1),
-                VerticalAlignment = VerticalAlignment.Center,
-                Child = _flag,
-                Visibility = Visibility.Collapsed
-            };
-            var headerRow = new DockPanel();
-            DockPanel.SetDock(_flagFrame, Dock.Right);
-            headerRow.Children.Add(_flagFrame);
-            _callText.VerticalAlignment = VerticalAlignment.Center;
-            headerRow.Children.Add(_callText);
             var header = new Border
             {
                 Background = HeaderPatch,
                 Padding = new Thickness(16, 10, 16, 10),
-                Child = headerRow
+                Child = _callText
             };
 
             _status = new TextBlock
@@ -1221,7 +1183,7 @@ namespace HolyLogger
             _photo.Source = null;
             _photoFrame.Visibility = Visibility.Collapsed;
             _fullPage.Visibility = Visibility.Visible;
-            ShowFlag(call);
+            FindEntity(call);
 
             try
             {
@@ -1274,7 +1236,13 @@ namespace HolyLogger
             AddRow("Name", name);
             AddRow("Town", field("addr2"));
             AddRow("State", field("state"));
-            AddRow("Country", field("country"));
+            // QRZ's "country" is the postal address and is often empty (SM1IUX: a town, no country).
+            // Then QRZ's own entity name ("land"), and last the entity the callsign itself belongs to -
+            // the one the flag was taken from - so the card always names the country.
+            string country = field("country");
+            if (country.Length == 0) country = field("land");
+            if (country.Length == 0) country = _entity ?? string.Empty;
+            AddRow("Country", country, _flagPicture);
             AddRow("Grid", field("grid").ToUpperInvariant());
 
             string image = field("image");
@@ -1296,39 +1264,135 @@ namespace HolyLogger
             }
         }
 
-        // The flag comes from the callsign itself (its entity), not from the address QRZ holds.
-        void ShowFlag(string call)
+        // The entity the callsign itself belongs to, and its flag - the same answer the cluster gives
+        // for this callsign. Not taken from the address QRZ holds.
+        void FindEntity(string call)
         {
-            _flag.Source = null;
-            _flagFrame.Visibility = Visibility.Collapsed;
+            _entity = null;
+            _flagPicture = null;
             try
             {
                 string country, flagPath;
                 MainWindow.ResolveCallsignCountry(call, out country, out flagPath);
-                if (string.IsNullOrEmpty(flagPath)) return;
-
-                _flag.Source = new System.Windows.Media.Imaging.BitmapImage(new Uri(flagPath));
-                _flagFrame.ToolTip = country;
-                _flagFrame.Visibility = Visibility.Visible;
+                _entity = string.IsNullOrWhiteSpace(country) ? null : country;
+                if (!string.IsNullOrEmpty(flagPath))
+                    _flagPicture = new System.Windows.Media.Imaging.BitmapImage(new Uri(flagPath));
             }
             catch (Exception swallowed) { Log.Swallow(swallowed); }
         }
 
-        void AddRow(string label, string value)
+        // flag: drawn to the right of the value (the Country row - his request, 2026-12-11).
+        void AddRow(string label, string value, ImageSource flag = null)
         {
             if (string.IsNullOrWhiteSpace(value)) return;
 
             var row = new StackPanel { Margin = new Thickness(0, 0, 0, 6) };
             row.Children.Add(new TextBlock { Text = label, Foreground = LabelInk, FontSize = 16 });
-            row.Children.Add(new TextBlock
+            var text = new TextBlock
             {
                 Text = value,
                 Foreground = ValueInk,
                 FontSize = 18,
                 FontWeight = FontWeights.SemiBold,
-                TextWrapping = TextWrapping.Wrap
-            });
+                TextWrapping = TextWrapping.Wrap,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            if (flag == null)
+                row.Children.Add(text);
+            else
+            {
+                // The flag pictures are 20 x 13: shown at exactly twice that, so they stay sharp. A
+                // thin grey edge keeps a white flag off the white card.
+                var picture = new Image { Width = 40, Height = 26, Stretch = Stretch.Fill, Source = flag };
+                RenderOptions.SetBitmapScalingMode(picture, BitmapScalingMode.HighQuality);
+                var frame = new Border
+                {
+                    BorderBrush = PhotoFrame,
+                    BorderThickness = new Thickness(1),
+                    Margin = new Thickness(12, 0, 0, 0),
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Child = picture
+                };
+                var line = new DockPanel { LastChildFill = false };
+                // The flag is docked first so a long, wrapping country name cannot push it out.
+                DockPanel.SetDock(frame, Dock.Right);
+                line.HorizontalAlignment = HorizontalAlignment.Left;
+                line.Children.Add(frame);
+                line.Children.Add(text);
+                row.Children.Add(line);
+            }
             _details.Children.Add(row);
+        }
+    }
+
+    // THE MOUSE RESTS ON A GREEN CALLSIGN: its QRZ card opens by itself (his request, 2026-12-11).
+    //
+    // The word under the mouse is found the way the double-click and the right-click find it - by
+    // asking the box what stands at that point. The first try hooked the word's own tooltip question
+    // (ToolTipOpening) and nothing happened: in this box the words never get the mouse, the box
+    // does, so they are never asked. (Their tooltips have never shown either.)
+    //
+    // "Rests" is half a second on the same callsign. The callsign is compared, not the word: the
+    // decoder rewrites its words while it prints, and the green word under a still mouse may be a
+    // new one saying the same thing.
+    internal sealed class CwCallsignHover
+    {
+        readonly RichTextBox _box;
+        readonly System.Windows.Threading.DispatcherTimer _rest;
+        string _over;   // the green callsign the mouse is on, or null
+
+        public static void Attach(RichTextBox box)
+        {
+            new CwCallsignHover(box);
+        }
+
+        CwCallsignHover(RichTextBox box)
+        {
+            _box = box;
+            _rest = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
+            _rest.Tick += OnRested;
+            // Preview: the box's own text handling may keep the plain MouseMove to itself.
+            box.PreviewMouseMove += OnMouseMove;
+            box.MouseLeave += (s, e) => { _over = null; _rest.Stop(); };
+        }
+
+        void OnMouseMove(object sender, System.Windows.Input.MouseEventArgs e)
+        {
+            try
+            {
+                string call = GreenCallsignAt(_box, e.GetPosition(_box));
+                if (call == _over) return;
+
+                _over = call;
+                _rest.Stop();
+                if (call != null) _rest.Start();
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+        }
+
+        void OnRested(object sender, EventArgs e)
+        {
+            _rest.Stop();
+            try
+            {
+                string call = _over;
+                if (call == null || !_box.IsVisible) return;
+                // Still on it? The text may have scrolled under a mouse that did not move.
+                if (GreenCallsignAt(_box, System.Windows.Input.Mouse.GetPosition(_box)) != call)
+                {
+                    _over = null;
+                    return;
+                }
+                QrzCallsignWindow.Open(call, Window.GetWindow(_box), true);
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+        }
+
+        // The green callsign drawn at this point of the box, or null.
+        internal static string GreenCallsignAt(RichTextBox box, Point at)
+        {
+            var position = box.GetPositionFromPoint(at, false);
+            return CwDecodedText.GreenCallsignOf(position == null ? null : position.Parent as Run);
         }
     }
 
