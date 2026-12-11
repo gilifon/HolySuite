@@ -1063,9 +1063,11 @@ namespace HolyLogger
                 return new[]
                 {
                     new WizardSpotlight.Part("The CW Decoder listens to your radio and reads the CW.\n"
-                        + "The waterfall: the sound, with your pitch marked in red.", d.WizWaterfall),
+                        + "The waterfall: the sound, with your pitch marked in red.\n"
+                        + "Ctrl+E opens and closes this window.", d.WizWaterfall),
                     new WizardSpotlight.Part("What the other station is sending.\n"
-                        + "Double-click a callsign in it to put it in the DX Callsign box.", d.WizTexts),
+                        + "Double-click a callsign in it to put it in the DX Callsign box.\n"
+                        + "A green callsign is registered on QRZ.com: put the mouse on it to see its QRZ card.", d.WizTexts),
                     new WizardSpotlight.Part("Just what your radio's filter lets through.\n"
                         + "Click a station on it and the radio moves it onto your pitch.", d.WizSpectrum),
                     new WizardSpotlight.Part("Auto: a station heard steadily near your pitch is moved onto it by itself.\n"
@@ -2542,7 +2544,7 @@ namespace HolyLogger
                 new Step
                 {
                     Title = "General",
-                    Subs = new[] { "Filter QSOs table", "Upload to IARC", "Heartbeat", "Validate HAM frequency", "Omni-Rig CAT", "CW Mode", "CW via", "CW Decoder", "Input Device", "UDP Ports Manager", "ADIF Monitor Manager", "Audio Alerts", "RTTY sending" },
+                    Subs = new[] { "Filter QSOs table", "Upload to IARC", "Heartbeat", "Validate HAM frequency", "Omni-Rig CAT", "CW Mode", "CW via", "CW Decoder", "Input Device", "UDP Ports Manager", "ADIF Monitor Manager", "Audio Alerts", "RTTY sending", "New version" },
                     Text = "Your radio, CW, the CW decoder, RTTY, other programs and alert sounds.",
                     // No OmniRig button here (his rule, 2026-12-09): OmniRig has its own Tools menu item,
                     // and it is guided when the Tools menu is.
@@ -2576,7 +2578,9 @@ namespace HolyLogger
                                 new WizardSpotlight.Part("CW via: choose how your radio is keyed for CW.\nPress Test to try it.",
                                     g.CwViaBox),
                                 new WizardSpotlight.Part("CW Decoder: type the CW note you like to hear, 300 to 1000 Hz.\n"
-                                    + "Tick the box to hide letters the AI decoder did not confirm.",
+                                    + "Say a callsign: a decoded callsign that QRZ.com confirms is spoken. Test says yours.\n"
+                                    + "Tick the box to hide letters the AI decoder did not confirm.\n"
+                                    + "On band switch: leave the text, show a bar with the band, or clear the text.",
                                     g.CwDecoderBox),
                                 new WizardSpotlight.Part("Input Device: choose the device the radio's audio comes in on, "
                                     + "usually the radio's own USB codec.\nThe buttons help set the level and the radio.",
@@ -2593,6 +2597,9 @@ namespace HolyLogger
                                 new WizardSpotlight.Part("RTTY sending: FSK keys a line of a COM port, AFSK sends the tones "
                                     + "to an audio device.\nNo RTTY? Press Skip.",
                                     g.RttySendingBox),
+                                new WizardSpotlight.Part("Tell me when there is a new version: HolyLogger looks for one "
+                                    + "when it starts and every hour.\nHelp > Check for updates works either way.",
+                                    g.CBX_AutoCheckUpdates),
                             };
                         }, Done())),
                     }
@@ -2600,7 +2607,7 @@ namespace HolyLogger
                 new Step
                 {
                     Title = "User Interface",
-                    Subs = new[] { "What the main window shows", "Lock My Callsign", "Highlight last QSO", "CW keyer on CW", "Suggest list lines", "Map Auto Fit and distance", "The Enter key", "Log table rows", "Mark LoTW users", "Picture box", "Map", "Cluster", "Control Panel" },
+                    Subs = new[] { "What the main window shows", "Lock My Callsign", "Highlight last QSO", "CW keyer on CW", "CW windows on any CW", "Suggest list lines", "Map Auto Fit and distance", "The Enter key", "Log table rows", "Mark LoTW users", "Picture box", "Map", "Cluster", "Control Panel" },
                     Text = "What the main window shows, what Enter does, the map and the cluster.",
                     Buttons = new (string, Action)[] { ("Open User Interface Settings", () => _main.OpenOptionsTour(o => o.UlItem, o =>
                     {
@@ -2642,7 +2649,9 @@ namespace HolyLogger
                             new WizardSpotlight.Part("The map: show it or not, the day/night overlay, colored or black & white.",
                                 MainWindow.GroupBoxOf(u.CBX_ShowMapWindow)),
                             new WizardSpotlight.Part("Cluster: Active runs it, Visible shows its window.\n"
-                                + "Its other settings are in the Cluster window's gear.",
+                                + "Its other settings are in the Cluster window's gear.\n"
+                                + "In its list a blue callsign is one you worked before; "
+                                + "a red * after it: not on this band or not in this mode.",
                                 MainWindow.GroupBoxOf(u.CBX_ClusterActive)),
                             new WizardSpotlight.Part("Show Control Panel: a small window with buttons to set the radio's bands and modes.",
                                 MainWindow.GroupBoxOf(u.CBX_ShowRadioControlPanel)),
