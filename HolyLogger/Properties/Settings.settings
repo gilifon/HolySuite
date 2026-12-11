@@ -1103,6 +1103,9 @@
     <Setting Name="RttyMsgLabelsJson" Type="System.String" Scope="User">
       <Value Profile="(Default)">[&quot;CQ&quot;,&quot;Reply&quot;,&quot;TU&quot;,&quot;Call&quot;]</Value>
     </Setting>
+    <Setting Name="SpottedSourcesOff" Type="System.String" Scope="User">
+      <Value Profile="(Default)" />
+    </Setting>
     <Setting Name="CwKeyerWindowWasOpen" Type="System.Boolean" Scope="User">
       <Value Profile="(Default)">True</Value>
     </Setting>

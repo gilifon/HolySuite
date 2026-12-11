@@ -282,6 +282,10 @@
     <Compile Include="AiCountryVote.cs" />
     <Compile Include="AiQsoCheck.cs" />
     <Compile Include="AiQsoCheckWindow.cs" />
+    <Compile Include="SpottedWindow.cs" />
+    <Compile Include="MainWindow.Spotted.cs" />
+    <Compile Include="MainWindow.SpottedPskReporter.cs" />
+    <Compile Include="MainWindow.SpottedRbn.cs" />
     <Compile Include="AiProviders.cs" />
     <Compile Include="AiServicePanel.cs" />
     <Compile Include="AiServiceWindow.cs" />

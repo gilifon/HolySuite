@@ -1046,6 +1046,9 @@ namespace HolyLogger
             Log.Step("loaded: log identity checked");
             SyncCallsignToActiveLog();   // startup: box shows the active log's callsign (no stray lock)
             Log.Step("loaded: callsign synced");
+            RefreshSpottedMyCall();
+            StartPskReporterWatch();   // "You were spotted": PSK Reporter every 5 minutes
+            StartRbnWatch();           // and the RBN skimmers, live
 
             // The cluster's window waits for this (see HandleClusterActiveChanged).
             ContentRendered += (sPainted, ePainted) =>

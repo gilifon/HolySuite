@@ -43,6 +43,7 @@ namespace HolyLogger
         private void TB_MyCallsign_TextChanged(object sender, TextChangedEventArgs e)
         {
             if (TB_MyLocator == null || TB_MyCallsign == null) return;
+            RefreshSpottedMyCall();   // the Spotted feeds look for this callsign
             // While the DX box is locked ("Select Log"), re-check on every keystroke so typing the
             // log's callsign back unlocks immediately — LostFocus alone is unreliable (clicking a
             // non-focusable element never fires it).

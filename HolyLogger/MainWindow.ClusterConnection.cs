@@ -430,6 +430,29 @@ namespace HolyLogger
                     {
                         clusterAllSpots.Insert(0, item);
                     }
+
+                    // A spot of the operator's own callsign goes to the Spotted window too.
+                    RefreshSpottedMyCall();
+                    foreach (var item in newItems)
+                    {
+                        if (!IsSpottedMe(item.DXCallsign)) continue;
+                        double kHz;
+                        double.TryParse(item.FreqText, NumberStyles.Float, CultureInfo.InvariantCulture, out kHz);
+                        ReportSpotted(new SpottedReport
+                        {
+                            TimeUtc = item.UnixTime > 0 ? DateTimeOffset.FromUnixTimeSeconds(item.UnixTime).UtcDateTime : DateTime.UtcNow,
+                            Source = "Cluster",
+                            HeardBy = item.SpotterCallsign,
+                            Country = string.Empty,
+                            FreqKhz = kHz,
+                            Mode = item.Mode,
+                            Signal = string.Empty,
+                            Remark = item.Comment,
+                            Key = "C|" + item.SpotKey,
+                            Lat = item.SpotterLat,
+                            Lon = item.SpotterLon,
+                        });
+                    }
                     // Trim excess once after inserting the whole batch
                     while (clusterAllSpots.Count > 1500)
                     {

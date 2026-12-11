@@ -4405,6 +4405,18 @@ namespace HolyLogger.Properties {
                 this["RttyMsgLabelsJson"] = value;
             }
         }
+
+        [global::System.Configuration.UserScopedSettingAttribute()]
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
+        [global::System.Configuration.DefaultSettingValueAttribute("")]
+        public string SpottedSourcesOff {
+            get {
+                return ((string)(this["SpottedSourcesOff"]));
+            }
+            set {
+                this["SpottedSourcesOff"] = value;
+            }
+        }
         
         [global::System.Configuration.UserScopedSettingAttribute()]
         [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]

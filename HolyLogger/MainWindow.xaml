@@ -806,6 +806,24 @@
                             <Image Source="Images/onair.png" Stretch="UniformToFill" Width="16" Height="16"/>
                         </MenuItem.Icon>
                     </MenuItem>
+                    <MenuItem x:Name="SpottedMenuItem" Header="Who Spotted Me" ToolTip="Who heard or spotted you: Cluster, RBN and PSK Reporter" Click="SpottedMenuItem_Click">
+                        <MenuItem.Icon>
+                            <!-- Your signal going out: a station in the middle, waves on both sides in the
+                                 Spotted window's three source colours (Cluster blue, RBN orange,
+                                 PSK Reporter purple), so the icon and the window read as one. -->
+                            <Viewbox Width="16" Height="16">
+                                <Canvas Width="24" Height="24">
+                                    <Ellipse Canvas.Left="9.5" Canvas.Top="9.5" Width="5" Height="5" Fill="{DynamicResource TextBrush}"/>
+                                    <Path Data="M8,8.5 A5,5 0 0 0 8,15.5" Stroke="#1E6FD9" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                                    <Path Data="M16,8.5 A5,5 0 0 1 16,15.5" Stroke="#1E6FD9" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                                    <Path Data="M5,5.5 A9,9 0 0 0 5,18.5" Stroke="#E07B00" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                                    <Path Data="M19,5.5 A9,9 0 0 1 19,18.5" Stroke="#E07B00" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                                    <Path Data="M2,2.5 A13,13 0 0 0 2,21.5" Stroke="#9B4DCA" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                                    <Path Data="M22,2.5 A13,13 0 0 1 22,21.5" Stroke="#9B4DCA" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                                </Canvas>
+                            </Viewbox>
+                        </MenuItem.Icon>
+                    </MenuItem>
                     <!-- Ticked while the map window is open. Also the only way to close a PINNED map,
                          which has no title bar and so no X. The tick is set in code (IsCheckable would
                          flip it before the click handler has decided anything). -->
