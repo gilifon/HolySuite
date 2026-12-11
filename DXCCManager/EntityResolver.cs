@@ -405,11 +405,27 @@ namespace DXCCManager
                 string candidate = call.Substring(0, l);
                 if (prefixMap.TryGetValue(candidate, out CtyMatch byPrefix))
                 {
+                    if (IsKg4ButNotGuantanamo(candidate, call)) continue;   // a shorter prefix (K) answers
                     matchedLength = l;
                     return byPrefix;
                 }
             }
             return null;
+        }
+
+        // KG4 IS SHARED (reported 2026-12-11). cty.dat lists plain "KG4" as Guantanamo Bay and leaves the
+        // counting to the program: only a KG4 callsign with exactly TWO letters after the 4 (KG4AA-KG4ZZ)
+        // is Guantanamo Bay. KG4A and KG4ABC are ordinary United States callsigns of the 4th district,
+        // and every one of them was coming out as Guantanamo Bay.
+        //
+        // Left as Guantanamo Bay: the bare "KG4" (what is matched for W4ABC/KG4), and a callsign cty.dat
+        // lists by itself (=KG44WW) - that one is answered before any prefix is looked at.
+        internal static bool IsKg4ButNotGuantanamo(string matchedPrefix, string call)
+        {
+            if (matchedPrefix != "KG4" || call == null || call.Length == 3) return false;
+            string after = call.Substring(3);
+            if (after.Length != 2) return true;
+            return !(after[0] >= 'A' && after[0] <= 'Z' && after[1] >= 'A' && after[1] <= 'Z');
         }
 
         // WHICH SIDE OF THE STROKE SAYS WHERE THE STATION IS.
