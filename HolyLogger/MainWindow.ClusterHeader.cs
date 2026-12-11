@@ -399,7 +399,7 @@ namespace HolyLogger
                     itemPanel.ToolTip = "Orange: you have worked the entity, but nobody has confirmed it.";
                     break;
                 case "Worked Before":
-                    itemPanel.ToolTip = "Blue: you have worked this callsign before.";
+                    itemPanel.ToolTip = "Blue: you have worked this callsign before.\nA red * after it: not on this band or not in this mode.";
                     break;
                 case "Worked Entity":
                     itemPanel.ToolTip = "Plain text: the entity is worked and confirmed.";

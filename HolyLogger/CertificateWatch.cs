@@ -390,7 +390,7 @@ namespace HolyLogger
         }
 
         // "20m", "20", "70CM", "VHF" -> "20", "70cm", "2": the band as the certificates write it.
-        private static string SpotBand(string bandText)
+        internal static string SpotBand(string bandText)
         {
             string b = (bandText ?? "").Trim().ToUpperInvariant();
             if (b.Length == 0) return null;

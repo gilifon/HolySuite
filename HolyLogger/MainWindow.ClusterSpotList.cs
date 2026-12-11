@@ -127,8 +127,10 @@ namespace HolyLogger
             foreach (var item in filtered)
             {
                 bool inLog = loggedDxCalls.Contains((item.DXCallsign ?? string.Empty).Trim());
-                if (item.IsInLog != inLog) inLogChanged = true;
+                bool star = inLog && IsSpotNewBandOrMode(item.DXCallsign, item.BandText, item.Mode);
+                if (item.IsInLog != inLog || item.IsNewBandOrMode != star) inLogChanged = true;
                 item.IsInLog = inLog;
+                item.IsNewBandOrMode = star;
             }
 
             // New spots from the feed: keep the rows already shown and change only the ones that come

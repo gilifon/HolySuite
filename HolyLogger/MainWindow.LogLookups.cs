@@ -58,6 +58,7 @@ namespace HolyLogger
         // checked before a cached answer is used: the collection is the same object, its count is
         // unchanged, and nothing has been written since. Any one of them differing rebuilds both.
         private HashSet<string> _loggedDxCalls;
+        private Dictionary<string, WorkedOn> _workedOnByCall;
         private Dictionary<string, List<QSO>> _qsosByStation;
         private ObservableCollection<QSO> _lookupsBuiltFrom;
         private int _lookupsBuiltAtCount = -1;
@@ -84,6 +85,7 @@ namespace HolyLogger
                 return;
 
             var calls = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var workedOn = new Dictionary<string, WorkedOn>(StringComparer.OrdinalIgnoreCase);
             // Ordinal and case-sensitive, because that is what the walk it replaces used: string ==
             // in C# is an ordinal compare, and answering a different set of QSOs than the old code did
             // is exactly the kind of change nobody would notice until a contest.
@@ -95,7 +97,13 @@ namespace HolyLogger
                 {
                     string c = (q.DXCall ?? string.Empty).Trim();
                     if (c.Length > 0)
+                    {
                         calls.Add(c);
+                        WorkedOn on;
+                        if (!workedOn.TryGetValue(c, out on))
+                            workedOn[c] = on = new WorkedOn();
+                        on.Add(q.Band, q.Mode);
+                    }
 
                     // A QSO with no callsign at all is left out of the station index on purpose: the
                     // old comparison was against the text of a box, which is never null, so null could
@@ -115,6 +123,7 @@ namespace HolyLogger
             }
 
             _loggedDxCalls = calls;
+            _workedOnByCall = workedOn;
             _qsosByStation = byStation;
             _lookupsBuiltFrom = qsos;
             _lookupsBuiltAtCount = count;
@@ -128,6 +137,16 @@ namespace HolyLogger
         {
             EnsureLogLookups();
             return _loggedDxCalls;
+        }
+
+        // THE RED STAR in the cluster (his idea, 2026-12-11): the spotted callsign is in the open log,
+        // but never on the spot's band, or never in the spot's mode. Call after BuildLoggedDxCallSet.
+        private bool IsSpotNewBandOrMode(string dxCallsign, string spotBand, string spotMode)
+        {
+            EnsureLogLookups();
+            WorkedOn on;
+            return _workedOnByCall.TryGetValue((dxCallsign ?? string.Empty).Trim(), out on)
+                   && on.IsNew(spotBand, spotMode);
         }
 
         private bool IsMyStationCallsign(string dxCallsign)
@@ -220,6 +239,45 @@ namespace HolyLogger
                 foreach (var n in cached.Split('|'))
                     if (!string.IsNullOrWhiteSpace(n)) set.Add(n.Trim());
             return set;
+        }
+    }
+    // The bands and modes one callsign was worked on, for the cluster's red star.
+    //
+    // Bands are compared the way the certificates write them ("20M", "20m" and "20" are one band).
+    // Modes are compared in three groups - CW, Phone, Digital - the same groups the worked-before
+    // matrix and the certificates use: the cluster often says only "DIGI", so comparing mode names
+    // would put a star on every digital spot. A spot with no band says nothing about the band, and a
+    // spot with no mode (or a picture mode) says nothing about the mode.
+    internal sealed class WorkedOn
+    {
+        private readonly HashSet<string> _bands = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        private bool _cw, _phone, _digital;
+
+        public void Add(string band, string mode)
+        {
+            string b = CertificateWatch.SpotBand(band);
+            if (b != null) _bands.Add(b);
+            switch (ArrlCertificates.ModeGroupOf(mode))
+            {
+                case CertModeGroup.Cw: _cw = true; break;
+                case CertModeGroup.Phone: _phone = true; break;
+                case CertModeGroup.Digital: _digital = true; break;
+            }
+        }
+
+        // True when the spot is on a band this callsign was never worked on, or in a mode group it
+        // was never worked in.
+        public bool IsNew(string spotBand, string spotMode)
+        {
+            string b = CertificateWatch.SpotBand(spotBand);
+            if (b != null && !_bands.Contains(b)) return true;
+            switch (ArrlCertificates.ModeGroupOf(spotMode))
+            {
+                case CertModeGroup.Cw: return !_cw;
+                case CertModeGroup.Phone: return !_phone;
+                case CertModeGroup.Digital: return !_digital;
+            }
+            return false;
         }
     }
 }

@@ -330,7 +330,19 @@ namespace HolyLogger
             dxTextBlockFactory.SetBinding(TextBlock.FontWeightProperty, new System.Windows.Data.Binding("DXFontWeight"));
             dxTextBlockFactory.SetBinding(TextBlock.ForegroundProperty, new System.Windows.Data.Binding("DXForeground"));
             dxTextBlockFactory.SetBinding(TextBlock.BackgroundProperty, new System.Windows.Data.Binding("DXBackground"));
-            dxFrameFactory.AppendChild(dxTextBlockFactory);
+            // The red star goes after the callsign, inside the same frame. It is the callsign's own
+            // font and size - an asterisk is drawn small and raised by the font itself.
+            var dxStarFactory = new FrameworkElementFactory(typeof(TextBlock));
+            dxStarFactory.SetValue(TextBlock.TextProperty, "*");
+            dxStarFactory.SetValue(TextBlock.ForegroundProperty, Brushes.Red);
+            dxStarFactory.SetValue(TextBlock.FontWeightProperty, FontWeights.Bold);
+            dxStarFactory.SetValue(FrameworkElement.ToolTipProperty, "Worked before, but not on this band or not in this mode.");
+            dxStarFactory.SetBinding(UIElement.VisibilityProperty, new System.Windows.Data.Binding("DXStarVisibility"));
+            var dxRowFactory = new FrameworkElementFactory(typeof(StackPanel));
+            dxRowFactory.SetValue(StackPanel.OrientationProperty, Orientation.Horizontal);
+            dxRowFactory.AppendChild(dxTextBlockFactory);
+            dxRowFactory.AppendChild(dxStarFactory);
+            dxFrameFactory.AppendChild(dxRowFactory);
             dxColumnTemplate.VisualTree = dxFrameFactory;
             var dxHeaderStyle = new Style(typeof(DataGridColumnHeader), clusterColumnHeaderStyle);
             dxHeaderStyle.Setters.Add(new Setter(Control.HorizontalContentAlignmentProperty, HorizontalAlignment.Center));

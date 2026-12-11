@@ -406,6 +406,7 @@ namespace HolyLogger
                         Country = countryName,
                         FlagPath = flagPath,
                         IsInLog = !string.IsNullOrWhiteSpace(dx) && loggedDxCalls.Contains(dx.Trim()),
+                        IsNewBandOrMode = IsSpotNewBandOrMode(dx, bandText, mode),
                         IsMyCallsign = IsMyStationCallsign(dx),
                         IsNeededCountry = IsNeededCountry(dx, workedCountries),
                         IsUnconfirmedCountry = IsUnconfirmedCountry(dx, workedCountries, confirmedEntities),

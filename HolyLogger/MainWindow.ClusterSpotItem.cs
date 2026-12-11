@@ -80,6 +80,10 @@ namespace HolyLogger
             public string Country { get; set; }
             public string FlagPath { get; set; }
             public bool IsInLog { get; set; }
+            // In the log, but never on this spot's band or never in its mode: a small red star after
+            // the callsign, like the mark on a must-fill field (his idea, 2026-12-11).
+            public bool IsNewBandOrMode { get; set; }
+            public Visibility DXStarVisibility => IsInLog && IsNewBandOrMode ? Visibility.Visible : Visibility.Collapsed;
             public string SpotKey { get; set; }
 
             public Brush ModeForeground
