@@ -927,19 +927,23 @@ namespace HolyLogger
             if (c >= 'A' && c <= 'Z') return true;
             if (c >= 'a' && c <= 'z') return true;
             if (c >= '0' && c <= '9') return true;
-            return ".,?/@=+-".IndexOf(c) >= 0;
+            return ".,?/@=+-[]".IndexOf(c) >= 0;
         }
 
         // AND IT SAYS SO. A character a keyer cannot send used to be swallowed without a sound, which
         // on a row that shows what is going on air looks like the window has stopped taking input.
         // The same beep the callsign box makes for a keyboard left in the wrong language.
+        // Whether the radio can send ] (SK) and [ (AS) - see CwRadio.CanSendSkAndAs.
+        internal Func<bool> CanSendSkAndAs;
+
         private void Box_PreviewTextInput(object sender, TextCompositionEventArgs e)
         {
             _lastTypedUtc = DateTime.UtcNow;       // his caret leads the row for a while - see KeepKeyingInSight
 
             foreach (char c in e.Text)
             {
-                if (IsSendable(c)) continue;
+                bool bracket = c == '[' || c == ']';
+                if (IsSendable(c) && (!bracket || CanSendSkAndAs == null || CanSendSkAndAs())) continue;
 
                 e.Handled = true;
                 MainWindow.BeepRefusedKey();
@@ -2985,7 +2989,7 @@ namespace HolyLogger
                 HolyMessageBox.ShowWarning(
                     "Nothing to send.\n\n"
                     + what + " holds nothing a CW keyer can send. Only letters, "
-                    + "digits and  . , ? / @ = + -  go out over the air.\n\n"
+                    + "digits and  . , ? / @ = + - [ ]  go out over the air.\n\n"
                     + (extra ? "Change its macro in CW Macros, under Keyboard keys." : "Right-click the button to change its text."),
                     "CW Keyer", this);
                 return;
@@ -4618,6 +4622,11 @@ namespace HolyLogger
                 new[] { "{GRIDSQUARE}",    "His DX Locator." },
                 new[] { "{NAME}",          "His Name." },
                 new[] { "{LASTCALL}",      "The callsign of the last QSO logged." },
+                // The four joined signs, as N1MM writes them (his request, 2026-12-12).
+                new[] { "+",               "Sends AR: end of message." },
+                new[] { "=",               "Sends BT: a pause." },
+                new[] { "]",               "Sends SK: end of contact." },
+                new[] { "[",               "Sends AS: wait." },
                 new[] { "{LOG}",           "Logs the QSO, the same as pressing Add. It keys nothing itself, so TU {LOG} sends TU and logs. A text that is only {LOG} logs without transmitting." },
                 new[] { "{WIPE}",          "Clears the entry form, the same as pressing Clear. It keys nothing either." },
                 new[] { "{MACROSET:name}",      "After the text has gone out, makes that macro set active - e.g. {MACROSET:CONTEST}. Keys nothing." },

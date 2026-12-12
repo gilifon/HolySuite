@@ -195,7 +195,7 @@ namespace HolyLogger
                 FaceRoom = MsgKeyFaceRoom(messageNumber)
             };
             string updated = ShowCwTextEditDialog("Edit RTTY Text " + messageNumber + " (F" + (messageNumber + 4) + ")",
-                                                  GetRttyMessageText(messageNumber), name);
+                                                  GetRttyMessageText(messageNumber), name, rtty: true);
             if (updated == null) return;
 
             string[] labels = CwKeyboardWindow.ReadLabels(RttyMsgLabelsSetting, 4);

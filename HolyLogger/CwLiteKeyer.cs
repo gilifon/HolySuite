@@ -416,14 +416,18 @@ namespace HolyLogger
             if (c >= 'A' && c <= 'Z') return true;
             if (c >= 'a' && c <= 'z') return true;
             if (c >= '0' && c <= '9') return true;
-            return ".,?/@=+-".IndexOf(c) >= 0;
+            return ".,?/@=+-[]".IndexOf(c) >= 0;
         }
+
+        // Whether the radio can send ] (SK) and [ (AS) - see CwRadio.CanSendSkAndAs.
+        internal Func<bool> CanSendSkAndAs;
 
         private void Box_PreviewTextInput(object sender, TextCompositionEventArgs e)
         {
             foreach (char c in e.Text)
             {
-                if (IsSendable(c)) continue;
+                bool bracket = c == '[' || c == ']';
+                if (IsSendable(c) && (!bracket || CanSendSkAndAs == null || CanSendSkAndAs())) continue;
 
                 e.Handled = true;
                 MainWindow.BeepRefusedKey();

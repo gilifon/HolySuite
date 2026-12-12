@@ -56,7 +56,7 @@ namespace HolyLogger
         {
             if (string.IsNullOrEmpty(text)) return null;
 
-            string safe = new string(text.ToUpper().Where(c => c >= ' ' && c <= 'Z').ToArray());
+            string safe = SignsForRadio(rigType, CwCharacters(text));
             if (safe.Length == 0) return null;
 
             string icomAddress = GetIcomCivAddress(rigType);
@@ -69,6 +69,80 @@ namespace HolyLogger
             if (KeyedByKyCommand(rigType)) return "KY " + safe + ";";
 
             return null;
+        }
+
+        // ── AR, BT, SK AND AS (his request, 2026-12-12) ─────────────────────────────────────────
+        //
+        // Written in a macro the way N1MM writes them: + is AR, = is BT, ] is SK and [ is AS. Each is ONE
+        // Morse sign with no gap inside it, and every maker has its own way of asking for that. From their
+        // own CAT manuals:
+        //
+        //   Icom       + and = are on command 17's list as they stand. "^" sends the letters after it
+        //              "with no inter-character space", so SK is ^SK and AS is ^AS.
+        //   Kenwood    TS-480, TS-590S/SG, TS-890S, TS-990S: AR is _ , BT is [ , SK is > , AS is < .
+        //              The TS-2000's manual has no such table: + and = only.
+        //   Elecraft   + and = as they stand, SK is * , AS is % .
+        //   Yaesu      The CAT manuals do not say what its memory accepts: + and = go as they always
+        //              have, SK and AS are refused (CanSendSkAndAs).
+        //
+        // From a COM port HolyLogger makes the Morse itself, and all four are in CwSendMonitorWindow.Morse.
+        private static readonly string[] KenwoodWithSigns = { "TS480", "TS590", "TS890", "TS990" };
+
+        private static bool KenwoodHasSigns(string rigType)
+        {
+            string name = (rigType ?? string.Empty).Replace("-", string.Empty).Replace(" ", string.Empty);
+            return KenwoodWithSigns.Any(m => name.StartsWith(m, StringComparison.OrdinalIgnoreCase));
+        }
+
+        private static bool IsKenwoodName(string rigType)
+        {
+            return (rigType ?? string.Empty).Trim().StartsWith("TS", StringComparison.OrdinalIgnoreCase);
+        }
+
+        // Whether this radio can be asked for SK ( ] ) and AS ( [ ) over CAT.
+        internal static bool CanSendSkAndAs(string rigType)
+        {
+            if (IsKenwoodName(rigType)) return KenwoodHasSigns(rigType);
+            return KeyedByKyCommand(rigType) || GetIcomCivAddress(rigType) != null;
+        }
+
+        // Capitals, and only what may be keyed: space to Z, and the two brackets, which stand after Z.
+        internal static string CwCharacters(string text)
+        {
+            return new string((text ?? string.Empty).ToUpper()
+                              .Where(c => (c >= ' ' && c <= 'Z') || c == '[' || c == ']').ToArray());
+        }
+
+        // The four signs in the radio's own spelling. A sign it cannot send is left out.
+        internal static string SignsForRadio(string rigType, string text)
+        {
+            if (string.IsNullOrEmpty(text) || text.IndexOfAny(new[] { '+', '=', '[', ']' }) < 0) return text ?? string.Empty;
+
+            bool kenwood = KenwoodHasSigns(rigType);
+            bool elecraft = !IsKenwoodName(rigType) && KeyedByKyCommand(rigType);
+            bool icom = !kenwood && !elecraft && GetIcomCivAddress(rigType) != null;
+
+            var made = new StringBuilder(text.Length + 8);
+            for (int i = 0; i < text.Length; i++)
+            {
+                char c = text[i];
+                if (c == '+') made.Append(kenwood ? '_' : '+');
+                else if (c == '=') made.Append(kenwood ? '[' : '=');
+                else if (c == ']' || c == '[')
+                {
+                    bool sk = c == ']';
+                    if (kenwood) made.Append(sk ? '>' : '<');
+                    else if (elecraft) made.Append(sk ? '*' : '%');
+                    else if (icom)
+                    {
+                        made.Append(sk ? "^SK" : "^AS");
+                        // The joining runs on to the next space, so what follows must not touch it.
+                        if (i + 1 < text.Length && text[i + 1] != ' ') made.Append(' ');
+                    }
+                }
+                else made.Append(c);
+            }
+            return made.ToString();
         }
 
         // ── THE RADIOS KEYED BY THE "KY" COMMAND ────────────────────────────────────────────────
@@ -437,7 +511,7 @@ namespace HolyLogger
         {
             if (!IsYaesuKeyer(rigType)) return null;
 
-            string safe = new string((text ?? string.Empty).ToUpper().Where(c => c >= ' ' && c <= 'Z').ToArray());
+            string safe = SignsForRadio(rigType, CwCharacters(text));
             if (safe.Length == 0) return null;
             if (safe.Length > YaesuMemoryLimit) safe = safe.Substring(0, YaesuMemoryLimit);
 
@@ -511,7 +585,7 @@ namespace HolyLogger
             // Elecraft one was wrong in both.
             if (KeyedByKyCommand(rigType))
             {
-                string safe = new string(text.ToUpper().Where(c => c >= ' ' && c <= 'Z').ToArray());
+                string safe = SignsForRadio(rigType, CwCharacters(text));
 
                 // 24, WHICH IS WHAT THE MANUALS SAY. It was padded to 28 - four characters past what
                 // either radio accepts, on a command whose overflow is not refused but silently cut.
@@ -527,7 +601,7 @@ namespace HolyLogger
             if (icomAddress != null)
             {
                 // Keep only printable ASCII (space–Z range is safe for CW keyer)
-                string safe = new string(text.ToUpper().Where(c => c >= ' ' && c <= 'Z').ToArray());
+                string safe = SignsForRadio(rigType, CwCharacters(text));
                 if (string.IsNullOrEmpty(safe)) return null;
 
                 // "To send CW messages of up to 30 characters" - Icom's own CI-V reference. Not padded:
@@ -748,11 +822,12 @@ namespace HolyLogger
         // Null when the text fits in one command; otherwise the pieces, in order.
         internal static List<string> SplitLongCwText(string rigType, string text)
         {
-            string safe = new string((text ?? string.Empty).ToUpper().Where(c => c >= ' ' && c <= 'Z').ToArray());
+            string safe = CwCharacters(text);
             int oneCommand = CwRadio.KeyedByKyCommand(rigType) ? CwRadio.KyTextLimit
                            : CwRadio.IcomCwAddress(rigType) != null ? CwRadio.IcomCwTextLimit - 1   // the 00 byte counts
                            : int.MaxValue;
-            if (safe.Length <= oneCommand) return null;
+            // Counted as the radio gets it: an Icom's ] is three characters, ^SK.
+            if (SignsForRadio(rigType, safe).Length <= oneCommand) return null;
 
             int size = CwRadio.CwChunkSizeFor(rigType);
             var pieces = new List<string>();

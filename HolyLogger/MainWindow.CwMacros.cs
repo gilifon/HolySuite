@@ -396,6 +396,14 @@ namespace HolyLogger
             return string.Empty;
         }
 
+        // True with no radio known too: there is nothing to refuse for then.
+        internal bool CanSendSkAndAsNow()
+        {
+            if (CwByPort) return true;
+            string rigType = NormalizeRigType(Rig != null ? Rig.RigType : null);
+            return string.IsNullOrWhiteSpace(rigType) || CwRadio.CanSendSkAndAs(rigType);
+        }
+
         // Names the FIRST macro in the text that has nothing to put there, in words the operator can
         // act on. Null when everything the message asks for can be supplied.
         internal string DescribeCwMacroProblem(string text)
@@ -431,6 +439,11 @@ namespace HolyLogger
 
             if (CwMacroMarks.UsesCwMacro(text, "{LASTCALL}") && LastCallForMacro().Length == 0)
                 return "no QSO has been logged yet";
+
+            // ] (SK) and [ (AS) on a radio whose CAT cannot ask for them. From a COM port all can.
+            if (IsCwModeActive() && !CanSendSkAndAsNow()
+                && MacroPrograms.WithoutRunMarks(MacroFolders.WithoutFolderMarks(text)).IndexOfAny(new[] { '[', ']' }) >= 0)
+                return "this radio cannot send ] (SK) or [ (AS) over CAT";
 
             // {MACROSET:name} for a folder that is not there - said by name, before anything goes out.
             string folder = MacroFolders.FolderIn(text);

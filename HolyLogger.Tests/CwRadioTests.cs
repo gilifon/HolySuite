@@ -82,6 +82,46 @@ namespace HolyLogger.Tests
             Check.Equal(null, CwRadio.BuildCwStopCommand("TS-590SG"));
         }
 
+        // + AR, = BT, ] SK, [ AS - each maker's own spelling, out of its CAT manual.
+        [Test] public static void AR_BT_SK_and_AS_in_each_radios_own_spelling()
+        {
+            Check.Equal("TU _ [ > <", CwRadio.SignsForRadio("TS-590SG", "TU + = ] ["), "Kenwood");
+            Check.Equal("TU _ [ > <", CwRadio.SignsForRadio("TS-480", "TU + = ] ["), "TS-480");
+            Check.Equal("TU + =  ", CwRadio.SignsForRadio("TS-2000", "TU + = ] ["), "TS-2000 has no signs for SK and AS");
+            Check.Equal("TU + = * %", CwRadio.SignsForRadio("Elecraft K3", "TU + = ] ["), "Elecraft");
+            Check.Equal("TU + = ^SK ^AS", CwRadio.SignsForRadio("IC-7610", "TU + = ] ["), "Icom");
+            Check.Equal("TU^SK DE", CwRadio.SignsForRadio("IC-7610", "TU]DE"), "Icom: what follows is not joined on");
+            Check.Equal("KM5TU + = ;", CwRadio.BuildYaesuCwCommands("FT-991A", "TU + = ]")[0], "Yaesu");
+
+            string a = CwRadio.GetIcomCivAddress("IC-7610");
+            Check.Equal("FE FE " + a + " E0 17 5E 53 4B FD", CwRadio.BuildCwSendCommand("IC-7610", "]"));
+            Check.Equal("FE FE " + a + " E0 17 2B FD", CwRadio.BuildCwChunkCommand("IC-7610", "+"));
+            Check.Equal("KY >;", CwRadio.BuildCwChunkCommand("TS-890", "]"));
+
+            foreach (string rig in new[] { "IC-7610", "TS-590SG", "TS-990", "Elecraft K4", "K3" })
+                Check.True(CwRadio.CanSendSkAndAs(rig), rig + " can");
+            foreach (string rig in new[] { "TS-2000", "FT-991A", "FTDX10", "Some Unknown Radio", null })
+                Check.False(CwRadio.CanSendSkAndAs(rig), rig + " cannot");
+        }
+
+        // 27 letters, a space and ] are 29 as typed and 31 as an Icom gets them: one command would lose the K.
+        [Test] public static void A_text_that_grows_past_one_command_is_cut_in_pieces()
+        {
+            var pieces = CwRadio.SplitLongCwText("IC-7610", new string('E', 27) + " ]");
+            Check.True(pieces != null, "it goes in pieces");
+            Check.Equal(new string('E', 27) + " ]", string.Concat(pieces));
+            Check.True(CwRadio.SplitLongCwText("TS-590SG", new string('E', 22) + " ]") == null, "a Kenwood's sign is one character");
+        }
+
+        [Test] public static void The_four_signs_have_their_own_Morse()
+        {
+            string p;
+            Check.True(CwSendMonitorWindow.TryGetMorse('+', out p), "+ has Morse"); Check.Equal(".-.-.", p, "AR");
+            Check.True(CwSendMonitorWindow.TryGetMorse('=', out p), "= has Morse"); Check.Equal("-...-", p, "BT");
+            Check.True(CwSendMonitorWindow.TryGetMorse(']', out p), "] has Morse"); Check.Equal("...-.-", p, "SK");
+            Check.True(CwSendMonitorWindow.TryGetMorse('[', out p), "[ has Morse"); Check.Equal(".-...", p, "AS");
+        }
+
         [Test] public static void Yaesu_writes_memory_5_and_plays_it()
         {
             string[] c = CwRadio.BuildYaesuCwCommands("FT-991A", "cq test");

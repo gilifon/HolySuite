@@ -31,6 +31,8 @@ namespace HolyLogger
             {'5',"....."},{'6',"-...."},{'7',"--..."},{'8',"---.."},{'9',"----."},
             {'.',".-.-.-"},{',',"--..--"},{'?',"..--.."},{'/',"-..-."},
             {'@',".--.-."},{'=',"-...-"}, {'+',".-.-."}, {'-',"-....-"},
+            // SK and AS, written as N1MM writes them - see CwRadio.SignsForRadio.
+            {']',"...-.-"},{'[',".-..."},
         };
 
         private static readonly Brush SentBrush = new SolidColorBrush(Color.FromRgb(0x00, 0x99, 0xCC));

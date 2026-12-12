@@ -192,7 +192,7 @@ namespace HolyLogger
             // The keyable characters, plus the macro marks. * and ! are never keyed - they are replaced
             // by a callsign before anything reaches the radio - but they have to be typeable.
             // : since 2026-12-01, for {MACROSET:name}. It is never keyed - the mark is taken out before sending.
-            internal const string Allowed = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 .,?/@=+-*!#${}:";
+            internal const string Allowed = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 .,?/@=+-*!#${}:[]";
 
             internal static bool Accepts(string text)
             {
@@ -437,10 +437,10 @@ namespace HolyLogger
         }
 
         internal string ShowCwTextEditDialog(string title, string currentText,
-                                             CwKeyboardWindow.ButtonName name = null)
+                                             CwKeyboardWindow.ButtonName name = null, bool rtty = false)
         {
             string ignored;
-            return ShowCwTextEditDialog(title, currentText, null, null, null, null, null, out ignored, name);
+            return ShowCwTextEditDialog(title, currentText, null, null, null, null, null, out ignored, name, null, null, rtty);
         }
 
         // ONE EDITOR, WITH ROOM FOR A SECOND TEXT. The CQ button holds two - the call, and the question
@@ -457,7 +457,8 @@ namespace HolyLogger
                                              out string extraResult,
                                              CwKeyboardWindow.ButtonName name = null,
                                              CwKeyboardWindow.ButtonName askingName = null,
-                                             CwKeyboardWindow.KeyerKeyEdit keys = null)
+                                             CwKeyboardWindow.KeyerKeyEdit keys = null,
+                                             bool rtty = false)
         {
             extraResult = extraText;
             Window dialog = new Window
@@ -529,7 +530,8 @@ namespace HolyLogger
             };
 
             // The one list of what may be typed OR pasted here, so the two can never drift.
-            const string validChars = CwMacroText.Allowed;
+            // ] and [ are Morse signs (SK and AS): an RTTY text cannot hold them.
+            string validChars = rtty ? CwMacroText.Allowed.Replace("[", "").Replace("]", "") : CwMacroText.Allowed;
 
             // Add validation for CW-valid characters only
             tb.PreviewTextInput += (s, e) =>
@@ -803,7 +805,7 @@ namespace HolyLogger
             // CLICK A MACRO TO PUT IT IN (his request, 2026-11-23: "I do not want to type"). It goes
             // into the macro box last used, at its cursor, over anything selected there.
             tb.GotFocus += (s, e) => { previewFrom = tb; refreshPreview(); };
-            var marks = BuildCwMacroLegend(token => InsertCwMacroToken(previewFrom ?? tb, token));
+            var marks = BuildCwMacroLegend(token => InsertCwMacroToken(previewFrom ?? tb, token), null, !rtty);
             Grid.SetRow(marks, 4);
             Grid.SetColumnSpan(marks, 3);
             grid.Children.Add(marks);
@@ -927,7 +929,8 @@ namespace HolyLogger
         // WHAT MAY BE PUT IN A MESSAGE, listed where the message is written. Both spellings of each
         // are shown: the single character, and the long form for a man who writes his messages the
         // way N1MM writes them.
-        internal static UIElement BuildCwMacroLegend(Action<string> insert = null, Func<IEnumerable<string>> setNames = null)
+        internal static UIElement BuildCwMacroLegend(Action<string> insert = null, Func<IEnumerable<string>> setNames = null,
+                                                     bool morseSigns = true)
         {
             var pairs = new[]
             {
@@ -943,6 +946,11 @@ namespace HolyLogger
                 new[] { "{GRIDSQUARE}",    "his DX Locator" },
                 new[] { "{NAME}",          "his Name" },
                 new[] { "{LASTCALL}",      "the last callsign logged" },
+                // The four joined signs, as N1MM writes them (his request, 2026-12-12). Not for RTTY.
+                new[] { "+",               "sends AR, end of message" },
+                new[] { "=",               "sends BT, a pause" },
+                new[] { "]",               "sends SK, end of contact" },
+                new[] { "[",               "sends AS, wait" },
                 new[] { "{LOG}",           "logs the QSO, like pressing Add" },
                 new[] { "{WIPE}",          "clears the form, like pressing Clear" },
                 // His request, 2026-12-01: the folder macro explained with the others.
@@ -950,6 +958,8 @@ namespace HolyLogger
                 // His request, 2026-12-04: starts a program on this computer (see MacroPrograms).
                 new[] { "{RUN:name}",           "starts a program, with shortcuts like {CALL} filled in" }
             };
+
+            if (!morseSigns) pairs = pairs.Where(p => p[0].Length > 1).ToArray();   // every other row is longer
 
             var grid = new Grid();
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
