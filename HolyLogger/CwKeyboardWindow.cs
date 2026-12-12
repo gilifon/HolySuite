@@ -4609,7 +4609,7 @@ namespace HolyLogger
             {
                 new[] { "*  or  {MYCALL}", "Your Station Callsign." },
                 new[] { "!  or  {CALL}",   "The DX Callsign." },
-                new[] { "#",               "The serial number you are sending. Needs contest mode." },
+                new[] { "#  or  {EXCHANGE#}", "The serial number you are sending. Needs contest mode." },
                 new[] { "$  or  {EXCH}",   "The rest of your sent exchange. Needs contest mode." },
                 new[] { "{ZONE}",          "Your CQ zone. Works with or without contest mode." },
                 new[] { "{SENTRST}",       "The RST you are sending." },

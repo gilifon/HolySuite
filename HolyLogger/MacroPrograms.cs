@@ -42,11 +42,11 @@ namespace HolyLogger
         // The shortcuts the arguments may hold - the long forms of what a macro text takes.
         internal static readonly string[] ArgumentShortcuts =
         {
-            "{MYCALL}", "{CALL}", "{EXCH}", "{ZONE}", "{SENTRST}", "{SENTRSTCUT}",
+            "{MYCALL}", "{CALL}", "{EXCHANGE#}", "{EXCH}", "{ZONE}", "{SENTRST}", "{SENTRSTCUT}",
             "{GRID}", "{GRIDSQUARE}", "{NAME}", "{LASTCALL}"
         };
 
-        private static readonly Regex ArgumentMark = new Regex(@"\{[A-Za-z]+\}");
+        private static readonly Regex ArgumentMark = new Regex(@"\{[A-Za-z]+#?\}");
 
         // -- THE MARKS IN A MACRO TEXT -----------------------------------------------------------
 

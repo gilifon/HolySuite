@@ -54,6 +54,7 @@ namespace HolyLogger
                 .Replace("{MYCALL}", MyCallForMacro())
                 .Replace("{CALL}", HisCallForMacro())
                 .Replace("{EXCH}", SentExchangeForMacro())
+                .Replace("{EXCHANGE#}", SentSerialForMacro())   // before the # below, which is inside it
                 .Replace("*", MyCallForMacro())
                 .Replace("!", HisCallForMacro())
                 .Replace("#", SentSerialForMacro())
@@ -80,7 +81,7 @@ namespace HolyLogger
         // in plain black. `expand` is ExpandCwMacros (the keyer holds it as a delegate), asked one shortcut
         // at a time, so this can never disagree with what is really sent.
         private static readonly System.Text.RegularExpressions.Regex CwMacroToken =
-            new System.Text.RegularExpressions.Regex(@"\{[A-Za-z]+(?::[^}]*)?\}|[*!#$]");
+            new System.Text.RegularExpressions.Regex(@"\{[A-Za-z]+#?(?::[^}]*)?\}|[*!#$]");
 
         private static readonly Brush SentTextBrush = MakeSentTextBrush();
 
@@ -255,6 +256,7 @@ namespace HolyLogger
                 .Replace("{MYCALL}", mine)
                 .Replace("{CALL}", his)
                 .Replace("{EXCH}", exchange)
+                .Replace("{EXCHANGE#}", serial)
                 .Replace("{ZONE}", zone)
                 .Replace("{SENTRSTCUT}", rst.StartsWith("[") ? rst : CwMacroMarks.CutNumbers(rst))
                 .Replace("{SENTRST}", rst)
@@ -383,7 +385,7 @@ namespace HolyLogger
             if (CwMacroMarks.UsesCwMacro(text, "!", "{CALL}") && HisCallForMacro().Length == 0)
                 return "there is no callsign in the entry form";
 
-            if (CwMacroMarks.UsesCwMacro(text, "#") && SentSerialForMacro().Length == 0)
+            if (CwMacroMarks.UsesCwMacro(text, "#", "{EXCHANGE#}") && SentSerialForMacro().Length == 0)
                 return "there is no serial number to send - turn contest mode on";
 
             if (CwMacroMarks.UsesCwMacro(text, "$", "{EXCH}") && SentExchangeForMacro().Length == 0)

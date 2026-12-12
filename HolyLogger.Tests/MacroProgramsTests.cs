@@ -26,7 +26,8 @@ namespace HolyLogger.Tests
             var values = new Dictionary<string, string>
             {
                 { "{CALL}", "4X/OK1DL" }, { "{GRID}", "KM72" }, { "{GRIDSQUARE}", "JN79" },
-                { "{SENTRST}", "599" }, { "{SENTRSTCUT}", "5NN" }, { "{NAME}", "Jan Novak" }
+                { "{SENTRST}", "599" }, { "{SENTRSTCUT}", "5NN" }, { "{NAME}", "Jan Novak" },
+                { "{EXCHANGE#}", "001" }
             };
             Func<string, string> value = s => values.ContainsKey(s) ? values[s] : "";
 
@@ -35,6 +36,7 @@ namespace HolyLogger.Tests
             Check.Equal("599 5NN", MacroPrograms.FillArguments("{SENTRST} {SENTRSTCUT}", value));
             Check.Equal("/call=4X/OK1DL", MacroPrograms.FillArguments("/call={call}", value), "small letters work");
             Check.Equal("\"Jan Novak\"", MacroPrograms.FillArguments("\"{NAME}\"", value));
+            Check.Equal("-n 001 #", MacroPrograms.FillArguments("-n {exchange#} #", value), "the serial number, by its long name only");
             Check.Equal("* ! # $ {OTHER}", MacroPrograms.FillArguments("* ! # $ {OTHER}", value), "short signs and unknown marks stay");
             Check.Equal("", MacroPrograms.FillArguments(null, value));
 

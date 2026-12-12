@@ -69,7 +69,7 @@ namespace HolyLogger
         //
         //   *  {MYCALL}    your own callsign
         //   !  {CALL}      the callsign in the entry form
-        //   #              the serial number you are sending for this QSO
+        //   #  {EXCHANGE#} the serial number you are sending for this QSO
         //   $  {EXCH}      the rest of your sent exchange
         //   {ZONE}         your own CQ zone
         //   {SENTRST}      the RST you are sending
@@ -80,7 +80,8 @@ namespace HolyLogger
         //
         // Both spellings of each, because N1MM's own list gives some of them only one way round:
         // * and {MYCALL} are both N1MM's, ! and # are N1MM's with no long form, and {EXCH} is
-        // N1MM's with no short form. The $ is ours, so a man need not type {EXCH} in full.
+        // N1MM's with no short form. The $ is ours, so a man need not type {EXCH} in full, and so is
+        // {EXCHANGE#} (his request, 2026-12-12: a lone # is easy to miss).
         //
         // {LOG} IS N1MM'S TOO - "Logs the current contact. Same as the Log It button in the Entry
         // Window" - and it does here what it does there. It keys NOTHING: it is taken out of the

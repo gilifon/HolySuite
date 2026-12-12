@@ -931,14 +931,14 @@ namespace HolyLogger
         {
             var pairs = new[]
             {
-                // # first (his request, 2026-12-01): the lone key on top, then the three "x or {Y}" rows together.
-                new[] { "#",               "the serial number  (contest mode)" },
+                // # first (his request, 2026-12-01).
+                new[] { "#  or  {EXCHANGE#}", "the serial number  (contest mode)" },
                 new[] { "*  or  {MYCALL}", "your Station Callsign" },
                 new[] { "!  or  {CALL}",   "the DX Callsign" },
                 new[] { "$  or  {EXCH}",   "the rest of your sent exchange  (contest mode)" },
                 new[] { "{ZONE}",          "your CQ zone" },
                 new[] { "{SENTRST}",       "the RST you are sending" },
-                new[] { "{SENTRSTCUT}",    "the same, with 9 sent as N  (599 = 5NN)" },
+                new[] { "{SENTRSTCUT}",    "the same, 9 sent as N  (5NN)" },
                 new[] { "{GRID}",          "your My Locator" },
                 new[] { "{GRIDSQUARE}",    "his DX Locator" },
                 new[] { "{NAME}",          "his Name" },
