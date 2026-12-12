@@ -87,6 +87,20 @@ namespace HolyLogger
         // somebody else's real call. Stays blue when QRZ says no, and when it cannot be asked.
         internal static readonly Brush RegisteredPatch = Frozen(Color.FromRgb(0x1E, 0x8E, 0x3E));
 
+        // YELLOW IS GREEN PLUS LoTW (his request, 2026-12-12): QRZ.com knows the callsign AND it is on
+        // ARRL's list of LoTW users - the same yellow the cluster and the log use for them. The list is
+        // in memory (LotwUserService), so nothing is asked over the internet. Black ink: white cannot be
+        // read on this yellow. Everything green does, yellow does too: said aloud, QRZ card, double-click.
+        internal static readonly Brush LotwPatch = Frozen(Color.FromRgb(0xFF, 0xF1, 0x76));
+        internal static readonly Brush LotwInk = Brushes.Black;
+
+        /// <summary>What a callsign confirmed by QRZ.com says when the mouse rests on it.</summary>
+        internal static string ConfirmedTip(string call, bool lotw)
+        {
+            return call + (lotw ? " is registered on QRZ.com and uses LoTW." : " is registered on QRZ.com.")
+                 + "\nDouble-click to put it in the DX Callsign box.";
+        }
+
         // ORANGE IS HIS OWN CALLSIGN (his request, 2026-12-05): the callsign in the Station Callsign box, and
         // its /P and /M forms. He sees at once that somebody is calling him, and where his own call went out
         // in what he sent. Black on orange, and never an offer: no double-click, no QRZ check - a man does
@@ -867,8 +881,10 @@ namespace HolyLogger
                 QrzResult result = await QrzLookup.CheckAsync(call);
                 if (result.Answer != QrzAnswer.Registered) return;
 
-                word.Background = RegisteredPatch;
-                word.ToolTip = call + " is registered on QRZ.com.\nDouble-click to put it in the DX Callsign box.";
+                bool lotw = LotwUserService.IsLotwUser(call);
+                word.Background = lotw ? LotwPatch : RegisteredPatch;
+                if (lotw) word.Foreground = LotwInk;
+                word.ToolTip = ConfirmedTip(call, lotw);
                 // Aloud too, if he ticked the box in Options - from the text he is looking at only.
                 if (_box.IsVisible) VoiceAlerts.SayCallsign(call, over);
             }
@@ -918,10 +934,11 @@ namespace HolyLogger
             catch (Exception swallowed) { Log.Swallow(swallowed); }
         }
 
-        // The callsign of a word QRZ.com has confirmed (the green patch), or null for any other word.
+        // The callsign of a word QRZ.com has confirmed (the green or yellow patch), or null for any other word.
         internal static string GreenCallsignOf(Run run)
         {
-            if (run == null || run.Tag == null || !ReferenceEquals(run.Background, RegisteredPatch)) return null;
+            if (run == null || run.Tag == null) return null;
+            if (!ReferenceEquals(run.Background, RegisteredPatch) && !ReferenceEquals(run.Background, LotwPatch)) return null;
             string call = run.Tag.ToString().Trim().ToUpperInvariant();
             return call.Length == 0 ? null : call;
         }

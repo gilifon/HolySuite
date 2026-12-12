@@ -951,7 +951,7 @@ namespace HolyLogger
             return _paragraph;
         }
 
-        // Asks QRZ.com in the background; green if it knows the call (and the word still shows that call).
+        // Asks QRZ.com in the background; green if it knows the call, yellow if it is also an LoTW user (and the word still shows that call).
         //
         // SAID ALOUD AT THE MOMENT IT TURNS GREEN (his word, 2026-12-10: "big delay !!!"). It was tried the other
         // way the same day - speak only once the network had read the word and nothing could change it - because
@@ -967,11 +967,14 @@ namespace HolyLogger
                 QrzResult result = await QrzLookup.CheckAsync(call);
                 if (result.Answer != QrzAnswer.Registered) return;
                 bool green = false;
+                bool lotw = LotwUserService.IsLotwUser(call);
                 foreach (Run r in runs)
                 {
                     if (r.Tag == null || r.Tag.ToString() != call) continue;
-                    r.Background = CwDecodedText.RegisteredPatch;
-                    r.ToolTip = call + " is registered on QRZ.com.\nDouble-click to put it in the DX Callsign box.";
+                    r.Background = lotw ? CwDecodedText.LotwPatch : CwDecodedText.RegisteredPatch;
+                    // A letter the decoder is not sure of stays paler than the rest, in an ink made for yellow.
+                    if (lotw) r.Foreground = ReferenceEquals(r.Foreground, DoubtOnPatch) ? DoubtOnOwn : CwDecodedText.LotwInk;
+                    r.ToolTip = CwDecodedText.ConfirmedTip(call, lotw);
                     if (r.Parent != null) green = true;
                 }
                 if (green && _box.IsVisible) VoiceAlerts.SayCallsign(call, over);
