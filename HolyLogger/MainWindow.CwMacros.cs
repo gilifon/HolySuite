@@ -150,7 +150,7 @@ namespace HolyLogger
             PutCursorInDxCallsign();
         }
 
-        // AFTER ANY MACRO THE CURSOR IS IN THE DX CALLSIGN BOX (his request, 2026-12-11), to the right
+        // AFTER ANY MACRO - AND ANY SSB VOICE MESSAGE - THE CURSOR IS IN THE DX CALLSIGN BOX (his request, 2026-12-11), to the right
         // of whatever is written there - the next thing he types is a callsign. From the main window
         // and from the keyer alike (CwKeyboardWindow.MacroPressed). It used to stay wherever the press
         // left it: on the Msg button after a click, in the keyer's row after a keyer button.

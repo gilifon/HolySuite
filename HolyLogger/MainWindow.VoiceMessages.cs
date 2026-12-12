@@ -105,6 +105,7 @@ namespace HolyLogger
 
                 if (currentMessageNumber.Value == messageNumber)
                 {
+                    PutCursorInDxCallsign();
                     return;
                 }
             }
@@ -139,6 +140,7 @@ namespace HolyLogger
             activeVoiceMessageNumber = null;
             pendingVoiceMessageDeadlineUtc = DateTime.UtcNow.AddSeconds(30);
             WatchMessageEnd();
+            PutCursorInDxCallsign();   // as after a CW macro (his request, 2026-12-12)
         }
 
         // ── WHY THAT BUTTON DID NOTHING ─────────────────────────────────────────────────────────

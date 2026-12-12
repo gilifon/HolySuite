@@ -210,7 +210,7 @@ namespace HolyLogger
                 int was = _pcMsgNumber;
                 Log.Warn(VoiceMsgTag + "Msg " + n + " pressed while Msg " + was + " is going out - stopping Msg " + was);
                 StopPcMessage();
-                if (was == n) return;
+                if (was == n) { PutCursorInDxCallsign(); return; }
             }
 
             if (!AudioMessages.HasRecording(n))
@@ -244,6 +244,8 @@ namespace HolyLogger
                      + (samples != null ? samples.Length : 0) + " samples at " + rate + " Hz = "
                      + (rate > 0 && samples != null ? (samples.Length / (double)rate).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) : "?") + " s");
             SendClipOnAir(samples, rate, n, "Voice Message");
+            // Going out: the cursor to the DX Callsign box, as after a CW macro (his request, 2026-12-12).
+            if (_pcMsgNumber == n) PutCursorInDxCallsign();
         }
 
         // Is the sound card that goes to the radio chosen and plugged in? Shared by the Msg buttons and
