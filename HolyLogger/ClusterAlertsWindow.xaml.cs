@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
+using System.Globalization;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
@@ -99,6 +100,9 @@ namespace HolyLogger
         {
             if (_main != null)
             {
+                foreach (var entity in _main.GetClusterAlertEntities())
+                    Add(AlertCall.ForEntity(entity.Key, NameOfEntity(entity.Key), NameOfMode(entity.Value)));
+
                 var modes = _main.GetClusterAlertCallModes();
                 foreach (string call in _main.GetClusterAlertCallsigns())
                 {
@@ -133,10 +137,161 @@ namespace HolyLogger
         private void CertificateWatch_Changed()
             => Dispatcher.BeginInvoke(new Action(LoadCertificateRows));
 
-        // A certificate line is not typed in.
+        // ── Alert on Entity: the list to pick from ────────────────────────
+        // Built the first time it is needed: some 340 entities and a flag apiece. Deleted entities are
+        // left out, since nobody can be spotted from one.
+        private System.Windows.Data.ListCollectionView _entityView;
+        private string _entityFilter = string.Empty;
+        private bool _entityBoxBusy;
+
+        private void EnsureEntityList()
+        {
+            if (_entityView != null) return;
+            try
+            {
+                var items = DXCCManager.CountryLookup.Shared.AllEntities()
+                    .Where(e => e.Code > 0 && !e.Deleted && !string.IsNullOrWhiteSpace(e.Name))
+                    .Select(e => new SearchCountryItem(e.Name.Trim()))
+                    .Where(i => i.Code > 0)
+                    .ToList();
+                if (items.Count == 0) return;   // no entity database yet
+
+                _entityView = new System.Windows.Data.ListCollectionView(items)
+                {
+                    Filter = o => EntityRank(o) >= 0,
+                    CustomSort = Comparer<object>.Create((a, b) =>
+                    {
+                        int byRank = EntityRank(a).CompareTo(EntityRank(b));
+                        return byRank != 0 ? byRank
+                             : string.Compare(((SearchCountryItem)a).Name, ((SearchCountryItem)b).Name,
+                                              StringComparison.OrdinalIgnoreCase);
+                    })
+                };
+                CB_Entity.ItemsSource = _entityView;
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+        }
+
+        private int EntityRank(object o)
+        {
+            var item = (SearchCountryItem)o;
+            return AlertEntities.Rank(_entityFilter, item.Code, item.Name);
+        }
+
+        // The entity standing in the box, or null. Text typed over a picked one no longer counts as it.
+        private SearchCountryItem PickedEntity()
+        {
+            var item = CB_Entity.SelectedItem as SearchCountryItem;
+            return item != null && CB_Entity.Text == item.ToString() ? item : null;
+        }
+
+        private void CbEntity_DropDownOpened(object sender, EventArgs e) => EnsureEntityList();
+
+        private void CbEntity_TextChanged(object sender, TextChangedEventArgs e)
+        {
+            // Walking the list with the arrows writes each entity into the box; that is not typing.
+            if (_entityBoxBusy || PickedEntity() != null) return;
+            EnsureEntityList();
+            if (_entityView == null) return;
+
+            _entityBoxBusy = true;
+            try
+            {
+                var box = CB_Entity.Template.FindName("PART_EditableTextBox", CB_Entity) as TextBox;
+                string typed = CB_Entity.Text ?? string.Empty;
+                int caret = box == null ? 0 : box.CaretIndex;
+
+                _entityFilter = typed;
+                _entityView.Refresh();
+                CB_Entity.IsDropDownOpen = typed.Trim().Length > 0 && !_entityView.IsEmpty;
+
+                // Opening the list selects the whole text, and losing the picked entity empties it.
+                // Either would swallow the next letter, so the text and the caret are put back.
+                if (CB_Entity.Text != typed) CB_Entity.Text = typed;
+                if (box != null) box.Select(Math.Min(caret, typed.Length), 0);
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+            finally { _entityBoxBusy = false; }
+        }
+
+        private void CbEntity_PreviewKeyDown(object sender, KeyEventArgs e)
+        {
+            if (e.Key == Key.Escape)
+            {
+                ClearEntityBox();
+                e.Handled = true;
+            }
+            else if (e.Key == Key.Enter)
+            {
+                // The entity picked with the arrows, or else the best answer to what was typed.
+                var item = PickedEntity();
+                if (item == null && _entityView != null && (CB_Entity.Text ?? string.Empty).Trim().Length > 0)
+                    item = _entityView.Cast<SearchCountryItem>().FirstOrDefault();
+                if (item != null) AddEntity(item);
+                e.Handled = true;
+            }
+        }
+
+        // A click on an entity closes the list with that entity in the box.
+        private void CbEntity_DropDownClosed(object sender, EventArgs e)
+        {
+            if (_entityBoxBusy) return;
+            var item = PickedEntity();
+            if (item != null) AddEntity(item);
+        }
+
+        private void ClearEntityBox()
+        {
+            bool was = _entityBoxBusy;
+            _entityBoxBusy = true;
+            try
+            {
+                CB_Entity.IsDropDownOpen = false;
+                CB_Entity.SelectedItem = null;
+                CB_Entity.Text = string.Empty;
+                _entityFilter = string.Empty;
+                if (_entityView != null) _entityView.Refresh();
+            }
+            finally { _entityBoxBusy = was; }
+        }
+
+        // The entity becomes a line above the callsigns. One already there is only shown.
+        private void AddEntity(SearchCountryItem item)
+        {
+            ClearEntityBox();
+            try
+            {
+                GRD_Calls.CommitEdit(DataGridEditingUnit.Row, true);
+                var row = _calls.FirstOrDefault(r => r.EntityCode == item.Code);
+                if (row == null)
+                {
+                    row = AlertCall.ForEntity(item.Code, item.Name, MainWindow.ClusterAlertAnyMode);
+                    row.PropertyChanged += Row_PropertyChanged;
+                    _calls.Insert(_calls.Count(r => r.IsFixed), row);   // CollectionChanged saves it
+                }
+                GRD_Calls.SelectedItem = row;
+                GRD_Calls.ScrollIntoView(row);
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+        }
+
+        private static string NameOfEntity(int code)
+        {
+            foreach (var e in DXCCManager.CountryLookup.Shared.AllEntities())
+                if (e.Code == code) return e.Name;
+            return string.Empty;
+        }
+
+        // A certificate or entity line is not typed in.
         private void Calls_BeginningEdit(object sender, DataGridBeginningEditEventArgs e)
         {
-            if (e.Row != null && e.Row.Item is AlertCall row && row.IsCertificate) e.Cancel = true;
+            var row = e.Row == null ? null : e.Row.Item as AlertCall;
+            if (row == null) return;
+            if (row.IsFixed) { e.Cancel = true; return; }
+            // The line being written in is the picked line, however he came to it, so what Remove
+            // takes and what is painted are always the same line.
+            row.IsBeingWritten = IsBlank(row);
+            if (GRD_Calls.SelectedItem != row) GRD_Calls.SelectedItem = row;
         }
 
         // The stored mode is upper case; the box offers the words as they are written in it.
@@ -162,7 +317,7 @@ namespace HolyLogger
 
         private static bool IsBlank(AlertCall row)
         {
-            return row == null || (!row.IsCertificate && (row.Call ?? string.Empty).Trim().Length == 0);
+            return row == null || (!row.IsFixed && (row.Call ?? string.Empty).Trim().Length == 0);
         }
 
         // ONE EMPTY LINE, NEVER TWO. Typing opens a fresh line below; rubbing the callsign out again has
@@ -286,7 +441,7 @@ namespace HolyLogger
                 e.Handled = true;
                 return;
             }
-            MNU_Remove.Header = "Remove " + (_rightClicked.IsCertificate ? _rightClicked.Country : (_rightClicked.Call ?? string.Empty).Trim());
+            MNU_Remove.Header = "Remove " + (_rightClicked.IsFixed ? _rightClicked.Country : (_rightClicked.Call ?? string.Empty).Trim());
         }
 
         private static DataGridCell FindParentCell(DependencyObject from)
@@ -311,6 +466,7 @@ namespace HolyLogger
             // The selection is left where it is: nothing colours it now (see the grid's CellStyle),
             // and Remove needs a line to act on.
             var edited = e.Row == null ? null : e.Row.Item as AlertCall;
+            if (edited != null) edited.IsBeingWritten = false;
             Dispatcher.BeginInvoke(new Action(() => { SaveList(); CheckTypedCallsign(edited); }),
                                    System.Windows.Threading.DispatcherPriority.Background);
         }
@@ -324,7 +480,7 @@ namespace HolyLogger
         // is kept exactly as typed. The program is not the authority on callsigns; he is.
         private void CheckTypedCallsign(AlertCall row)
         {
-            if (row == null) return;
+            if (row == null || row.IsFixed) return;
 
             string call = (row.Call ?? string.Empty).Trim();
             if (call.Length == 0) return;               // an empty line is simply dropped when saved
@@ -357,7 +513,7 @@ namespace HolyLogger
             var odd = new List<AlertCall>();
             foreach (var row in _calls)
             {
-                if (row == null || row.IsCertificate) continue;
+                if (row == null || row.IsFixed) continue;
                 string call = (row.Call ?? string.Empty).Trim();
                 if (call.Length == 0) continue;
                 if (_keptAsTyped.Contains(call)) continue;
@@ -403,15 +559,16 @@ namespace HolyLogger
         // REMOVE TAKES THE LINE THE OPERATOR IS IN. It used to ask only for the SELECTED row, and a
         // line being typed into is not necessarily selected - so pressing Remove with the cursor sitting
         // in a callsign did nothing at all, which reads as a broken button. The line being edited is
-        // closed first (its text would otherwise be written back after the row had gone), and the
-        // current line is used when nothing is selected.
+        // closed first (its text would otherwise be written back after the row had gone).
+        // ONLY THE PICKED LINE, the one that is painted (user, 2026-12-13): after a line was removed
+        // the grid moves on to another by itself, and a second press took that one too, unannounced.
         private void BtnRemove_Click(object sender, RoutedEventArgs e)
         {
             try { GRD_Calls.CommitEdit(DataGridEditingUnit.Row, true); }
             catch (Exception swallowed) { Log.Swallow(swallowed); }
 
-            var row = (GRD_Calls.SelectedItem as AlertCall) ?? (GRD_Calls.CurrentItem as AlertCall);
-            if (row != null) _calls.Remove(row);   // CollectionChanged saves, and puts a blank line back
+            var row = GRD_Calls.SelectedItem as AlertCall;
+            if (row != null && !IsBlank(row)) _calls.Remove(row);   // CollectionChanged saves, and puts a blank line back
         }
 
         private void BtnClose_Click(object sender, RoutedEventArgs e) => Close();
@@ -532,7 +689,7 @@ namespace HolyLogger
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var row in _calls)
             {
-                if (row == null || row.IsCertificate) continue;   // kept by CertificateWatch, not here
+                if (row == null || row.IsFixed) continue;   // certificates: CertificateWatch; entities: below
                 string call = (row.Call ?? string.Empty).Trim();
                 if (call.Length == 0) continue;
                 if (!seen.Add(call)) continue;
@@ -543,6 +700,9 @@ namespace HolyLogger
                     modes[call] = mode;
             }
             _main.SetClusterAlertCallsigns(list, modes);
+            _main.SetClusterAlertEntities(_calls.Where(r => r != null && r.IsEntity)
+                .Select(r => new KeyValuePair<int, string>(r.EntityCode,
+                    string.Equals(r.Mode, MainWindow.ClusterAlertAnyMode, StringComparison.OrdinalIgnoreCase) ? null : r.Mode)));
         }
 
         // One row of the grid. The setter does the tidying (trim + upper) so a callsign typed in
@@ -559,6 +719,30 @@ namespace HolyLogger
 
             public static AlertCall ForCertificate(string id, string name)
                 => new AlertCall { CertId = id, _call = "Certificate", _country = name ?? id };
+
+            // AN ENTITY LINE: "Entity 336" where a callsign goes, then its flag, its name and a mode.
+            public int EntityCode { get; private set; }
+            public bool IsEntity => EntityCode > 0;
+            public bool IsFixed => IsCertificate || IsEntity;   // picked, not typed
+
+            // Painted when picked: every line but the empty one and a new callsign being written.
+            private bool _isBeingWritten;
+            public bool IsBeingWritten
+            {
+                get { return _isBeingWritten; }
+                set { if (_isBeingWritten == value) return; _isBeingWritten = value; Raise("CanBePainted"); }
+            }
+            public bool CanBePainted => !IsBlank(this) && !_isBeingWritten;
+
+            public static AlertCall ForEntity(int code, string name, string mode)
+                => new AlertCall
+                {
+                    EntityCode = code,
+                    _call = "Entity " + code,
+                    _country = name ?? string.Empty,
+                    _flagPath = MainWindow.FlagPathFromCountryName(name),
+                    _mode = mode
+                };
 
             // THE MODE THIS CALLSIGN IS WANTED ON. "Any" - how every line starts, and how the watch list
             // behaved before the column existed - alerts whatever it is spotted on. One mode alerts on
@@ -589,6 +773,7 @@ namespace HolyLogger
                     _call = v;
                     LookUpCountry();
                     Raise("Call");
+                    Raise("CanBePainted");
                 }
             }
 
@@ -679,6 +864,71 @@ namespace HolyLogger
 
             return left >= vsLeft - 10 && top >= vsTop - 10 &&
                    left <= vsRight - 100 && top <= vsBottom - 60;
+        }
+    }
+
+    // ALERT ON ENTITY (user, 2026-12-13): the entities on the Alerts list, kept by their ARRL number -
+    // the number is the identity, a name can be spelled two ways. Stored as one comma-separated line,
+    // "336,291=CW": Israel on any mode, the United States on CW only.
+    internal static class AlertEntities
+    {
+        // Entity number -> the mode it is wanted on, or null for any mode.
+        internal static Dictionary<int, string> Parse(string stored)
+        {
+            var map = new Dictionary<int, string>();
+            foreach (string part in (stored ?? string.Empty).Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                int eq = part.IndexOf('=');
+                string number = (eq < 0 ? part : part.Substring(0, eq)).Trim();
+                string mode = eq < 0 ? string.Empty : part.Substring(eq + 1).Trim().ToUpperInvariant();
+                int code;
+                if (!int.TryParse(number, NumberStyles.None, CultureInfo.InvariantCulture, out code) || code <= 0) continue;
+                if (map.ContainsKey(code)) continue;
+                map[code] = mode.Length == 0 ? null : mode;
+            }
+            return map;
+        }
+
+        internal static string Format(IEnumerable<KeyValuePair<int, string>> entities)
+        {
+            return string.Join(",", entities.Select(e =>
+                e.Key.ToString(CultureInfo.InvariantCulture)
+                + (string.IsNullOrWhiteSpace(e.Value) ? string.Empty : "=" + e.Value.Trim().ToUpperInvariant())));
+        }
+
+        internal static bool IsAlert(IDictionary<int, string> entities, int code, string mode)
+        {
+            string wanted;
+            if (code <= 0 || !entities.TryGetValue(code, out wanted)) return false;
+            return string.IsNullOrEmpty(wanted)
+                || string.Equals(wanted, (mode ?? string.Empty).Trim(), StringComparison.OrdinalIgnoreCase);
+        }
+
+        // HOW WELL AN ENTITY ANSWERS WHAT IS TYPED: 0 is best, -1 is not at all. Digits are matched
+        // against the number, letters against the name. Any WORD of the name may begin with what is
+        // typed, not only the first, because the list says "Fed. Rep. of Germany" and a man types
+        // "Germany"; the names that begin with it come first.
+        internal static int Rank(string typed, int code, string name)
+        {
+            string t = (typed ?? string.Empty).Trim();
+            if (t.Length == 0) return 0;
+
+            int wantedCode; string wantedName;
+            SearchWindow.ReadCountryText(t, out wantedCode, out wantedName);
+            if (wantedCode > 0)
+            {
+                if (code == wantedCode) return 0;
+                if (wantedName.Length > 0) return -1;   // "336  Israel": one entity, already picked
+                return code.ToString(CultureInfo.InvariantCulture)
+                           .StartsWith(wantedCode.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal) ? 1 : -1;
+            }
+
+            string n = name ?? string.Empty;
+            if (n.StartsWith(t, StringComparison.OrdinalIgnoreCase)) return 0;
+            for (int at = n.IndexOf(t, StringComparison.OrdinalIgnoreCase); at >= 0;
+                 at = at + 1 < n.Length ? n.IndexOf(t, at + 1, StringComparison.OrdinalIgnoreCase) : -1)
+                if (at > 0 && !char.IsLetterOrDigit(n[at - 1])) return 1;
+            return -1;
         }
     }
 }

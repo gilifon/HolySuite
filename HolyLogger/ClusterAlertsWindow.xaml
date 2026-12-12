@@ -1,7 +1,7 @@
 ﻿<Window x:Class="HolyLogger.ClusterAlertsWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Alerts" Width="560" Height="775" MinWidth="470" MinHeight="625"
+        Title="Alerts" Width="560" Height="815" MinWidth="470" MinHeight="665"
         WindowStartupLocation="Manual" ShowInTaskbar="False" ResizeMode="CanResize"
         Icon="Images/crown.png"
         Background="{DynamicResource WindowBg}"
@@ -12,18 +12,85 @@
     <Grid Margin="16">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
-            <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
         <TextBlock Grid.Row="0" FontSize="16" TextWrapping="Wrap" Margin="0,0,0,10">
-            <Run Text="Type a callsign on the empty line at the bottom. When one of these is spotted you hear the alert sound and the spot is framed in purple. If it is on a band you are not showing, it is pinned at the top of the spots table. Leave Mode on Any, or pick one mode to be told about that callsign on that mode only. Green lines are certificates you turned on in Log Statistics."/>
+            <Run Text="Type a callsign on the empty line at the bottom, or pick an entity. When one of these is spotted you hear the alert sound and the spot is framed in purple. If it is on a band you are not showing, it is pinned at the top of the spots table. Leave Mode on Any, or pick one mode to be told about that line on that mode only. Green lines are certificates you turned on in Log Statistics."/>
         </TextBlock>
 
-        <DataGrid Grid.Row="1" x:Name="GRD_Calls"
+        <!-- DXPEDITIONS (user, 2026-12-05): the spot feed marks them itself, so no list has to be kept
+             here. Ticked, every DXpedition spot is treated like a watched callsign. The yellow frame
+             round a DXpedition callsign in the table is NOT this tick - that is always shown.
+             It stands between the text and the table (user, 2026-12-13). -->
+        <CheckBox Grid.Row="1" x:Name="CHK_Dxpedition" FontSize="16" Margin="2,0,0,10"
+                  Content="Alert on DXpedition spot"
+                  ToolTip="DXpedition callsigns are framed in yellow in the spots table either way."
+                  Checked="ChkDxpedition_Changed" Unchecked="ChkDxpedition_Changed"/>
+
+        <!-- ALERT ON ENTITY (user, 2026-12-13): number, flag and name, the same row the Country box in
+             the main window draws. Digits find the number, letters find the name. What is picked
+             becomes a line in the table below, with its own Mode, and the box is empty again for the
+             next one.
+             Enter and Escape are caught here, on the panel: an editable ComboBox takes them for itself
+             before its own PreviewKeyDown handler is asked. -->
+        <DockPanel Grid.Row="2" Margin="2,0,0,10" PreviewKeyDown="CbEntity_PreviewKeyDown">
+            <TextBlock DockPanel.Dock="Left" Text="Alert on Entity" FontSize="16" VerticalAlignment="Center" Margin="0,0,10,0"/>
+            <Grid>
+                <ComboBox x:Name="CB_Entity" FontSize="16" Height="30" VerticalContentAlignment="Center"
+                          IsEditable="True" StaysOpenOnEdit="True" IsTextSearchEnabled="False" MaxDropDownHeight="320"
+                          IsSynchronizedWithCurrentItem="False"
+                          ToolTip="Type an entity number or name. 336 finds Israel."
+                          TextBoxBase.TextChanged="CbEntity_TextChanged"
+                          DropDownOpened="CbEntity_DropDownOpened" DropDownClosed="CbEntity_DropDownClosed">
+                    <ComboBox.ItemContainerStyle>
+                        <Style TargetType="ComboBoxItem" BasedOn="{StaticResource {x:Type ComboBoxItem}}">
+                            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                        </Style>
+                    </ComboBox.ItemContainerStyle>
+                    <ComboBox.ItemTemplate>
+                        <DataTemplate>
+                            <Grid VerticalAlignment="Center">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="40"/>
+                                    <ColumnDefinition Width="32"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="{Binding CodeText}" VerticalAlignment="Center" TextAlignment="Right"
+                                           Margin="0,0,8,0" FontWeight="SemiBold" Foreground="{DynamicResource MutedTextBrush}"/>
+                                <Image Grid.Column="1" Source="{Binding FlagImage}" Width="24" Height="16"
+                                       HorizontalAlignment="Left" VerticalAlignment="Center"
+                                       RenderOptions.BitmapScalingMode="HighQuality"/>
+                                <TextBlock Grid.Column="2" Text="{Binding Name}" VerticalAlignment="Center"
+                                           TextTrimming="CharacterEllipsis"/>
+                            </Grid>
+                        </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                </ComboBox>
+                <!-- What to do here, shown while the box is empty (his words, 2026-12-13). -->
+                <TextBlock Text="Type entity number or name" FontSize="16" Margin="8,0,30,0"
+                           VerticalAlignment="Center" IsHitTestVisible="False" TextTrimming="CharacterEllipsis"
+                           Foreground="{DynamicResource MutedTextBrush}">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock">
+                            <Setter Property="Visibility" Value="Collapsed"/>
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding Text, ElementName=CB_Entity}" Value="">
+                                    <Setter Property="Visibility" Value="Visible"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
+            </Grid>
+        </DockPanel>
+
+        <DataGrid Grid.Row="3" x:Name="GRD_Calls"
                   AutoGenerateColumns="False" HeadersVisibility="Column"
                   CanUserAddRows="False" CanUserDeleteRows="True" CanUserResizeRows="False"
                   CanUserSortColumns="False" CanUserReorderColumns="False"
@@ -79,16 +146,25 @@
                 </Style>
             </DataGrid.ColumnHeaderStyle>
 
-            <!-- NO TINT ON A LINE, EVER (user, 2026-09-03). Clicking a line here means "I am about to
-                 write in it", and the picked-line colour made writing a callsign look like choosing
-                 one. The line the operator last clicked is still the line Remove acts on - it simply
-                 does not colour itself to say so. -->
+            <!-- THE LINE REMOVE WILL TAKE IS PAINTED (user, 2026-12-13): Remove took a line and nothing
+                 had shown which one. The empty line, and a new callsign while it is being written, are
+                 not painted: there the colour made writing look like choosing (user, 2026-09-03). -->
             <DataGrid.CellStyle>
                 <Style TargetType="DataGridCell">
                     <Setter Property="Background" Value="Transparent"/>
                     <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
                     <Setter Property="BorderBrush" Value="Transparent"/>
                     <Setter Property="BorderThickness" Value="0"/>
+                    <Style.Triggers>
+                        <MultiDataTrigger>
+                            <MultiDataTrigger.Conditions>
+                                <Condition Binding="{Binding IsSelected, RelativeSource={RelativeSource Self}}" Value="True"/>
+                                <Condition Binding="{Binding CanBePainted}" Value="True"/>
+                            </MultiDataTrigger.Conditions>
+                            <Setter Property="Background" Value="{DynamicResource SelectionBg}"/>
+                            <Setter Property="Foreground" Value="{DynamicResource SelectionText}"/>
+                        </MultiDataTrigger>
+                    </Style.Triggers>
                 </Style>
             </DataGrid.CellStyle>
             <DataGrid.Columns>
@@ -109,6 +185,14 @@
                                 <DataTrigger Binding="{Binding IsCertificate}" Value="True">
                                     <Setter Property="Foreground" Value="#2E9E4F"/>
                                 </DataTrigger>
+                                <MultiDataTrigger>
+                                    <MultiDataTrigger.Conditions>
+                                        <Condition Binding="{Binding IsCertificate}" Value="True"/>
+                                        <Condition Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=DataGridCell}}" Value="True"/>
+                                    </MultiDataTrigger.Conditions>
+                                    <!-- White on the painted line, like the rest of it. -->
+                                    <Setter Property="Foreground" Value="{DynamicResource SelectionText}"/>
+                                </MultiDataTrigger>
                             </Style.Triggers>
                         </Style>
                     </DataGridTextColumn.ElementStyle>
@@ -158,6 +242,14 @@
                                     <Setter Property="Foreground" Value="#2E9E4F"/>
                                     <Setter Property="FontWeight" Value="Bold"/>
                                 </DataTrigger>
+                                <MultiDataTrigger>
+                                    <MultiDataTrigger.Conditions>
+                                        <Condition Binding="{Binding IsCertificate}" Value="True"/>
+                                        <Condition Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=DataGridCell}}" Value="True"/>
+                                    </MultiDataTrigger.Conditions>
+                                    <!-- White on the painted line, like the rest of it. -->
+                                    <Setter Property="Foreground" Value="{DynamicResource SelectionText}"/>
+                                </MultiDataTrigger>
                             </Style.Triggers>
                         </Style>
                     </DataGridTextColumn.ElementStyle>
@@ -193,7 +285,7 @@
              The header used to read "Mode alert", and a user read it as "only these modes" - a filter -
              and ticked SSB, which framed his whole table in purple (4X1ZQ, 2026-11-21). It now says
              what it does: EVERY spot in a ticked mode is an alert, from any station. -->
-        <GroupBox Grid.Row="2" Header="Alert on every spot in these modes" FontSize="16" Margin="0,12,0,0" Padding="6,4,6,6"
+        <GroupBox Grid.Row="4" Header="Alert on every spot in these modes" FontSize="16" Margin="0,12,0,0" Padding="6,4,6,6"
                   BorderBrush="#1565C0" Foreground="{DynamicResource TextBrush}">
             <UniformGrid x:Name="PNL_Modes" Rows="1"/>
         </GroupBox>
@@ -201,20 +293,12 @@
         <!-- BAND ALERT (user, 2026-12-09): the same idea for bands - EVERY spot on a ticked band is an
              alert. The cluster window's own bands, in its order, in two rows of seven so they stand
              under the seven mode boxes. Built in code (see BuildBandBoxes). -->
-        <GroupBox Grid.Row="3" Header="Alert on every spot in these bands" FontSize="16" Margin="0,12,0,0" Padding="6,4,6,6"
+        <GroupBox Grid.Row="5" Header="Alert on every spot in these bands" FontSize="16" Margin="0,12,0,0" Padding="6,4,6,6"
                   BorderBrush="#1565C0" Foreground="{DynamicResource TextBrush}">
             <UniformGrid x:Name="PNL_Bands" Rows="2"/>
         </GroupBox>
 
-        <!-- DXPEDITIONS (user, 2026-12-05): the spot feed marks them itself, so no list has to be kept
-             here. Ticked, every DXpedition spot is treated like a watched callsign. The yellow frame
-             round a DXpedition callsign in the table is NOT this tick - that is always shown. -->
-        <CheckBox Grid.Row="4" x:Name="CHK_Dxpedition" FontSize="16" Margin="2,12,0,0"
-                  Content="Alert on every DXpedition spot"
-                  ToolTip="DXpedition callsigns are framed in yellow in the spots table either way."
-                  Checked="ChkDxpedition_Changed" Unchecked="ChkDxpedition_Changed"/>
-
-        <StackPanel Grid.Row="5" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,14,0,0">
+        <StackPanel Grid.Row="6" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,14,0,0">
             <Button x:Name="BTN_Remove" Content="Remove" Padding="22,6" FontSize="16" Click="BtnRemove_Click"
                     ToolTip="Take the selected callsign off the list (the Delete key does the same)"/>
             <Button x:Name="BTN_Close" Content="OK" Padding="28,6" FontSize="16" Margin="14,0,0,0" Click="BtnClose_Click"/>

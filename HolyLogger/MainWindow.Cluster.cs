@@ -176,6 +176,7 @@ namespace HolyLogger
         // when its band or mode is filtered out, because a watch that only works on the band you are
         // already showing is no watch at all.
         HashSet<string> _clusterAlertCalls = null;                 // identity bases, upper case; built on demand
+        Dictionary<int, string> _clusterAlertEntities = null;      // entity number -> mode (null: any); built on demand
         HashSet<string> _clusterAlertBands = null;                 // the band alert boxes ticked; built on demand
         HashSet<string> _clusterAlertModes = null;                 // the Mode alert boxes ticked; built on demand
         List<ClusterSpotViewItem> clusterHiddenAlertCandidates = null; // alert spots the table's filters leave out (all of them)

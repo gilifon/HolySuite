@@ -78,6 +78,21 @@ namespace HolyLogger
             public double? SpotterLat { get; set; }
             public double? SpotterLon { get; set; }
             public string Country { get; set; }
+            // The ARRL entity number, 0 when the callsign belongs to no entity.
+            public int DxccCode { get; set; }
+            // "Entity Alert: ..." when this spot's entity is on the Alerts list, else null. Shown when
+            // the entity name is pointed at (user, 2026-12-13).
+            private string _entityAlertTip;
+            public string EntityAlertTip
+            {
+                get => _entityAlertTip;
+                set
+                {
+                    if (_entityAlertTip == value) return;
+                    _entityAlertTip = value;
+                    PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(EntityAlertTip)));
+                }
+            }
             public string FlagPath { get; set; }
             // Both say so when they change, so a saved QSO repaints only its own station's rows and the
             // table can stay as it is (user, 2026-12-13).

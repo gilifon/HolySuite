@@ -384,6 +384,10 @@ namespace HolyLogger
                     var dxccInfo = CountryLookup.Shared.Resolve(dx.Trim());
                     string countryName = dxccInfo != null ? dxccInfo.Name : string.Empty;
                     string flagPath = GetFlagPathFromCountryName(countryName);
+                    // cty.dat alone gives a name without a number; the number is then found by the name.
+                    int dxccCode = dxccInfo == null || !dxccInfo.IsDxccEntity ? 0
+                                 : dxccInfo.DxccCode > 0 ? dxccInfo.DxccCode
+                                 : CountryLookup.Shared.EntityCodeForCountry(countryName);
                     var item = new ClusterSpotViewItem
                     {
                         UnixTime = unixTime,
@@ -404,6 +408,8 @@ namespace HolyLogger
                         SpotterLat = spotterLat,
                         SpotterLon = spotterLon,
                         Country = countryName,
+                        DxccCode = dxccCode,
+                        EntityAlertTip = ClusterEntityAlertText(countryName, dxccCode, mode),
                         FlagPath = flagPath,
                         IsInLog = !string.IsNullOrWhiteSpace(dx) && loggedDxCalls.Contains(dx.Trim()),
                         IsNewBandOrMode = IsSpotNewBandOrMode(dx, bandText, mode),
@@ -412,7 +418,7 @@ namespace HolyLogger
                         IsUnconfirmedCountry = IsUnconfirmedCountry(dx, workedCountries, confirmedEntities),
                         IsLotwUser = LotwUserService.IsLotwUser(dx),
                         IsDxpedition = isDxpedition,
-                        IsAlertCallsign = IsClusterAlertSpot(dx, mode, isDxpedition, bandText),
+                        IsAlertCallsign = IsClusterAlertSpot(dx, mode, isDxpedition, bandText, dxccCode),
                         NeededFor = CertificateWatch.NeededFor(dx, bandText, mode),
                         SpotKey = key
                     };

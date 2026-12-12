@@ -121,7 +121,7 @@ namespace HolyLogger
                 BorderThickness = new Thickness(0),
                 Padding = new Thickness(0),
                 Cursor = Cursors.Hand,
-                ToolTip = "Alerts: the callsigns and modes you are waiting for. A spot for one of them rings and is framed in purple.",
+                ToolTip = "Alerts: the callsigns, entities and modes you are waiting for. A spot for one of them rings and is framed in purple.",
                 Content = content
             };
             // Opt out of the app-wide themed Button style, whose padding would squeeze the icon — the
@@ -144,6 +144,7 @@ namespace HolyLogger
             // And the certificates watched (2026-12-08), listed in the same window.
             int count = GetClusterAlertCallSet().Count + GetClusterAlertModes().Count
                         + GetClusterAlertBands().Count
+                        + GetClusterAlertEntities().Count
                         + (ClusterAlertOnDxpeditions ? 1 : 0)
                         + CertificateWatch.Ticked(CertificateWatch.ActiveLogId()).Count;
             clusterAlertsCountText.Text = count.ToString(CultureInfo.InvariantCulture);
@@ -526,12 +527,48 @@ namespace HolyLogger
             return band.Length > 0 && set.Contains(band);
         }
 
-        // A watched callsign OR a ticked mode OR a ticked band. IsAlertCallsign carries them all, so
+        // ── Alerts: the entities ─────────────────────────────────────────────────────
+        // The entities picked under "Alert on Entity" (user, 2026-12-13). A spot from one of them is
+        // treated exactly like a spot for a watched callsign, worked before or not. See AlertEntities.
+        internal Dictionary<int, string> GetClusterAlertEntities()
+        {
+            // A local first, as in GetClusterAlertCallSet: spots are parsed on another thread.
+            var map = _clusterAlertEntities;
+            if (map == null)
+            {
+                map = AlertEntities.Parse(Properties.Settings.Default.ClusterAlertEntities);
+                _clusterAlertEntities = map;
+            }
+            return map;
+        }
+
+        internal void SetClusterAlertEntities(IEnumerable<KeyValuePair<int, string>> entities)
+        {
+            string line = AlertEntities.Format(entities ?? Enumerable.Empty<KeyValuePair<int, string>>());
+            if (line == (Properties.Settings.Default.ClusterAlertEntities ?? string.Empty)) return;
+            Properties.Settings.Default.ClusterAlertEntities = line;
+            try { Properties.Settings.Default.Save(); } catch (System.Exception swallowed) { Log.Swallow(swallowed); }
+
+            _clusterAlertEntities = null;   // rebuilt on the next match
+            RemarkClusterAlertSpots();
+            UpdateClusterAlertsCount();     // the number on the bell counts the entities too
+        }
+
+        // What to say about a spot whose entity is on the list; null when it is not.
+        private string ClusterEntityAlertText(string entityName, int dxccCode, string mode)
+        {
+            var entities = GetClusterAlertEntities();
+            if (!AlertEntities.IsAlert(entities, dxccCode, mode)) return null;
+            return "Entity Alert: " + entityName + " is on your Alerts list"
+                   + (string.IsNullOrEmpty(entities[dxccCode]) ? "." : " for " + entities[dxccCode] + ".");
+        }
+
+        // A watched callsign OR a ticked mode OR a ticked band OR a picked entity. IsAlertCallsign carries them all, so
         // everything that frames, pins and rings for a watched callsign does the same for these.
         //
         // A watched callsign asking for one mode counts on that mode only; on any other it is an
         // ordinary spot the table's own filters deal with, exactly as if it had never been watched.
-        private bool IsClusterAlertSpot(string callsign, string mode, bool isDxpedition, string bandText)
+        private bool IsClusterAlertSpot(string callsign, string mode, bool isDxpedition, string bandText, int dxccCode)
         {
             if (isDxpedition && ClusterAlertOnDxpeditions) return true;
 
@@ -543,7 +580,8 @@ namespace HolyLogger
                     return true;
             }
 
-            return IsClusterAlertMode(mode) || IsClusterAlertBand(bandText);
+            return IsClusterAlertMode(mode) || IsClusterAlertBand(bandText)
+                   || AlertEntities.IsAlert(GetClusterAlertEntities(), dxccCode, mode);
         }
 
         // The reason a spot is an alert, in the words of the Alerts window - one line per reason, since
@@ -564,6 +602,8 @@ namespace HolyLogger
                 else if (string.Equals(wanted, mode, StringComparison.OrdinalIgnoreCase))
                     why.Add("Alert: " + call + " is on your Alerts list for " + mode + ".");
             }
+            string entityAlert = ClusterEntityAlertText(spot.Country, spot.DxccCode, mode);
+            if (entityAlert != null) why.Add(entityAlert);
             if (spot.IsDxpedition && ClusterAlertOnDxpeditions)
                 why.Add("Alert: it is a DXpedition.");
             if (IsClusterAlertMode(mode))
@@ -623,6 +663,7 @@ namespace HolyLogger
         {
             return GetClusterAlertCallSet().Count > 0 || GetClusterAlertModes().Count > 0
                    || GetClusterAlertBands().Count > 0
+                   || GetClusterAlertEntities().Count > 0
                    || ClusterAlertOnDxpeditions;
         }
 
@@ -632,7 +673,10 @@ namespace HolyLogger
         {
             if (clusterAllSpots != null)
                 foreach (var spot in clusterAllSpots)
-                    spot.IsAlertCallsign = IsClusterAlertSpot(spot.DXCallsign, spot.Mode, spot.IsDxpedition, spot.BandText);
+                {
+                    spot.IsAlertCallsign = IsClusterAlertSpot(spot.DXCallsign, spot.Mode, spot.IsDxpedition, spot.BandText, spot.DxccCode);
+                    spot.EntityAlertTip = ClusterEntityAlertText(spot.Country, spot.DxccCode, spot.Mode);
+                }
             RefreshClusterVisibleSpots();
         }
 

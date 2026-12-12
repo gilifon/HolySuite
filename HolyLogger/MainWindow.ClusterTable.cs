@@ -351,7 +351,10 @@ namespace HolyLogger
 
             // Spotter / Country columns
             var spotterColumn = new DataGridTextColumn { Header = "Spotter", HeaderStyle = HeaderStyleWithTip(clusterColumnHeaderStyle, "Who reported the spot."), Binding = new System.Windows.Data.Binding("SpotterCallsign"), Width = new DataGridLength(61) };
-            var countryColumn = new DataGridTextColumn { Header = "Entity", HeaderStyle = HeaderStyleWithTip(clusterColumnHeaderStyle, "Where the spotted station is."), Binding = new System.Windows.Data.Binding("Country"), Width = new DataGridLength(76) };
+            // Pointing at the entity name says so when that entity is on the Alerts list.
+            var countryCellStyle = new Style(typeof(DataGridCell), clusterCellStyle);
+            countryCellStyle.Setters.Add(new Setter(FrameworkElement.ToolTipProperty, new System.Windows.Data.Binding("EntityAlertTip")));
+            var countryColumn = new DataGridTextColumn { Header = "Entity", CellStyle = countryCellStyle, HeaderStyle = HeaderStyleWithTip(clusterColumnHeaderStyle, "Where the spotted station is."), Binding = new System.Windows.Data.Binding("Country"), Width = new DataGridLength(76) };
 
             // Freq column with band color
             var freqHeaderStyle = new Style(typeof(DataGridColumnHeader), clusterColumnHeaderStyle);
