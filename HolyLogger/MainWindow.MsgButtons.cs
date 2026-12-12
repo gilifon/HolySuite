@@ -463,7 +463,7 @@ namespace HolyLogger
                 block.Inlines.Add(new Run("Sends " + CwKeyboardWindow.QrlText()
                                           + " first - this frequency has not been called on yet." + Environment.NewLine));
             if (text.Trim().Length == 0) block.Inlines.Add(new Run("Empty - right-click to write it."));
-            else AddCwMacroSends(block.Inlines, text.Trim(), s => isRtty ? ExpandMacros(s, false) : ExpandCwMacros(s));
+            else AddCwMacroSends(block.Inlines, text.Trim(), s => isRtty ? ExpandMacros(s, false) : ExpandCwMacros(s), isRtty);
             return block;
         }
 

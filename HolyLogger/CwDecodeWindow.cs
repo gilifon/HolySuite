@@ -1629,6 +1629,7 @@ namespace HolyLogger
         // judge: where it hears nothing, the letter goes grey (hidden unless he chose to see them).
         void OnPlainLetterTimed(string letter, long start, long end)
         {
+            if (letter == "=") letter = "<BT>";    // on the waterfall as in the text
             if (_strip != null) _strip.AddLetter(letter, _wfBase + (start + end) / 2);
             if (_plainRate <= 0) return;
             lock (_pendingGate) _pendingPlainTimed.Add(new System.Collections.Generic.KeyValuePair<string, double>(letter, end / (double)_plainRate));
@@ -1738,6 +1739,7 @@ namespace HolyLogger
         /// <summary>A letter we send, at `midMs` on the transmit clock (TxClockMs) - the middle of its marks.</summary>
         public static void TxLetter(string letter, double midMs)
         {
+            letter = CwRadio.ShownSigns(letter);   // <AR> and not "+", as the decoder writes it
             // OUR SENT TEXT IN THE ROWS TOO (his request, 2026-11-23): the same letters as under the cyan marks, and
             // the word gaps between them, in their own colour. Queued here; OnSamples hands each one on when its
             // moment has come (a CAT text is laid out ahead), stamped with the readers' clock.

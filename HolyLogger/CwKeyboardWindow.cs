@@ -2183,7 +2183,7 @@ namespace HolyLogger
                 text.Append(line);
             }
 
-            _history.Text = text.ToString();
+            _history.Text = CwRadio.ShownSigns(text.ToString());
 
             // Home, not End: the newest line is the top one, and that is the one to keep in view.
             _history.ScrollToHome();
@@ -4623,10 +4623,10 @@ namespace HolyLogger
                 new[] { "{NAME}",          "His Name." },
                 new[] { "{LASTCALL}",      "The callsign of the last QSO logged." },
                 // The four joined signs, as N1MM writes them (his request, 2026-12-12).
-                new[] { "+",               "Sends AR: end of message." },
-                new[] { "=",               "Sends BT: a pause." },
-                new[] { "]",               "Sends SK: end of contact." },
-                new[] { "[",               "Sends AS: wait." },
+                new[] { "+  or  {AR}",     "Sends <AR>: end of message." },
+                new[] { "=  or  {BT}",     "Sends <BT>: a pause between parts." },
+                new[] { "]  or  {SK}",     "Sends <SK>: end of contact." },
+                new[] { "[  or  {AS}",     "Sends <AS>: please wait." },
                 new[] { "{LOG}",           "Logs the QSO, the same as pressing Add. It keys nothing itself, so TU {LOG} sends TU and logs. A text that is only {LOG} logs without transmitting." },
                 new[] { "{WIPE}",          "Clears the entry form, the same as pressing Clear. It keys nothing either." },
                 new[] { "{MACROSET:name}",      "After the text has gone out, makes that macro set active - e.g. {MACROSET:CONTEST}. Keys nothing." },

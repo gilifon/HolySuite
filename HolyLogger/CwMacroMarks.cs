@@ -122,5 +122,14 @@ namespace HolyLogger
         {
             return (serial ?? string.Empty).Replace('0', 'T').Replace('9', 'N');
         }
+
+        // {AR} {BT} {SK} {AS}: the long form of N1MM's + = ] [ (his request, 2026-12-12). The long forms are
+        // ours, for the same reason as {EXCHANGE#}: a lone ] says nothing to who reads the macro later. From
+        // here on only the sign exists - see CwRadio.SignsForRadio for how each radio is asked for it.
+        internal static string SignsFromLongForms(string text)
+        {
+            if (string.IsNullOrEmpty(text) || text.IndexOf('{') < 0) return text;
+            return text.Replace("{AR}", "+").Replace("{BT}", "=").Replace("{SK}", "]").Replace("{AS}", "[");
+        }
     }
 }

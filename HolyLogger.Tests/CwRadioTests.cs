@@ -113,6 +113,15 @@ namespace HolyLogger.Tests
             Check.True(CwRadio.SplitLongCwText("TS-590SG", new string('E', 22) + " ]") == null, "a Kenwood's sign is one character");
         }
 
+        [Test] public static void The_four_signs_are_shown_by_name()
+        {
+            Check.Equal("TEST <AR> <BT> <SK><AS>", CwRadio.ShownSigns("TEST + = ]["));
+            Check.Equal("CQ DE 4Z5SL/P K", CwRadio.ShownSigns("CQ DE 4Z5SL/P K"));
+            Check.Equal("", CwRadio.ShownSigns(null));
+            Check.Equal("<AR> {RUN:a+b} {CALL}", CwRadio.ShownSigns("+ {RUN:a+b} {CALL}"), "a name in braces is left alone");
+            Check.Equal("TU + = ] [ {CALL}", CwMacroMarks.SignsFromLongForms("TU {AR} {BT} {SK} {AS} {CALL}"), "the long forms");
+        }
+
         [Test] public static void The_four_signs_have_their_own_Morse()
         {
             string p;

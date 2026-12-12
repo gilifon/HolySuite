@@ -66,6 +66,8 @@ namespace HolyLogger
             // {RUN:name} the same: it starts a program, it is never keyed (see MacroPrograms).
             text = MacroPrograms.WithoutRunMarks(text);
 
+            text = CwMacroMarks.SignsFromLongForms(text);   // {AR} is +, and so on
+
             return text
                 .Replace("{MYCALL}", MyCallForMacro())
                 .Replace("{CALL}", HisCallForMacro())
@@ -108,14 +110,15 @@ namespace HolyLogger
             return b;
         }
 
-        internal static void AddCwMacroSends(System.Windows.Documents.InlineCollection into, string text, Func<string, string> expand)
+        internal static void AddCwMacroSends(System.Windows.Documents.InlineCollection into, string text, Func<string, string> expand,
+                                             bool rtty = false)
         {
             if (into == null || string.IsNullOrEmpty(text)) return;
 
             Action<string> sent = s =>
             {
                 if (s.Length > 0)
-                    into.Add(new System.Windows.Documents.Run(s) { FontWeight = FontWeights.Bold, Foreground = SentTextBrush });
+                    into.Add(new System.Windows.Documents.Run(rtty ? s : CwRadio.ShownSigns(s)) { FontWeight = FontWeights.Bold, Foreground = SentTextBrush });
             };
 
             int at = 0;
@@ -237,9 +240,12 @@ namespace HolyLogger
 
         // The same expansion, but with a name in place of anything that has nothing behind it yet,
         // so a message can be read while it is being written.
-        internal string ExpandCwMacrosForPreview(string text)
+        internal string ExpandCwMacrosForPreview(string text, bool rtty = false)
         {
             if (string.IsNullOrEmpty(text)) return text;
+
+            // FIRST, before anything is said in [ ] below: those brackets are ours, not the AS and SK signs.
+            if (!rtty) text = CwRadio.ShownSigns(CwMacroMarks.SignsFromLongForms(text));
 
             string folder = MacroFolders.FolderIn(text);
             text = MacroFolders.WithoutFolderMarks(text);
@@ -442,7 +448,7 @@ namespace HolyLogger
 
             // ] (SK) and [ (AS) on a radio whose CAT cannot ask for them. From a COM port all can.
             if (IsCwModeActive() && !CanSendSkAndAsNow()
-                && MacroPrograms.WithoutRunMarks(MacroFolders.WithoutFolderMarks(text)).IndexOfAny(new[] { '[', ']' }) >= 0)
+                && CwMacroMarks.SignsFromLongForms(MacroPrograms.WithoutRunMarks(MacroFolders.WithoutFolderMarks(text))).IndexOfAny(new[] { '[', ']' }) >= 0)
                 return "this radio cannot send ] (SK) or [ (AS) over CAT";
 
             // {MACROSET:name} for a folder that is not there - said by name, before anything goes out.

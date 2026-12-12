@@ -358,6 +358,7 @@ namespace HolyLogger
         public void AddPlain(string text, double t, double note, double wpm)
         {
             if (string.IsNullOrEmpty(text)) return;
+            if (text == "=") text = "<BT>";        // see AddNet
             bool space = text == " ";
             if (space)
             {
@@ -447,8 +448,8 @@ namespace HolyLogger
         {
             // The BT sign (-...-) is "=" from Plain and "<BT>" from the network - one sign, two spellings. Measured
             // on his 20 m session (2026-10-21, mix_truth.py): every "=" Plain read right was "replaced" by "<BT>".
-            // Written Plain's way, it is confirmed like any other letter.
-            if (letter == "<BT>") letter = "=";
+            // Both are written <BT> (his choice, 2026-12-12; "=" until then), so it is confirmed like any other letter.
+            if (letter == "=") letter = "<BT>";
             _netWaiting.Add(new KeyValuePair<string, double>(letter, t));
         }
 

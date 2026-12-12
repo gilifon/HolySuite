@@ -113,6 +113,17 @@ namespace HolyLogger
                               .Where(c => (c >= ' ' && c <= 'Z') || c == '[' || c == ']').ToArray());
         }
 
+        // HOW THEY ARE SHOWN (his request, 2026-12-12: "why doesn't he see the text?"): once sent or heard, as
+        // <AR> <BT> <SK> <AS> - in the sent list, the "Sends:" lines and the decode window alike, so one sign
+        // never has two looks. The box a text is written in keeps the keys he presses. Morse only, never RTTY.
+        internal static string ShownSigns(string text)
+        {
+            if (string.IsNullOrEmpty(text) || text.IndexOfAny(new[] { '+', '=', '[', ']' }) < 0) return text ?? string.Empty;
+            // Not inside {...}: a program's or a macro set's name may hold one of them.
+            return System.Text.RegularExpressions.Regex.Replace(text, @"\{[^}]*\}|[+=\[\]]",
+                m => m.Value == "+" ? "<AR>" : m.Value == "=" ? "<BT>" : m.Value == "]" ? "<SK>" : m.Value == "[" ? "<AS>" : m.Value);
+        }
+
         // The four signs in the radio's own spelling. A sign it cannot send is left out.
         internal static string SignsForRadio(string rigType, string text)
         {

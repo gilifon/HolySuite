@@ -461,6 +461,8 @@ namespace HolyLogger
         public void Append(string text)
         {
             if (string.IsNullOrEmpty(text)) return;
+            // In CW "=" is the BT sign, shown as the other signs are (his choice, 2026-12-12). RTTY's "=" is an "=".
+            if (!LineEndsAsSent) text = text.Replace("=", "<BT>");
 
             foreach (char c in text)
             {

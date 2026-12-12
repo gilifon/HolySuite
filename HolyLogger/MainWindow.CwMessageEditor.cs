@@ -796,7 +796,7 @@ namespace HolyLogger
                 // callsign will go. The refusal still stands at the moment of sending.
                 TextBox source = previewFrom ?? tb;
 
-                preview.Text = ExpandCwMacrosForPreview(source.Text ?? string.Empty);
+                preview.Text = ExpandCwMacrosForPreview(source.Text ?? string.Empty, rtty);
             };
 
             tb.TextChanged += (s, e) => refreshPreview();
@@ -947,10 +947,10 @@ namespace HolyLogger
                 new[] { "{NAME}",          "his Name" },
                 new[] { "{LASTCALL}",      "the last callsign logged" },
                 // The four joined signs, as N1MM writes them (his request, 2026-12-12). Not for RTTY.
-                new[] { "+",               "sends AR, end of message" },
-                new[] { "=",               "sends BT, a pause" },
-                new[] { "]",               "sends SK, end of contact" },
-                new[] { "[",               "sends AS, wait" },
+                new[] { "+  or  {AR}",     "<AR>  end of message" },
+                new[] { "=  or  {BT}",     "<BT>  a pause between parts" },
+                new[] { "]  or  {SK}",     "<SK>  end of contact" },
+                new[] { "[  or  {AS}",     "<AS>  please wait" },
                 new[] { "{LOG}",           "logs the QSO, like pressing Add" },
                 new[] { "{WIPE}",          "clears the form, like pressing Clear" },
                 // His request, 2026-12-01: the folder macro explained with the others.
@@ -959,7 +959,7 @@ namespace HolyLogger
                 new[] { "{RUN:name}",           "starts a program, with shortcuts like {CALL} filled in" }
             };
 
-            if (!morseSigns) pairs = pairs.Where(p => p[0].Length > 1).ToArray();   // every other row is longer
+            if (!morseSigns) pairs = pairs.Where(p => "+=][".IndexOf(p[0][0]) < 0).ToArray();
 
             var grid = new Grid();
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
