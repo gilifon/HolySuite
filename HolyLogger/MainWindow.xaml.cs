@@ -1409,7 +1409,10 @@ namespace HolyLogger
 
             if (clusterVisibleSpots != null)
             {
-                Dispatcher.BeginInvoke(new Action(RefreshClusterVisibleSpots));
+                // A QSO saved or deleted keeps the rows; a whole log cleared or replaced redraws them.
+                Dispatcher.BeginInvoke(e.Action == NotifyCollectionChangedAction.Reset
+                    ? new Action(RefreshClusterVisibleSpots)
+                    : new Action(RefreshClusterVisibleSpotsKeepingRows));
             }
         }
 

@@ -284,10 +284,12 @@ namespace HolyLogger
                 {
                     _ = LiveUploadToIarc(qso);
                 }
+                bool lookupsWereCurrent = false;
                 try
                 {
                     lock (_syncLock)
                     {
+                        lookupsWereCurrent = LogLookupsAreCurrent();
                         LastQSO = dal.Insert(qso);
                         Log.Warn("QSO logged: " + (qso.DXCall ?? "?") + " " + (qso.Band ?? "?") + " "
                                  + (qso.Mode ?? "?") + " " + (qso.Date ?? "?") + " " + (qso.Time ?? "?")
@@ -304,8 +306,10 @@ namespace HolyLogger
 
                     // Copy-to-log: mirror this QSO into the active log's copy-target, if configured.
                     // Not when he said "Only this log" for a QSO saved with an empty exchange box.
-                    if (!_skipCopyForThisAdd) CopyLoggedQsoToTargetLog(LastQSO);
+                    bool copyAsked = !_skipCopyForThisAdd;
+                    if (copyAsked) CopyLoggedQsoToTargetLog(LastQSO);
                     else Log.Warn("QSO " + (qso.DXCall ?? "?") + " not copied to the copy-target log: he chose Only this log (empty exchange box)");
+                    AddSavedQsoToLogLookups(LastQSO, lookupsWereCurrent, copyAsked ? 1 : 0);
                     SaveLap("copy to log");
 
                     // Tell the other programs, on every broadcast line the operator ticked in the UDP
@@ -489,9 +493,9 @@ namespace HolyLogger
                 // The map back to the home view - unless it is there already (the DX box's own clearing
                 // draws it when the box empties), or the operator has typed far enough that the NEXT
                 // station's map is showing, which the home map must never cover.
-                if (!HomeMapJustShown() && _dxMapDrawnAt < clearedAt
+                if (!HomeMapWaiting && !HomeMapJustShown() && _dxMapDrawnAt < clearedAt
                     && (MapControl == null || !MapControl.IsClusterMode))
-                    ShowHomeMap();
+                    ShowHomeMapWhenQuiet();
                 long mapMs = later.ElapsedMilliseconds - workMs - countsMs;
 
                 // queued = the time between the form being cleared and this work starting: the screen

@@ -286,6 +286,7 @@ namespace HolyLogger
                     {
                         _homeMapShownAt = DateTime.MinValue;   // the home map is no longer what is showing
                         _dxMapDrawnAt = DateTime.UtcNow;
+                        _homeMapTimer?.Stop();   // this map replaces the one that was waiting
                         MapControl.ShowMap(ll.Lat, ll.Long, autoFitRadius, Azimuth, homell.Lat, homell.Long, spotterLat, spotterLon);
                     }
                 }
@@ -328,8 +329,42 @@ namespace HolyLogger
         private bool HomeMapJustShown() =>
             (DateTime.UtcNow - _homeMapShownAt).TotalSeconds < 2;
 
+        // AFTER A SAVED QSO THE MAP WAITS FOR A PAUSE (user, 2026-12-13). Drawing home with the cluster's
+        // spots holds the keyboard for about a quarter of a second, just when the operator types the next
+        // callsign. So it is drawn when the DX Callsign box has been left alone for a second - and not
+        // at all when the next station's map is up by then.
+        private DispatcherTimer _homeMapTimer;
+        private DateTime _homeMapAskedAt;
+
+        private bool HomeMapWaiting => _homeMapTimer != null && _homeMapTimer.IsEnabled;
+
+        private void ShowHomeMapWhenQuiet()
+        {
+            if (_homeMapTimer == null)
+            {
+                _homeMapTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(1) };
+                _homeMapTimer.Tick += (s, e) =>
+                {
+                    _homeMapTimer.Stop();
+                    if (_dxMapDrawnAt <= _homeMapAskedAt) ShowHomeMap();
+                };
+            }
+            _homeMapAskedAt = DateTime.UtcNow;
+            _homeMapTimer.Stop();
+            _homeMapTimer.Start();
+        }
+
+        // A key in the DX Callsign box: the second starts again.
+        private void PutOffWaitingHomeMap()
+        {
+            if (!HomeMapWaiting) return;
+            _homeMapTimer.Stop();
+            _homeMapTimer.Start();
+        }
+
         private void ShowHomeMap()
         {
+            if (_homeMapTimer != null) _homeMapTimer.Stop();   // drawn now, so nothing is waiting
             if (MapControl == null) return;
 
             // Don't show map if Empty mode is active

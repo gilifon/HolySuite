@@ -123,22 +123,19 @@ namespace HolyLogger
             // One pass over the log builds an O(1) lookup set; the old per-spot IsClusterCallsignInLog
             // scanned the whole log for EVERY spot (500 spots x 11k QSOs per refresh, on the UI thread).
             var loggedDxCalls = BuildLoggedDxCallSet();
-            bool inLogChanged = false;
             foreach (var item in filtered)
             {
                 bool inLog = loggedDxCalls.Contains((item.DXCallsign ?? string.Empty).Trim());
                 bool star = inLog && IsSpotNewBandOrMode(item.DXCallsign, item.BandText, item.Mode);
-                if (item.IsInLog != inLog || item.IsNewBandOrMode != star) inLogChanged = true;
                 item.IsInLog = inLog;
                 item.IsNewBandOrMode = star;
             }
 
-            // New spots from the feed: keep the rows already shown and change only the ones that come
-            // or go. Everything else (a filter clicked, the log changed, a row's colour changed) still
-            // redraws the whole table, because IsInLog and the other colour flags do not tell an
-            // existing row to repaint itself - only a Reset does.
-            bool keptRows = _clusterRefreshKeepRows && !inLogChanged
-                            && clusterVisibleSpots.SyncTo(filtered, 40);
+            // New spots from the feed, or a QSO saved or deleted: keep the rows already shown and change
+            // only the ones that come or go. The "in the log" blue and the red star repaint their own
+            // row (see ClusterSpotViewItem). Everything else (a filter clicked, a setting or the colours
+            // changed) still redraws the whole table - about 0.7 s of a save went on that redraw.
+            bool keptRows = _clusterRefreshKeepRows && clusterVisibleSpots.SyncTo(filtered, 40);
             if (!keptRows)
                 clusterVisibleSpots.ReplaceAll(filtered);   // one Reset event, one DataGrid layout pass
 
@@ -224,6 +221,8 @@ namespace HolyLogger
                 return;
             if (_dxQsoInProgress)
                 return;
+            if (HomeMapWaiting)
+                return;   // it will draw the spots, these included, when the operator pauses
             if (_mapUpdateDebounceTimer == null)
             {
                 DoUpdateClusterSpotsOnMap();

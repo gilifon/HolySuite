@@ -72,17 +72,69 @@ namespace HolyLogger
         // one and no pair of callsigns can be mistaken for a different pair.
         private const string StationKeySeparator = "\u0001";
 
+        private bool LogLookupsAreCurrent()
+        {
+            return _loggedDxCalls != null
+                && ReferenceEquals(_lookupsBuiltFrom, Qsos)
+                && _lookupsBuiltAtCount == (Qsos == null ? 0 : Qsos.Count)
+                && _lookupsBuiltAtVersion == DataAccess.ContentVersion;
+        }
+
+        // ONE NEW QSO, NOT THE WHOLE LOG AGAIN (user, 2026-12-13). Every save read all of the log to
+        // rebuild the indexes, for one contact more. Called by Add when the QSO is in the table.
+        // wereCurrent: LogLookupsAreCurrent(), asked before the save began. writes: how many times the
+        // save itself moved DataAccess.ContentVersion (the copy to another log does, once). Anything
+        // else that happened meanwhile leaves the numbers unequal, and the whole log is read as before.
+        private void AddSavedQsoToLogLookups(QSO saved, bool wereCurrent, int writes)
+        {
+            if (!wereCurrent || saved == null || Qsos == null) return;
+            if (!ReferenceEquals(_lookupsBuiltFrom, Qsos)
+                || _lookupsBuiltAtCount + 1 != Qsos.Count
+                || _lookupsBuiltAtVersion + writes != DataAccess.ContentVersion) return;
+
+            AddToLogLookups(_loggedDxCalls, _workedOnByCall, _qsosByStation, saved, newestFirst: true);
+            _lookupsBuiltAtCount++;
+            _lookupsBuiltAtVersion += writes;
+        }
+
+        // newestFirst: put it before the station's other QSOs, as the log table does with a new one.
+        private static void AddToLogLookups(HashSet<string> calls, Dictionary<string, WorkedOn> workedOn,
+            Dictionary<string, List<QSO>> byStation, QSO q, bool newestFirst)
+        {
+            string c = (q.DXCall ?? string.Empty).Trim();
+            if (c.Length > 0)
+            {
+                calls.Add(c);
+                WorkedOn on;
+                if (!workedOn.TryGetValue(c, out on))
+                    workedOn[c] = on = new WorkedOn();
+                on.Add(q.Band, q.Mode);
+            }
+
+            // A QSO with no callsign at all is left out of the station index on purpose: the
+            // old comparison was against the text of a box, which is never null, so null could
+            // never match. Keying it would have made an empty callsign box find these.
+            if (q.MyCall == null || q.DXCall == null)
+                return;
+
+            string key = q.MyCall + StationKeySeparator + q.DXCall;
+            List<QSO> withStation;
+            if (!byStation.TryGetValue(key, out withStation))
+            {
+                withStation = new List<QSO>();
+                byStation[key] = withStation;
+            }
+            if (newestFirst) withStation.Insert(0, q);
+            else withStation.Add(q);
+        }
+
         private void EnsureLogLookups()
         {
+            if (LogLookupsAreCurrent()) return;
+
             var qsos = Qsos;
             int count = qsos == null ? 0 : qsos.Count;
             long version = DataAccess.ContentVersion;
-
-            if (_loggedDxCalls != null
-                && ReferenceEquals(_lookupsBuiltFrom, qsos)
-                && _lookupsBuiltAtCount == count
-                && _lookupsBuiltAtVersion == version)
-                return;
 
             var calls = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var workedOn = new Dictionary<string, WorkedOn>(StringComparer.OrdinalIgnoreCase);
@@ -94,32 +146,7 @@ namespace HolyLogger
             if (qsos != null)
             {
                 foreach (var q in qsos)
-                {
-                    string c = (q.DXCall ?? string.Empty).Trim();
-                    if (c.Length > 0)
-                    {
-                        calls.Add(c);
-                        WorkedOn on;
-                        if (!workedOn.TryGetValue(c, out on))
-                            workedOn[c] = on = new WorkedOn();
-                        on.Add(q.Band, q.Mode);
-                    }
-
-                    // A QSO with no callsign at all is left out of the station index on purpose: the
-                    // old comparison was against the text of a box, which is never null, so null could
-                    // never match. Keying it would have made an empty callsign box find these.
-                    if (q.MyCall == null || q.DXCall == null)
-                        continue;
-
-                    string key = q.MyCall + StationKeySeparator + q.DXCall;
-                    List<QSO> withStation;
-                    if (!byStation.TryGetValue(key, out withStation))
-                    {
-                        withStation = new List<QSO>();
-                        byStation[key] = withStation;
-                    }
-                    withStation.Add(q);
-                }
+                    AddToLogLookups(calls, workedOn, byStation, q, newestFirst: false);
             }
 
             _loggedDxCalls = calls;

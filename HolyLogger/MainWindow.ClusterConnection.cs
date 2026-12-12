@@ -482,7 +482,7 @@ namespace HolyLogger
                             PlayUnconfirmedSpotAlert();
                     }
 
-                    RefreshClusterVisibleSpotsForNewSpots();
+                    RefreshClusterVisibleSpotsKeepingRows();
                 }));
             }
             catch (System.Exception swallowed) { Log.Swallow(swallowed); }

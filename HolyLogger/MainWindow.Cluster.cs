@@ -102,11 +102,12 @@ namespace HolyLogger
             }
         }
 
-        // Set only while new spots from the feed are being shown: the rows already in the table are
-        // then kept and only the new and leaving ones change (see RefreshClusterVisibleSpots).
+        // Set only while new spots from the feed, or a saved or deleted QSO, are being shown: the rows
+        // already in the table are then kept and only the new and leaving ones change (see
+        // RefreshClusterVisibleSpots).
         bool _clusterRefreshKeepRows = false;
 
-        private void RefreshClusterVisibleSpotsForNewSpots()
+        private void RefreshClusterVisibleSpotsKeepingRows()
         {
             _clusterRefreshKeepRows = true;
             try { RefreshClusterVisibleSpots(); }

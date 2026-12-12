@@ -97,6 +97,10 @@ namespace HolyLogger.ToolsUserControls
         private System.Collections.Generic.List<ClusterSpotInfo> _clusterSpots;
         private double _clusterHomeLat, _clusterHomeLon;
         private bool _clusterMapLoaded;
+        // THE ROUND SPOTS PAGE IS THE PAGE IN THE BROWSER - even while it shows a DX station
+        // (_isClusterMode is false then, as for any DX map). See TryShowDxOnSpotsPage.
+        private bool _polarSpotsPageUp;
+        private bool _dxOnSpotsPage;
         // For the polar home/DX map: once it has loaded with a given home, later DX-only changes
         // (typing/clearing the DX callsign) are pushed via JS (updateDx) instead of a full reload,
         // so the embedded d3 isn't re-parsed and the countries aren't rebuilt (keeps F9 fast).
@@ -417,6 +421,7 @@ namespace HolyLogger.ToolsUserControls
             _is4X = fourX;
             _clusterMapLoaded = false;
             _homeMapLoaded = false;
+            _polarSpotsPageUp = _dxOnSpotsPage = false;
             _lastRenderedHtml = null;
             Properties.Settings.Default.MapUsePolar = _isPolar;
             Properties.Settings.Default.MapUse4X = _is4X;
@@ -597,6 +602,15 @@ namespace HolyLogger.ToolsUserControls
         {
             if (!_clusterMapLoaded)
                 return;
+            try
+            {
+                MapBrowser.InvokeScript("updateClusterSpots", new object[] { SpotsJson(spots) });
+            }
+            catch (System.Exception swallowed) { Log.Swallow(swallowed); }
+        }
+
+        private string SpotsJson(System.Collections.Generic.List<ClusterSpotInfo> spots)
+        {
             var ic = System.Globalization.CultureInfo.InvariantCulture;
             var sb = new System.Text.StringBuilder("[");
             bool isPolar = _isPolar;
@@ -622,11 +636,42 @@ namespace HolyLogger.ToolsUserControls
                         s.Lat, s.Lon, spStr, callsign, freq, mode, color, band, s.IsOnFrequency ? 1 : 0);
             }
             sb.Append("]");
-            try
-            {
-                MapBrowser.InvokeScript("updateClusterSpots", new object[] { sb.ToString() });
-            }
-            catch (System.Exception swallowed) { Log.Swallow(swallowed); }
+            return sb.ToString();
+        }
+
+        // THE ROUND MAP IS NOT RELOADED FOR A DX STATION AND BACK (2026-12-12). It has two pages, spots
+        // and DX; typing a callsign loaded one and saving the QSO loaded the other again, with every
+        // country and every spot - measured 1.2 s with 100 spots, in which the window could not answer.
+        // Now the spots page stays and draws the DX station itself (showDxHere / showSpotsAgain in
+        // ClusterPolarMapPage.html), as the 4X map already did. False = do it the old way: another page
+        // is up, it is still loading, the home is a different one, or the page did not answer 'ok'.
+        private bool SpotsPageReadyFor(double homeLat, double homeLon)
+        {
+            return _isPolar && _polarSpotsPageUp && _clusterMapLoaded
+                && Math.Abs(_clusterHomeLat - homeLat) < 0.0001 && Math.Abs(_clusterHomeLon - homeLon) < 0.0001;
+        }
+
+        private bool TryShowDxOnSpotsPage()
+        {
+            if (!_currentHomeLat.HasValue || !_currentHomeLon.HasValue
+                || !SpotsPageReadyFor(_currentHomeLat.Value, _currentHomeLon.Value)) return false;
+            var ic = System.Globalization.CultureInfo.InvariantCulture;
+            bool hasSpotter = _currentSpotterLat.HasValue && _currentSpotterLon.HasValue;
+            double az = (_currentAzimuth ?? 0) % 360;
+            if (az < 0) az += 360;
+            if (!AskSpotsPage("showDxHere", _currentLat.ToString(ic), _currentLon.ToString(ic), az.ToString(ic),
+                              hasSpotter ? "1" : "0",
+                              hasSpotter ? _currentSpotterLat.Value.ToString(ic) : "0",
+                              hasSpotter ? _currentSpotterLon.Value.ToString(ic) : "0",
+                              _currentRadiusKm.ToString(ic))) return false;
+            _dxOnSpotsPage = true;
+            return true;
+        }
+
+        private bool AskSpotsPage(string function, params object[] values)
+        {
+            try { return (MapBrowser.InvokeScript(function, values) as string) == "ok"; }
+            catch (System.Exception swallowed) { Log.Swallow(swallowed); return false; }
         }
 
         // Enlarges the map dot(s) for the given DX callsign — called while the user hovers a row in
@@ -689,6 +734,19 @@ namespace HolyLogger.ToolsUserControls
             // cache so a later identical home/DX render is never skipped over a cluster view.
             _lastRenderedHtml = null;
             var newSpots = new System.Collections.Generic.List<ClusterSpotInfo>(spots);
+
+            // The round spots page is still up, showing a DX station: back to the spots, no reload.
+            if (_dxOnSpotsPage && SpotsPageReadyFor(homeLat, homeLon)
+                && AskSpotsPage("showSpotsAgain", SpotsJson(newSpots), radiusKm.ToString(System.Globalization.CultureInfo.InvariantCulture)))
+            {
+                _dxOnSpotsPage = false;
+                _isClusterMode = true;
+                _clusterSpots = newSpots;
+                _currentRadiusKm = radiusKm;
+                PlaceholderPanel.Visibility = System.Windows.Visibility.Collapsed;
+                MapBrowser.Visibility = System.Windows.Visibility.Visible;
+                return;
+            }
 
             bool homeChanged = !_isClusterMode
                 || Math.Abs(_clusterHomeLat - homeLat) > 0.0001
@@ -853,6 +911,11 @@ namespace HolyLogger.ToolsUserControls
                 "spots", spotsJs.ToString(),
                 "autoZoom", (Properties.Settings.Default.MapAutoZoom ? "true" : "false"));
 
+            _clusterMapLoaded = false;   // until LoadCompleted
+            _homeMapLoaded = false;      // the round DX page is gone
+            _polarSpotsPageUp = true;
+            _dxOnSpotsPage = false;
+
             File.WriteAllText(_tempMapFile, html, System.Text.Encoding.UTF8);
             var uriBuilder = new UriBuilder(new Uri(_tempMapFile));
             uriBuilder.Query = "v=" + DateTime.UtcNow.Ticks.ToString();
@@ -937,7 +1000,12 @@ namespace HolyLogger.ToolsUserControls
               if (_isClusterMode)
                 RenderClusterMap();
               else
+              {
+                // A setting written into the page itself changed (units, colours): the spots page that
+                // is drawing the DX station is an old one, so a new page is loaded.
+                _polarSpotsPageUp = _dxOnSpotsPage = false;
                 RenderMap();
+              }
             }
           }
 
@@ -948,6 +1016,12 @@ namespace HolyLogger.ToolsUserControls
 
         private void RenderMap()
         {
+            if (TryShowDxOnSpotsPage())
+            {
+                _lastRenderedHtml = null;
+                return;
+            }
+
             double marginMultiplier = 1.15; // default
             try
             {
@@ -991,6 +1065,7 @@ namespace HolyLogger.ToolsUserControls
             // A full reload is happening: remember the home/center it loads with, and mark the map
             // not-yet-loaded until LoadCompleted (so DX changes during the load still reload safely).
             _homeMapLoaded = false;
+            _polarSpotsPageUp = _dxOnSpotsPage = false;   // this page replaces it
             _renderedHomeLat = centerLatNow;
             _renderedHomeLon = centerLonNow;
 

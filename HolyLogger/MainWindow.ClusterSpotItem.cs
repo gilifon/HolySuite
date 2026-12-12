@@ -79,10 +79,35 @@ namespace HolyLogger
             public double? SpotterLon { get; set; }
             public string Country { get; set; }
             public string FlagPath { get; set; }
-            public bool IsInLog { get; set; }
+            // Both say so when they change, so a saved QSO repaints only its own station's rows and the
+            // table can stay as it is (user, 2026-12-13).
+            private bool _isInLog;
+            public bool IsInLog
+            {
+                get => _isInLog;
+                set
+                {
+                    if (_isInLog == value) return;
+                    _isInLog = value;
+                    PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsInLog)));
+                    PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(DXForeground)));
+                    PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(DXStarVisibility)));
+                }
+            }
             // In the log, but never on this spot's band or never in its mode: a small red star after
             // the callsign, like the mark on a must-fill field (his idea, 2026-12-11).
-            public bool IsNewBandOrMode { get; set; }
+            private bool _isNewBandOrMode;
+            public bool IsNewBandOrMode
+            {
+                get => _isNewBandOrMode;
+                set
+                {
+                    if (_isNewBandOrMode == value) return;
+                    _isNewBandOrMode = value;
+                    PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsNewBandOrMode)));
+                    PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(DXStarVisibility)));
+                }
+            }
             public Visibility DXStarVisibility => IsInLog && IsNewBandOrMode ? Visibility.Visible : Visibility.Collapsed;
             public string SpotKey { get; set; }
 

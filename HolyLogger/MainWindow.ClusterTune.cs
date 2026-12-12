@@ -93,6 +93,7 @@ namespace HolyLogger
                 Azimuth = MaidenheadLocator.Azimuth(homell, dxLatLng);
                 _homeMapShownAt = DateTime.MinValue;   // a DX map now, not the home map
                 _dxMapDrawnAt = DateTime.UtcNow;
+                _homeMapTimer?.Stop();   // this map replaces the one that was waiting
                 MapControl.ShowMap(dxLat, dxLon, GetMapRadiusKm(), Azimuth, homell.Lat, homell.Long);
             }
             catch (System.Exception swallowed) { Log.Swallow(swallowed); }

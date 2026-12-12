@@ -333,6 +333,7 @@ namespace HolyLogger
             // Null after disposing so Window_Closed's teardown (which runs after this on a normal
             // close) can tell it's already done and doesn't Stop()/Dispose() a disposed timer.
             try { if (NewDXCCTimer != null) { NewDXCCTimer.Tick -= NewDXCCTimer_Tick; NewDXCCTimer.Stop(); NewDXCCTimer.Dispose(); NewDXCCTimer = null; } } catch (System.Exception swallowed) { Log.Swallow(swallowed); }
+            try { if (_homeMapTimer != null) _homeMapTimer.Stop(); } catch (System.Exception swallowed) { Log.Swallow(swallowed); }
             try { if (_mapUpdateDebounceTimer != null) { _mapUpdateDebounceTimer.Stop(); _mapUpdateDebounceTimer = null; } } catch (System.Exception swallowed) { Log.Swallow(swallowed); }
 
             // Unsubscribe from network availability events

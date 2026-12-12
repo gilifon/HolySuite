@@ -90,6 +90,12 @@
     font-family:sans-serif; margin-top:2px; text-shadow:0 1px 2px rgba(0,0,0,0.8);
     letter-spacing:0.3px;
   }
+  /* A DX station is showing instead of the spots (see showDxHere): the look of the round DX map. */
+  body.dx #autozoom-wrap { display:none; }
+  body.dx #az-only {
+    top:-1px; left:-1px; right:auto; border:none; border-radius:0;
+    font-size:14px; color:#e0f0ff; background:rgba(0,0,0,0.55); padding:2px 6px;
+  }
 </style>
 </head>
 <body>
@@ -126,6 +132,8 @@ var mapBW = {{blackWhite}};
 var clusterSpots = {{spots}}; // [[lon,lat],...]
 var autoZoomInitActive = {{autoZoom}};
 var EARTH_KM = 6371;
+// The DX station being worked, shown here instead of the spots; null = the spots show. See showDxHere.
+var dxNow = null;
 
 var W = window.innerWidth, H = window.innerHeight;
 var mapR = Math.floor((Math.min(W, H) / 2) - 4);
@@ -155,7 +163,10 @@ if (autoZoomInitActive) {
 }
 
 function scaleToRadius() {
-    var ang = radiusKm / EARTH_KM;
+    var km = radiusKm;
+    // A DX outside the radius: room for it, so its dot is not glued to the edge.
+    if (dxNow && dxNow.km > radiusKm) km = dxNow.km * marginMultiplier;
+    var ang = km / EARTH_KM;
     if (!isFinite(ang) || ang <= 0) { projection.scale(baseScale); return; }
     var targetPx = mapR - 4;
     projection.scale(targetPx / ang);
@@ -249,7 +260,7 @@ function getSolarPosition() {
 
 function drawDayNight() {
     dayNightG.selectAll('*').remove();
-    if (!showDayNight) {
+    if (!showDayNight || dxNow) {
         if (typeof overlaysG !== 'undefined' && overlaysG) drawOverlays();
         return;
     }
@@ -357,6 +368,7 @@ function drawOverlays() {
                 .attr('fill', '#1565C0').attr('stroke', 'none');
         }
     } catch(e) {}
+    if (dxNow) { drawDx(); return; }
     // Draw in three layers so DX dots always sit above every arc/spotter dot: arcs, then spotter
     // dots, then the interactive DX dots. Each element is tagged with its DX callsign (data-cs)
     // so applyHighlight() can restyle the hovered spot's arc + dots in place (no full re-render).
@@ -427,6 +439,24 @@ function drawOverlays() {
     overlaysG.append('circle').attr('cx', cx).attr('cy', cy).attr('r', mapR)
         .attr('fill', 'none').attr('stroke', '#2a607a').attr('stroke-width', 2);
     applyHighlight(hlCs);   // re-apply any active hover highlight after this redraw
+}
+// The line from home to the DX station, its red dot and the spotter's black one - drawn the same as
+// on the round DX map (PolarMapPage.html).
+function drawDx() {
+    function dot(at, r, color, edge) {
+        var pt = at ? projection(at) : null;
+        if (!pt || !isFinite(pt[0]) || !isFinite(pt[1])) return;
+        overlaysG.append('circle').attr('cx', pt[0]).attr('cy', pt[1]).attr('r', r)
+            .attr('fill', color).attr('stroke', edge || 'none').attr('stroke-width', edge ? 1 : 0);
+    }
+    overlaysG.append('path').datum({ type: 'LineString', coordinates: [[centerLon, centerLat], dxNow.at] })
+        .attr('d', path).attr('fill', 'none').attr('stroke', '#90CAF9').attr('stroke-width', 2.5)
+        .attr('stroke-dasharray', '7,4').attr('clip-path', 'url(#globe-clip)');
+    dot([centerLon, centerLat], 5, '#1565C0');
+    dot(dxNow.at, 4, '#E53935');
+    dot(dxNow.spotter, 3, '#000000', '#ffffff');
+    overlaysG.append('circle').attr('cx', cx).attr('cy', cy).attr('r', mapR)
+        .attr('fill', 'none').attr('stroke', '#2a607a').attr('stroke-width', 2);
 }
 // THE DX DOT'S SHAPE TELLS THE MODE: square SSB, triangle CW, hexagon digital, round AM / FM and
 // any spot whose mode is not known. The colour still tells the band.
@@ -579,8 +609,58 @@ updateCenterButtons();
 function toggleProjection() { try { window.external.ToggleProjection(); } catch(e) {} }
 function updateClusterSpots(json) {
     try { clusterSpots = JSON.parse(json); } catch(e) { return; }
-    drawOverlays(); drawDayNight();
+    drawDayNight();   // draws the spots too; calling drawOverlays as well drew every spot twice
     if (autoZoomActive) applyAutoZoom();
+}
+// ONE PAGE FOR THE SPOTS AND FOR THE DX STATION (2026-12-12). Typing a callsign used to load the DX
+// page over this one and saving the QSO loaded this one again: the countries, d3 and every spot from
+// the beginning, about a second in which the window could not answer. Now this page stays. Both
+// functions answer 'ok'; anything else and the program loads the page the old way.
+function redrawAll() {
+    applyViewCenter(); scaleToRadius();
+    countriesG.selectAll('path').attr('d', path);
+    svg.selectAll('.graticule-path').attr('d', path);
+    drawRings(); drawRadiusRing(radiusKm); drawDayNight();   // drawDayNight draws the overlays too
+}
+function showDxHere(lat, lon, az, hasSpotter, spLat, spLon, km) {
+    lat = parseFloat(lat); lon = parseFloat(lon); az = parseFloat(az);
+    if (!isFinite(lat) || !isFinite(lon)) return 'no';
+    dxNow = {
+        at: [lon, lat],
+        spotter: hasSpotter === '1' ? [parseFloat(spLon), parseFloat(spLat)] : null,
+        km: haversineKm(centerLat, centerLon, lat, lon)
+    };
+    hlCs = null; tooltip.style('display', 'none');
+    document.body.className = 'dx';
+    radiusKm = parseInt(km, 10);
+    viewCenterLat = centerLat; viewCenterLon = centerLon;
+    setRadiusControlVisibility(false);
+    showRadiusInList(radiusKm);
+    document.getElementById('az-only').innerHTML = 'AZ ' + Math.round(az) + '&deg;<br>(' + Math.round((az + 180) % 360) + '&deg;)';
+    document.getElementById('distance-box').innerHTML = 'DIST ' + (useMiles ? Math.round(dxNow.km * 0.621371) + ' mi' : Math.round(dxNow.km) + ' km');
+    selActive = true; selDx = dxNow.at; selSpotter = dxNow.spotter;
+    updateCenterButtons();
+    redrawAll();
+    return 'ok';
+}
+// Back to the spots, as a freshly loaded page shows them: home in the middle, no spot picked.
+function showSpotsAgain(json, km) {
+    clusterSpots = JSON.parse(json);
+    dxNow = null;
+    document.body.className = '';
+    radiusKm = parseInt(km, 10);
+    viewCenterLat = centerLat; viewCenterLon = centerLon;
+    showRadiusInList(radiusKm);
+    setRadiusControlVisibility(autoZoomActive);
+    document.getElementById('az-only').innerHTML = 'AZ --';
+    document.getElementById('distance-box').innerHTML = 'DIST --';
+    selActive = false; selDx = null; selSpotter = null;
+    updateCenterButtons();
+    // Auto Zoom finds its own radius and draws everything; -1 makes it draw even when that radius
+    // is the one already there.
+    if (autoZoomActive) { autoZoomSavedRadiusKm = radiusKm; radiusKm = -1; applyAutoZoom(); }
+    else redrawAll();
+    return 'ok';
 }
 function highlightSpot(cs, f) { hlF = f; applyHighlight(cs); }
 function clearSpotHighlight() { hlF = null; applyHighlight(null); }
@@ -601,6 +681,7 @@ function haversineKm(lat1, lon1, lat2, lon2) {
     return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
 }
 function applyAutoZoom() {
+    if (dxNow) return;   // the DX station has a radius of its own
     // NO SPOTS YET (the program just started and the cluster is still being read): the whole world,
     // not the fixed radius - that was often small, showed only Israel, and then jumped out to the
     // world when the spots came. Auto Zoom then shrinks to them as usual.
@@ -662,10 +743,7 @@ function applyAutoZoom() {
     if (newKm !== radiusKm) {
         radiusKm = newKm;
         document.getElementById('radius-ctrl').value = newKm;
-        scaleToRadius();
-        countriesG.selectAll('path').attr('d', path);
-        svg.selectAll('.graticule-path').attr('d', path);
-        drawRings(); drawRadiusRing(radiusKm); drawOverlays(); drawDayNight();
+        redrawAll();
         // Do NOT notify C# — auto zoom radius is visual only, not persisted
     }
 }
@@ -726,6 +804,13 @@ svg.call(d3.drag()
 function wheelZoom(zoomIn) {
     var sel = document.getElementById('radius-ctrl');
     if (!sel || sel.options.length === 0) return;
+    if (dxNow) {   // a DX station: plain zoom, as on the round DX map - the saved radius is not touched
+        projection.scale(Math.max(baseScale * 0.5, Math.min(baseScale * 100, projection.scale() * (zoomIn ? 1.5 : 1 / 1.5))));
+        countriesG.selectAll('path').attr('d', path);
+        svg.selectAll('.graticule-path').attr('d', path);
+        drawRings(); drawRadiusRing(radiusKm); drawOverlays();
+        return;
+    }
     if (autoZoomActive) {
         autoZoomActive = false;
         var azb = document.getElementById('autozoom-wrap');
@@ -763,6 +848,10 @@ function wheelZoom(zoomIn) {
 // the stepped value isn't a preset we show it via a single reusable 'custom' option inserted in
 // ascending order; if it matches a preset we select that instead and drop the custom option.
 function applyWheelRadius(km) {
+    showRadiusInList(km);
+    onRadiusChange(km);
+}
+function showRadiusInList(km) {
     var sel = document.getElementById('radius-ctrl');
     if (sel) {
         // Remove any previous wheel-added option so only one custom entry ever exists.
@@ -786,7 +875,6 @@ function applyWheelRadius(km) {
             sel.value = km;
         }
     }
-    onRadiusChange(km);
 }
 function onWheelEvent(e) {
     e = e || window.event;

@@ -207,6 +207,7 @@ namespace HolyLogger
             SetClusterRowMapHighlight(null);
 
             callsignLookupRevision++;
+            PutOffWaitingHomeMap();
             string dxCallText = (TB_DXCallsign.Text ?? string.Empty).Trim();
 
             // A pattern containing '?' is a search filter, not a real callsign: only drive the
@@ -232,6 +233,7 @@ namespace HolyLogger
 
                 // Defer ALL UI updates to allow immediate textbox response during fast deletion
                 DateTime emptiedAt = DateTime.UtcNow;
+                bool emptiedBySave = _skipHomeMapInClear;   // Add is clearing the form, not the operator
                 Dispatcher.BeginInvoke(new Action(() =>
                 {
                     FName = string.Empty;
@@ -263,8 +265,13 @@ namespace HolyLogger
                     {
                         // the next station's map is showing - leave the map and its azimuth alone
                     }
-                    else if (HomeMapJustShown())
+                    else if (HomeMapWaiting || HomeMapJustShown())
                         ClearAzimuthForTyping();
+                    else if (emptiedBySave)
+                    {
+                        ClearAzimuthForTyping();
+                        ShowHomeMapWhenQuiet();
+                    }
                     else
                         ClearAzimuth();
                     ClearMatrix();
