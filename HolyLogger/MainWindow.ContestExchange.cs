@@ -733,7 +733,21 @@ namespace HolyLogger
                 return cur.Remove(start, len).Insert(start, typed ?? string.Empty).ToUpperInvariant();
             };
 
-            box.PreviewTextInput += (s, e) => { if (!rule(after(e.Text))) e.Handled = true; };
+            bool isRst = f == "RST" || f == "RS";
+            box.PreviewTextInput += (s, e) =>
+            {
+                // N in a report is the CW short form of 9 - see ContestFields.RstAfterTyping.
+                string typed = isRst ? ContestFields.RstNineForN(e.Text) : e.Text;
+                string next = after(typed);
+                if (!rule(next)) { e.Handled = true; return; }
+                if (typed == e.Text) return;
+
+                e.Handled = true;
+                if (box.MaxLength > 0 && next.Length > box.MaxLength) return;
+                int caret = box.SelectionStart + typed.Length;
+                box.Text = next;
+                box.CaretIndex = caret;
+            };
             // The space bar does not raise PreviewTextInput as printable text in a TextBox.
             box.PreviewKeyDown += (s, e) => { if (e.Key == Key.Space && !(spaceOk && rule(after(" ")))) e.Handled = true; };
             DataObject.AddPastingHandler(box, (s, e) =>

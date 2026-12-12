@@ -86,6 +86,33 @@ namespace HolyLogger
             return true;
         }
 
+        // AN RST REPORT IS A NUMBER (his rule, 2026-12-12): digits, and a + for an over-S9 report such as
+        // 59+20. Off voice a - is taken as well, for FT8 reports such as -12. N is the CW
+        // short form of 9, so it is taken and turned into the 9 it stands for; every
+        // other character is refused. Gives back what the box should hold, or null when it must not
+        // change. "+20" alone is how the box shows 59+20 (see MainWindow.Rst.cs). The contest RST cells
+        // take digits and N only - their rule is in ContestFieldRule.
+        internal static string RstAfterTyping(string next, bool voice)
+        {
+            string t = RstNineForN(next);
+            string form = voice ? @"^([0-9]{0,2}|(59)?\+[0-9]{0,2})\z" : @"^([0-9]{0,3}|[+-][0-9]{0,2})\z";
+            return System.Text.RegularExpressions.Regex.IsMatch(t, form) ? t : null;
+        }
+
+        internal static string RstNineForN(string text)
+        {
+            return (text ?? string.Empty).Replace('N', '9').Replace('n', '9');
+        }
+
+        // What goes into the log for what the box holds. On voice "+20" is 59+20, and a + with nothing
+        // after it is a plain 59. On the data modes a leading + is the report itself (FT8 +05).
+        internal static string RstForLog(string text, bool voice)
+        {
+            string t = (text ?? string.Empty).Trim();
+            if (voice && t.StartsWith("+")) t = "59" + t;
+            return t.TrimEnd('+', '-');
+        }
+
         // EVERY CONTEST BOX REFUSES RUBBISH (his request, 2026-12-02: "SDFG" in the UTC box, "SDAF" in
         // CQ Zone). Each field gets the characters its value is made of, and where the value has a fixed
         // form, only text that can still become that form. Each keystroke and each paste is checked

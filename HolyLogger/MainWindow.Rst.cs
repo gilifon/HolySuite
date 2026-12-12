@@ -97,7 +97,9 @@ namespace HolyLogger
                 box.Text = best;
 
                 TextBox editor = RstEditor(box);
-                if (editor != null) editor.MaxLength = _rstDigits;
+                // On voice there must be room to type 59+20; RstAfterTyping still stops a plain third digit.
+                if (editor != null) editor.MaxLength = voice ? 5 : _rstDigits;
+                GuardRstBox(box);
             }
             ResetContestRstCells(best);
         }
@@ -162,14 +164,51 @@ namespace HolyLogger
             ClearRstSelection(sender as ComboBox);
         }
 
+        // Only a number gets in, with N turned into 9 - the rule is ContestFields.RstAfterTyping.
         private void RST_PreviewTextInput(object sender, TextCompositionEventArgs e)
         {
-            ComboBox box = sender as ComboBox;
-            if (box == null || !ReferenceEquals(box, _rstFresh)) return;
-            _rstFresh = null;
+            string typed = e.Text;
+            if (string.IsNullOrEmpty(typed) || typed.All(char.IsControl)) return;   // Enter, Esc
+            e.Handled = true;
+            TypeIntoRst(sender as ComboBox, typed);
+        }
 
+        // Puts the typed or pasted text into the box, or leaves the box as it is when the result would
+        // not be a report.
+        private void TypeIntoRst(ComboBox box, string typed)
+        {
             TextBox editor = RstEditor(box);
-            if (editor != null) editor.Text = "";   // the character being typed then lands in an empty box
+            if (editor == null) return;
+
+            bool fresh = ReferenceEquals(box, _rstFresh);
+            string cur = fresh ? "" : editor.Text ?? "";
+            int start = fresh ? 0 : Math.Min(editor.SelectionStart, cur.Length);
+            int len = fresh ? 0 : Math.Min(editor.SelectionLength, cur.Length - start);
+
+            string next = ContestFields.RstAfterTyping(cur.Remove(start, len).Insert(start, typed), _rstDigits == 2);
+            if (next == null) return;
+
+            _rstFresh = null;
+            editor.Text = next;
+            editor.CaretIndex = Math.Min(start + typed.Length, editor.Text.Length);
+        }
+
+        // The space bar does not arrive as typed text, and a paste arrives on its own event. Added once
+        // per box: ResetRstForMode runs again on every mode change.
+        private readonly HashSet<ComboBox> _rstGuarded = new HashSet<ComboBox>();
+
+        private void GuardRstBox(ComboBox box)
+        {
+            if (!_rstGuarded.Add(box)) return;
+            box.PreviewKeyDown += (s, e) => { if (e.Key == Key.Space) e.Handled = true; };
+            DataObject.AddPastingHandler(box, (s, e) =>
+            {
+                string pasted = e.DataObject.GetDataPresent(DataFormats.UnicodeText)
+                    ? (e.DataObject.GetData(DataFormats.UnicodeText) as string ?? "").Trim()
+                    : "";
+                e.CancelCommand();
+                if (pasted.Length > 0) TypeIntoRst(box, pasted);
+            });
         }
 
         private void RST_DropDownClosed(object sender, EventArgs e)
@@ -211,10 +250,9 @@ namespace HolyLogger
         private const double RstOverS9FontSize = 15;
 
         // What an RST box holds as it goes into the log: "+10" in the box is "59+10" in the log.
-        private static string RstForLog(ComboBox box)
+        private string RstForLog(ComboBox box)
         {
-            string text = box == null ? "" : (box.Text ?? "").Trim();
-            return text.StartsWith("+") ? "59" + text : text;
+            return ContestFields.RstForLog(box == null ? "" : box.Text, _rstDigits == 2);
         }
 
         // Fires for both RST boxes. A picked (or loaded) "59+10" is cut down to "+10", and the font
@@ -234,6 +272,9 @@ namespace HolyLogger
                     if ((box.Text ?? "").StartsWith("59+") && box.Text.Length > 3)
                     {
                         box.Text = box.Text.Substring(2);
+                        // At once, not only queued below: the next digit of a typed 59+20 goes after the 2.
+                        TextBox typing = RstEditor(box);
+                        if (typing != null) typing.CaretIndex = typing.Text.Length;
                         ClearRstSelection(box);
                     }
                 }), System.Windows.Threading.DispatcherPriority.Input);

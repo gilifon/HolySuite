@@ -96,6 +96,31 @@ namespace HolyLogger.Tests
             Check.False(Allowed("UTC_TIME", "2400"), "time 2400");
         }
 
+        [Test] public static void An_RST_report_takes_only_digits_a_plus_and_N_for_9()
+        {
+            Check.True(ContestFields.RstAfterTyping("5N", true) == "59", "5N");
+            Check.True(ContestFields.RstAfterTyping("5nN", false) == "599", "5nN");
+            foreach (string ok in new[] { "", "5", "57", "+", "+2", "+20", "59+", "59+2", "59+20" })
+                Check.True(ContestFields.RstAfterTyping(ok, true) == ok, "voice [" + ok + "]");
+            foreach (string bad in new[] { "A", "5A", "599", "-1", "57+10", "+200", "5 ", "5\n" })
+                Check.True(ContestFields.RstAfterTyping(bad, true) == null, "voice [" + bad + "]");
+            foreach (string ok in new[] { "5", "57", "599", "+05", "-", "-1", "-12" })
+                Check.True(ContestFields.RstAfterTyping(ok, false) == ok, "CW and data [" + ok + "]");
+            foreach (string bad in new[] { "5999", "5T9", "-123", "5-9", "--1", "XYZ" })
+                Check.True(ContestFields.RstAfterTyping(bad, false) == null, "CW and data [" + bad + "]");
+        }
+
+        [Test] public static void An_RST_report_goes_into_the_log_whole()
+        {
+            Check.True(ContestFields.RstForLog("+20", true) == "59+20", "+20 on voice");
+            Check.True(ContestFields.RstForLog("59+", true) == "59", "59+ left unfinished");
+            Check.True(ContestFields.RstForLog("+", true) == "59", "a lone +");
+            Check.True(ContestFields.RstForLog("57", true) == "57", "57");
+            Check.True(ContestFields.RstForLog("599", false) == "599", "599");
+            Check.True(ContestFields.RstForLog("+05", false) == "+05", "FT8 +05");
+            Check.True(ContestFields.RstForLog("-12", false) == "-12", "FT8 -12");
+        }
+
         [Test] public static void Fields_checked_in_another_place_have_no_typing_rule()
         {
             foreach (string field in new[] { "GRID", "HOLYLAND_AREA", "SERIAL", " serial " })
