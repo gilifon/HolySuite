@@ -110,7 +110,152 @@ namespace HolyLogger
         internal static string CwCharacters(string text)
         {
             return new string((text ?? string.Empty).ToUpper()
-                              .Where(c => (c >= ' ' && c <= 'Z') || c == '[' || c == ']').ToArray());
+                              .Where(c => (c >= ' ' && c <= 'Z') || c == '[' || c == ']' || c == '^').ToArray());
+        }
+
+        // ── ^ JOINS LETTERS (his request, 2026-12-12) ───────────────────────────────────────────
+        //
+        // ^VE is V and E as one sign, ^SOS the three letters as one: for the signs that have no character of
+        // their own. The mark is Icom's. It joins the letters and digits after it, up to the next space (or any
+        // other character), and it can be written in a macro and typed in both keyers.
+        //
+        //   COM port   anything: HolyLogger makes the Morse.
+        //   Icom       anything: command 17, "^" is used to transmit a string of characters with no
+        //              inter-character space.
+        //   Kenwood    TS-480, TS-590, TS-890, TS-990: the eight their manuals list.
+        //   Elecraft   the six its manuals list.
+        //   Yaesu, TS-2000   AR and BT, as + and =.
+        //
+        // What a radio cannot join is refused in words (SignTrouble), never sent as separate letters. A sign is
+        // looked up by its Morse, not its name: SN and VE are the same sound, and so are SK and VA.
+        internal const int MostLettersJoined = 10;
+
+        private static readonly Dictionary<string, char> KenwoodSigns = new Dictionary<string, char>
+        {
+            { "-...-", '[' }, { ".-.-.", '_' }, { ".-...", '<' }, { "........", '#' },          // BT AR AS HH
+            { "...-.-", '>' }, { "-.--.", ']' }, { "-...-.-", '\\' }, { "...-.", '%' }          // SK KN BK SN
+        };
+
+        private static readonly Dictionary<string, char> ElecraftSigns = new Dictionary<string, char>
+        {
+            { "-.--.", '(' }, { ".-.-.", '+' }, { "-...-", '=' },                               // KN AR BT
+            { ".-...", '%' }, { "...-.-", '*' }, { "...-.", '!' }                               // AS SK VE
+        };
+
+        private static readonly Dictionary<string, char> PlainSigns = new Dictionary<string, char>
+        {
+            { ".-.-.", '+' }, { "-...-", '=' }                                                  // AR BT
+        };
+
+        private static bool CanBeJoined(char c)
+        {
+            return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9');
+        }
+
+        // Where the sign whose ^ stands at `at` ends: the first character after its letters.
+        internal static int JoinedEnd(string text, int at)
+        {
+            int end = at + 1;
+            while (end < text.Length && CanBeJoined(text[end])) end++;
+            return end;
+        }
+
+        // Where the sign that is still being written at the end of the text starts, or -1.
+        internal static int OpenSignAt(string text)
+        {
+            int at = (text ?? string.Empty).LastIndexOf('^');
+            return at >= 0 && JoinedEnd(text, at) == text.Length ? at : -1;
+        }
+
+        // A text that ends in a sign gets a space, so nothing written after it is joined on.
+        internal static string CloseSign(string text)
+        {
+            return OpenSignAt(text) >= 0 ? text + " " : text;
+        }
+
+        // A place to cut the text, moved off a sign: before it, or after it when the sign starts the piece.
+        internal static int CutOutsideSigns(string text, int from, int cut)
+        {
+            if (cut <= from || cut >= text.Length) return cut;
+            int at = text.LastIndexOf('^', cut - 1, cut - from);
+            if (at < 0) return cut;
+            int end = JoinedEnd(text, at);
+            return end <= cut ? cut : at > from ? at : end;
+        }
+
+        // The text letter by letter, as it is keyed: what it is called and its Morse. " " between words, with no
+        // Morse; a sign of several letters is one of them. What has no Morse is left out.
+        internal static IEnumerable<KeyValuePair<string, string>> MorseLetters(string text)
+        {
+            text = (text ?? string.Empty).ToUpperInvariant();
+            for (int i = 0; i < text.Length; i++)
+            {
+                string pattern;
+                if (text[i] == ' ') yield return new KeyValuePair<string, string>(" ", null);
+                else if (text[i] == '^')
+                {
+                    int end = JoinedEnd(text, i);
+                    string letters = text.Substring(i + 1, end - i - 1);
+                    if (letters.Length > 0) yield return new KeyValuePair<string, string>("^" + letters, JoinedMorse(letters));
+                    i = end - 1;
+                }
+                else if (CwSendMonitorWindow.TryGetMorse(text[i], out pattern))
+                    yield return new KeyValuePair<string, string>(text[i].ToString(), pattern);
+            }
+        }
+
+        private static string JoinedMorse(string letters)
+        {
+            var made = new StringBuilder();
+            foreach (char c in letters)
+            {
+                string pattern;
+                if (CwSendMonitorWindow.TryGetMorse(c, out pattern)) made.Append(pattern);
+            }
+            return made.ToString();
+        }
+
+        private static Dictionary<string, char> SignsOf(string rigType)
+        {
+            if (KenwoodHasSigns(rigType)) return KenwoodSigns;
+            return !IsKenwoodName(rigType) && KeyedByKyCommand(rigType) ? ElecraftSigns : PlainSigns;
+        }
+
+        private static bool JoinsAnything(string rigType)
+        {
+            return !IsKenwoodName(rigType) && !KeyedByKyCommand(rigType) && GetIcomCivAddress(rigType) != null;
+        }
+
+        // The first sign in the text that cannot be sent, in words that follow "cannot be sent: " - and where it
+        // stands. Null when all is well. rigType null: no radio to ask (a COM port, or none connected).
+        internal static string SignTrouble(string rigType, string text, out int at, out int length)
+        {
+            at = length = 0;
+            text = text ?? string.Empty;
+            for (int i = 0; i < text.Length; i++)
+            {
+                at = i;
+                length = 1;
+                if (text[i] == '[' || text[i] == ']')
+                {
+                    if (!string.IsNullOrWhiteSpace(rigType) && !CanSendSkAndAs(rigType))
+                        return "this radio cannot send " + ShownSigns(text[i].ToString()) + " over CAT";
+                }
+                else if (text[i] == '^')
+                {
+                    int end = JoinedEnd(text, i);
+                    string letters = text.Substring(i + 1, end - i - 1);
+                    length = end - i;
+                    if (letters.Length == 0) return "there are no letters after ^";
+                    if (letters.Length > MostLettersJoined) return "^ joins up to " + MostLettersJoined + " letters";
+                    if (letters.Length > 1 && !string.IsNullOrWhiteSpace(rigType) && !JoinsAnything(rigType)
+                        && !SignsOf(rigType).ContainsKey(JoinedMorse(letters)))
+                        return "this radio cannot send " + ShownSigns("^" + letters) + " over CAT";
+                    i = end - 1;
+                }
+            }
+            at = length = 0;
+            return null;
         }
 
         // HOW THEY ARE SHOWN (his request, 2026-12-12: "why doesn't he see the text?"): once sent or heard, as
@@ -118,10 +263,18 @@ namespace HolyLogger
         // never has two looks. The box a text is written in keeps the keys he presses. Morse only, never RTTY.
         internal static string ShownSigns(string text)
         {
-            if (string.IsNullOrEmpty(text) || text.IndexOfAny(new[] { '+', '=', '[', ']' }) < 0) return text ?? string.Empty;
+            if (string.IsNullOrEmpty(text) || text.IndexOfAny(new[] { '+', '=', '[', ']', '^' }) < 0) return text ?? string.Empty;
             // Not inside {...}: a program's or a macro set's name may hold one of them.
-            return System.Text.RegularExpressions.Regex.Replace(text, @"\{[^}]*\}|[+=\[\]]",
-                m => m.Value == "+" ? "<AR>" : m.Value == "=" ? "<BT>" : m.Value == "]" ? "<SK>" : m.Value == "[" ? "<AS>" : m.Value);
+            return System.Text.RegularExpressions.Regex.Replace(text, @"\{[^}]*\}|\^[A-Za-z0-9]+|[+=\[\]]",
+                m => m.Value == "+" ? "<AR>" : m.Value == "=" ? "<BT>" : m.Value == "]" ? "<SK>" : m.Value == "[" ? "<AS>"
+                     : m.Value[0] == '^' ? "<" + m.Value.Substring(1).ToUpperInvariant() + ">" : m.Value);
+        }
+
+        // In a keyer's typing box: the four signs by name, and ^VE as it was typed - its letters are still being
+        // written, and what is drawn must stay as wide as what stands in the box.
+        internal static string ShownInBox(string text)
+        {
+            return (text ?? string.Empty).Replace("+", "<AR>").Replace("=", "<BT>").Replace("]", "<SK>").Replace("[", "<AS>");
         }
 
         // THE KEYER'S TYPING BOX SHOWS THEM BY NAME TOO (his request, 2026-12-12), while one character stands in it
@@ -158,7 +311,7 @@ namespace HolyLogger
         // The four signs in the radio's own spelling. A sign it cannot send is left out.
         internal static string SignsForRadio(string rigType, string text)
         {
-            if (string.IsNullOrEmpty(text) || text.IndexOfAny(new[] { '+', '=', '[', ']' }) < 0) return text ?? string.Empty;
+            if (string.IsNullOrEmpty(text) || text.IndexOfAny(new[] { '+', '=', '[', ']', '^' }) < 0) return text ?? string.Empty;
 
             bool kenwood = KenwoodHasSigns(rigType);
             bool elecraft = !IsKenwoodName(rigType) && KeyedByKyCommand(rigType);
@@ -181,6 +334,20 @@ namespace HolyLogger
                         // The joining runs on to the next space, so what follows must not touch it.
                         if (i + 1 < text.Length && text[i + 1] != ' ') made.Append(' ');
                     }
+                }
+                else if (c == '^')
+                {
+                    int end = JoinedEnd(text, i);
+                    string letters = text.Substring(i + 1, end - i - 1);
+                    char sign;
+                    if (letters.Length == 1) made.Append(letters);
+                    else if (letters.Length > 1 && JoinsAnything(rigType))
+                    {
+                        made.Append('^').Append(letters);
+                        if (end < text.Length && text[end] != ' ') made.Append(' ');
+                    }
+                    else if (letters.Length > 1 && SignsOf(rigType).TryGetValue(JoinedMorse(letters), out sign)) made.Append(sign);
+                    i = end - 1;
                 }
                 else made.Append(c);
             }
@@ -882,6 +1049,7 @@ namespace HolyLogger
                     int lastSpace = safe.LastIndexOf(' ', pos + take - 1, take);
                     if (lastSpace > pos) take = lastSpace - pos + 1;
                 }
+                take = CutOutsideSigns(safe, pos, pos + take) - pos;
                 pieces.Add(safe.Substring(pos, take));
                 pos += take;
             }

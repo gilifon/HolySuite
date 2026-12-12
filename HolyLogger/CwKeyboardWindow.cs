@@ -927,7 +927,7 @@ namespace HolyLogger
             if (c >= 'A' && c <= 'Z') return true;
             if (c >= 'a' && c <= 'z') return true;
             if (c >= '0' && c <= '9') return true;
-            return ".,?/@=+-[]".IndexOf(c) >= 0;
+            return ".,?/@=+-[]^".IndexOf(c) >= 0;
         }
 
         // AND IT SAYS SO. A character a keyer cannot send used to be swallowed without a sound, which
@@ -981,6 +981,7 @@ namespace HolyLogger
 
         private void ReleaseTypedText()
         {
+            EndOpenSign();
             _releasedUpTo = (_box.Text ?? string.Empty).Length;
 
             bool log = _heldLogQso, wipe = _heldWipeForm;
@@ -1040,6 +1041,7 @@ namespace HolyLogger
                     ReleaseTypedText();
                     return;
                 }
+                if (EndOpenSign()) return;      // typing straight onto the air: ^VE and Enter
 
                 try { if (_esmEnter != null) _esmEnter(); }
                 catch (Exception swallowed) { Log.Swallow(swallowed); }
@@ -1069,6 +1071,52 @@ namespace HolyLogger
             }
         }
 
+        // WHAT MAY GO OUT NOW, with ^ signs in mind (his question, 2026-12-12: "what if the user types slower than
+        // the radio transmits?"). A sign still being written at the end is held back whole until something after
+        // its letters closes it - a space, or Enter - so it is never keyed in pieces. One the radio cannot send
+        // is taken out of the line and said in words. Returns how far the text may be handed over.
+        private int ReadyToSend(int released)
+        {
+            string text = _box.Text ?? string.Empty;
+            released = Math.Min(released, text.Length);
+            if (released <= _handedUpTo) return released;
+
+            int open = CwRadio.OpenSignAt(text.Substring(0, released));
+            if (open >= _handedUpTo) released = open;
+            if (released <= _handedUpTo) return released;
+
+            int at = 0, length = 0;
+            string why = SignTrouble == null ? null
+                       : SignTrouble(text.Substring(_handedUpTo, released - _handedUpTo), out at, out length);
+            if (why == null) return released;
+
+            at += _handedUpTo;
+            int caret = _box.CaretIndex;
+            _box.Text = text.Remove(at, length);
+            _box.CaretIndex = caret >= at + length ? caret - length : Math.Min(caret, at);
+            if (_releasedUpTo > at) _releasedUpTo = Math.Max(at, _releasedUpTo - length);
+            // Said after this tick, not inside it: the timer stands still until its tick returns, and the rest of
+            // the line would wait for the message to be closed.
+            Dispatcher.BeginInvoke(new Action(() =>
+                HolyMessageBox.ShowWarning("Not sent: " + why + ".", "CW Keyer", this)));
+            return _handedUpTo;                  // the line has changed: looked at again on the next tick
+        }
+
+        // Enter on a ^ sign still being written ends it. False when there is none.
+        private bool EndOpenSign()
+        {
+            string text = _box.Text ?? string.Empty;
+            int open = CwRadio.OpenSignAt(text);
+            if (open < 0 || open < _handedUpTo) return false;
+            _box.Text = text + " ";
+            _box.CaretIndex = _box.Text.Length;
+            return true;
+        }
+
+        // Why a text cannot be sent by the radio there is now, and where in it - see CwRadio.SignTrouble.
+        internal delegate string SignTroubleFinder(string text, out int at, out int length);
+        internal SignTroubleFinder SignTrouble;
+
         private void Pump_Tick(object sender, EventArgs e)
         {
             KeepMarksInsideTheRow();
@@ -1089,6 +1137,8 @@ namespace HolyLogger
             // HOW MUCH OF THE ROW MAY GO OUT. Typing straight onto the air, it is all of it. Holding
             // for Enter, it is only what Enter has released - the rest is still being written.
             int released = HoldForEnter ? Math.Min(_releasedUpTo, text.Length) : text.Length;
+            released = ReadyToSend(released);
+            text = _box.Text ?? string.Empty;
 
             // Everything released is already in the radio's hands; there is nothing new to hand it.
             if (released <= _handedUpTo)
@@ -1115,6 +1165,7 @@ namespace HolyLogger
                 int lastSpace = text.LastIndexOf(' ', _handedUpTo + take - 1, take);
                 if (lastSpace > _handedUpTo) take = lastSpace - _handedUpTo + 1;
             }
+            take = CwRadio.CutOutsideSigns(text, _handedUpTo, _handedUpTo + take) - _handedUpTo;
 
             string chunk = text.Substring(_handedUpTo, take);
 
@@ -1719,12 +1770,12 @@ namespace HolyLogger
 
             if (keyed > 0)
             {
-                _sendOverlay.Inlines.Add(new Run(CwRadio.ShownSigns(text.Substring(0, keyed))) { Foreground = SentBrush });
+                _sendOverlay.Inlines.Add(new Run(CwRadio.ShownInBox(text.Substring(0, keyed))) { Foreground = SentBrush });
             }
 
             if (keyed < text.Length)
             {
-                var pending = new Run(CwRadio.ShownSigns(text.Substring(keyed)));
+                var pending = new Run(CwRadio.ShownInBox(text.Substring(keyed)));
                 pending.SetResourceReference(TextElement.ForegroundProperty, "TextBrush");
                 _sendOverlay.Inlines.Add(pending);
             }
@@ -2973,7 +3024,7 @@ namespace HolyLogger
 
             // Whatever a macro brought in is held to the same rule as typing: only what a keyer can
             // actually send gets through.
-            text = new string(text.Where(IsSendable).ToArray()).Trim();
+            text = CwRadio.CloseSign(new string(text.Where(IsSendable).ToArray()).Trim());
 
             if (text.Length == 0)
             {
@@ -2992,7 +3043,7 @@ namespace HolyLogger
                 HolyMessageBox.ShowWarning(
                     "Nothing to send.\n\n"
                     + what + " holds nothing a CW keyer can send. Only letters, "
-                    + "digits and  . , ? / @ = + - [ ]  go out over the air.\n\n"
+                    + "digits and  . , ? / @ = + - [ ] ^  go out over the air.\n\n"
                     + (extra ? "Change its macro in CW Macros, under Keyboard keys." : "Right-click the button to change its text."),
                     "CW Keyer", this);
                 return;
@@ -4630,6 +4681,7 @@ namespace HolyLogger
                 new[] { "=  or  {BT}",     "Sends <BT>: a pause between parts." },
                 new[] { "]  or  {SK}",     "Sends <SK>: end of contact." },
                 new[] { "[  or  {AS}",     "Sends <AS>: please wait." },
+                new[] { "^",               "Joins the letters after it into one sign: ^VE sends <VE>. In the typing line it goes out after the next space." },
                 new[] { "{LOG}",           "Logs the QSO, the same as pressing Add. It keys nothing itself, so TU {LOG} sends TU and logs. A text that is only {LOG} logs without transmitting." },
                 new[] { "{WIPE}",          "Clears the entry form, the same as pressing Clear. It keys nothing either." },
                 new[] { "{MACROSET:name}",      "After the text has gone out, makes that macro set active - e.g. {MACROSET:CONTEST}. Keys nothing." },

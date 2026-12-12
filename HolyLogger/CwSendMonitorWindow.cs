@@ -154,7 +154,7 @@ namespace HolyLogger
             {
                 var glyph = new TextBlock
                 {
-                    Text = _text[i] == ' ' ? "\u00A0" : _text[i].ToString(),
+                    Text = CellText(i),
                     FontFamily = new FontFamily("Consolas"),
                     FontSize = 30,
                     FontWeight = FontWeights.Bold,
@@ -206,6 +206,20 @@ namespace HolyLogger
             RepaintAll();
         }
 
+        // The four signs by name, as everywhere (CwRadio.ShownSigns), and ^VE as <VE>: the mark is the opening
+        // bracket, and the last letter carries the closing one.
+        private string CellText(int i)
+        {
+            if (_text[i] == ' ') return "\u00A0";
+            int mark = _text.LastIndexOf('^', i);
+            if (mark >= 0)
+            {
+                int end = CwRadio.JoinedEnd(_text, mark);
+                if (i < end && end - mark > 1) return i == mark ? "<" : _text[i] + (i == end - 1 ? ">" : string.Empty);
+            }
+            return CwRadio.ShownSigns(_text[i].ToString());
+        }
+
         /// <summary>Computes the total PARIS units for a message (static, for the owner's calibration).</summary>
         // MORSE SPACING, AND ONLY WHERE IT BELONGS. Three units between the letters of a word, seven
         // between words - and the seven REPLACES the three, it is not added to it.
@@ -229,6 +243,8 @@ namespace HolyLogger
             var cumulative = new double[text.Length];
             double running = 0;
             bool afterLetter = false;
+            int joinedTo = -1;          // the end of the ^ sign we are in (CwRadio): one unit between its letters
+            bool joined = false;
 
             for (int i = 0; i < text.Length; i++)
             {
@@ -240,9 +256,15 @@ namespace HolyLogger
                     if (afterLetter) running += WordGapUnits;
                     afterLetter = false;
                 }
+                else if (c == '^')
+                {
+                    joinedTo = CwRadio.JoinedEnd(text, i);      // the mark itself keys nothing
+                    joined = false;
+                }
                 else
                 {
-                    if (afterLetter) running += LetterGapUnits;
+                    if (afterLetter) running += joined && i < joinedTo ? 1 : LetterGapUnits;
+                    joined = true;
                     running += ElementUnits(c);
                     afterLetter = true;
                 }
@@ -461,7 +483,8 @@ namespace HolyLogger
         private readonly System.IO.Ports.SerialPort _port;
         private readonly bool _useRts;
         private readonly object _gate = new object();
-        private readonly Queue<char> _waiting = new Queue<char>();
+        // Letter by letter: what it is called and its Morse - see CwRadio.MorseLetters (^VE is one of them).
+        private readonly Queue<KeyValuePair<string, string>> _waiting = new Queue<KeyValuePair<string, string>>();
         private readonly System.Threading.AutoResetEvent _wake = new System.Threading.AutoResetEvent(false);
         private readonly System.Threading.Thread _thread;
         private readonly System.Threading.Timer _watchdog;
@@ -594,11 +617,7 @@ namespace HolyLogger
             lock (_gate)
             {
                 started = !_sending && _waiting.Count == 0;
-                foreach (char c in text.ToUpperInvariant())
-                {
-                    string pattern;
-                    if (c == ' ' || CwSendMonitorWindow.TryGetMorse(c, out pattern)) _waiting.Enqueue(c);
-                }
+                foreach (var letter in CwRadio.MorseLetters(text)) _waiting.Enqueue(letter);
                 if (_waiting.Count > 0) _sending = true;
             }
             if (started && _sending) RaiseBusy(true);
@@ -661,13 +680,13 @@ namespace HolyLogger
             {
                 while (!_closing)
                 {
-                    char c;
+                    KeyValuePair<string, string> next;
                     bool have;
                     int gen;
                     lock (_gate)
                     {
                         have = _waiting.Count > 0;
-                        c = have ? _waiting.Dequeue() : ' ';
+                        next = have ? _waiting.Dequeue() : new KeyValuePair<string, string>(" ", null);
                         gen = _stopGen;
                         if (!have && _sending) _sending = false;
                     }
@@ -679,7 +698,7 @@ namespace HolyLogger
                         continue;
                     }
 
-                    KeyCharacter(c, gen);
+                    KeyCharacter(next.Key, next.Value, gen);
                 }
             }
             catch (Exception ex)
@@ -708,12 +727,12 @@ namespace HolyLogger
             if (handler != null) try { handler(busy); } catch (Exception swallowed) { Log.Swallow(swallowed); }
         }
 
-        private void KeyCharacter(char c, int gen)
+        private void KeyCharacter(string letter, string pattern, int gen)
         {
             double unit = 1200.0 / Wpm;
             double now = _clock.Elapsed.TotalMilliseconds;
 
-            if (c == ' ')
+            if (letter == " ")
             {
                 // A run of spaces is one word gap, measured from the end of the last letter.
                 if (_afterLetter)
@@ -728,8 +747,7 @@ namespace HolyLogger
                 return;
             }
 
-            string pattern;
-            if (!CwSendMonitorWindow.TryGetMorse(c, out pattern)) return;
+            if (string.IsNullOrEmpty(pattern)) return;
 
             // Never before the gap is over; and after a pause in the typing, not in the past either.
             double at = Math.Max(now, _nextStartMs);
@@ -760,7 +778,7 @@ namespace HolyLogger
 
             var sent = LetterSent;
             if (whole && sent != null)
-                try { sent(c.ToString(), at - unit - letterStart); } catch (Exception swallowed) { Log.Swallow(swallowed); }
+                try { sent(letter, at - unit - letterStart); } catch (Exception swallowed) { Log.Swallow(swallowed); }
         }
 
         // Sleeps most of the way, then spins the last stretch: Sleep alone wakes up to a millisecond or

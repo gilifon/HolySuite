@@ -425,7 +425,7 @@ namespace HolyLogger
             if (c >= 'A' && c <= 'Z') return true;
             if (c >= 'a' && c <= 'z') return true;
             if (c >= '0' && c <= '9') return true;
-            return ".,?/@=+-[]".IndexOf(c) >= 0;
+            return ".,?/@=+-[]^".IndexOf(c) >= 0;
         }
 
         // Whether the radio can send ] (SK) and [ (AS) - see CwRadio.CanSendSkAndAs.
@@ -453,11 +453,13 @@ namespace HolyLogger
                 return;
             }
 
+            // (Except to end a ^ sign that is still being written, as a space does.)
             // ENTER DOES NOTHING HERE. There is no line to release - every character goes as it is
             // typed - and a key that looks like it should do something and does not is worse than one
             // that is plainly dead.
             if (e.Key == Key.Enter)
             {
+                EndOpenSign();
                 e.Handled = true;
                 return;
             }
@@ -524,6 +526,51 @@ namespace HolyLogger
 
         // -- THE LOOP ----------------------------------------------------------------------------
 
+        // WHAT MAY GO OUT NOW, with ^ signs in mind (his question, 2026-12-12: "what if the user types slower than
+        // the radio transmits?"). A sign still being written at the end is held back whole until something after
+        // its letters closes it - a space, or Enter - so it is never keyed in pieces. One the radio cannot send
+        // is taken out of the line and said in words. Returns how far the text may be handed over.
+        private int ReadyToSend(int released)
+        {
+            string text = _box.Text ?? string.Empty;
+            released = Math.Min(released, text.Length);
+            if (released <= _handedUpTo) return released;
+
+            int open = CwRadio.OpenSignAt(text.Substring(0, released));
+            if (open >= _handedUpTo) released = open;
+            if (released <= _handedUpTo) return released;
+
+            int at = 0, length = 0;
+            string why = SignTrouble == null ? null
+                       : SignTrouble(text.Substring(_handedUpTo, released - _handedUpTo), out at, out length);
+            if (why == null) return released;
+
+            at += _handedUpTo;
+            int caret = _box.CaretIndex;
+            _box.Text = text.Remove(at, length);
+            _box.CaretIndex = caret >= at + length ? caret - length : Math.Min(caret, at);
+            // Said after this tick, not inside it: the timer stands still until its tick returns, and the rest of
+            // the line would wait for the message to be closed.
+            Dispatcher.BeginInvoke(new Action(() =>
+                HolyMessageBox.ShowWarning("Not sent: " + why + ".", "CW Keyer", Window.GetWindow(this))));
+            return _handedUpTo;                  // the line has changed: looked at again on the next tick
+        }
+
+        // Enter on a ^ sign still being written ends it. False when there is none.
+        private bool EndOpenSign()
+        {
+            string text = _box.Text ?? string.Empty;
+            int open = CwRadio.OpenSignAt(text);
+            if (open < 0 || open < _handedUpTo) return false;
+            _box.Text = text + " ";
+            _box.CaretIndex = _box.Text.Length;
+            return true;
+        }
+
+        // Why a text cannot be sent by the radio there is now, and where in it - see CwRadio.SignTrouble.
+        internal delegate string SignTroubleFinder(string text, out int at, out int length);
+        internal SignTroubleFinder SignTrouble;
+
         private void Pump_Tick(object sender, EventArgs e)
         {
             // The mark cannot stand past the end of the line - see the keyer window's own note.
@@ -541,6 +588,10 @@ namespace HolyLogger
             // Everything typed is already in the radio's hands; there is nothing new to hand it.
             if (text.Length <= _handedUpTo) return;
 
+            int released = ReadyToSend(text.Length);
+            text = _box.Text ?? string.Empty;
+            if (released <= _handedUpTo) return;
+
             // The radio still has enough to be going on with.
             if (DateTime.UtcNow + Lead < _radioBusyUntil) return;
 
@@ -556,7 +607,7 @@ namespace HolyLogger
             catch (Exception swallowed) { Log.Swallow(swallowed); maxChunk = 12; }
             if (maxChunk < 4) maxChunk = 4;
 
-            int waiting = text.Length - _handedUpTo;
+            int waiting = released - _handedUpTo;
             int take = Math.Min(maxChunk, waiting);
 
             // CUT AT A SPACE, not at the twelfth character. If the radio ever runs dry at a chunk
@@ -567,6 +618,7 @@ namespace HolyLogger
                 int lastSpace = text.LastIndexOf(' ', _handedUpTo + take - 1, take);
                 if (lastSpace > _handedUpTo) take = lastSpace - _handedUpTo + 1;
             }
+            take = CwRadio.CutOutsideSigns(text, _handedUpTo, _handedUpTo + take) - _handedUpTo;
 
             string chunk = text.Substring(_handedUpTo, take);
 
@@ -737,10 +789,10 @@ namespace HolyLogger
             _overlay.Inlines.Clear();
 
             if (keyed > 0)
-                _overlay.Inlines.Add(new System.Windows.Documents.Run(CwRadio.ShownSigns(text.Substring(0, keyed))) { Foreground = SentBrush });
+                _overlay.Inlines.Add(new System.Windows.Documents.Run(CwRadio.ShownInBox(text.Substring(0, keyed))) { Foreground = SentBrush });
 
             if (keyed < text.Length)
-                _overlay.Inlines.Add(new System.Windows.Documents.Run(CwRadio.ShownSigns(text.Substring(keyed))) { Foreground = Brushes.Black });
+                _overlay.Inlines.Add(new System.Windows.Documents.Run(CwRadio.ShownInBox(text.Substring(keyed))) { Foreground = Brushes.Black });
         }
 
         // Every chunk the radio has finished with leaves the line, so what stands in the frame is what

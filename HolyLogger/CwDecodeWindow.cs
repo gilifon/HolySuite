@@ -1784,25 +1784,24 @@ namespace HolyLogger
                 _catLastChar = text[text.Length - 1];
 
                 double at = Math.Max(now + CatStartMs, _catUntilMs);
-                foreach (char c in text.ToUpperInvariant())
+                foreach (var letter in CwRadio.MorseLetters(text))
                 {
-                    string pattern;
-                    if (c == ' ')
+                    if (letter.Key == " ")
                     {
                         TxLetter(" ", at);    // for the rows only (see TxLetter)
                         at += (CwSendMonitorWindow.WordGapUnits - CwSendMonitorWindow.LetterGapUnits) * unitMs;
                     }
-                    else if (CwSendMonitorWindow.TryGetMorse(c, out pattern))
+                    else
                     {
                         double letterStart = at;
-                        foreach (char e in pattern)
+                        foreach (char e in letter.Value)
                         {
                             KeyEdgeAt(at, true);
                             at += (e == '-' ? 3 : 1) * unitMs;
                             KeyEdgeAt(at, false);
                             at += unitMs;
                         }
-                        TxLetter(c.ToString(), (letterStart + at - unitMs) / 2);
+                        TxLetter(letter.Key, (letterStart + at - unitMs) / 2);
                         at += (CwSendMonitorWindow.LetterGapUnits - 1) * unitMs;
                     }
                 }

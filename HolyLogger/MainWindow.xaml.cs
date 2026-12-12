@@ -1995,6 +1995,7 @@ namespace HolyLogger
             {
                 try
                 {
+                    string before = Properties.Settings.Default.SelectedOmniRig2 ? Rig2 : Rig1;
                     GetRigTypes();
                     ForgetWriteableParams();   // another radio, another set of writeable parameters
                     if (options != null)
@@ -2002,6 +2003,11 @@ namespace HolyLogger
                         options.GeneralSettingsControlControlInstance.Rig1 = Rig1;
                         options.GeneralSettingsControlControlInstance.Rig2 = Rig2;
                     }
+
+                    // Macros the new radio cannot send - only when the radio in use is the one that changed.
+                    string now = Properties.Settings.Default.SelectedOmniRig2 ? Rig2 : Rig1;
+                    if (!string.IsNullOrEmpty(before) && !string.Equals(before, now, StringComparison.Ordinal))
+                        TellOfMacrosThisRigCannotSend(now, options);
                 }
                 catch (Exception swallowed) { Log.Swallow(swallowed); }
             }));

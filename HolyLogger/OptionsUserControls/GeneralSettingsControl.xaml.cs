@@ -462,6 +462,12 @@ namespace HolyLogger.OptionsUserControls
             {
                 var main = Application.Current != null ? Application.Current.MainWindow as MainWindow : null;
                 if (main != null) main.OnCwViaChanged();
+
+                // FROM A COM PORT TO CAT: there every sign could be sent, here not on every radio (his request,
+                // 2026-12-12). After the click, so the page shows the new choice behind the message.
+                if (main != null && sender == RB_CwViaCat && RB_CwViaCat.IsChecked == true)
+                    Dispatcher.BeginInvoke(new Action(() => main.TellOfMacrosThisRigCannotSend(
+                        Properties.Settings.Default.SelectedOmniRig2 ? Rig2 : Rig1, Window.GetWindow(this))));
             }
             catch (Exception swallowed) { Log.Swallow(swallowed); }
         }
@@ -915,6 +921,11 @@ namespace HolyLogger.OptionsUserControls
         private void HasChanged_Click(object sender, RoutedEventArgs e)
         {
             HasChanged = true;
+
+            // A rig chosen: the macros it cannot send are named at once - see MacroSignCheck.
+            if (sender != Rig1_RB && sender != Rig2_RB) return;
+            var main = Application.Current != null ? Application.Current.MainWindow as MainWindow : null;
+            if (main != null) main.TellOfMacrosThisRigCannotSend(sender == Rig2_RB ? Rig2 : Rig1, Window.GetWindow(this));
         }
 
         // The UDP Ports table. Its own Save button writes the list; the sockets are opened or closed to

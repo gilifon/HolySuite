@@ -192,7 +192,7 @@ namespace HolyLogger
             // The keyable characters, plus the macro marks. * and ! are never keyed - they are replaced
             // by a callsign before anything reaches the radio - but they have to be typeable.
             // : since 2026-12-01, for {MACROSET:name}. It is never keyed - the mark is taken out before sending.
-            internal const string Allowed = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 .,?/@=+-*!#${}:[]";
+            internal const string Allowed = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 .,?/@=+-*!#${}:[]^";
 
             internal static bool Accepts(string text)
             {
@@ -531,7 +531,7 @@ namespace HolyLogger
 
             // The one list of what may be typed OR pasted here, so the two can never drift.
             // ] and [ are Morse signs (SK and AS): an RTTY text cannot hold them.
-            string validChars = rtty ? CwMacroText.Allowed.Replace("[", "").Replace("]", "") : CwMacroText.Allowed;
+            string validChars = rtty ? CwMacroText.Allowed.Replace("[", "").Replace("]", "").Replace("^", "") : CwMacroText.Allowed;
 
             // Add validation for CW-valid characters only
             tb.PreviewTextInput += (s, e) =>
@@ -896,7 +896,25 @@ namespace HolyLogger
                 dialog.Content = both;
             }
 
-            btnSave.Click += (s, e) => { dialog.DialogResult = true; };
+            btnSave.Click += (s, e) =>
+            {
+                // A sign this radio cannot send: said as he saves it, and saved all the same.
+                if (!rtty)
+                {
+                    string rig = CwRigOverCat();
+                    var found = new List<MacroSignCheck.Found>();
+                    var boxes = new List<TextBox> { tb };
+                    if (extraBox != null) boxes.Add(extraBox);
+                    if (keyBoxes != null) foreach (var b in keyBoxes) if (b != null && !boxes.Contains(b)) boxes.Add(b);
+                    foreach (var b in boxes)
+                    {
+                        string sign = MacroSignCheck.SignIn(b.Text, rig);
+                        if (sign != null) found.Add(new MacroSignCheck.Found { Where = b.Text.Trim(), Sign = sign });
+                    }
+                    MacroSignCheck.Tell(found, rig, dialog);
+                }
+                dialog.DialogResult = true;
+            };
             btnCancel.Click += (s, e) => { dialog.DialogResult = false; };
 
             tb.SelectAll();
@@ -951,6 +969,7 @@ namespace HolyLogger
                 new[] { "=  or  {BT}",     "<BT>  a pause between parts" },
                 new[] { "]  or  {SK}",     "<SK>  end of contact" },
                 new[] { "[  or  {AS}",     "<AS>  please wait" },
+                new[] { "^",               "joins letters: ^VE sends <VE>" },
                 new[] { "{LOG}",           "logs the QSO, like pressing Add" },
                 new[] { "{WIPE}",          "clears the form, like pressing Clear" },
                 // His request, 2026-12-01: the folder macro explained with the others.
@@ -959,7 +978,7 @@ namespace HolyLogger
                 new[] { "{RUN:name}",           "starts a program, with shortcuts like {CALL} filled in" }
             };
 
-            if (!morseSigns) pairs = pairs.Where(p => "+=][".IndexOf(p[0][0]) < 0).ToArray();
+            if (!morseSigns) pairs = pairs.Where(p => "+=][^".IndexOf(p[0][0]) < 0).ToArray();
 
             var grid = new Grid();
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });

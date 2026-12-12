@@ -410,6 +410,46 @@ namespace HolyLogger
             return string.IsNullOrWhiteSpace(rigType) || CwRadio.CanSendSkAndAs(rigType);
         }
 
+        // Why the radio there is now cannot send a sign in this text - null when it can, or when there is no radio
+        // to ask. From a COM port every sign can be sent.
+        internal string SignTroubleNow(string text, out int at, out int length)
+        {
+            string rigType = CwByPort ? null : NormalizeRigType(Rig != null ? Rig.RigType : null);
+            return CwRadio.SignTrouble(rigType, text, out at, out length);
+        }
+
+        // The radio whose CAT commands send the CW - null when a COM port does, or when no radio is known.
+        internal string CwRigOverCat()
+        {
+            if (CwByPort) return null;
+            string rigType = NormalizeRigType(Rig != null ? Rig.RigType : null);
+            return string.IsNullOrWhiteSpace(rigType) ? null : rigType;
+        }
+
+        // A RADIO CHOSEN, in Options > General or in OmniRig's own window: every macro it cannot send, said now and
+        // not with a station waiting (his request, 2026-12-12). See MacroSignCheck.
+        internal void TellOfMacrosThisRigCannotSend(string rigType, Window owner)
+        {
+            try
+            {
+                if (CwByPort) return;
+                string rig = NormalizeRigType(rigType);
+                var book = MacroFolders.Load();
+                var active = book.Find(book.Active);
+                if (active != null) active.Values = MacroFolders.Snapshot();     // the settings are newer than the book
+                MacroSignCheck.Tell(MacroSignCheck.InSets(book, rig), rig, owner ?? this);
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+        }
+
+        // The same for one macro as it is stored.
+        internal string SignTroubleInMacro(string macro)
+        {
+            int at, length;
+            return SignTroubleNow(CwMacroMarks.SignsFromLongForms(
+                MacroPrograms.WithoutRunMarks(MacroFolders.WithoutFolderMarks(macro ?? string.Empty))), out at, out length);
+        }
+
         // Names the FIRST macro in the text that has nothing to put there, in words the operator can
         // act on. Null when everything the message asks for can be supplied.
         internal string DescribeCwMacroProblem(string text)
@@ -447,9 +487,12 @@ namespace HolyLogger
                 return "no QSO has been logged yet";
 
             // ] (SK) and [ (AS) on a radio whose CAT cannot ask for them. From a COM port all can.
-            if (IsCwModeActive() && !CanSendSkAndAsNow()
-                && CwMacroMarks.SignsFromLongForms(MacroPrograms.WithoutRunMarks(MacroFolders.WithoutFolderMarks(text))).IndexOfAny(new[] { '[', ']' }) >= 0)
-                return "this radio cannot send ] (SK) or [ (AS) over CAT";
+            // And a ^ sign it cannot join.
+            if (IsCwModeActive())
+            {
+                string sign = SignTroubleInMacro(text);
+                if (sign != null) return sign;
+            }
 
             // {MACROSET:name} for a folder that is not there - said by name, before anything goes out.
             string folder = MacroFolders.FolderIn(text);

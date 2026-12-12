@@ -2178,6 +2178,28 @@ namespace HolyLogger
             return panel;
         }
 
+        // The macros that were already wrong for this radio when the window opened: he is told of the ones he
+        // wrote or changed now, not of the same old ones at every Save.
+        private readonly HashSet<string> _toldBefore = new HashSet<string>();
+
+        private static string CwRig()
+        {
+            var main = Application.Current != null ? Application.Current.MainWindow as MainWindow : null;
+            return main == null ? null : main.CwRigOverCat();
+        }
+
+        private void TellOfSignsTheRadioCannotSend()
+        {
+            try
+            {
+                string rig = CwRig();
+                var found = MacroSignCheck.InSets(_book, rig);
+                found.RemoveAll(f => _toldBefore.Contains(f.Where + "|" + f.Macro));
+                MacroSignCheck.Tell(found, rig, this);
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+        }
+
         // SAVE: every folder kept, and the one marked Active put where the macros are read from.
         private bool Save()
         {
@@ -2202,6 +2224,7 @@ namespace HolyLogger
                 }
                 catch (Exception swallowed) { Log.Swallow(swallowed); }
             }
+            TellOfSignsTheRadioCannotSend();
             return true;
         }
 
@@ -2405,6 +2428,7 @@ namespace HolyLogger
             _original = MacroFolders.Snapshot();
             var active = _book.Find(_book.Active);
             active.Values = new Dictionary<string, string>(_original);
+            foreach (var f in MacroSignCheck.InSets(_book, CwRig())) _toldBefore.Add(f.Where + "|" + f.Macro);
             _shown = _book.Folders.IndexOf(active);
             _pendingActive = active.Name;
             // Each set's name as it was saved - Save compares, and carries a rename into the macros.
@@ -3109,6 +3133,103 @@ namespace HolyLogger
                 var b = new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex));
                 b.Freeze();
                 return b;
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); return null; }
+        }
+    }
+
+    // MACROS THE RADIO CANNOT SEND (his request, 2026-12-12: "any time the user selects a rig ... and every time
+    // he edits a macro"). Only over CAT, and only the signs: <SK>, <AS> and the ^ ones - see CwRadio.SignTrouble.
+    // He is told and nothing is changed: the macro may be meant for his other radio.
+    internal static class MacroSignCheck
+    {
+        internal sealed class Found
+        {
+            public string Where;        // "Main, keyer F3 Run"
+            public string Macro;
+            public string Sign;         // "<SK>"
+        }
+
+        private const int MostLines = 12;
+
+        // Every macro of every set that this radio cannot send. rigType null or not one HolyLogger keys: none.
+        internal static List<Found> InSets(MacroFolders.Book book, string rigType)
+        {
+            var found = new List<Found>();
+            if (book == null || string.IsNullOrWhiteSpace(rigType) || !CwRadio.CanKeyCw(rigType)) return found;
+
+            foreach (var set in book.Folders)
+                foreach (var macro in MacrosIn(set.Values))
+                {
+                    string sign = SignIn(macro.Value, rigType);
+                    if (sign != null) found.Add(new Found { Where = set.Name + ", " + macro.Key, Macro = macro.Value, Sign = sign });
+                }
+            return found;
+        }
+
+        // The sign in this macro that the radio cannot send, as it is shown - null when there is none.
+        internal static string SignIn(string macro, string rigType)
+        {
+            if (string.IsNullOrWhiteSpace(macro) || string.IsNullOrWhiteSpace(rigType) || !CwRadio.CanKeyCw(rigType)) return null;
+            string text = CwMacroMarks.SignsFromLongForms(
+                MacroPrograms.WithoutRunMarks(MacroFolders.WithoutFolderMarks(macro)));
+            int at, length;
+            return CwRadio.SignTrouble(rigType, text, out at, out length) == null
+                 ? null : CwRadio.ShownSigns(text.Substring(at, length));
+        }
+
+        internal static void Tell(List<Found> found, string rigType, Window owner)
+        {
+            if (found == null || found.Count == 0) return;
+
+            var text = new StringBuilder();
+            text.Append("Your radio, ").Append(rigType).Append(", cannot send these signs over CAT:\n\n");
+            for (int i = 0; i < found.Count && i < MostLines; i++)
+                text.Append(found[i].Where).Append(":  ").Append(found[i].Sign).Append('\n');
+            if (found.Count > MostLines) text.Append("and ").Append(found.Count - MostLines).Append(" more.\n");
+            text.Append("\nThese macros will not be sent. Change them, or key the radio from a COM port: "
+                        + "Options, General, CW via.");
+            HolyMessageBox.ShowWarning(text.ToString(), "CW Macros", owner);
+        }
+
+        private static IEnumerable<KeyValuePair<string, string>> MacrosIn(Dictionary<string, string> values)
+        {
+            foreach (var bank in new[] { new[] { "CwKeyerButtonsOffJson", "" }, new[] { "CwKeyerButtonsJson", " Run" },
+                                         new[] { "CwKeyerButtonsSpJson", " S&P" } })
+            {
+                string[] keys = Texts<string[]>(values, bank[0]);
+                for (int i = 0; keys != null && i < keys.Length; i++)
+                    yield return new KeyValuePair<string, string>("keyer F" + (i + 1) + bank[1], keys[i]);
+            }
+
+            var extra = Texts<Dictionary<string, string[]>>(values, "CwKeyerExtraKeysJson");
+            if (extra != null)
+                foreach (var bank in extra)
+                    for (int i = 0; bank.Value != null && i < bank.Value.Length; i++)
+                        yield return new KeyValuePair<string, string>(
+                            "keyer key " + (i == 0 ? ";" : "'") + (bank.Key == "Run" ? " Run" : bank.Key == "Sp" ? " S&P" : ""), bank.Value[i]);
+
+            for (int i = 1; i <= 4; i++)
+            {
+                string cq;
+                if (values.TryGetValue("CwMsgText" + i, out cq)) yield return new KeyValuePair<string, string>("Msg " + i + " CQ", cq);
+            }
+
+            string[] answers = Texts<string[]>(values, "CwMsgAnsTextsJson");
+            for (int i = 0; answers != null && i < answers.Length; i++)
+                yield return new KeyValuePair<string, string>("Msg " + (i + 1) + " ANS", answers[i]);
+
+            string asks;
+            if (values.TryGetValue("CwKeyerQrlText", out asks)) yield return new KeyValuePair<string, string>("the QRL? question", asks);
+        }
+
+        private static T Texts<T>(Dictionary<string, string> values, string key) where T : class
+        {
+            try
+            {
+                string json;
+                return values.TryGetValue(key, out json) && !string.IsNullOrWhiteSpace(json)
+                     ? Newtonsoft.Json.JsonConvert.DeserializeObject<T>(json) : null;
             }
             catch (Exception swallowed) { Log.Swallow(swallowed); return null; }
         }

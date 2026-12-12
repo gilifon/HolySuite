@@ -528,7 +528,7 @@ namespace HolyLogger
 
                 HolyMessageBox.ShowWarning(
                     "CW text " + messageNumber + " has nothing a keyer can send.\n\n"
-                    + "Only letters, digits and  . , ? / @ = + - [ ]  go out over the air.\n\n"
+                    + "Only letters, digits and  . , ? / @ = + - [ ] ^  go out over the air.\n\n"
                     + "Right-click the button to change its text.",
                     "CW Text", this);
                 return;
