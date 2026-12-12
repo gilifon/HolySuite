@@ -108,6 +108,23 @@ namespace HolyLogger
         internal static readonly Brush OwnCallInk = Brushes.Black;
         internal static readonly Brush OwnCallPatch = Frozen(Color.FromRgb(247, 160, 138));   // his pick 2026-12-06 (243,109,75), then "lighter" (was FF9800)
 
+        // PURPLE IS A REPORT (his request, 2026-12-12): 5NN, 599, 57N ... - see CwReport. Double-click puts it in
+        // the RST-R box. The run carries the report in DataContext, not in Tag: Tag means "a callsign" to the
+        // QRZ card, the double-click and the joining of pieces.
+        internal static readonly Brush ReportInk = Brushes.White;
+        internal static readonly Brush ReportPatch = Frozen(Color.FromRgb(0x6A, 0x1B, 0x9A));
+
+        internal static string ReportTip(string report)
+        {
+            return "Double-click to put " + report + " in the RST-R box.";
+        }
+
+        /// <summary>The report this word is shown as (599), or null when it is not shown as one.</summary>
+        internal static string ReportOf(Run run)
+        {
+            return run != null && ReferenceEquals(run.Background, ReportPatch) ? run.DataContext as string : null;
+        }
+
         // WHAT THE STATION CALLSIGN BOX SHOWS (his screen, 2026-12-06): with a 4X1ZQ log open he typed 4Z5SL
         // in the box; the change guard kept the saved setting at 4X1ZQ, so his 4Z5SL came out green, not
         // orange. Orange follows the box he sees; the saved setting only when the box can't be read here.
@@ -193,6 +210,7 @@ namespace HolyLogger
             if (string.IsNullOrEmpty(text)) return;
             EndWordHere();
             _word = null;
+            _overWords.Clear();      // whoever is heard after us is a new over
             foreach (char c in text)
             {
                 if (c == '\r') continue;
@@ -378,6 +396,12 @@ namespace HolyLogger
         /// <summary>A callsign the operator double-clicked, ready for the log.</summary>
         public event Action<string> CallsignChosen;
 
+        /// <summary>A report the operator double-clicked (599).</summary>
+        public event Action<string> ReportChosen;
+
+        // The words heard so far in this over (this line), for CwReport. What we sent is not among them.
+        readonly List<string> _overWords = new List<string>();
+
         /// <summary>
         /// The turn has changed hands - raised at the same moment the line breaks, and for the same
         /// reasons: a proven K, BK or prosign, or a pause followed by somebody else sending.
@@ -394,6 +418,7 @@ namespace HolyLogger
             _paragraph.Inlines.Add(new LineBreak());
             _atLineStart = true;
             _over = new object();   // a callsign is said once per over
+            _overWords.Clear();
             var told = TurnChanged;
             if (told != null) told();
         }
@@ -454,6 +479,7 @@ namespace HolyLogger
             _noteAtHandover = 0; _speedAtHandover = 0;
             _lastLetterAt = DateTime.MinValue; _lastNote = 0; _lastSpeed = 0;
             _recentCalls.Clear(); _recentCallOrder.Clear();
+            _overWords.Clear();
             _seen.Clear();
         }
 
@@ -642,6 +668,7 @@ namespace HolyLogger
             _paragraph.Inlines.Add(new LineBreak());
             _atLineStart = true;
             _over = new object();   // a callsign is said once per over
+            _overWords.Clear();
             _handedOverAt = DateTime.MinValue;
         }
 
@@ -688,7 +715,11 @@ namespace HolyLogger
                 if (string.Equals(call, over, StringComparison.Ordinal)) { BreakLineNow(); return false; }
 
             foreach (string over in LetterHandOver)
-                if (string.Equals(call, over, StringComparison.Ordinal)) return true;
+                if (string.Equals(call, over, StringComparison.Ordinal)) { _overWords.Add(call); return true; }
+
+            string report = CwReport.InOver(_overWords, call);
+            _overWords.Add(call);
+            if (report != null) { ColourAsReport(word, report); return false; }
 
             if (IsOwnCall(call)) { ColourAsOwnCall(word); return false; }
 
@@ -763,6 +794,16 @@ namespace HolyLogger
             word.FontWeight = FontWeights.Bold;
         }
 
+        static void ColourAsReport(Run word, string report)
+        {
+            word.Foreground = ReportInk;
+            word.Background = ReportPatch;
+            word.FontWeight = FontWeights.Bold;
+            word.DataContext = report;
+            word.Cursor = System.Windows.Input.Cursors.Hand;
+            word.ToolTip = ReportTip(report);
+        }
+
         void ColourAsCallsign(Run word, string call)
         {
             word.Foreground = CallsignInk;
@@ -816,6 +857,7 @@ namespace HolyLogger
                 string text = run.Text.Trim();
                 if (text.Length == 0) continue;              // the space between two words
                 if (text.IndexOf('<') >= 0 || NeverAPiece.Contains(text)) break;
+                if (ReportOf(run) != null) break;
                 // What we sent is not something heard, and his own callsign is nobody's piece.
                 if (ReferenceEquals(run.Foreground, SentInk) || ReferenceEquals(run.Background, OwnCallPatch)) break;
                 // A word that is a callsign by itself stays one. A piece already coloured as part of
@@ -904,6 +946,14 @@ namespace HolyLogger
                 if (position == null) return;
 
                 var run = position.Parent as Run;
+                string report = ReportOf(run);
+                if (report != null)
+                {
+                    var take = ReportChosen;
+                    if (take != null) take(report);
+                    e.Handled = true;
+                    return;
+                }
                 if (run == null || run.Tag == null) return;
 
                 var handler = CallsignChosen;
@@ -1456,6 +1506,40 @@ namespace HolyLogger
         {
             var position = box.GetPositionFromPoint(at, false);
             return CwDecodedText.GreenCallsignOf(position == null ? null : position.Parent as Run);
+        }
+    }
+
+    // THE REPORT IN THE DECODED TEXT (his request, 2026-12-12): 5NN, 599, 57N, 579 ... is shown in purple, and
+    // a double-click puts it in the RST-R box. It is never put there by itself (agreed with him the same day): the
+    // box already says 599, and a misread 549 would go into the log unseen.
+    internal static class CwReport
+    {
+        // What counts as a report: three places, N standing for 9, readability 3 to 5, and a tone of 9.
+        // Tones below 9 are left out on purpose: 345 or 567 in a contest is a serial number far more often.
+        /// <summary>The word as a report in digits ("5NN" is 599), or null. Sent twice with no gap heard
+        /// ("5NN5NN") it is still one report.</summary>
+        internal static string Of(string word)
+        {
+            if (word == null) return null;
+            if (word.Length == 6 && word.Substring(0, 3) == word.Substring(3)) word = word.Substring(0, 3);
+            if (word.Length != 3) return null;
+            string digits = ContestFields.RstNineForN(word);
+            if (digits[0] < '3' || digits[0] > '5' || digits[1] < '1' || digits[1] > '9' || digits[2] != '9') return null;
+            return digits;
+        }
+
+        /// <summary>The report `word` is, after the words already heard in the same over; null if none. A number
+        /// that follows a different report is the contest's serial number ("5NN 459"), not a second report.</summary>
+        internal static string InOver(List<string> before, string word)
+        {
+            string report = Of(word);
+            if (report == null) return null;
+            foreach (string w in before)
+            {
+                string earlier = Of(w);
+                if (earlier != null) return earlier == report ? report : null;
+            }
+            return report;
         }
     }
 

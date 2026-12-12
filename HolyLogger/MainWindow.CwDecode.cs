@@ -196,6 +196,7 @@ namespace HolyLogger
                     KeepTheKeyboardAfterDecoderClosed();
                 };
                 cwDecodeWindow.CallsignChosen += TakeCallsignFromDecode;
+                cwDecodeWindow.ReportChosen += TakeReportFromDecode;
                 cwDecodeWindow.ShiftRadio = ShiftRigForPitch;
                 cwDecodeWindow.WentWrongWay = TuneWentWrongWay;
                 cwDecodeWindow.OpenSettings = OpenOptionsOnCwDecoder;

@@ -42,6 +42,15 @@ namespace HolyLogger
         /// </summary>
         public event Action<string> CallsignChosen;
 
+        /// <summary>A report double-clicked in the text, for the RST-R box.</summary>
+        public event Action<string> ReportChosen;
+
+        void TellReportChosen(string report)
+        {
+            var told = ReportChosen;
+            if (told != null) told(report);
+        }
+
         /// <summary>Set by the main window: moves the radio so a note heard offHz too high comes down by
         /// offHz. Returns null when done, else a short reason. Null when there is no radio to move.</summary>
         public Func<double, string> ShiftRadio;
@@ -322,6 +331,7 @@ namespace HolyLogger
 
             _mix = new CwMixText();
             _mix.RowFinished += (shown, row) => OnRowFinished(true, shown, row);
+            _mix.ReportChosen += TellReportChosen;
             _mix.CallsignChosen += call =>
             {
                 var handler = CallsignChosen;
@@ -429,6 +439,7 @@ namespace HolyLogger
 
             var decoded = new CwDecodedText(box);
             CwStripes.Apply(box.Document);
+            decoded.ReportChosen += TellReportChosen;
             decoded.CallsignChosen += call =>
             {
                 var handler = CallsignChosen;

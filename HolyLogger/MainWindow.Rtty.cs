@@ -595,6 +595,7 @@ namespace HolyLogger
                 rttyDecodeWindow.StopSending = StopRtty;
                 // A callsign double-clicked in the text goes in the DX Callsign box, as from the CW decoder.
                 rttyDecodeWindow.CallsignChosen += TakeCallsignFromDecode;
+                rttyDecodeWindow.ReportChosen += TakeReportFromDecode;
                 rttyDecodeWindow.Show();
                 ApplyAlwaysOnTop();   // its Keep on top arrow, remembered (TopmostRttyDecoder)
                 try { UpdateMessageButtonLabels(); } catch (Exception swallowed) { Log.Swallow(swallowed); }

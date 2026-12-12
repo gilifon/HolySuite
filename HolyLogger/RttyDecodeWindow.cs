@@ -32,6 +32,9 @@ namespace HolyLogger
         /// <summary>A callsign double-clicked in the text: the main window puts it in the DX Callsign box.</summary>
         public event Action<string> CallsignChosen;
 
+        /// <summary>A report double-clicked in the text, for the RST-R box.</summary>
+        public event Action<string> ReportChosen;
+
         /// <summary>Set by the main window: sends the text by FSK; null when it is on its way, else why not.</summary>
         public Func<string, string> SendText;
 
@@ -375,6 +378,7 @@ namespace HolyLogger
             var decoded = new CwDecodedText(box) { LineEndsAsSent = true };
             decoded.RowFinished += (shown, row) => { if (_saver != null) _saver.Write(shown, row); };
             CwStripes.Apply(box.Document);
+            decoded.ReportChosen += report => { var told = ReportChosen; if (told != null) told(report); };
             decoded.CallsignChosen += call =>
             {
                 var handler = CallsignChosen;

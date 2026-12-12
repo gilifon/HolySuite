@@ -104,6 +104,19 @@ namespace HolyLogger
             ResetContestRstCells(best);
         }
 
+        // A report double-clicked in the decoded text (his request, 2026-12-12): into RST-R, and in a contest into
+        // the cell that stands in for it.
+        private void TakeReportFromDecode(string report)
+        {
+            try
+            {
+                if (TB_RSTRcvd == null || _rstDigits != 3) return;      // a voice report has no tone
+                if (_contestRstRcvdBox != null) _contestRstRcvdBox.Text = report;
+                TB_RSTRcvd.Text = report;
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+        }
+
         // The TextBox inside an editable ComboBox. WPF builds it from the control template and insists on
         // the name PART_EditableTextBox; it is where MaxLength and the caret actually live, neither of
         // which the ComboBox itself exposes. ApplyTemplate is called first because this can run before

@@ -60,6 +60,9 @@ namespace HolyLogger
         /// <summary>A callsign the operator double-clicked, ready for the log.</summary>
         public event Action<string> CallsignChosen;
 
+        /// <summary>A report the operator double-clicked (599).</summary>
+        public event Action<string> ReportChosen;
+
         sealed class Entry
         {
             public string Text;
@@ -860,6 +863,13 @@ namespace HolyLogger
                     _entries[i].Judged = word;
                     // His own callsign: orange, never an offer (see CwDecodedText.OwnCallPatch).
                     if (CwDecodedText.IsOwnCall(word)) { Paint(i, j, null, -1, -1, true); i = j; continue; }
+                    // A report: purple (see CwReport).
+                    if (CwReport.Of(word) != null)
+                    {
+                        Paint(i, j, null, -1, -1, false, CwReport.InOver(WordsOfOverBefore(i), word));
+                        i = j;
+                        continue;
+                    }
                     // A call sent twice with no gap: tried with its grey letters too, as one grey letter in one
                     // copy ("IT9ECYIT9ECY" with the first Y grey) would otherwise hide the repeat.
                     string call = word.IndexOf('<') >= 0 ? null
@@ -895,6 +905,28 @@ namespace HolyLogger
             }
         }
 
+        // The words standing before `at` in the same over - back to the line break, the band bar or our own
+        // sending - as they are judged: grey letters left out.
+        List<string> WordsOfOverBefore(int at)
+        {
+            int start = at;
+            while (start > 0 && _entries[start - 1].Break == null && _entries[start - 1].Bar == null && !_entries[start - 1].Sent) start--;
+            var words = new List<string>();
+            var word = new System.Text.StringBuilder();
+            for (int k = start; k <= at; k++)
+            {
+                bool sign = k < at && IsProsign(_entries[k]);
+                if (k == at || sign || _entries[k].Text == " ")
+                {
+                    if (word.Length > 0) words.Add(word.ToString());
+                    word.Clear();
+                    if (sign && !_entries[k].Doubted) words.Add(_entries[k].Text);
+                }
+                else if (!_entries[k].Doubted) word.Append(_entries[k].Text);
+            }
+            return words;
+        }
+
         static bool IsProsign(Entry e)
         {
             return e.Text.Length > 1 && e.Text[0] == '<';
@@ -903,7 +935,8 @@ namespace HolyLogger
         // The word [from, to) shows the callsign `call` (or none): the letters [paintFrom, paintTo) get the
         // patch - all of them unless told otherwise - and the rest lose it.
         // own: the word is his own callsign - every letter orange, and nothing to click.
-        void Paint(int from, int to, string call, int paintFrom = -1, int paintTo = -1, bool own = false)
+        // report: the word is a report (599) - purple, see CwDecodedText.ReportPatch.
+        void Paint(int from, int to, string call, int paintFrom = -1, int paintTo = -1, bool own = false, string report = null)
         {
             if (paintFrom < 0) { paintFrom = from; paintTo = to; }
             _entries[from].Call = call;
@@ -921,6 +954,15 @@ namespace HolyLogger
                     r.Tag = null;
                     r.ClearValue(FrameworkContentElement.CursorProperty);
                     r.ToolTip = null;
+                }
+                else if (report != null)
+                {
+                    r.Background = CwDecodedText.ReportPatch;
+                    r.Foreground = e.Doubted ? DoubtOnPatch : CwDecodedText.ReportInk;
+                    r.Tag = null;
+                    r.DataContext = report;
+                    r.Cursor = System.Windows.Input.Cursors.Hand;
+                    r.ToolTip = CwDecodedText.ReportTip(report);
                 }
                 else if (call != null && k >= paintFrom && k < paintTo)
                 {
@@ -994,6 +1036,14 @@ namespace HolyLogger
             try
             {
                 Run run = RunUnderMouse(e.GetPosition(_box));
+                string report = CwDecodedText.ReportOf(run);
+                if (report != null)
+                {
+                    var take = ReportChosen;
+                    if (take != null) take(report);
+                    e.Handled = true;
+                    return;
+                }
                 if (run == null || run.Tag == null) return;
                 var handler = CallsignChosen;
                 if (handler == null) return;
