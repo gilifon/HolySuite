@@ -181,7 +181,7 @@ namespace HolyLogger
             _box = new TextBox
             {
                 FontSize = 16,
-                FontFamily = typeface,
+                FontFamily = CwRadio.WideSignsFont,   // the signs as wide as the <AR> drawn for them
                 CharacterCasing = CharacterCasing.Upper,
                 AcceptsReturn = false,
                 TextWrapping = TextWrapping.NoWrap,
@@ -231,8 +231,17 @@ namespace HolyLogger
             _box.AddHandler(ScrollViewer.ScrollChangedEvent,
                 new ScrollChangedEventHandler((s, e) => overlayShift.X = -_box.HorizontalOffset));
 
+            // ON A CANVAS, as in the keyer window: in the grid itself a text longer than the box stretched the
+            // frame, and the drawn letters slid away from the caret (found 2026-12-12, with <AR> drawn wider).
+            var overlayHost = new Canvas { IsHitTestVisible = false };
+            overlayHost.Children.Add(_overlay);
+            SizeChangedEventHandler centre = (s, e) =>
+                Canvas.SetTop(_overlay, Math.Max(0, (overlayHost.ActualHeight - _overlay.ActualHeight) / 2));
+            overlayHost.SizeChanged += centre;
+            _overlay.SizeChanged += centre;
+
             var layers = new Grid { ClipToBounds = true };
-            layers.Children.Add(_overlay);
+            layers.Children.Add(overlayHost);
             layers.Children.Add(_box);
 
             // A BLACK FRAME ROUND A WHITE FIELD. The bar behind it is whatever colour the scheme
@@ -728,10 +737,10 @@ namespace HolyLogger
             _overlay.Inlines.Clear();
 
             if (keyed > 0)
-                _overlay.Inlines.Add(new System.Windows.Documents.Run(text.Substring(0, keyed)) { Foreground = SentBrush });
+                _overlay.Inlines.Add(new System.Windows.Documents.Run(CwRadio.ShownSigns(text.Substring(0, keyed))) { Foreground = SentBrush });
 
             if (keyed < text.Length)
-                _overlay.Inlines.Add(new System.Windows.Documents.Run(text.Substring(keyed)) { Foreground = Brushes.Black });
+                _overlay.Inlines.Add(new System.Windows.Documents.Run(CwRadio.ShownSigns(text.Substring(keyed))) { Foreground = Brushes.Black });
         }
 
         // Every chunk the radio has finished with leaves the line, so what stands in the frame is what

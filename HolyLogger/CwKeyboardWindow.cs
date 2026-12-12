@@ -594,7 +594,7 @@ namespace HolyLogger
             _box = new TextBox
             {
                 FontSize = 20,
-                FontFamily = typeface,
+                FontFamily = CwRadio.WideSignsFont,   // the signs as wide as the <AR> drawn for them
                 CharacterCasing = CharacterCasing.Upper,
                 Margin = new Thickness(10, 10, 10, 0),
                 Padding = new Thickness(4, 2, 4, 2),
@@ -1280,7 +1280,7 @@ namespace HolyLogger
 
                 int caret = _box.CaretIndex;
                 _box.Text = text.Substring(drop);
-                _droppedFromFront += drop;
+                _droppedFromFront += CwRadio.ShownCells(text.Substring(0, drop));
                 _box.CaretIndex = Math.Max(0, caret - drop);
                 _handedUpTo = Math.Max(0, _handedUpTo - drop);
                 _releasedUpTo = Math.Max(0, _releasedUpTo - drop);
@@ -1333,13 +1333,13 @@ namespace HolyLogger
                 // offset only on the next frame, and without them a second piece still on the screen
                 // was judged off it - two dozen letters vanished mid-row, found in the test window.
                 if (_following && _charWidth > 0
-                    && (_droppedFromFront + drop) * _charWidth > _followOffset + 0.5) break;
+                    && (_droppedFromFront + CwRadio.ShownCells(text.Substring(0, drop))) * _charWidth > _followOffset + 0.5) break;
 
                 _inFlight.Dequeue();
 
                 int caret = _box.CaretIndex;
                 _box.Text = text.Substring(drop);
-                _droppedFromFront += drop;
+                _droppedFromFront += CwRadio.ShownCells(text.Substring(0, drop));
                 _box.CaretIndex = Math.Max(0, caret - drop);
                 _handedUpTo = Math.Max(0, _handedUpTo - drop);
                 _releasedUpTo = Math.Max(0, _releasedUpTo - drop);
@@ -1401,7 +1401,7 @@ namespace HolyLogger
         private bool _glideHooked;
         private double _followOffset;
         private double _charWidth;
-        private int _droppedFromFront;                  // letters taken off the front since the last frame
+        private int _droppedFromFront;                  // letters' widths taken off the front since the last frame
         private TimeSpan _lastFrame = TimeSpan.Zero;
 
         private bool ShouldFollowKeying()
@@ -1411,7 +1411,7 @@ namespace HolyLogger
             if (DateTime.UtcNow - _lastTypedUtc < FollowKeyingAfterTyping) return false;
 
             string text = _box.Text ?? string.Empty;
-            bool overflowing = text.Length * CharWidth(text) > _box.ViewportWidth + 1;
+            bool overflowing = CwRadio.ShownCells(text) * CharWidth(text) > _box.ViewportWidth + 1;
 
             // ONCE GLIDING, IT GLIDES TO THE END. When the last pieces go down to the record, what is
             // left can suddenly fit the row - and stopping then let the box snap back to its own start,
@@ -1492,7 +1492,7 @@ namespace HolyLogger
                 // As far as the LAST letter reaching the middle, not the last letter reaching the right
                 // edge: near the end the row empties from the right like a prompter, instead of the
                 // letter going out drifting from the middle to the far end.
-                double furthest = Math.Max(0, text.Length * width - _box.ViewportWidth / 2);
+                double furthest = Math.Max(0, CwRadio.ShownCells(text) * width - _box.ViewportWidth / 2);
                 double wanted = KeyedPosition(text) * width - _box.ViewportWidth / 2;
                 wanted = Math.Max(0, Math.Min(furthest, wanted));
 
@@ -1510,7 +1510,7 @@ namespace HolyLogger
             catch (Exception swallowed) { Log.Swallow(swallowed); StopGliding(); }
         }
 
-        // Consolas: every letter is the same width, so it is measured once.
+        // Consolas: every letter is the same width (a sign counts as four, see CwRadio.ShownCells), so it is measured once.
         private double CharWidth(string text)
         {
             if (_charWidth > 0 || _box == null || text.Length == 0) return _charWidth;
@@ -1519,12 +1519,12 @@ namespace HolyLogger
             Rect last = _box.GetRectFromCharacterIndex(text.Length);
             if (first.IsEmpty || last.IsEmpty) return 0;
 
-            double w = (last.X - first.X) / text.Length;
+            double w = (last.X - first.X) / CwRadio.ShownCells(text);
             if (w > 0) _charWidth = w;
             return _charWidth;
         }
 
-        // Where the keying has got to, in letters, WITH the fraction of the letter going out now - the
+        // Where the keying has got to, in letters' widths, WITH the fraction of the letter going out now - the
         // same running total KeyedSoFar counts whole letters from. The fraction is what lets it glide.
         private double KeyedPosition(string text)
         {
@@ -1533,15 +1533,18 @@ namespace HolyLogger
             int limit = Math.Min(_handedUpTo, text.Length);
             var cumulative = CwSendMonitorWindow.CumulativeUnits(text.Substring(0, limit));
 
+            int cells = 0;
             for (int i = 0; i < limit; i++)
             {
                 double startsAt = i == 0 ? 0 : cumulative[i - 1];
                 double endsAt = cumulative[i];
+                int wide = CwRadio.ShownCells(text[i]);
                 if (_unitsKeyed < endsAt)
-                    return i + (endsAt > startsAt ? Math.Max(0, (_unitsKeyed - startsAt) / (endsAt - startsAt)) : 0);
+                    return cells + wide * (endsAt > startsAt ? Math.Max(0, (_unitsKeyed - startsAt) / (endsAt - startsAt)) : 0);
+                cells += wide;
             }
 
-            return limit;
+            return cells;
         }
 
         // The radio has stopped and stayed stopped for as long as the operator asked for. The line
@@ -1645,7 +1648,7 @@ namespace HolyLogger
                 int drop = Math.Min(chunk.Length + (sent.Value ? 1 : 0), text.Length);
 
                 _box.Text = text.Substring(drop);
-                _droppedFromFront += drop;
+                _droppedFromFront += CwRadio.ShownCells(text.Substring(0, drop));
                 _handedUpTo = Math.Max(0, _handedUpTo - drop);
                 _releasedUpTo = Math.Max(0, _releasedUpTo - drop);
 
@@ -1716,12 +1719,12 @@ namespace HolyLogger
 
             if (keyed > 0)
             {
-                _sendOverlay.Inlines.Add(new Run(text.Substring(0, keyed)) { Foreground = SentBrush });
+                _sendOverlay.Inlines.Add(new Run(CwRadio.ShownSigns(text.Substring(0, keyed))) { Foreground = SentBrush });
             }
 
             if (keyed < text.Length)
             {
-                var pending = new Run(text.Substring(keyed));
+                var pending = new Run(CwRadio.ShownSigns(text.Substring(keyed)));
                 pending.SetResourceReference(TextElement.ForegroundProperty, "TextBrush");
                 _sendOverlay.Inlines.Add(pending);
             }

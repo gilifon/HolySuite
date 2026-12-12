@@ -124,6 +124,37 @@ namespace HolyLogger
                 m => m.Value == "+" ? "<AR>" : m.Value == "=" ? "<BT>" : m.Value == "]" ? "<SK>" : m.Value == "[" ? "<AS>" : m.Value);
         }
 
+        // THE KEYER'S TYPING BOX SHOWS THEM BY NAME TOO (his request, 2026-12-12), while one character stands in it
+        // for each - so typing, Backspace, the chunks and the timing are as they were. The box itself draws no
+        // text (what is seen is drawn under it, <AR> and all); it only has to keep its caret, clicks, selection
+        // and scrolling on those letters. So in the box's font the four signs are as wide as four letters, the
+        // width of "<AR>". Measured: every letter after a sign is exactly in place, and the line no higher.
+        internal const int ShownSignCells = 4;
+
+        internal static readonly System.Windows.Media.FontFamily WideSignsFont = MakeWideSignsFont();
+
+        private static System.Windows.Media.FontFamily MakeWideSignsFont()
+        {
+            var font = new System.Windows.Media.FontFamily { LineSpacing = 1.17, Baseline = 0.91 };   // Consolas's own
+            font.FamilyMaps.Add(new System.Windows.Media.FontFamilyMap
+                { Unicode = "002B,003D,005B,005D", Target = "Consolas", Scale = ShownSignCells });      // + = [ ]
+            font.FamilyMaps.Add(new System.Windows.Media.FontFamilyMap { Unicode = "0000-10FFFF", Target = "Consolas", Scale = 1 });
+            return font;
+        }
+
+        // How many letters wide a text stands in the box: a sign is as wide as its name.
+        internal static int ShownCells(string text)
+        {
+            int cells = 0;
+            foreach (char c in text ?? string.Empty) cells += ShownCells(c);
+            return cells;
+        }
+
+        internal static int ShownCells(char c)
+        {
+            return c == '+' || c == '=' || c == '[' || c == ']' ? ShownSignCells : 1;
+        }
+
         // The four signs in the radio's own spelling. A sign it cannot send is left out.
         internal static string SignsForRadio(string rigType, string text)
         {
