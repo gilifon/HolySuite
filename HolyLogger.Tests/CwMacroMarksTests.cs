@@ -37,6 +37,14 @@ namespace HolyLogger.Tests
             Check.Equal("", CwMacroMarks.CutNumbers(null));
         }
 
+        [Test] public static void Short_serial_sends_T_for_0_and_N_for_9()
+        {
+            Check.Equal("TT3", CwMacroMarks.CutSerial("003"));
+            Check.Equal("1TN", CwMacroMarks.CutSerial("109"));
+            Check.Equal("12345678", CwMacroMarks.CutSerial("12345678"), "only 0 and 9 change");
+            Check.Equal("", CwMacroMarks.CutSerial(null));
+        }
+
         [Test] public static void A_short_text_is_not_cut_and_Yaesu_text_is_never_cut()
         {
             Check.True(CwRadio.SplitLongCwText("TS-590SG", new string('E', CwRadio.KyTextLimit)) == null, "Kenwood, exactly one command");

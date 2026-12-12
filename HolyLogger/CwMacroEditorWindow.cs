@@ -52,6 +52,7 @@ namespace HolyLogger
 
         private TextBox _qrlText;
         private CheckBox _qrlOn;
+        private CheckBox _shortNumbers;
 
         // The shortcuts frame on the right, and the macro box a click on a shortcut goes into.
         private const double ShortcutsWidth = 470;
@@ -191,7 +192,8 @@ namespace HolyLogger
             };
             // The sets as they stand in this window - a set added a moment ago, not yet saved, is offered too.
             var shortcutsFrame = BuildShortcutsFrame(() => _lastMacroBox,
-                                                     () => _book.Folders.ConvertAll(f => f.Name));
+                                                     () => _book.Folders.ConvertAll(f => f.Name),
+                                                     BuildShortNumbers());
             shortcutsFrame.VerticalAlignment = VerticalAlignment.Top;
             WizShortcuts = shortcutsFrame as FrameworkElement;
             shortcutsFrame.Margin = new Thickness(0, 16, 0, 0);
@@ -662,7 +664,9 @@ namespace HolyLogger
             foreach (Window w in Application.Current.Windows) { main = w as MainWindow; if (main != null) break; }
 
             text.Inlines.Add(new System.Windows.Documents.Run("Sends: "));
-            MainWindow.AddCwMacroSends(text.Inlines, macro, main != null ? (Func<string, string>)main.ExpandCwMacros : null);
+            // By the tick as it stands here, saved or not.
+            bool shortNumbers = _shortNumbers != null && _shortNumbers.IsChecked == true;
+            MainWindow.AddCwMacroSends(text.Inlines, macro, main != null ? (Func<string, string>)(m => main.ExpandMacros(m, shortNumbers)) : null);
             _sends.InvalidateMeasure();
             _sends.InvalidateArrange();
         }
@@ -1105,7 +1109,8 @@ namespace HolyLogger
         // types in, this is a list he only clicks. The light blue of the A / K / SFI box on the cluster and of
         // the main entry form (FormBg, his choice the same night, first cyan), so it follows the colour scheme
         // and Customize Colors as they do - with the scheme's own writing colour on it.
-        private static FrameworkElement BuildShortcutsFrame(Func<TextBox> target, Func<IEnumerable<string>> setNames = null)
+        private static FrameworkElement BuildShortcutsFrame(Func<TextBox> target, Func<IEnumerable<string>> setNames = null,
+                                                            UIElement foot = null)
         {
             var legend = MainWindow.BuildCwMacroLegend(token =>
             {
@@ -1123,12 +1128,36 @@ namespace HolyLogger
             };
             shortcuts.Children.Add(how);
             shortcuts.Children.Add(legend);
+            if (foot != null) shortcuts.Children.Add(foot);
             var frame = SetFrame("Shortcuts", shortcuts);
             ((Border)((Grid)frame).Children[0]).SetResourceReference(Border.BackgroundProperty, "FormBg");
             shortcuts.SetResourceReference(System.Windows.Documents.TextElement.ForegroundProperty, "TextBrush");
             frame.Width = ShortcutsWidth - 16;
             frame.VerticalAlignment = VerticalAlignment.Top;
             return frame;
+        }
+
+        // SHORT NUMBERS (his request, 2026-12-12): the tick under the shortcuts it changes - see
+        // CwMacroMarks.CutSerial. One tick for every macro set; written by Save like the rest of the window.
+        private UIElement BuildShortNumbers()
+        {
+            _shortNumbers = new CheckBox
+            {
+                Content = new TextBlock
+                {
+                    Text = "Short numbers in CW: 0 sent as T, 9 as N\n{EXCHANGE#}: 003 = TT3     {SENTRST}: 599 = 5NN",
+                    FontSize = 16,
+                    TextWrapping = TextWrapping.Wrap
+                },
+                FontSize = 16,
+                IsChecked = Properties.Settings.Default.CwShortNumbers,
+                VerticalContentAlignment = VerticalAlignment.Top,
+                Margin = new Thickness(0, 10, 0, 6),
+                ToolTip = "Ticked: # , {EXCHANGE#} and {SENTRST} send short numbers.\n"
+                        + "The log keeps the full number. RTTY always sends it in full."
+            };
+            _shortNumbers.SetResourceReference(Control.ForegroundProperty, "TextBrush");
+            return _shortNumbers;
         }
 
         private static TextBlock SectionTitle(string text, string note, Thickness margin, params string[] boldInNote)
@@ -2066,17 +2095,18 @@ namespace HolyLogger
             sides.Children.Add(shortcutsFrame);
             sides.Children.Add(table);
             // ITS BOTTOM ON THE F12 BOXES' BOTTOM (his request, 2026-11-28): the frame is drawn down to the lower edge
-            // of the last row, taken from where that box really lands.
+            // of the last row, taken from where that box really lands. AT LEAST there, never shorter than its own
+            // list: as a fixed height it cut off {WIPE}, {MACROSET:name} and {RUN:name} (seen 2026-12-12).
             var frameBorder = (Border)((Grid)shortcutsFrame).Children[0];
             sides.LayoutUpdated += (s2, e2) =>
             {
                 TextBox last = sp[StandardRows - 1];
                 if (!last.IsVisible || !shortcutsFrame.IsVisible) return;
                 double bottom = last.TranslatePoint(new Point(0, last.ActualHeight), shortcutsFrame).Y;
-                if (bottom > 0 && Math.Abs(shortcutsFrame.ActualHeight - bottom) > 0.5)
+                if (bottom > 0 && Math.Abs(shortcutsFrame.MinHeight - bottom) > 0.5)
                 {
                     frameBorder.VerticalAlignment = VerticalAlignment.Stretch;
-                    shortcutsFrame.Height = bottom;
+                    shortcutsFrame.MinHeight = bottom;
                 }
             };
 
@@ -2159,6 +2189,7 @@ namespace HolyLogger
             var active = _book.Find(_pendingActive) ?? _book.Folders[0];
             MacroFolders.Apply(active.Values);
             _book.Active = active.Name;
+            Properties.Settings.Default.CwShortNumbers = _shortNumbers.IsChecked == true;
             MacroFolders.Save(_book);       // the folders, and the active one's macros, to disk
 
             // The main window's four faces redrawn from the folder that is now active.

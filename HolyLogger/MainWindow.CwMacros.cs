@@ -40,9 +40,25 @@ namespace HolyLogger
     // CW macros: turning {MYCALL}, {HISCALL} and the others into the text that is sent.
     public partial class MainWindow
     {
+        // What the CW key sends: numbers short if the Short numbers tick is on (CwMacroMarks.CutSerial).
         internal string ExpandCwMacros(string text)
         {
+            return ExpandMacros(text, Properties.Settings.Default.CwShortNumbers);
+        }
+
+        // shortNumbers is false for whatever is not CW - RTTY, and the arguments of a {RUN} program.
+        internal string ExpandMacros(string text, bool shortNumbers)
+        {
             if (string.IsNullOrEmpty(text)) return text;
+
+            string serial = SentSerialForMacro();
+            string rst = SentRstForMacro();
+            string rstCut = CwMacroMarks.CutNumbers(rst);
+            if (shortNumbers)
+            {
+                serial = CwMacroMarks.CutSerial(serial);
+                rst = rstCut;
+            }
 
             // {MACROSET:name} first: never keyed, and its name must not be read as other macros.
             text = MacroFolders.WithoutFolderMarks(text);
@@ -54,14 +70,14 @@ namespace HolyLogger
                 .Replace("{MYCALL}", MyCallForMacro())
                 .Replace("{CALL}", HisCallForMacro())
                 .Replace("{EXCH}", SentExchangeForMacro())
-                .Replace("{EXCHANGE#}", SentSerialForMacro())   // before the # below, which is inside it
+                .Replace("{EXCHANGE#}", serial)   // before the # below, which is inside it
                 .Replace("*", MyCallForMacro())
                 .Replace("!", HisCallForMacro())
-                .Replace("#", SentSerialForMacro())
+                .Replace("#", serial)
                 .Replace("$", SentExchangeForMacro())
                 .Replace("{ZONE}", MyZoneForMacro())
-                .Replace("{SENTRSTCUT}", CwMacroMarks.CutNumbers(SentRstForMacro()))
-                .Replace("{SENTRST}", SentRstForMacro())
+                .Replace("{SENTRSTCUT}", rstCut)
+                .Replace("{SENTRST}", rst)
                 .Replace("{GRIDSQUARE}", HisGridForMacro())
                 .Replace("{GRID}", MyGridForMacro())
                 .Replace("{NAME}", HisNameForMacro())
@@ -198,7 +214,7 @@ namespace HolyLogger
                 {
                     var p = MacroPrograms.Find(all, name);
                     if (p == null) continue;
-                    string args = MacroPrograms.FillArguments(p.Arguments, s => (ExpandCwMacros(s) ?? string.Empty).Trim());
+                    string args = MacroPrograms.FillArguments(p.Arguments, s => (ExpandMacros(s, false) ?? string.Empty).Trim());
                     string why = MacroPrograms.Start(p, args);
                     if (why != null) HolyMessageBox.ShowWarning(why, "Program", this);
                 }
@@ -252,13 +268,20 @@ namespace HolyLogger
             if (name.Length == 0) name = "[Name]";
             if (lastCall.Length == 0) lastCall = "[last callsign]";
 
+            string rstCut = rst.StartsWith("[") ? rst : CwMacroMarks.CutNumbers(rst);
+            if (Properties.Settings.Default.CwShortNumbers)
+            {
+                if (!serial.StartsWith("[")) serial = CwMacroMarks.CutSerial(serial);
+                rst = rstCut;
+            }
+
             return text
                 .Replace("{MYCALL}", mine)
                 .Replace("{CALL}", his)
                 .Replace("{EXCH}", exchange)
                 .Replace("{EXCHANGE#}", serial)
                 .Replace("{ZONE}", zone)
-                .Replace("{SENTRSTCUT}", rst.StartsWith("[") ? rst : CwMacroMarks.CutNumbers(rst))
+                .Replace("{SENTRSTCUT}", rstCut)
                 .Replace("{SENTRST}", rst)
                 .Replace("{GRIDSQUARE}", hisGrid)
                 .Replace("{GRID}", myGrid)

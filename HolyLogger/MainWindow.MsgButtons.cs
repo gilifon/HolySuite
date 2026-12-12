@@ -456,14 +456,14 @@ namespace HolyLogger
             if (!isCw && !isRtty) return null;
 
             // What it will key: sent text in bold blue, shortcuts with no value yet in black (AddCwMacroSends).
-            // RTTY texts take the same shortcuts - its sending runs them through ExpandCwMacros too.
+            // RTTY texts take the same shortcuts - its sending runs them through ExpandMacros too.
             string text = (isRtty ? GetRttyMessageText(messageNumber) : GetCwMessageText(messageNumber)) ?? string.Empty;
             var block = new TextBlock { FontSize = 16, Foreground = Brushes.Black };
             if (!isRtty && messageNumber == 1 && ShouldAskQrlNow())
                 block.Inlines.Add(new Run("Sends " + CwKeyboardWindow.QrlText()
                                           + " first - this frequency has not been called on yet." + Environment.NewLine));
             if (text.Trim().Length == 0) block.Inlines.Add(new Run("Empty - right-click to write it."));
-            else AddCwMacroSends(block.Inlines, text.Trim(), ExpandCwMacros);
+            else AddCwMacroSends(block.Inlines, text.Trim(), s => isRtty ? ExpandMacros(s, false) : ExpandCwMacros(s));
             return block;
         }
 

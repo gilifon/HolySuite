@@ -112,5 +112,15 @@ namespace HolyLogger
         {
             return (rst ?? string.Empty).Replace('9', 'N');
         }
+
+        // SHORT NUMBERS (his request, 2026-12-12): the tick in CW Macros, CwShortNumbers. With it on, # and
+        // {EXCHANGE#} send 0 as T and 9 as N - 003 goes out as TT3 - and {SENTRST} sends what {SENTRSTCUT}
+        // always sends. One option over the ordinary macros, not a macro of its own: that is how N1MM and
+        // WinWarbler have it. The log keeps the real number. Nothing else is cut: the exchange may hold a
+        // square, and callsigns, squares and names must go out as they are.
+        internal static string CutSerial(string serial)
+        {
+            return (serial ?? string.Empty).Replace('0', 'T').Replace('9', 'N');
+        }
     }
 }

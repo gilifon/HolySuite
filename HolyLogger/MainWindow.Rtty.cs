@@ -164,7 +164,7 @@ namespace HolyLogger
                 return;
             }
 
-            string text = (ExpandCwMacros(stored) ?? string.Empty).Trim();
+            string text = (ExpandMacros(stored, false) ?? string.Empty).Trim();   // short numbers are CW only
             bool logsQso = CwMacroMarks.CwMacroLogsQso(stored);
             bool wipesForm = CwMacroMarks.CwMacroWipesForm(stored);
             if (text.Length > 0)

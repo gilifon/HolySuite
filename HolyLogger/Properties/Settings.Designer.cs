@@ -3725,6 +3725,18 @@ namespace HolyLogger.Properties {
         [global::System.Configuration.UserScopedSettingAttribute()]
         [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
         [global::System.Configuration.DefaultSettingValueAttribute("False")]
+        public bool CwShortNumbers {
+            get {
+                return ((bool)(this["CwShortNumbers"]));
+            }
+            set {
+                this["CwShortNumbers"] = value;
+            }
+        }
+
+        [global::System.Configuration.UserScopedSettingAttribute()]
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
+        [global::System.Configuration.DefaultSettingValueAttribute("False")]
         public bool CwKeyerHoldForEnter {
             get {
                 return ((bool)(this["CwKeyerHoldForEnter"]));

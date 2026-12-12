@@ -938,7 +938,7 @@ namespace HolyLogger
                 new[] { "$  or  {EXCH}",   "the rest of your sent exchange  (contest mode)" },
                 new[] { "{ZONE}",          "your CQ zone" },
                 new[] { "{SENTRST}",       "the RST you are sending" },
-                new[] { "{SENTRSTCUT}",    "the same, 9 sent as N  (5NN)" },
+                new[] { "{SENTRSTCUT}",    "always sends 9 as N  (5NN)" },
                 new[] { "{GRID}",          "your My Locator" },
                 new[] { "{GRIDSQUARE}",    "his DX Locator" },
                 new[] { "{NAME}",          "his Name" },
