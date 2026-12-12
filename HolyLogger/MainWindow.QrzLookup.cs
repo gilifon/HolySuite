@@ -113,8 +113,10 @@ namespace HolyLogger
                     // default, and what hotel and club networks run - that resolution can take a moment,
                     // and this method runs on every callsign the operator types. The startup code dodges
                     // the same trap for the QRZ login; this is the typing path, where it matters more.
+                    var lookupTook = System.Diagnostics.Stopwatch.StartNew();
                     var response = await Task.Run(() => _sharedHttpClient.GetAsync(baseRequest + SessionKey + ";callsign=" + bare_dxcall));
                     var responseFromServer = await response.Content.ReadAsStringAsync();
+                    long lookupMs = lookupTook.ElapsedMilliseconds;
                     XDocument xDoc = XDocument.Parse(responseFromServer);
                     XNamespace ns = xDoc.Root.GetDefaultNamespace();
 
@@ -201,6 +203,7 @@ namespace HolyLogger
                                     string subExp = xDoc.Root.Descendants(ns + "SubExp").Select(i => i.Value).FirstOrDefault();
                                     Log.Warn("QRZ photo for " + bare_dxcall + ": "
                                              + (string.IsNullOrWhiteSpace(xmlImageUrl) ? "QRZ sent no image" : "QRZ sent an image")
+                                             + " | QRZ answered in " + lookupMs + " ms"
                                              + " | Show Photo From QRZ=" + Properties.Settings.Default.ShowPhotoFromQRZ
                                              + " | picture area mode=" + Properties.Settings.Default.MapAreaDisplayMode
                                              + " | QRZ subscription=" + (subExp ?? "(not given)"));

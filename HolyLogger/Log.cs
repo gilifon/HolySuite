@@ -250,6 +250,13 @@ namespace HolyLogger
             return new JobEnd(id);
         }
 
+        // The background jobs running at this moment, for a log line that wants to say so.
+        public static string JobsNow()
+        {
+            var jobs = new System.Collections.Generic.List<string>(_jobs.Values);
+            return jobs.Count == 0 ? "none" : string.Join("; ", jobs);
+        }
+
         private sealed class JobEnd : IDisposable
         {
             private readonly long _id;
@@ -500,8 +507,7 @@ namespace HolyLogger
                 if (busy != null) sb.Append(" | busy screen up: \"").Append(busy).Append('"');
                 if (spin != null) sb.Append(" | progress spinner on: \"").Append(spin).Append('"');
                 if (_waitCursorOn) sb.Append(" | wait cursor on");
-                var jobs = new System.Collections.Generic.List<string>(_jobs.Values);
-                sb.Append(" | background jobs: ").Append(jobs.Count == 0 ? "none" : string.Join("; ", jobs));
+                sb.Append(" | background jobs: ").Append(JobsNow());
                 if (System.Diagnostics.Debugger.IsAttached) sb.Append(" | debugger attached");
             }
             catch (Exception) { }

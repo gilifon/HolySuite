@@ -95,15 +95,24 @@ namespace HolyLogger
         public static async Task<byte[]> DownloadImageBytesAsync(string url)
         {
             if (string.IsNullOrWhiteSpace(url)) return null;
+            // HOW LONG THE PHOTO TOOK, and what else was using the line when it was asked for and when it
+            // came: the Google Drive upload is the suspect for slow photos (2026-12-13).
+            string jobsAtStart = FreezeWatch.JobsNow();
+            var took = System.Diagnostics.Stopwatch.StartNew();
             try
             {
                 // Task.Run, not just await: on .NET Framework the request's proxy is resolved on the
                 // thread that STARTS it, so awaiting alone still leaves that part on the caller - which
                 // for the operator photo is the UI thread, on the typing path.
-                return await Task.Run(() => _imageHttpClient.GetByteArrayAsync(url)).ConfigureAwait(false);
+                byte[] data = await Task.Run(() => _imageHttpClient.GetByteArrayAsync(url)).ConfigureAwait(false);
+                Log.Warn("QRZ photo downloaded in " + took.ElapsedMilliseconds + " ms (" + data.Length / 1024 + " KB)"
+                         + " | background jobs at the start: " + jobsAtStart + " | at the end: " + FreezeWatch.JobsNow());
+                return data;
             }
-            catch
+            catch (Exception ex)
             {
+                Log.Warn("QRZ photo not downloaded, gave up after " + took.ElapsedMilliseconds + " ms: " + ex.GetBaseException().Message
+                         + " | background jobs at the start: " + jobsAtStart + " | at the end: " + FreezeWatch.JobsNow());
                 return null;
             }
         }
