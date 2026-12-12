@@ -282,18 +282,7 @@ namespace HolyLogger
                 }
                 if (Properties.Settings.Default.isAllowLiveLog && isRemoteServerLiveLog)
                 {
-                    try
-                    {
-                        UploadProgress = "100%";
-                        ToggleUploadProgress(Visibility.Visible);
-                        Task<string> response = UploadLogToIARC(new Progress<int>(percent => UploadProgress = percent.ToString() + "%"), new ObservableCollection<QSO> { qso });
-                    }
-                    catch (Exception ex)
-                    {
-                        Log.Swallow(ex);
-                        ToggleUploadProgress(Visibility.Hidden);
-                    }
-
+                    _ = LiveUploadToIarc(qso);
                 }
                 try
                 {

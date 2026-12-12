@@ -350,21 +350,7 @@ namespace HolyLogger
 
                     if (isValid && Properties.Settings.Default.isAllowLiveLog && isRemoteServerLiveLog)
                     {
-                        UploadProgress = "100%";
-                        ToggleUploadProgress(Visibility.Visible);
-
-                        // OFF THIS THREAD, AND SOMEBODY WATCHES IT. Started here, the request resolved
-                        // the proxy on the window's thread; and the Task was dropped on the floor, so a
-                        // failed upload said nothing at all and the progress box just shown stayed on
-                        // the screen for the rest of the session.
-                        var progress = new Progress<int>(percent => UploadProgress = percent.ToString() + "%");
-                        var one = new ObservableCollection<QSO> { qso };
-                        Task.Run(async () => await UploadLogToIARC(progress, one))
-                            .ContinueWith(t =>
-                            {
-                                if (t.IsFaulted && t.Exception != null) Log.Swallow(t.Exception.GetBaseException());
-                                ToggleUploadProgress(Visibility.Hidden);
-                            }, TaskScheduler.FromCurrentSynchronizationContext());
+                        _ = LiveUploadToIarc(qso);
                     }
                     UpdateNumOfQSOs();
                     RestoreDataContext();

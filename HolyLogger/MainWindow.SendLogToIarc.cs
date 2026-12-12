@@ -175,6 +175,20 @@ namespace HolyLogger
 
         private const string LogSentOk = "Log sent successfully, 73!";
 
+        // One QSO just logged, sent to IARC during a special event. SILENT ON SCREEN (his wish,
+        // 2026-12-12): the main window's progress spinner used to turn for two seconds after every
+        // saved QSO, which read as a slow save. A failure is written in holylogger.log.
+        private async Task LiveUploadToIarc(QSO qso)
+        {
+            try
+            {
+                string result = await UploadLogToIARC(new Progress<int>(), new ObservableCollection<QSO> { qso });
+                if (result != LogSentOk)
+                    Log.Warn("IARC live upload of " + (qso.DXCall ?? "?") + " failed: " + result);
+            }
+            catch (Exception ex) { Log.Swallow(ex); }
+        }
+
         private async Task<string> UploadLogToIARC(IProgress<int> progress, ObservableCollection<QSO> QSOList)
         {
             bool allSuccessfullyDone = true;
@@ -205,7 +219,6 @@ namespace HolyLogger
                     return "Connection with server failed! Check your internet connection";
                 }
             }
-            ToggleUploadProgress(Visibility.Hidden);
             if (!allSuccessfullyDone)
             {
                 using (System.IO.StreamWriter file = new System.IO.StreamWriter(AppDomain.CurrentDomain.BaseDirectory + "\\UploadReport_" + DateTime.Now.Ticks.ToString() + ".txt"))
