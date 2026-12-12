@@ -367,6 +367,24 @@
                 </StackPanel>
             </GroupBox>
 
+            <!-- RECORDINGS (his request, 2026-12-12): what Record QSO and the Msg recordings are saved as. Only
+                 what is offered first - Save As still has both, and both always play (Mp3File). -->
+            <GroupBox x:Name="RecordingsBox" Header="Recordings" HorizontalAlignment="Left" Margin="0,16,0,0" Width="300" FontSize="16">
+                <StackPanel Margin="4,4,4,4">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="Save as:" FontSize="16" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                        <ComboBox x:Name="CB_RecordingFormat" Width="90" FontSize="16" VerticalAlignment="Center"
+                                  SelectedValuePath="Tag"
+                                  SelectedValue="{Binding Default.RecordingFormat, Mode=TwoWay, Source={StaticResource Settings}}">
+                            <ComboBoxItem Content="WAV" Tag="WAV"/>
+                            <ComboBoxItem Content="MP3" Tag="MP3"/>
+                        </ComboBox>
+                    </StackPanel>
+                    <TextBlock Margin="0,6,0,0" FontSize="16" Foreground="Gray" TextWrapping="Wrap"
+                               Text="MP3 files are much smaller. HolyLogger plays both."/>
+                </StackPanel>
+            </GroupBox>
+
             <!-- THE UPDATE CHECK THAT RUNS BY ITSELF (at the start and every hour, MainWindow.Updates.cs).
                  The setting was always there and on, with no box to turn it off (his request,
                  2026-12-11). Help > Check for updates asks whether or not this is ticked. -->

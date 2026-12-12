@@ -746,8 +746,8 @@ namespace HolyLogger
             var dialog = new Microsoft.Win32.SaveFileDialog
             {
                 Title = "Save the recording of " + Shown(n),
-                Filter = "Sound files (*.wav)|*.wav",
-                DefaultExt = ".wav",
+                Filter = Mp3File.SaveFilter,          // WAV or MP3: Options > General
+                DefaultExt = Mp3File.PreferredExtension,
                 AddExtension = true,
                 OverwritePrompt = true,
                 FileName = SuggestedName(n),
@@ -780,7 +780,7 @@ namespace HolyLogger
             var dialog = new Microsoft.Win32.OpenFileDialog
             {
                 Title = "Choose the sound file for " + Shown(n),
-                Filter = "Sound files (*.wav)|*.wav",
+                Filter = Mp3File.OpenFilter,
                 CheckFileExists = true,
             };
             string folder = StartFolder(n);
@@ -790,7 +790,7 @@ namespace HolyLogger
             short[] samples; int rate;
             if (!AudioMessages.Load(dialog.FileName, out samples, out rate))
             {
-                HolyMessageBox.ShowWarning("This file cannot be played.\n\nChoose a WAV file in 16-bit PCM.", "Audio Messages", this);
+                HolyMessageBox.ShowWarning("This file cannot be played.\n\nChoose another MP3 or WAV file.", "Audio Messages", this);
                 return;
             }
             if (_playingN == n) StopPlaying();
@@ -815,7 +815,7 @@ namespace HolyLogger
             string name = _buttonName != null ? (_buttonName(n) ?? string.Empty).Trim() : string.Empty;
             if (name.Length == 0) name = "Msg" + n;
             foreach (char c in System.IO.Path.GetInvalidFileNameChars()) name = name.Replace(c, '_');
-            return name + ".wav";
+            return name + Mp3File.PreferredExtension;
         }
 
         // Where Save As and Browse open: the folder of this key's file, else the last one he used, else

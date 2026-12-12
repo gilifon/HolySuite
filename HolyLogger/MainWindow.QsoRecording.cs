@@ -36,7 +36,17 @@ namespace HolyLogger
         DispatcherTimer _qsoRecWatch;
 
         static string QsoTempPath { get { return System.IO.Path.Combine(QsoDefaultFolder, "recording.tmp.wav"); } }
-        static string QsoLastPath { get { return System.IO.Path.Combine(QsoDefaultFolder, "LAST.wav"); } }
+
+        // LAST is LAST.wav or LAST.mp3, as chosen in Options > General. Saving one removes the other; while
+        // the MP3 is still being made both may be there, and the newer is the one to play.
+        static string QsoLastFile(string extension) { return System.IO.Path.Combine(QsoDefaultFolder, "LAST" + extension); }
+        static string QsoLastToPlay()
+        {
+            string wav = QsoLastFile(".wav"), mp3 = QsoLastFile(Mp3File.Extension);
+            if (!System.IO.File.Exists(mp3)) return wav;
+            if (!System.IO.File.Exists(wav)) return mp3;
+            return System.IO.File.GetLastWriteTimeUtc(mp3) >= System.IO.File.GetLastWriteTimeUtc(wav) ? mp3 : wav;
+        }
 
         const string QsoFolderName = "QSO Recordings";
 
@@ -256,20 +266,49 @@ namespace HolyLogger
                 if (choice == 0) { TryDelete(QsoTempPath); return; }
 
                 string target;
-                if (choice == 1) target = QsoLastPath;
+                if (choice == 1) target = QsoLastFile(Mp3File.PreferredExtension);
                 else
                 {
                     target = BrowseQsoSave();
                     if (target == null) continue;   // closed the browse window: back to the three choices
                 }
 
-                if (MoveRecording(QsoTempPath, target))
+                bool saved = Mp3File.IsMp3(target) ? SaveQsoAsMp3(target, choice == 1) : MoveRecording(QsoTempPath, target);
+                if (saved)
                 {
+                    if (choice == 1 && !Mp3File.IsMp3(target)) TryDelete(QsoLastFile(Mp3File.Extension));
                     if (choice == 2) RememberQsoFolder(target);
                     return;
                 }
                 HolyMessageBox.ShowWarning("The recording cannot be saved to\n" + target, "Record", this);
             }
+        }
+
+        // THE MP3 IS MADE IN THE BACKGROUND (an hour's recording takes the best part of a minute). First the
+        // WAV goes to the same folder under the same name - so the next Record can start at once, LAST can be
+        // played at once, and closing the program half way loses nothing - and it is deleted when the MP3 is
+        // ready. If the MP3 cannot be made, that WAV is what he keeps, and he is told.
+        System.Threading.Tasks.Task _qsoMp3Work = System.Threading.Tasks.Task.CompletedTask;
+
+        bool SaveQsoAsMp3(string target, bool isLast)
+        {
+            string wav = System.IO.Path.ChangeExtension(target, ".wav");
+            // Never over a WAV of his own with that name; and LAST.wav may still be in use by the one before.
+            if ((!isLast && System.IO.File.Exists(wav)) || !MoveRecording(QsoTempPath, wav))
+            {
+                wav = System.IO.Path.ChangeExtension(target, null) + " " + DateTime.UtcNow.ToString("yyyy-MM-dd HHmmss") + ".wav";
+                if (!MoveRecording(QsoTempPath, wav)) return false;
+            }
+
+            var before = _qsoMp3Work;        // one at a time, in order
+            _qsoMp3Work = System.Threading.Tasks.Task.Run(async () =>
+            {
+                await before.ConfigureAwait(false);
+                if (Mp3File.FromRecordedWav(wav, target)) { TryDelete(wav); return; }
+                var told = Dispatcher.BeginInvoke(new Action(() =>
+                    HolyMessageBox.ShowWarning("The MP3 file could not be made.\n\nThe recording was saved as a WAV file:\n" + wav, "Record", this)));
+            });
+            return true;
         }
 
         string BrowseQsoSave()
@@ -278,13 +317,13 @@ namespace HolyLogger
             {
                 string call = TB_DXCallsign != null ? (TB_DXCallsign.Text ?? string.Empty).Trim() : string.Empty;
                 foreach (char c in System.IO.Path.GetInvalidFileNameChars()) call = call.Replace(c, '-');
-                string name = (call.Length > 0 ? call + " " : string.Empty) + DateTime.UtcNow.ToString("yyyy-MM-dd HHmm") + ".wav";
+                string name = (call.Length > 0 ? call + " " : string.Empty) + DateTime.UtcNow.ToString("yyyy-MM-dd HHmm") + Mp3File.PreferredExtension;
 
                 var dlg = new Microsoft.Win32.SaveFileDialog
                 {
                     Title = "Save Recording",
-                    Filter = "Sound files (*.wav)|*.wav",
-                    DefaultExt = ".wav",
+                    Filter = Mp3File.SaveFilter,
+                    DefaultExt = Mp3File.PreferredExtension,
                     FileName = name,
                     InitialDirectory = QsoFolder()
                 };
@@ -300,12 +339,14 @@ namespace HolyLogger
         // Audio Messages - and the radio stays on receive. Either one shows PLAY ■; a second press of
         // PLAY or Esc stops it. Starting one stops the other.
         AudioClipPlayer _qsoListenPlayer;
+        bool _qsoReading;                  // a file is being read, before it plays
 
         private async void QsoPlay_Click(object sender, RoutedEventArgs e)
         {
             // A second press while it plays stops it, like a Msg button.
             if (_pcMsgNumber == QsoPlayNumber) { StopPcMessage(); return; }
             if (_qsoListenPlayer != null) { StopQsoListen(); return; }
+            if (_qsoReading) return;
 
             // No default button: a stray Enter must not put anything on the air.
             int choice = QsoAudioChoiceWindow.Ask(this, "Play Recording", "QsoPlayChoice", 0,
@@ -319,7 +360,7 @@ namespace HolyLogger
             string path;
             if (useLast)
             {
-                path = QsoLastPath;
+                path = QsoLastToPlay();
                 if (!System.IO.File.Exists(path))
                 {
                     HolyMessageBox.ShowWarning("There is no LAST recording yet.", title, this);
@@ -333,7 +374,7 @@ namespace HolyLogger
                     var dlg = new Microsoft.Win32.OpenFileDialog
                     {
                         Title = transmit ? "Transmit file" : "Listen to file",
-                        Filter = "Sound files (*.wav)|*.wav",
+                        Filter = Mp3File.OpenFilter,
                         InitialDirectory = QsoFolder()
                     };
                     if (dlg.ShowDialog(this) != true) return;
@@ -345,10 +386,15 @@ namespace HolyLogger
 
             if (transmit && !RadioCardReady(0, title)) return;
 
-            short[] samples; int rate;
-            if (!AudioMessages.Load(path, out samples, out rate) || samples == null || samples.Length == 0)
+            // Off the window's thread: a long MP3 takes seconds to unpack.
+            short[] samples = null; int rate = 0;
+            bool read;
+            _qsoReading = true;
+            try { read = await System.Threading.Tasks.Task.Run(() => AudioMessages.Load(path, out samples, out rate)); }
+            finally { _qsoReading = false; }
+            if (!read || samples == null || samples.Length == 0)
             {
-                HolyMessageBox.ShowWarning("This file cannot be played:\n" + path + "\n\nOnly plain WAV files can be played.", title, this);
+                HolyMessageBox.ShowWarning("This file cannot be played:\n" + path + "\n\nChoose another MP3 or WAV file.", title, this);
                 return;
             }
 

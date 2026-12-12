@@ -56,7 +56,7 @@ namespace HolyLogger
             public string PttPort { get; set; } = string.Empty;
             public string PttLine { get; set; } = "RTS";
 
-            // THE FILE EACH KEY PLAYS (his request, 2026-11-26): any WAV file he chooses, anywhere -
+            // THE FILE EACH KEY PLAYS (his request, 2026-11-26): any WAV or MP3 file he chooses -
             // recorded here and saved where he said, or one he picked with Browse. Index 0 is Msg1.
             // Null in a settings file from before this, which is how the old msg1-4.wav get adopted.
             public List<string> MessageFiles { get; set; }
@@ -265,9 +265,10 @@ namespace HolyLogger
 
         // ── WAV FILES ──────────────────────────────────────────────────────────────────────────────
 
-        /// <summary>Writes a recording to the file he chose.</summary>
+        /// <summary>Writes a recording to the file he chose - an MP3 when its name ends in .mp3, else a WAV.</summary>
         public static bool Save(string path, short[] samples, int rate)
         {
+            if (Mp3File.IsMp3(path)) return Mp3File.Save(path, samples, rate);
             try
             {
                 string dir = Path.GetDirectoryName(path);
@@ -303,7 +304,8 @@ namespace HolyLogger
 
         /// <summary>
         /// Reads a recording as mono 16-bit samples. A file he put there himself in stereo is mixed down;
-        /// anything that is not 16-bit PCM is refused.
+        /// a WAV may be 8, 16, 24 or 32-bit, or 32-bit float. An MP3 is read by Windows (Mp3File). The choice
+        /// in Options > General has no say here: both kinds always play (his ruling, 2026-12-12).
         /// </summary>
         public static bool Load(int n, out short[] samples, out int rate)
         {
@@ -317,6 +319,7 @@ namespace HolyLogger
             try
             {
                 if (string.IsNullOrEmpty(path) || !File.Exists(path)) return false;
+                if (Mp3File.IsMp3(path)) return Mp3File.Load(path, out samples, out rate);
                 byte[] b = File.ReadAllBytes(path);
                 if (b.Length < 12 || b[0] != 'R' || b[1] != 'I' || b[2] != 'F' || b[3] != 'F'
                     || b[8] != 'W' || b[9] != 'A' || b[10] != 'V' || b[11] != 'E') return false;
@@ -337,17 +340,22 @@ namespace HolyLogger
                         channels = BitConverter.ToUInt16(b, body + 2);
                         rate = BitConverter.ToInt32(b, body + 4);
                         bits = BitConverter.ToUInt16(b, body + 14);
+                        // "Extensible": the real kind is the start of the long id further on.
+                        if (format == 0xFFFE && size >= 26) format = BitConverter.ToUInt16(b, body + 24);
                     }
                     else if (id == "data")
                     {
-                        if (format != 1 || bits != 16 || channels < 1) return false;
-                        int frames = size / (2 * channels);
+                        bool whole = format == 1 && (bits == 8 || bits == 16 || bits == 24 || bits == 32);
+                        bool real = format == 3 && bits == 32;
+                        if ((!whole && !real) || channels < 1) return false;
+                        int wide = bits / 8;
+                        int frames = size / (wide * channels);
                         samples = new short[frames];
                         for (int i = 0; i < frames; i++)
                         {
                             int sum = 0;
                             for (int c = 0; c < channels; c++)
-                                sum += BitConverter.ToInt16(b, body + (i * channels + c) * 2);
+                                sum += OneSample(b, body + (i * channels + c) * wide, bits, real);
                             samples[i] = (short)(sum / channels);
                         }
                         return rate > 0;
@@ -357,6 +365,19 @@ namespace HolyLogger
                 return false;
             }
             catch (Exception swallowed) { Log.Swallow(swallowed); samples = null; rate = 0; return false; }
+        }
+
+        // One sample of any of those WAV kinds, as 16-bit: the two top bytes, or the float scaled up.
+        static short OneSample(byte[] b, int at, int bits, bool real)
+        {
+            if (real)
+            {
+                float f = BitConverter.ToSingle(b, at);
+                if (float.IsNaN(f)) return 0;
+                return (short)(Math.Max(-1f, Math.Min(1f, f)) * short.MaxValue);
+            }
+            if (bits == 8) return (short)((b[at] - 128) << 8);      // 8-bit WAV has no minus sign: 128 is silence
+            return BitConverter.ToInt16(b, at + bits / 8 - 2);
         }
 
         // ── SILENCE AT THE ENDS ───────────────────────────────────────────────────────────────────────
@@ -543,5 +564,389 @@ namespace HolyLogger
 
         double _maxMs;
         Action _onFinished;
+    }
+
+    // ── MP3 FILES (his request, 2026-12-12) ──────────────────────────────────────────────────────────
+    //
+    // Options > General > "Save recordings as": WAV or MP3. Both kinds always play. Windows itself makes and
+    // reads the MP3 (Media Foundation), so nothing is shipped or installed for it. A Windows "N" edition
+    // without Microsoft's Media Feature Pack has no Media Foundation: every call here then returns false
+    // and the caller keeps the WAV.
+    internal static class Mp3File
+    {
+        public const string Extension = ".mp3";
+
+        /// <summary>The choice in Options > General: true = new recordings are offered as MP3.</summary>
+        public static bool Preferred
+        {
+            get { return string.Equals(Properties.Settings.Default.RecordingFormat, "MP3", StringComparison.OrdinalIgnoreCase); }
+        }
+
+        /// <summary>".mp3" or ".wav", as chosen in Options > General.</summary>
+        public static string PreferredExtension { get { return Preferred ? Extension : ".wav"; } }
+
+        public static bool IsMp3(string path)
+        {
+            return (path ?? string.Empty).EndsWith(Extension, StringComparison.OrdinalIgnoreCase);
+        }
+
+        // What the Open windows show, and what the Save As windows offer - the chosen kind first.
+        public const string OpenFilter = "Sound files (*.wav;*.mp3)|*.wav;*.mp3";
+        public static string SaveFilter
+        {
+            get
+            {
+                const string wav = "WAV sound file (*.wav)|*.wav", mp3 = "MP3 sound file (*.mp3)|*.mp3";
+                return Preferred ? mp3 + "|" + wav : wav + "|" + mp3;
+            }
+        }
+
+        /// <summary>Writes mono 16-bit samples as an MP3 file. False when it could not be made.</summary>
+        public static bool Save(string path, short[] samples, int rate)
+        {
+            int at = 0;
+            return Encode(path, rate, block =>
+            {
+                int n = Math.Min(block.Length, samples.Length - at);
+                Array.Copy(samples, at, block, 0, n);
+                at += n;
+                return n;
+            });
+        }
+
+        /// <summary>
+        /// Makes an MP3 of a WAV file QsoWavWriter wrote (44-byte header, 16-bit mono), a little at a time:
+        /// an hour's recording is never all in memory. The WAV is left where it is.
+        /// </summary>
+        public static bool FromRecordedWav(string wavPath, string mp3Path)
+        {
+            try
+            {
+                using (var fs = new FileStream(wavPath, FileMode.Open, FileAccess.Read, FileShare.Read))
+                using (var r = new BinaryReader(fs))
+                {
+                    fs.Seek(24, SeekOrigin.Begin);
+                    int rate = r.ReadInt32();
+                    fs.Seek(44, SeekOrigin.Begin);
+                    return Encode(mp3Path, rate, block =>
+                    {
+                        byte[] b = r.ReadBytes(block.Length * 2);
+                        Buffer.BlockCopy(b, 0, block, 0, b.Length & ~1);
+                        return b.Length / 2;
+                    });
+                }
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); return false; }
+        }
+
+        // next fills the block and says how many samples it put there; 0 = the end.
+        static bool Encode(string path, int rate, Func<short[], int> next)
+        {
+            string temp = path + ".tmp" + Extension;      // Windows picks the file kind by the ending
+            IMFSinkWriter writer = null;
+            bool started = false;
+            try
+            {
+                string dir = Path.GetDirectoryName(path);
+                if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+                MFStartup(MF_VERSION, 0);
+                started = true;
+
+                // The encoder takes only some rates. The low ones a sound card may have fallen back to are
+                // raised by a whole number of times, with straight lines between the samples.
+                int times = TimesFor(rate);
+                int outRate = rate * times;
+
+                MFCreateSinkWriterFromURL(temp, null, null, out writer);
+                IMFMediaType mp3 = AudioType(Mp3Subtype, outRate);
+                mp3.SetUINT32(AvgBytesPerSecond, BytesPerSecond);
+                int stream;
+                writer.AddStream(mp3, out stream);
+                IMFMediaType pcm = AudioType(PcmSubtype, outRate);
+                pcm.SetUINT32(BitsPerSample, 16);
+                pcm.SetUINT32(BlockAlignment, 2);
+                pcm.SetUINT32(AvgBytesPerSecond, outRate * 2);
+                writer.SetInputMediaType(stream, pcm, null);
+                writer.BeginWriting();
+
+                var block = new short[16384];
+                var raised = new short[block.Length * times];
+                long done = 0;
+                short last = 0;
+                int n;
+                while ((n = next(block)) > 0)
+                {
+                    short[] data = block;
+                    int count = n;
+                    if (times > 1)
+                    {
+                        for (int i = 0; i < n; i++)
+                        {
+                            for (int k = 1; k <= times; k++)
+                                raised[i * times + k - 1] = (short)(last + (block[i] - last) * k / times);
+                            last = block[i];
+                        }
+                        data = raised;
+                        count = n * times;
+                    }
+
+                    IMFMediaBuffer buffer;
+                    MFCreateMemoryBuffer(count * 2, out buffer);
+                    IntPtr p; int max, cur;
+                    buffer.Lock(out p, out max, out cur);
+                    Marshal.Copy(data, 0, p, count);
+                    buffer.Unlock();
+                    buffer.SetCurrentLength(count * 2);
+                    IMFSample sample;
+                    MFCreateSample(out sample);
+                    sample.AddBuffer(buffer);
+                    sample.SetSampleTime(done * 10000000L / outRate);
+                    sample.SetSampleDuration(count * 10000000L / outRate);
+                    writer.WriteSample(stream, sample);
+                    done += count;
+                    // Given back now, not when .NET gets round to it: an hour is thousands of these.
+                    Marshal.ReleaseComObject(sample);
+                    Marshal.ReleaseComObject(buffer);
+                }
+                if (done == 0) return false;
+                writer.DoFinalize();
+                Marshal.ReleaseComObject(writer);          // closes the file
+                writer = null;
+
+                // Written to the side and then moved over the old one, as with a WAV.
+                if (File.Exists(path)) File.Delete(path);
+                File.Move(temp, path);
+                return true;
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); return false; }
+            finally
+            {
+                if (writer != null) try { Marshal.ReleaseComObject(writer); } catch (Exception swallowed) { Log.Swallow(swallowed); }
+                try { if (File.Exists(temp)) File.Delete(temp); } catch (Exception swallowed) { Log.Swallow(swallowed); }
+                if (started) try { MFShutdown(); } catch (Exception swallowed) { Log.Swallow(swallowed); }
+            }
+        }
+
+        const int BytesPerSecond = 8000;      // 64 kbit/s: clean speech
+
+        static int TimesFor(int rate)
+        {
+            foreach (int times in new[] { 1, 2, 3, 4, 6 })
+                if (rate * times == 44100 || rate * times == 48000 || rate * times == 32000) return times;
+            return 1;                         // unknown rate: the encoder says yes or no itself
+        }
+
+        // THE SHORT ONES ARE REMEMBERED: the Msg recordings are read again on every press and every time their
+        // lengths are shown, and unpacking an MP3 takes a moment. A file changed on disk is read afresh.
+        // The samples are shared, so nobody may write into them.
+        sealed class Read { public DateTime Written; public long Size; public short[] Samples; public int Rate; }
+        static readonly Dictionary<string, Read> _read = new Dictionary<string, Read>(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>Reads an MP3 as mono 16-bit samples. False when it is not one Windows can read.</summary>
+        public static bool Load(string path, out short[] samples, out int rate)
+        {
+            samples = null; rate = 0;
+            try
+            {
+                var info = new FileInfo(path);
+                DateTime written = info.LastWriteTimeUtc;
+                long size = info.Length;
+                lock (_read)
+                {
+                    Read old;
+                    if (_read.TryGetValue(path, out old) && old.Written == written && old.Size == size)
+                    {
+                        samples = old.Samples; rate = old.Rate;
+                        return true;
+                    }
+                }
+                if (!Decode(path, out samples, out rate)) return false;
+                if (samples.Length <= rate * (AudioMessages.MaxSeconds + 1))
+                    lock (_read)
+                    {
+                        if (_read.Count >= 8) _read.Clear();
+                        _read[path] = new Read { Written = written, Size = size, Samples = samples, Rate = rate };
+                    }
+                return true;
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); samples = null; rate = 0; return false; }
+        }
+
+        static bool Decode(string path, out short[] samples, out int rate)
+        {
+            samples = null; rate = 0;
+            IMFSourceReader reader = null;
+            bool started = false;
+            try
+            {
+                MFStartup(MF_VERSION, 0);
+                started = true;
+                MFCreateSourceReaderFromURL(path, null, out reader);
+
+                IMFMediaType want;
+                MFCreateMediaType(out want);
+                want.SetGUID(MajorType, AudioMajor);
+                want.SetGUID(Subtype, PcmSubtype);
+                want.SetUINT32(BitsPerSample, 16);
+                reader.SetCurrentMediaType(FirstAudioStream, IntPtr.Zero, want);
+
+                int channels = 0;
+                short[] all = new short[1 << 20];
+                int have = 0;
+                byte[] bytes = new byte[0];
+                ReadFormat(reader, out rate, out channels);
+                while (true)
+                {
+                    int actual, flags; long time; IMFSample sample;
+                    reader.ReadSample(FirstAudioStream, 0, out actual, out flags, out time, out sample);
+                    if ((flags & ReaderError) != 0) return false;
+                    if ((flags & ReaderTypeChanged) != 0)
+                    {
+                        int newRate;
+                        ReadFormat(reader, out newRate, out channels);
+                        if (have == 0) rate = newRate;
+                        else if (newRate != rate) return false;
+                    }
+                    if (sample != null)
+                    {
+                        IMFMediaBuffer buffer;
+                        sample.ConvertToContiguousBuffer(out buffer);
+                        IntPtr p; int max, len;
+                        buffer.Lock(out p, out max, out len);
+                        if (bytes.Length < len) bytes = new byte[len];
+                        Marshal.Copy(p, bytes, 0, len);
+                        buffer.Unlock();
+                        Marshal.ReleaseComObject(buffer);
+                        Marshal.ReleaseComObject(sample);
+
+                        int frames = len / (2 * channels);
+                        if (have + frames > all.Length) Array.Resize(ref all, Math.Max(all.Length * 2, have + frames));
+                        for (int i = 0; i < frames; i++)
+                        {
+                            int sum = 0;
+                            for (int c = 0; c < channels; c++) sum += BitConverter.ToInt16(bytes, (i * channels + c) * 2);
+                            all[have++] = (short)(sum / channels);
+                        }
+                    }
+                    if ((flags & ReaderEnd) != 0) break;
+                }
+                if (have == 0 || rate <= 0) return false;
+                Array.Resize(ref all, have);
+                samples = all;
+                return true;
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); samples = null; rate = 0; return false; }
+            finally
+            {
+                if (reader != null) try { Marshal.ReleaseComObject(reader); } catch (Exception swallowed) { Log.Swallow(swallowed); }
+                if (started) try { MFShutdown(); } catch (Exception swallowed) { Log.Swallow(swallowed); }
+            }
+        }
+
+        static void ReadFormat(IMFSourceReader reader, out int rate, out int channels)
+        {
+            IMFMediaType now;
+            reader.GetCurrentMediaType(FirstAudioStream, out now);
+            now.GetUINT32(SamplesPerSecond, out rate);
+            now.GetUINT32(NumChannels, out channels);
+            if (channels < 1) throw new InvalidDataException("no channels");
+        }
+
+        static IMFMediaType AudioType(Guid subtype, int rate)
+        {
+            IMFMediaType t;
+            MFCreateMediaType(out t);
+            t.SetGUID(MajorType, AudioMajor);
+            t.SetGUID(Subtype, subtype);
+            t.SetUINT32(SamplesPerSecond, rate);
+            t.SetUINT32(NumChannels, 1);
+            return t;
+        }
+
+        // ── Windows Media Foundation ────────────────────────────────────────────────────────────────
+        const int MF_VERSION = 0x00020070;
+        const int FirstAudioStream = unchecked((int)0xFFFFFFFD);
+        const int ReaderError = 0x1, ReaderEnd = 0x2, ReaderTypeChanged = 0x20;
+
+        static readonly Guid MajorType = new Guid("48eba18e-f8c9-4687-bf11-0a74c9f96a8f");
+        static readonly Guid Subtype = new Guid("f7e34c9a-42e8-4714-b74b-cb29d72c35e5");
+        static readonly Guid NumChannels = new Guid("37e48bf5-645e-4c5b-89de-ada9e29b696a");
+        static readonly Guid SamplesPerSecond = new Guid("5faeeae7-0290-4c31-9e8a-c534f68d9dba");
+        static readonly Guid AvgBytesPerSecond = new Guid("1aab75c8-cfef-451c-ab95-ac034b8e1731");
+        static readonly Guid BlockAlignment = new Guid("322de230-9eeb-43bd-ab7a-ff412251541d");
+        static readonly Guid BitsPerSample = new Guid("f2deb57f-40fa-4764-aa33-ed4f2d1ff669");
+        static readonly Guid AudioMajor = new Guid("73647561-0000-0010-8000-00AA00389B71");
+        static readonly Guid PcmSubtype = new Guid("00000001-0000-0010-8000-00AA00389B71");
+        static readonly Guid Mp3Subtype = new Guid("00000055-0000-0010-8000-00AA00389B71");
+
+        [DllImport("mfplat.dll", PreserveSig = false)] static extern void MFStartup(int version, int flags);
+        [DllImport("mfplat.dll", PreserveSig = false)] static extern void MFShutdown();
+        [DllImport("mfplat.dll", PreserveSig = false)] static extern void MFCreateMediaType(out IMFMediaType type);
+        [DllImport("mfplat.dll", PreserveSig = false)] static extern void MFCreateSample(out IMFSample sample);
+        [DllImport("mfplat.dll", PreserveSig = false)] static extern void MFCreateMemoryBuffer(int size, out IMFMediaBuffer buffer);
+        [DllImport("mfreadwrite.dll", PreserveSig = false, CharSet = CharSet.Unicode)]
+        static extern void MFCreateSourceReaderFromURL(string url, [MarshalAs(UnmanagedType.IUnknown)] object attributes, out IMFSourceReader reader);
+        [DllImport("mfreadwrite.dll", PreserveSig = false, CharSet = CharSet.Unicode)]
+        static extern void MFCreateSinkWriterFromURL(string url, [MarshalAs(UnmanagedType.IUnknown)] object stream,
+                                                     [MarshalAs(UnmanagedType.IUnknown)] object attributes, out IMFSinkWriter writer);
+
+        // COM calls go by POSITION in the interface, so every method must be counted: the ones not used
+        // here stand as empty places (_1, _2 ...).
+        [ComImport, Guid("44ae0fa8-ea31-4109-8d2e-4cae4997c555"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        interface IMFMediaType
+        {
+            void _1(); void _2(); void _3(); void _4();
+            void GetUINT32([MarshalAs(UnmanagedType.LPStruct)] Guid key, out int value);
+            void _6(); void _7(); void _8(); void _9(); void _10(); void _11(); void _12(); void _13(); void _14();
+            void _15(); void _16(); void _17(); void _18();
+            void SetUINT32([MarshalAs(UnmanagedType.LPStruct)] Guid key, int value);
+            void _20(); void _21();
+            void SetGUID([MarshalAs(UnmanagedType.LPStruct)] Guid key, [MarshalAs(UnmanagedType.LPStruct)] Guid value);
+        }
+
+        [ComImport, Guid("c40a00f2-b93a-4d80-ae8c-5a1c634f58e4"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        interface IMFSample
+        {
+            void _1(); void _2(); void _3(); void _4(); void _5(); void _6(); void _7(); void _8(); void _9(); void _10();
+            void _11(); void _12(); void _13(); void _14(); void _15(); void _16(); void _17(); void _18(); void _19(); void _20();
+            void _21(); void _22(); void _23(); void _24(); void _25(); void _26(); void _27(); void _28(); void _29(); void _30();
+            void _31(); void _32(); void _33();
+            void SetSampleTime(long time);
+            void _35();
+            void SetSampleDuration(long duration);
+            void _37(); void _38();
+            void ConvertToContiguousBuffer(out IMFMediaBuffer buffer);
+            void AddBuffer(IMFMediaBuffer buffer);
+        }
+
+        [ComImport, Guid("045FA593-8799-42b8-BC8D-8968C6453507"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        interface IMFMediaBuffer
+        {
+            void Lock(out IntPtr data, out int maxLength, out int currentLength);
+            void Unlock();
+            void _3();
+            void SetCurrentLength(int length);
+        }
+
+        [ComImport, Guid("70ae66f2-c809-4e4f-8915-bdcb406b7993"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        interface IMFSourceReader
+        {
+            void _1(); void _2(); void _3();
+            void GetCurrentMediaType(int stream, out IMFMediaType type);
+            void SetCurrentMediaType(int stream, IntPtr reserved, IMFMediaType type);
+            void _6();
+            void ReadSample(int stream, int control, out int actualStream, out int flags, out long time, out IMFSample sample);
+        }
+
+        [ComImport, Guid("3137f1cd-fe5e-4805-a5d8-fb477448cb3d"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        interface IMFSinkWriter
+        {
+            void AddStream(IMFMediaType target, out int stream);
+            void SetInputMediaType(int stream, IMFMediaType input, [MarshalAs(UnmanagedType.IUnknown)] object parameters);
+            void BeginWriting();
+            void WriteSample(int stream, IMFSample sample);
+            void _5(); void _6(); void _7(); void _8();
+            void DoFinalize();
+        }
     }
 }

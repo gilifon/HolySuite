@@ -3207,6 +3207,18 @@ namespace HolyLogger.Properties {
             }
         }
 
+        [global::System.Configuration.UserScopedSettingAttribute()]
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
+        [global::System.Configuration.DefaultSettingValueAttribute("WAV")]
+        public string RecordingFormat {
+            get {
+                return ((string)(this["RecordingFormat"]));
+            }
+            set {
+                this["RecordingFormat"] = value;
+            }
+        }
+
                 [global::System.Configuration.UserScopedSettingAttribute()]
         [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
         [global::System.Configuration.DefaultSettingValueAttribute("0")]

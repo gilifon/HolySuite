@@ -235,6 +235,8 @@ An older radio with no USB works too. Bring its sound to the computer through an
 - **Save As...** lets you choose a name and a folder. The name starts as the callsign and the UTC date and time.
 - **Cancel** throws the recording away.
 
+Recordings are saved as WAV or MP3 files. Choose which in **Options > General**, under **Recordings**. MP3 files are much smaller. In **Save As...** you can still pick the other kind for one recording. The recordings you make in **Tools > Audio Messages** follow the same choice.
+
 A recording stops by itself after 60 minutes.
 
 Recordings are kept in their own folder, **QSO Recordings**, beside your log, next to **Exported Logs**. LAST is always there. **Save As...** can put a recording anywhere you like, and opens there the next time.
@@ -249,7 +251,7 @@ Press **PLAY**. A small window opens:
 
 While it plays, the button shows **PLAY ■**. Press it again, or press **Esc**, to stop. Esc stops it even while you are typing a frequency.
 
-Only plain WAV files can be played. Every recording HolyLogger makes is one.
+Both MP3 and WAV files can be played, whatever is chosen under **Recordings** in **Options > General**.
 
 ## The level on the air
 
