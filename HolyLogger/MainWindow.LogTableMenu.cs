@@ -354,7 +354,7 @@ namespace HolyLogger
             // capture — left the dialog unable to receive the click, so the delete appeared to do
             // nothing. Running it at Background priority lets the menu close first.
             deleteItem.Click += (s, e) =>
-                Dispatcher.BeginInvoke(new Action(() => DeleteQsoFromContextMenu(qso)),
+                Dispatcher.BeginInvoke(new Action(() => DeleteSelectedQsos(new List<QSO> { qso })),
                                        System.Windows.Threading.DispatcherPriority.Background);
             menu.Items.Add(deleteItem);
 
@@ -560,17 +560,38 @@ namespace HolyLogger
         }
 
 
+        // A delete is on its way to the database. The rows are still in the table until it is done, so a
+        // second Delete pressed meanwhile would take the same QSOs again.
+        private bool _deletingQsos;
+
+        // EVERY DELETE IN THIS TABLE COMES HERE - the Delete key, and the right-click menu of one QSO or
+        // of several - because this is the one that keeps what Undo needs.
         private async void DeleteSelectedQsos(List<QSO> picked)
         {
-            if (picked == null || picked.Count == 0) return;
+            if (picked == null || picked.Count == 0 || _deletingQsos) return;
+
+            // The blue rows are another log's, shown for reference (see SelectedQsosInLog).
+            if (_foreignFilterRows != null)
+            {
+                picked = picked.Where(q => !_foreignFilterRows.Contains(q)).ToList();
+                if (picked.Count == 0)
+                {
+                    HolyMessageBox.ShowWarning("This QSO is in another log.\n\nTo delete it, open that log.", "Delete QSO", this);
+                    return;
+                }
+            }
 
             string preview = string.Join(", ", picked.Take(10).Select(q => q.DXCall));
             if (picked.Count > 10) preview += string.Format(", … (+{0:N0} more)", picked.Count - 10);
 
             if (!HolyMessageBox.ShowConfirm(
-                    string.Format("Delete these {0:N0} QSOs?\n\n{1}\n\nYou can put them straight back with the Undo button.", picked.Count, preview),
-                    "Delete QSOs", HolyMsgType.Warning, this))
+                    picked.Count == 1
+                        ? string.Format("Delete this QSO?\n\n{0}\n\nYou can put it straight back with the Undo button.", preview)
+                        : string.Format("Delete these {0:N0} QSOs?\n\n{1}\n\nYou can put them straight back with the Undo button.", picked.Count, preview),
+                    picked.Count == 1 ? "Delete QSO" : "Delete QSOs", HolyMsgType.Warning, this))
                 return;
+
+            _deletingQsos = true;
 
             // EACH DELETE IS A WRITE TO THE DATABASE, and a dozen of them is a visible pause - done on
             // the UI thread with nothing shown, the window simply stops answering and the operator cannot
@@ -585,7 +606,8 @@ namespace HolyLogger
 
             UploadProgressTitle = "Deleting";
             UploadProgress = string.Format("Deleting 0 of {0:N0}…", total);
-            ToggleUploadProgress(Visibility.Visible);
+            // Not for a few: the panel would only flash.
+            if (total > 20) ToggleUploadProgress(Visibility.Visible);
 
             var progress = new Progress<int>(done =>
                 UploadProgress = string.Format("Deleting {0:N0} of {1:N0}…", done, total));
@@ -647,6 +669,7 @@ namespace HolyLogger
             }
             finally
             {
+                _deletingQsos = false;
                 ToggleUploadProgress(Visibility.Hidden);
                 UploadProgressTitle = "";
                 UploadProgress = "";
@@ -784,20 +807,6 @@ namespace HolyLogger
                     + HolyMessageBox.WhatToDo(ex.Message, null),
                     "Edit QSO", this);
             }
-        }
-
-        private void DeleteQsoFromContextMenu(QSO qso)
-        {
-            if (qso == null) return;
-            if (!HolyMessageBox.ShowConfirm("Are you sure you want to delete this QSO?\n\n" + (qso.DXCall ?? string.Empty), "Delete Confirmation", HolyMsgType.Warning, this))
-                return;
-
-            // Remove from the filtered view (if present) so the grid updates immediately,
-            // then from the master collection which performs the DB delete and refreshes LastQSO.
-            if (FilteredQsos != null && FilteredQsos.Contains(qso))
-                FilteredQsos.Remove(qso);
-            if (Qsos != null && Qsos.Contains(qso))
-                Qsos.Remove(qso);
         }
     }
 }

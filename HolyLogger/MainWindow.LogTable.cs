@@ -201,11 +201,17 @@ namespace HolyLogger
         
         private void QSODataGrid_PreviewKeyDown(object sender, KeyEventArgs e)
         {
-            if (e.Key == Key.Delete)
-            {
-                if (!HolyMessageBox.ShowConfirm("Are you sure you want to delete this QSO?", "Delete Confirmation", HolyMsgType.Warning, this))
-                    e.Handled = true;
-            }
+            // NEVER LEFT TO THE TABLE. The table's own delete only took the row out of the list it was
+            // showing: no Undo was offered, and with a callsign typed in - when that list is a filtered
+            // copy - the QSO went from the screen and stayed in the log. So the key asks for the same
+            // delete as the right-click menu.
+            if (e.Key != Key.Delete || Keyboard.Modifiers != ModifierKeys.None) return;
+
+            // Typing in a cell: Delete is for the letters there, not for the QSO.
+            if (e.OriginalSource is System.Windows.Controls.Primitives.TextBoxBase) return;
+
+            e.Handled = true;
+            DeleteSelectedQsos(QSODataGrid.SelectedItems.OfType<QSO>().ToList());
         }
 
         private void QSODataGrid_ColumnDisplayIndexChanged(object sender, DataGridColumnEventArgs e)
