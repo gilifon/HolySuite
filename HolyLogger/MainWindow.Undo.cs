@@ -112,7 +112,8 @@ namespace HolyLogger
 
             UndoStep top = _mainUndo.Peek();
             Btn_UndoMain.ToolTip = "Undo: " + top.Label
-                + (_mainUndo.Count > 1 ? string.Format("   ({0} more can be undone)", _mainUndo.Count - 1) : "");
+                + (_mainUndo.Count > 1 ? string.Format("   ({0} more can be undone)", _mainUndo.Count - 1) : "")
+                + "\nRight-click to remove this button";
             Btn_UndoMain.Visibility = Visibility.Visible;
             UpdateActivityHintWidth();       // the hint beside it gives the room up
         }
@@ -251,6 +252,16 @@ namespace HolyLogger
             HolyMessageBox.ShowSuccess(
                 string.Format("{0:N0} QSO{1} restored.", restored, restored == 1 ? "" : "s"),
                 "Undo", this);
+        }
+
+        // Right-click on Undo > Remove Undo (his request, 2026-12-12): he is happy with the change and
+        // wants the screen back. Every step goes, not only the top one, or the button would stay. The
+        // log is not touched. An edit still being typed keeps its own "before", so finishing it offers
+        // Undo again - which is why this is not ClearUndo.
+        private void RemoveUndoMenuItem_Click(object sender, RoutedEventArgs e)
+        {
+            _mainUndo.Clear();
+            ShowUndoBar();
         }
 
         // Kept only because the XAML that used it has gone and something may still reference it; it

@@ -2462,7 +2462,14 @@
             <Button x:Name="Btn_UndoMain" Style="{StaticResource DangerActionButtonStyle}"
                     Canvas.Left="542" Canvas.Top="32" Width="96" Height="30"
                     FontSize="16" FontWeight="Bold" Content="↶ Undo" Padding="0" Visibility="Collapsed"
-                    IsTabStop="False" Click="Btn_DeleteUndo_Click"/>
+                    IsTabStop="False" local:RightClickHint.Marked="True" Click="Btn_DeleteUndo_Click">
+                <!-- The way to say "no, keep it as it is": the offer goes, the change stays. -->
+                <Button.ContextMenu>
+                    <ContextMenu Style="{StaticResource HolyCtxMenu}">
+                        <MenuItem Style="{StaticResource HolyCtxItemGo}" Header="Remove Undo" Click="RemoveUndoMenuItem_Click"/>
+                    </ContextMenu>
+                </Button.ContextMenu>
+            </Button>
             <!-- TRY AGAIN, and only when there is somebody to try.
                  The stations the operator right-clicked in the cluster and meant to come back to. The
                  button is Collapsed while the list is empty, exactly as Undo is: a button that opens an
