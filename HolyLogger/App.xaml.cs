@@ -98,8 +98,28 @@ namespace HolyLogger
         private bool _mainWindowRendered;
         private DateTime _lastDispatcherException = DateTime.MinValue;   // cascade guard for the handler below
 
+        // STARTED ONLY TO FINISH SENDING TO GOOGLE DRIVE, by a HolyLogger that has just closed (see
+        // SyncDiary.Stop). No window, no database, no single-copy check - so the operator can open
+        // HolyLogger again meanwhile. Nothing of the normal start may run in it.
+        private static readonly bool IsHiddenSender =
+            string.Equals(Environment.GetCommandLineArgs().ElementAtOrDefault(1), SyncDiary.FinishArg, StringComparison.Ordinal);
+
+        private static void RunHiddenSender()
+        {
+            try
+            {
+                string[] a = Environment.GetCommandLineArgs();   // exe, FinishArg, diary, this computer's id, the diary's mark
+                // on a thread of its own: the window thread would wait for itself
+                if (a.Length >= 5) Task.Run(() => SyncDiary.FinishInHiddenCopy(a[2], a[3], a[4] == "0" ? "" : a[4])).Wait();
+            }
+            catch (System.Exception ex) { Log.Warn("Google Drive: finishing after the close failed - " + ex.GetBaseException().Message); }
+            Environment.Exit(0);
+        }
+
         public App()
         {
+            if (IsHiddenSender) return;   // its start is nothing like the real one: it must not spoil startup.profile
+
             // THE CODE THE START NEEDS IS MADE READY AHEAD OF TIME, ON THE OTHER PROCESSOR CORES.
             //
             // A .NET program is turned into machine code piece by piece, each piece the first time it
@@ -266,6 +286,8 @@ namespace HolyLogger
 
         private void Application_Startup(object sender, StartupEventArgs e)
         {
+            if (IsHiddenSender) { RunHiddenSender(); return; }
+
             // FOUR SECONDS OF THE START ARE NOT TIMED BY ANYTHING (measured 2026-09-03): before the
             // splash, between the splash and the window, at the end of the window's constructor, and
             // between the last startup job and the picture appearing. These marks are the clock in

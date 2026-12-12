@@ -315,7 +315,8 @@ namespace HolyLogger
             try { PutBackRadioInputNow(); } catch (System.Exception swallowed) { Log.Swallow(swallowed); }
             try { CloseRttyKeyer(); } catch (System.Exception swallowed) { Log.Swallow(swallowed); }   // and the RTTY one, transmit off
 
-            // The last changes into this computer's sync diary before the program goes.
+            // The last changes into this computer's sync diary before the program goes. A hidden copy sends
+            // it to Google Drive, so this does not wait for the internet (SyncDiary.Stop).
             try { SyncDiary.Stop(); } catch (System.Exception swallowed) { Log.Swallow(swallowed); }
 
             // THE CW DECODER CLOSED BY US, PROPERLY, BEFORE THIS WINDOW GOES: torn down along with it instead, its

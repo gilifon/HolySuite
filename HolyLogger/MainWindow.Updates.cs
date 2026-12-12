@@ -321,6 +321,7 @@ namespace HolyLogger
 
             if (e.Error == null)
             {
+                SyncDiary.NoHiddenSender = true;   // it would hold HolyLogger.exe while the installer replaces it
                 Process.Start(filename);
                 Application.Current.Dispatcher.Invoke(() => Application.Current.Shutdown());
             }

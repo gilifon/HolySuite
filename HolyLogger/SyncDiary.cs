@@ -72,13 +72,81 @@ namespace HolyLogger
             }, null, TimeSpan.FromSeconds(10), TimeSpan.FromMinutes(1));
         }
 
-        // At exit the upload gets ten seconds at most: a field laptop closed straight after a contest should
-        // still send its last QSOs, but HolyLogger must never hang on the way out waiting for the internet.
+        // THE PROGRAM CLOSES AT ONCE, AND THE SENDING IS FINISHED BY A HIDDEN COPY (his wish, 2026-12-13). The
+        // window used to wait here for up to ten seconds. While another computer still has an old version
+        // the whole diary has to go up (77 MB in his case, 15 s), so it waited the ten seconds, gave up -
+        // and the next close waited again for what was left over, so even opening and closing with nothing
+        // changed was slow.
+        //
+        // Now the last changes are only written to the diary on the disk, and HolyLogger.exe is started
+        // once more with FinishArg: no window, no database, it sends the diary and ends (App.xaml.cs,
+        // RunHiddenSender). If that does not come off (no internet, the computer turned off), the diary
+        // goes up at the next start, as always.
+        public const string FinishArg = "--finish-sync";
+
+        // Set when a new version is about to be installed: a hidden copy would hold HolyLogger.exe open and
+        // the installer would complain. The new version sends the diary when it starts.
+        public static bool NoHiddenSender;
+
         public static void Stop()
         {
             try { _timer?.Dispose(); } catch (Exception swallowed) { Log.Swallow(swallowed); }
             _timer = null;
-            FlushSafe(TimeSpan.FromSeconds(10));
+            // Windows is shutting down: a program started now would be killed. Ten seconds at most, here.
+            if (App.IsWindowsSessionEnding) { FlushSafe(TimeSpan.FromSeconds(10)); return; }
+
+            try { Flush(); } catch (Exception swallowed) { Log.Swallow(swallowed); }
+            if (NoHiddenSender) return;
+            try
+            {
+                if (!GoogleDrive.Registered || !GoogleDrive.SignedIn) return;
+                string path = DiaryPath(), gen = DiaryGen();
+                var diary = new FileInfo(path);
+                if (!diary.Exists) return;
+                bool allSent = Volatile.Read(ref _sending) == 0 && _sentLength == diary.Length && _sentGen == gen;
+                if (allSent) return;
+                string exe = System.Reflection.Assembly.GetExecutingAssembly().Location;
+                using (System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(exe,
+                           FinishArg + " \"" + path + "\" " + ComputerId() + " " + (gen.Length == 0 ? "0" : gen))
+                       { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Path.GetDirectoryName(exe) })) { }
+            }
+            catch (Exception ex) { Log.Warn("Google Drive: the diary will be sent at the next start - " + ex.Message); }
+        }
+
+        // THE HIDDEN COPY'S WHOLE JOB. Everything it needs is on its command line, so it never opens the
+        // database: the operator may be starting HolyLogger again this very moment. It waits while the
+        // HolyLogger that is closing (or one started since) is still sending, and gives up after five
+        // minutes - what is left goes up at the next start.
+        public static void FinishInHiddenCopy(string path, string computerId, string gen)
+        {
+            GoogleDrive.HiddenCopy = true;
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            TimeSpan most = TimeSpan.FromMinutes(5);
+            if (!File.Exists(path)) return;
+            bool mine = OneSender(TimeSpan.FromMinutes(1), () =>
+            {
+                if (SendDiary(path, computerId, gen, most - watch.Elapsed))
+                    Log.Warn("Google Drive: the sending was finished after HolyLogger closed, in "
+                             + watch.Elapsed.TotalSeconds.ToString("0.0") + " s.");
+            });
+            if (!mine) Log.Warn("Google Drive: after closing - HolyLogger is sending the diary itself.");
+        }
+
+        // ONE SENDER AT A TIME ON THIS COMPUTER: the program, or the hidden copy that finishes after it.
+        // Also held while the diary is made short, which puts a new file in its place. false = somebody
+        // else had it for longer than `wait`. `work` must stay on this thread (a Mutex belongs to one).
+        internal static bool OneSender(TimeSpan wait, Action work, string name = "Local\\HolyLogger.SendingTheDiary")
+        {
+            using (var only = new Mutex(false, name))
+            {
+                bool got;
+                try { got = only.WaitOne(wait); }
+                catch (AbandonedMutexException) { got = true; }   // the other one ended in the middle: ours now
+                if (!got) return false;
+                try { work(); }
+                finally { only.ReleaseMutex(); }
+                return true;
+            }
         }
 
         private static string DiaryMegabytes()
@@ -93,49 +161,73 @@ namespace HolyLogger
 
         private static int _sending;
 
-        // uploadLimit given = the program is closing: no making short then (it can take seconds), and the
-        // send is tried even if the timer's own send is still going.
+        // The diary as it was when all that was due last reached Google Drive, so a close with nothing new
+        // starts no hidden copy.
+        private static long _sentLength = -1;
+        private static string _sentGen;
+
+        // uploadLimit given = Windows is shutting down: no making short then (it can take seconds).
         public static void FlushSafe(TimeSpan? uploadLimit = null)
         {
             try { Flush(); }
             catch (Exception swallowed) { Log.Swallow(swallowed); }
-            bool closing = uploadLimit.HasValue;
-            if (!closing)
+            // the timer comes every minute whether or not the last send has finished
+            if (Interlocked.Exchange(ref _sending, 1) == 1) return;
+            try
             {
-                try { lock (Gate) MakeDiaryShortIfDue(); }
-                catch (Exception ex) { Log.Warn("Sync diary: could not be made short - " + ex.Message); }
-                // the timer comes every minute whether or not the last send has finished
-                if (Interlocked.Exchange(ref _sending, 1) == 1) return;
+                // Not ours = the hidden copy of the last close is still sending: the next minute will do.
+                OneSender(TimeSpan.Zero, () =>
+                {
+                    if (!uploadLimit.HasValue)
+                    {
+                        try { lock (Gate) MakeDiaryShortIfDue(); }
+                        catch (Exception ex) { Log.Warn("Sync diary: could not be made short - " + ex.Message); }
+                    }
+                    SendDiary(DiaryPath(), ComputerId(), DiaryGen(), uploadLimit);
+                });
             }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+            finally { Interlocked.Exchange(ref _sending, 0); }
+        }
+
+        // Sends what Google Drive does not have yet. Only inside OneSender, and never touches the database
+        // (the hidden copy has none). uploadLimit given = all of it must be over by then. true = Drive now
+        // has all of the diary that is due.
+        private static bool SendDiary(string path, string computerId, string gen, TimeSpan? uploadLimit)
+        {
             try
             {
                 // a slow line gets longer for a big diary: a minute plus a minute per 6 MB
                 long bytes = 0;
-                try { var f = new FileInfo(DiaryPath()); if (f.Exists) bytes = f.Length; } catch (Exception) { }
+                try { var f = new FileInfo(path); if (f.Exists) bytes = f.Length; } catch (Exception) { }
                 TimeSpan limit = uploadLimit ?? TimeSpan.FromSeconds(60 + bytes / (100 * 1024));
-                if (!GoogleDrive.Registered || !GoogleDrive.SignedIn) return;
+                if (!GoogleDrive.Registered || !GoogleDrive.SignedIn) return false;
+                GoogleDrive.TakeUploadsFromDisk();
+                bool hurry = uploadLimit.HasValue;
+                DateTime until = DateTime.UtcNow + (uploadLimit ?? TimeSpan.Zero);
                 // IN PIECES (2026-12-08): only what changed goes up; the whole diary only while another
                 // computer still has a HolyLogger that cannot read pieces (DiaryPieces)
-                var files = GoogleDrive.ListFolder(uploadLimit ?? TimeSpan.FromSeconds(60));
-                string path = DiaryPath();
-                DateTime until = DateTime.UtcNow + (uploadLimit ?? TimeSpan.Zero);
-                ISyncDrive drive = closing ? GoogleDrive.DriveUntil(until) : GoogleDrive.Drive;
-                // when closing, the whole file gets only the time the pieces left
+                var files = GoogleDrive.ListFolder(hurry && uploadLimit.Value < TimeSpan.FromSeconds(60) ? uploadLimit.Value : TimeSpan.FromSeconds(60));
+                ISyncDrive drive = hurry ? GoogleDrive.DriveUntil(until) : GoogleDrive.Drive;
+                bool all = true;
+                // in a hurry, the whole file gets only the time the pieces left
                 Func<bool> sendWhole = () =>
                 {
-                    TimeSpan left = closing ? until - DateTime.UtcNow : limit;
-                    if (left <= TimeSpan.FromSeconds(1)) { Log.Warn("Google Drive: no time left to send the whole diary while closing."); return false; }
-                    return GoogleDrive.UploadDiary(path, left);
+                    TimeSpan left = hurry ? until - DateTime.UtcNow : limit;
+                    if (left <= TimeSpan.FromSeconds(1)) { all = false; Log.Warn("Google Drive: no time left to send the whole diary."); return false; }
+                    return GoogleDrive.UploadDiary(path, gen, left);
                 };
-                if (DiaryPieces.Send(drive, files, path, ComputerId(), DiaryGen(), sendWhole))
+                if (DiaryPieces.Send(drive, files, path, computerId, gen, sendWhole))
                     ReportContact(null);
+                if (all) { _sentLength = bytes; _sentGen = gen; }
+                return all;
             }
             catch (Exception ex)
             {
                 Log.Warn("Google Drive: the diary was not sent - " + ex.Message);
                 ReportContact(ex.Message);
+                return false;
             }
-            finally { if (!closing) Interlocked.Exchange(ref _sending, 0); }
         }
 
         // WHAT THE CLOUD ON THE MAIN WINDOW SHOWS. Only a real answer from Google Drive counts: a diary
@@ -376,7 +468,11 @@ namespace HolyLogger
                 {
                     Log.Warn("Google Drive: this computer's diary is no longer in the folder; it is sent again.");
                     GoogleDrive.ForgetDiaryUpload();
-                    if (GoogleDrive.UploadDiary(DiaryPath(), TimeSpan.FromSeconds(60))) ReportContact(null);
+                    _sentLength = -1;
+                    OneSender(TimeSpan.Zero, () =>
+                    {
+                        if (GoogleDrive.UploadDiary(DiaryPath(), DiaryGen(), TimeSpan.FromSeconds(60))) ReportContact(null);
+                    });
                 }
                 if (files.Any(f => f.Name == me + ".dump")) return;
                 Log.Warn("Google Drive: this computer's logs and QSOs are no longer in the folder; they are sent again.");
@@ -1265,21 +1361,43 @@ namespace HolyLogger
             }
         }
 
+        // TWO PROGRAMS MAY USE google.dat AT ONCE since 2026-12-13: HolyLogger, and the hidden copy that
+        // finishes sending after a close (SyncDiary.FinishInHiddenCopy). So it is never seen half written
+        // (a new file is put in its place), and a moment when the other one holds it is waited out -
+        // reading it wrongly would look like being signed out.
+        public static bool HiddenCopy;
+
+        private static void WhileBusy(Action fileWork)
+        {
+            for (int attempt = 0; ; attempt++)
+            {
+                try { fileWork(); return; }
+                catch (Exception ex) when (attempt < 20 && (ex is IOException || ex is UnauthorizedAccessException)) { Thread.Sleep(50); }
+            }
+        }
+
+        // What the file holds now; null = no file, or it cannot be read.
+        private static State ReadState()
+        {
+            State s = null;
+            try
+            {
+                WhileBusy(() =>
+                {
+                    if (!File.Exists(StatePath)) return;
+                    byte[] plain = ProtectedData.Unprotect(File.ReadAllBytes(StatePath), null, DataProtectionScope.CurrentUser);
+                    s = JsonConvert.DeserializeObject<State>(Encoding.UTF8.GetString(plain));
+                });
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+            return s;
+        }
+
         private static State Load()
         {
             lock (Gate)
             {
-                if (_state != null) return _state;
-                try
-                {
-                    if (File.Exists(StatePath))
-                    {
-                        byte[] plain = ProtectedData.Unprotect(File.ReadAllBytes(StatePath), null, DataProtectionScope.CurrentUser);
-                        _state = JsonConvert.DeserializeObject<State>(Encoding.UTF8.GetString(plain));
-                    }
-                }
-                catch (Exception swallowed) { Log.Swallow(swallowed); }
-                return _state ?? (_state = new State());
+                return _state ?? (_state = ReadState() ?? new State());
             }
         }
 
@@ -1288,8 +1406,25 @@ namespace HolyLogger
             lock (Gate)
             {
                 _state = s;
+                // The hidden copy notes only what it sent. If the operator has signed out or in since, in the
+                // HolyLogger he opened again, the file is his and stays as it is.
+                if (HiddenCopy && (ReadState()?.RefreshToken ?? "") != (s.RefreshToken ?? "")) return;
                 byte[] enc = ProtectedData.Protect(Encoding.UTF8.GetBytes(JsonConvert.SerializeObject(s)), null, DataProtectionScope.CurrentUser);
-                File.WriteAllBytes(StatePath, enc);
+                string path = StatePath, tmp = path + "." + System.Diagnostics.Process.GetCurrentProcess().Id;
+                File.WriteAllBytes(tmp, enc);
+                WhileBusy(() => { if (File.Exists(path)) File.Replace(tmp, path, null); else File.Move(tmp, path); });
+            }
+        }
+
+        // What the hidden copy sent since this program read the file, so that it is not sent again.
+        public static void TakeUploadsFromDisk()
+        {
+            lock (Gate)
+            {
+                State mine = Load(), disk = ReadState();
+                if (disk == null || string.IsNullOrEmpty(disk.RefreshToken) || disk.RefreshToken != mine.RefreshToken) return;
+                mine.FolderId = disk.FolderId; mine.FileId = disk.FileId;
+                mine.UploadedBytes = disk.UploadedBytes; mine.UploadedGen = disk.UploadedGen; mine.UploadedUtc = disk.UploadedUtc;
             }
         }
 
@@ -1523,12 +1658,11 @@ namespace HolyLogger
         // how the other computers know to read the short diary again from its start.
         private const long OneRequestBytes = 5L * 1024 * 1024;
 
-        public static bool UploadDiary(string path, TimeSpan limit)
+        public static bool UploadDiary(string path, string gen, TimeSpan limit)
         {
             State st = Load();
             if (string.IsNullOrEmpty(st.RefreshToken) || !Registered || !File.Exists(path)) return false;
             long length = new FileInfo(path).Length;
-            string gen = SyncDiary.DiaryGen();
             bool genSent = (st.UploadedGen ?? "") == gen;
             if (length == st.UploadedBytes && st.FileId != null && genSent) return false;
 

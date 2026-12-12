@@ -291,6 +291,33 @@ namespace HolyLogger.Tests
             DiaryPieces.PieceBytes = 1024L * 1024;
         }
 
+        // HolyLogger and the hidden copy that finishes after a close never send at the same time; one that
+        // was ended in the middle (it never gave its turn back) does not block the next.
+        [Test] public static void One_sender_at_a_time_and_a_killed_one_does_not_block()
+        {
+            string name = "Local\\HolyLoggerTest." + Guid.NewGuid().ToString("N");
+            using (var inside = new ManualResetEvent(false))
+            using (var go = new ManualResetEvent(false))
+            using (var keep = new Mutex(false, name))   // keeps the name alive after the killed thread
+            {
+                var first = new Thread(() => SyncDiary.OneSender(TimeSpan.Zero, () => { inside.Set(); go.WaitOne(); }, name));
+                first.Start();
+                inside.WaitOne();
+                bool ran = false;
+                Check.False(SyncDiary.OneSender(TimeSpan.FromMilliseconds(100), () => ran = true, name), "refused while the other sends");
+                Check.False(ran, "and did not send");
+                go.Set();
+                first.Join();
+                Check.True(SyncDiary.OneSender(TimeSpan.Zero, () => ran = true, name) && ran, "free again when the other is done");
+
+                var killed = new Thread(() => keep.WaitOne());   // takes the turn and ends without giving it back
+                killed.Start();
+                killed.Join();
+                ran = false;
+                Check.True(SyncDiary.OneSender(TimeSpan.FromSeconds(2), () => ran = true, name) && ran, "a killed sender does not block");
+            }
+        }
+
         // An older computer that turns up AFTER the whole diary had stopped going up gets it again, whole
         // and up to date, and ends the same as the others.
         [Test] public static void Pieces_an_older_computer_that_turns_up_later_is_served_again()
