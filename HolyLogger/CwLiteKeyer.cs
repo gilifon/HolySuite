@@ -579,6 +579,7 @@ namespace HolyLogger
             if (_handedUpTo < 0) _handedUpTo = 0;
 
             AskRadioItsSpeed();
+            RefreshSpeedText();
             AdvanceKeyingClock();
             RepaintLine();
             DropWhatTheRadioHasKeyed();
@@ -903,13 +904,17 @@ namespace HolyLogger
             RefreshSpeedText();
         }
 
+        // His speed in, the speed being sent out: a macro with > or < in it changes it for a while.
+        internal Func<int, int> SpeedShown;
+
         private void RefreshSpeedText()
         {
+            int shown = _wpm > 0 && SpeedShown != null ? SpeedShown(_wpm) : _wpm;
             // TWO DASHES UNTIL THE RADIO HAS ANSWERED. A remembered number is exactly the thing this
             // readout exists to stop showing: it would read 22 while the radio keyed at 10 and look no
             // different from the truth.
-            _wpmText.Text = _wpm > 0
-                ? _wpm.ToString(System.Globalization.CultureInfo.InvariantCulture)
+            _wpmText.Text = shown > 0
+                ? shown.ToString(System.Globalization.CultureInfo.InvariantCulture)
                 : "--";
         }
 

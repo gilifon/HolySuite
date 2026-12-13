@@ -337,7 +337,18 @@ namespace HolyLogger
         public void UpdateWpm(double wpm)
         {
             _wpm = wpm < 5 ? 5 : (wpm > 80 ? 80 : wpm);
-            _wpmLabel.Text = "~" + Math.Round(_wpm) + " WPM";
+            ShowWpm();
+        }
+
+        // The speed at the cursor, with what > and < add to it there.
+        private double WpmAtCursor()
+        {
+            return Math.Max(5, _wpm + (_currentIndex >= 0 && _currentIndex < _fasterBy.Length ? _fasterBy[_currentIndex] : 0));
+        }
+
+        private void ShowWpm()
+        {
+            _wpmLabel.Text = "~" + Math.Round(WpmAtCursor()) + " WPM";
         }
 
         /// <summary>
@@ -387,7 +398,7 @@ namespace HolyLogger
             _lastTickUtc = now;
 
             double seconds = (now - since).TotalSeconds;
-            if (seconds > 0) _unitsDone += seconds * Math.Max(5, _wpm + (_currentIndex < _fasterBy.Length ? _fasterBy[_currentIndex] : 0)) / 1.2;
+            if (seconds > 0) _unitsDone += seconds * WpmAtCursor() / 1.2;
 
             double elapsedUnits = _unitsDone;
 
@@ -409,6 +420,7 @@ namespace HolyLogger
             if (idx != _currentIndex)
             {
                 _currentIndex = idx;
+                ShowWpm();
                 RepaintAll();
             }
         }
@@ -550,6 +562,12 @@ namespace HolyLogger
         private double WpmNow
         {
             get { lock (_gate) return Math.Max(SlowestWpm, Math.Min(FastestWpm, _wpm + _fasterBy)); }
+        }
+
+        /// <summary>WPM the speed signs add at this moment.</summary>
+        public int FasterBy
+        {
+            get { lock (_gate) return _fasterBy; }
         }
 
         /// <summary>Back to the plain speed, when nothing is being sent: a mark was taken out of the text.</summary>

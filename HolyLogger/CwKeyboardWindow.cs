@@ -1165,6 +1165,7 @@ namespace HolyLogger
         {
             KeepMarksInsideTheRow();
             AskRadioItsSpeed();
+            RefreshSpeedText();
             AdvanceKeyingClock();
 
             // Whatever the radio has finished keying leaves the typing row first, so the row always
@@ -4585,10 +4586,14 @@ namespace HolyLogger
             _speedRange(out low, out high);
         }
 
+        // His speed in, the speed being sent out: a macro with > or < in it changes it for a while.
+        internal Func<int, int> SpeedShown;
+
         private void RefreshSpeedText()
         {
+            int shown = _wpm > 0 && SpeedShown != null ? SpeedShown(_wpm) : _wpm;
             if (_wpmText != null)
-                _wpmText.Text = _wpm > 0 ? _wpm.ToString(CultureInfo.InvariantCulture) : "--";
+                _wpmText.Text = shown > 0 ? shown.ToString(CultureInfo.InvariantCulture) : "--";
         }
 
         // -- ONE NOTCH, ONE WORD A MINUTE --------------------------------------------------------

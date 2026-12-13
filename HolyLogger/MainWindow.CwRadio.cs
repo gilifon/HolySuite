@@ -388,6 +388,18 @@ namespace HolyLogger
             cwSpeedOffset = offset;
         }
 
+        // THE NUMBER ON THE KEYER IS THE SPEED BEING SENT (his request, 2026-12-13): his own speed, and what > and <
+        // add to it at this moment. Both keyers ask on every tick.
+        private int CwSpeedShown(int wpm)
+        {
+            int by = CwByPort ? (portCwKeyer != null ? portCwKeyer.FasterBy : 0) : cwSpeedOffset;
+            if (by == 0 || wpm <= 0) return wpm;
+
+            int low = PortCwKeyer.SlowestWpm, high = PortCwKeyer.FastestWpm;
+            if (!CwByPort) CwRadio.CwSpeedRange(NormalizeRigType(Rig != null ? Rig.RigType : null), out low, out high);
+            return high == 0 ? wpm : Math.Max(low, Math.Min(high, wpm + by));
+        }
+
         // What the radio is keying at this moment.
         private double CwWpmGoingOut()
         {

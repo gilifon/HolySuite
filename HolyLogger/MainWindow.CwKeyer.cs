@@ -193,6 +193,7 @@ namespace HolyLogger
             cwKeyboard.SignTrouble = SignTroubleNow;
             cwKeyboard.ChangeSpeed = ChangeCwSpeedBy;            // > and < in a macro
             cwKeyboard.KeysSpeedMarksItself = () => CwByPort;
+            cwKeyboard.SpeedShown = CwSpeedShown;
 
             // The BK-IN button beside its speed - see AskRadioBreakIn.
             cwKeyboard.BreakInPress = PressBreakIn;
@@ -400,6 +401,7 @@ namespace HolyLogger
                 AskRadioCwSpeed);
             cwLiteKeyer.CanSendSkAndAs = CanSendSkAndAsNow;
             cwLiteKeyer.SignTrouble = SignTroubleNow;
+            cwLiteKeyer.SpeedShown = CwSpeedShown;
 
             // The wheel over its WPM number sets the radio, the same wheel the keyer window carries -
             // see SetRadioCwSpeed. The rig is read at the moment it is turned, not now.
