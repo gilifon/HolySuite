@@ -264,7 +264,11 @@ namespace HolyLogger
                                 continue;
                             }
 
-                            WhatsNewWindow.ShowIfAny(this, newVersion, notes.Trim());
+                            // THE WIZARD STARTED FROM THE NEWS: the question does not come back on top
+                            // of it. Same as "Remind me later" - the next check asks again.
+                            bool wizardStarted;
+                            WhatsNewWindow.ShowIfAny(this, newVersion, notes.Trim(), out wizardStarted);
+                            if (wizardStarted) break;
                         }
 
                         if (upgrade)

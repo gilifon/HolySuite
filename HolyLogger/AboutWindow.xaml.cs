@@ -389,9 +389,9 @@ namespace HolyLogger
         {
             Title = "What's New";
             Width = 720;
-            Height = 560;
-            MinWidth = 520;
-            MinHeight = 320;
+            Height = 650;
+            MinWidth = 620;
+            MinHeight = 420;
             ShowInTaskbar = false;
             WindowStartupLocation = owner != null
                 ? WindowStartupLocation.CenterOwner : WindowStartupLocation.CenterScreen;
@@ -399,6 +399,7 @@ namespace HolyLogger
             SetResourceReference(BackgroundProperty, "WindowBg");
 
             var grid = new Grid { Margin = new Thickness(16, 12, 16, 14) };
+            grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
             grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -414,6 +415,10 @@ namespace HolyLogger
             Grid.SetRow(heading, 0);
             grid.Children.Add(heading);
 
+            UIElement wizard = BuildWizardBanner();
+            Grid.SetRow(wizard, 1);
+            grid.Children.Add(wizard);
+
             var body = BuildBody(notes);
 
             var scroll = new ScrollViewer
@@ -425,7 +430,7 @@ namespace HolyLogger
                 Padding = new Thickness(8)
             };
             scroll.SetResourceReference(Control.BorderBrushProperty, "GridLine");
-            Grid.SetRow(scroll, 1);
+            Grid.SetRow(scroll, 2);
             grid.Children.Add(scroll);
 
             var close = new Button
@@ -440,11 +445,59 @@ namespace HolyLogger
                 Margin = new Thickness(0, 12, 0, 0)
             };
             close.Click += (s, e) => Close();
-            Grid.SetRow(close, 2);
+            Grid.SetRow(close, 3);
             grid.Children.Add(close);
 
             Content = grid;
             KeyDown += (s, e) => { if (e.Key == System.Windows.Input.Key.Escape) Close(); };
+        }
+
+        // THE SETUP WIZARD IS OFFERED HERE, ALWAYS (his request, 2026-12-13): every operator sees this
+        // window after an update, and many do not know there is a wizard. Above the news and in colour,
+        // so it is seen without scrolling. This window is a dialog and the wizard is not, so the button
+        // only closes it; ShowIfAny opens the wizard once the dialog is gone.
+        private bool _wizardAsked;
+
+        private UIElement BuildWizardBanner()
+        {
+            var button = new Button
+            {
+                Content = "Start the Setup Wizard",
+                FontSize = 20,
+                Width = 270,
+                Height = 50,
+                Margin = new Thickness(16, 0, 0, 0),
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            button.SetResourceReference(StyleProperty, "OrangeActionButtonStyle");
+            button.Click += (s, e) => { _wizardAsked = true; Close(); };
+            DockPanel.SetDock(button, Dock.Right);
+
+            var words = new TextBlock
+            {
+                FontSize = 16,
+                TextWrapping = TextWrapping.Wrap,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            words.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
+            words.Inlines.Add(new Run("Need help with the settings?") { FontWeight = FontWeights.Bold });
+            words.Inlines.Add(new LineBreak());
+            words.Inlines.Add(new Run("The Setup Wizard shows you HolyLogger step by step."));
+
+            var row = new DockPanel { LastChildFill = true };
+            row.Children.Add(button);
+            row.Children.Add(words);
+
+            var banner = new Border
+            {
+                Child = row,
+                BorderThickness = new Thickness(2),
+                CornerRadius = new CornerRadius(6),
+                Padding = new Thickness(12, 10, 12, 10),
+                Margin = new Thickness(0, 0, 0, 12)
+            };
+            banner.SetResourceReference(Border.BorderBrushProperty, "AccentBrush");
+            return banner;
         }
 
         // THE VERSION HEADINGS ARE HEADINGS, not the literal "== 8.8.9 ==" out of the file. Now that
@@ -608,10 +661,25 @@ namespace HolyLogger
         // TRUE WHEN THE OPERATOR WAS ACTUALLY SHOWN SOMETHING. The caller needs to know: marking an
         // install as greeted when nothing was on the screen - because GitHub could not be reached -
         // spends the one chance that install had to say what is new.
-        public static bool ShowIfAny(Window owner, string version, string notes)
+        public static bool ShowIfAny(MainWindow owner, string version, string notes)
         {
+            bool wizardStarted;
+            return ShowIfAny(owner, version, notes, out wizardStarted);
+        }
+
+        public static bool ShowIfAny(MainWindow owner, string version, string notes, out bool wizardStarted)
+        {
+            wizardStarted = false;
             if (string.IsNullOrWhiteSpace(notes)) return false;
-            new WhatsNewWindow(version, notes, owner).ShowDialog();
+
+            var news = new WhatsNewWindow(version, notes, owner);
+            news.ShowDialog();
+
+            if (news._wizardAsked && owner != null)
+            {
+                wizardStarted = true;
+                owner.OpenSetupWizard();
+            }
             return true;
         }
     }

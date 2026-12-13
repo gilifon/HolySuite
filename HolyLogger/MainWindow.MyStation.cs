@@ -1771,6 +1771,7 @@ namespace HolyLogger
                         if ((DateTime.Now - started).TotalSeconds < 4) return;
                         if (System.Windows.Interop.ComponentDispatcher.IsThreadModal) return;
                         wait.Stop();
+                        if (_setupWizard != null) return;   // already started, from What's New
                         OfferSetupWizard();
                     };
                     wait.Start();
