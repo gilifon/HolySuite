@@ -192,7 +192,7 @@ namespace HolyLogger
             // The keyable characters, plus the macro marks. * and ! are never keyed - they are replaced
             // by a callsign before anything reaches the radio - but they have to be typeable.
             // : since 2026-12-01, for {MACROSET:name}. It is never keyed - the mark is taken out before sending.
-            internal const string Allowed = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 .,?/@=+-*!#${}:[]^";
+            internal const string Allowed = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 .,?/@=+-*!#${}:[]^<>";
 
             internal static bool Accepts(string text)
             {
@@ -220,6 +220,7 @@ namespace HolyLogger
             internal static void Guard(TextBox box)
             {
                 if (box == null) return;
+                CwSpeedPairs.Attach(box);
 
                 box.PreviewTextInput += (s, e) =>
                 {
@@ -531,7 +532,7 @@ namespace HolyLogger
 
             // The one list of what may be typed OR pasted here, so the two can never drift.
             // ] and [ are Morse signs (SK and AS): an RTTY text cannot hold them.
-            string validChars = rtty ? CwMacroText.Allowed.Replace("[", "").Replace("]", "").Replace("^", "") : CwMacroText.Allowed;
+            string validChars = rtty ? CwMacroText.Allowed.Replace("[", "").Replace("]", "").Replace("^", "").Replace("<", "").Replace(">", "") : CwMacroText.Allowed;
 
             // Add validation for CW-valid characters only
             tb.PreviewTextInput += (s, e) =>
@@ -547,6 +548,8 @@ namespace HolyLogger
                     e.Handled = true;  // Block invalid character
                 }
             };
+
+            if (!rtty) CwSpeedPairs.Attach(tb);       // > and < come in pairs
 
             // AND THE SAME RULE FOR PASTE, which the handler above never sees: PreviewTextInput fires
             // for typing and for nothing else, so Ctrl+V walked straight past it. A message pasted from
@@ -911,6 +914,11 @@ namespace HolyLogger
                         string sign = MacroSignCheck.SignIn(b.Text, rig);
                         if (sign != null) found.Add(new MacroSignCheck.Found { Where = b.Text.Trim(), Sign = sign });
                     }
+                    // Not saved while {LOG} and its like stand between > and <.
+                    var misplaced = boxes.Where(b => CwRadio.ActionBetweenSpeedMarks(b.Text) != null)
+                                         .Select(b => new MacroSignCheck.Found { Where = b.Text.Trim(), Sign = CwRadio.ActionBetweenSpeedMarks(b.Text) }).ToList();
+                    if (MacroSignCheck.TellMisplaced(misplaced, dialog)) return;
+
                     MacroSignCheck.Tell(found, rig, dialog);
                 }
                 dialog.DialogResult = true;
@@ -969,6 +977,7 @@ namespace HolyLogger
                 new[] { "=  or  {BT}",     "<BT>  a pause between parts" },
                 new[] { "]  or  {SK}",     "<SK>  end of contact" },
                 new[] { "[  or  {AS}",     "<AS>  please wait" },
+                new[] { ">  or  <",        "1 WPM faster, or 1 WPM slower" },
                 new[] { "^",               "joins letters: ^VE sends <VE>" },
                 new[] { "{LOG}",           "logs the QSO, like pressing Add" },
                 new[] { "{WIPE}",          "clears the form, like pressing Clear" },
@@ -978,7 +987,7 @@ namespace HolyLogger
                 new[] { "{RUN:name}",           "starts a program, with shortcuts like {CALL} filled in" }
             };
 
-            if (!morseSigns) pairs = pairs.Where(p => "+=][^".IndexOf(p[0][0]) < 0).ToArray();
+            if (!morseSigns) pairs = pairs.Where(p => "+=][^>".IndexOf(p[0][0]) < 0).ToArray();
 
             var grid = new Grid();
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -1009,6 +1018,7 @@ namespace HolyLogger
                 {
                     string shown = pairs[i][0];
                     int brace = shown.IndexOf('{');
+                    if (shown[0] == '>') brace = shown.IndexOf('<');     // two keys here too: > and <
                     var font = mark.FontFamily;
                     Func<string, Border> makeKey = token =>
                     {
@@ -1128,6 +1138,9 @@ namespace HolyLogger
         internal static void InsertCwMacroToken(TextBox box, string token)
         {
             if (box == null || string.IsNullOrEmpty(token)) return;
+            // > and <: the same as typing it.
+            if (token.Length == 1 && CwRadio.IsSpeedMark(token[0])) { box.Focus(); CwSpeedPairs.Type(box, token[0]); return; }
+
             string text = box.Text ?? string.Empty;
             int start = Math.Min(Math.Max(0, box.SelectionStart), text.Length);
             int length = Math.Min(box.SelectionLength, text.Length - start);
@@ -1135,8 +1148,10 @@ namespace HolyLogger
             string after = text.Substring(start + length);
 
             string put = token;
-            if (before.Length > 0 && !before.EndsWith(" ")) put = " " + put;
-            if (after.Length > 0 && !after.StartsWith(" ")) put = put + " ";
+            // No space just inside the speed marks: >>>{CALL}<<<.
+            bool opened = CwSpeedPairs.Opens(text, start - 1), closes = CwSpeedPairs.Closes(text, start + length);
+            if (before.Length > 0 && !before.EndsWith(" ") && !opened) put = " " + put;
+            if (after.Length > 0 && !after.StartsWith(" ") && !closes) put = put + " ";
 
             string result = before + put + after;
             if (box.MaxLength > 0 && result.Length > box.MaxLength) { System.Media.SystemSounds.Beep.Play(); return; }
@@ -1144,6 +1159,144 @@ namespace HolyLogger
             box.Text = result;
             box.Focus();
             box.CaretIndex = before.Length + put.Length;
+        }
+    }
+
+    // > AND < TYPED IN PAIRS (his request, 2026-12-13). Typing > writes >< with the cursor between; another > makes it
+    // >>|<<, and so on; then he writes what goes out faster. < does the same for slower. So the closing ones cannot be
+    // forgotten. Out of the pair with one press of the right arrow, or by typing the closing signs - the cursor steps
+    // over the ones that are there. Backspace or Delete on one takes its partner too. Text that is selected is put
+    // between the pair.
+    internal static class CwSpeedPairs
+    {
+        // Each mark's partner, -1 for one that has none. An opening mark stands before its partner.
+        private static int[] Partners(string text)
+        {
+            var partner = new int[text.Length];
+            var open = new Stack<int>();
+            for (int i = 0; i < text.Length; i++)
+            {
+                partner[i] = -1;
+                if (!CwRadio.IsSpeedMark(text[i])) continue;
+                if (open.Count > 0 && text[open.Peek()] != text[i]) { int o = open.Pop(); partner[o] = i; partner[i] = o; }
+                else open.Push(i);
+            }
+            return partner;
+        }
+
+        internal static bool Opens(string text, int at)
+        {
+            if (at < 0 || at >= text.Length || !CwRadio.IsSpeedMark(text[at])) return false;
+            int p = Partners(text)[at];
+            return p < 0 || p > at;
+        }
+
+        internal static bool Closes(string text, int at)
+        {
+            return at >= 0 && at < text.Length && CwRadio.IsSpeedMark(text[at]) && !Opens(text, at);
+        }
+
+        // The text and cursor after typing this mark.
+        internal static string Typed(string text, int start, int length, char mark, out int caret, out int selected)
+        {
+            char other = mark == '>' ? '<' : '>';
+            selected = length;
+            if (length > 0)
+            {
+                caret = start + 1;
+                return text.Substring(0, start) + mark + text.Substring(start, length) + other + text.Substring(start + length);
+            }
+
+            caret = start + 1;
+            if (start < text.Length && text[start] == mark && Closes(text, start)) return text;       // it is there: over it
+
+            int[] partner = Partners(text);
+
+            // Beside an opening one of its own kind: the pair grows, the other sign going to the far end.
+            int beside = start > 0 && text[start - 1] == mark && Opens(text, start - 1) ? start - 1
+                       : start < text.Length && text[start] == mark ? start : -1;
+            if (beside >= 0)
+            {
+                int far = partner[beside];
+                if (far >= 0) text = text.Insert(beside == start ? far + 1 : far, other.ToString());
+                return text.Insert(start, mark.ToString());
+            }
+
+            // One that was left open before the cursor is closed by this one.
+            for (int i = 0; i < start; i++)
+                if (text[i] == other && partner[i] < 0) return text.Insert(start, mark.ToString());
+
+            return text.Insert(start, mark.ToString() + other);
+        }
+
+        // The text and cursor after taking out the mark at this place, and its partner.
+        internal static string Without(string text, int at, out int caret)
+        {
+            int p = Partners(text)[at];
+            caret = at;
+            if (p >= 0 && p < at) caret--;
+            if (p < 0) return text.Remove(at, 1);
+            return text.Remove(Math.Max(at, p), 1).Remove(Math.Min(at, p), 1);
+        }
+
+        // The right arrow: past all the closing marks at the cursor; the same place when there are none.
+        internal static int PastClosing(string text, int caret)
+        {
+            while (Closes(text, caret)) caret++;
+            return caret;
+        }
+
+        internal static void Type(TextBox box, char mark)
+        {
+            int caret, selected;
+            string text = Typed(box.Text ?? string.Empty, box.SelectionStart, box.SelectionLength, mark, out caret, out selected);
+            if (box.MaxLength > 0 && text.Length > box.MaxLength) { System.Media.SystemSounds.Beep.Play(); return; }
+            Put(box, text, caret, selected);
+        }
+
+        // Only what changed is replaced, so Ctrl+Z takes back this one step.
+        private static void Put(TextBox box, string text, int caret, int selected)
+        {
+            string old = box.Text ?? string.Empty;
+            if (old != text)
+            {
+                int same = 0;
+                while (same < old.Length && same < text.Length && old[same] == text[same]) same++;
+                int tail = 0;
+                while (tail < old.Length - same && tail < text.Length - same && old[old.Length - 1 - tail] == text[text.Length - 1 - tail]) tail++;
+                box.Select(same, old.Length - same - tail);
+                box.SelectedText = text.Substring(same, text.Length - same - tail);
+            }
+            box.Select(caret, selected);
+        }
+
+        internal static void Attach(TextBox box)
+        {
+            box.PreviewTextInput += (s, e) =>
+            {
+                if (e.Handled || e.Text == null || e.Text.Length != 1 || !CwRadio.IsSpeedMark(e.Text[0])) return;
+                e.Handled = true;
+                Type(box, e.Text[0]);
+            };
+            box.PreviewKeyDown += (s, e) =>
+            {
+                if (e.Handled || box.SelectionLength > 0 || System.Windows.Input.Keyboard.Modifiers != System.Windows.Input.ModifierKeys.None) return;
+                string text = box.Text ?? string.Empty;
+                int caret = box.CaretIndex;
+                if (e.Key == System.Windows.Input.Key.Right)
+                {
+                    int past = PastClosing(text, caret);
+                    if (past == caret) return;
+                    e.Handled = true;
+                    box.CaretIndex = past;
+                    return;
+                }
+                int at = e.Key == System.Windows.Input.Key.Back ? caret - 1 : e.Key == System.Windows.Input.Key.Delete ? caret : -1;
+                if (at < 0 || at >= text.Length || !CwRadio.IsSpeedMark(text[at])) return;
+                e.Handled = true;
+                text = Without(text, at, out caret);
+                Put(box, text, caret, 0);
+            };
         }
     }
 }

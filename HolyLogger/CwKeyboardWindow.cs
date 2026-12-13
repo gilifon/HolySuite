@@ -1113,6 +1113,50 @@ namespace HolyLogger
             return true;
         }
 
+        // > AND < IN A MACRO'S TEXT (CwRadio.SpeedMarks). The marks stand in the row like the letters and are
+        // handed over like them - but over CAT a mark is the radio's speed command, sent by ChangeSpeed (so many
+        // WPM off his own speed, 0 = back to it) when the radio has finished what stands before it.
+        internal Action<int> ChangeSpeed;
+        internal Func<bool> KeysSpeedMarksItself;       // a COM port: the marks go with the text
+        private int _frontOffset;                       // the marks that have left the row in front
+        private bool _speedMarksSent;                   // since the last speed measured: a mixed speed teaches nothing
+
+        private int SpeedOffsetAt(string text, int index)
+        {
+            return _frontOffset + CwRadio.SpeedOffset(text.Substring(0, Math.Min(index, text.Length)));
+        }
+
+        private bool MarksGoWithTheText()
+        {
+            try { return KeysSpeedMarksItself != null && KeysSpeedMarksItself(); }
+            catch (Exception swallowed) { Log.Swallow(swallowed); return false; }
+        }
+
+        private void TellSpeed(int offset)
+        {
+            try { if (ChangeSpeed != null) ChangeSpeed(offset); }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+        }
+
+        // The marks at the front of what is waiting, over CAT. False while the radio is still sending what stands
+        // before them.
+        private bool TakeSpeedMarks(string text, int released)
+        {
+            int end = _handedUpTo;
+            while (end < released && CwRadio.IsSpeedMark(text[end])) end++;
+
+            double wpm = KeyingWpm() + SpeedOffsetAt(text, _handedUpTo);
+            string before = text.Substring(0, _handedUpTo).TrimEnd('<', '>');
+            if (DateTime.UtcNow < _radioBusyUntil + CwRadio.SpeedChangeAfter(before, end < released, wpm)) return false;
+            if (_waitForTxIdle && _isTransmitting != null && _isTransmitting()) return false;
+
+            TellSpeed(SpeedOffsetAt(text, end));
+            _speedMarksSent = true;
+            _inFlight.Enqueue(new KeyValuePair<string, bool>(text.Substring(_handedUpTo, end - _handedUpTo), false));
+            _handedUpTo = end;
+            return true;
+        }
+
         // Why a text cannot be sent by the radio there is now, and where in it - see CwRadio.SignTrouble.
         internal delegate string SignTroubleFinder(string text, out int at, out int length);
         internal SignTroubleFinder SignTrouble;
@@ -1143,12 +1187,23 @@ namespace HolyLogger
             // Everything released is already in the radio's hands; there is nothing new to hand it.
             if (released <= _handedUpTo)
             {
-                if (text.Length == 0) FinishLineIfSilent();
+                if (text.Length == 0)
+                {
+                    // The row is empty and a mark never came: he took it out with Backspace.
+                    if (_frontOffset != 0) { _frontOffset = 0; TellSpeed(0); }
+                    FinishLineIfSilent();
+                }
                 return;
             }
 
+            bool marksWithText = MarksGoWithTheText();
+            if (!marksWithText && CwRadio.IsSpeedMark(text[_handedUpTo]))
+            {
+                // What comes after the marks goes straight behind them: the pause is already counted.
+                if (!TakeSpeedMarks(text, released) || released <= _handedUpTo) return;
+            }
             // The radio still has enough to be going on with.
-            if (DateTime.UtcNow + Lead < _radioBusyUntil) return;
+            else if (DateTime.UtcNow + Lead < _radioBusyUntil) return;
 
             // A radio with no buffer gets nothing until it has stopped sending the last lot.
             if (_waitForTxIdle && _isTransmitting != null && _isTransmitting()) return;
@@ -1167,7 +1222,12 @@ namespace HolyLogger
             }
             take = CwRadio.CutOutsideSigns(text, _handedUpTo, _handedUpTo + take) - _handedUpTo;
 
+            // And never across a speed mark, unless the marks go with the text.
+            int mark = marksWithText ? -1 : text.IndexOfAny(new[] { '<', '>' }, _handedUpTo, take);
+            if (mark >= 0) take = mark - _handedUpTo;
+
             string chunk = text.Substring(_handedUpTo, take);
+            if (CwRadio.HasSpeedMarks(chunk)) _speedMarksSent = true;
 
             // TYPED TOO SLOWLY TO KEEP THE RADIO FED. The radio had finished everything it was given
             // before this arrived, so it stopped keying - and a stop in the middle of a word is heard
@@ -1193,7 +1253,7 @@ namespace HolyLogger
             // record fills only when the send line is cleared, which is seconds later - so while the
             // first word was still sitting on the screen the record was empty, the test failed, and
             // no gap was ever marked. What the radio has been given is the thing that went on air.
-            string handed = text.Substring(0, _handedUpTo);
+            string handed = text.Substring(0, _handedUpTo).TrimEnd('<', '>');
 
             bool ranDry = _handedUpTo > 0
                        && DateTime.UtcNow >= _radioBusyUntil.AddSeconds(heardAsWordGap)
@@ -1227,9 +1287,9 @@ namespace HolyLogger
 
             // How long this chunk will take the radio, at the speed the radio itself reports - and
             // only at the timed estimate where it reports none.
-            double wpm = KeyingWpm();
+            double wpm = KeyingWpm() + SpeedOffsetAt(_box.Text ?? string.Empty, _handedUpTo - take);
 
-            double seconds = CwSendMonitorWindow.ComputeTotalUnits(chunk) * 1.2 / wpm;
+            double seconds = CwRadio.KeyingSeconds(chunk, wpm);
             DateTime from = _radioBusyUntil > DateTime.UtcNow ? _radioBusyUntil : DateTime.UtcNow;
             _radioBusyUntil = from.AddSeconds(seconds);
 
@@ -1332,6 +1392,7 @@ namespace HolyLogger
                 int caret = _box.CaretIndex;
                 _box.Text = text.Substring(drop);
                 _droppedFromFront += CwRadio.ShownCells(text.Substring(0, drop));
+                _frontOffset += CwRadio.SpeedOffset(text.Substring(0, drop));
                 _box.CaretIndex = Math.Max(0, caret - drop);
                 _handedUpTo = Math.Max(0, _handedUpTo - drop);
                 _releasedUpTo = Math.Max(0, _releasedUpTo - drop);
@@ -1341,7 +1402,7 @@ namespace HolyLogger
                 _unitsKeyed = Math.Max(0, _unitsKeyed - CwSendMonitorWindow.ComputeTotalUnits(text.Substring(0, drop)));
 
                 if (sent.Value) _openLine += " ";
-                _openLine += chunk;
+                _openLine += CwRadio.WithoutSpeedMarks(chunk);
                 moved = true;
             }
 
@@ -1391,13 +1452,14 @@ namespace HolyLogger
                 int caret = _box.CaretIndex;
                 _box.Text = text.Substring(drop);
                 _droppedFromFront += CwRadio.ShownCells(text.Substring(0, drop));
+                _frontOffset += CwRadio.SpeedOffset(text.Substring(0, drop));
                 _box.CaretIndex = Math.Max(0, caret - drop);
                 _handedUpTo = Math.Max(0, _handedUpTo - drop);
                 _releasedUpTo = Math.Max(0, _releasedUpTo - drop);
                 _unitsKeyed = Math.Max(0, _unitsKeyed - CwSendMonitorWindow.ComputeTotalUnits(text.Substring(0, drop)));
 
                 if (sent.Value) _openLine += " ";
-                _openLine += sent.Key;
+                _openLine += CwRadio.WithoutSpeedMarks(sent.Key);
                 moved = true;
 
                 // The box has to be re-measured before the loop asks again whether it still overflows.
@@ -1700,6 +1762,7 @@ namespace HolyLogger
 
                 _box.Text = text.Substring(drop);
                 _droppedFromFront += CwRadio.ShownCells(text.Substring(0, drop));
+                _frontOffset += CwRadio.SpeedOffset(text.Substring(0, drop));
                 _handedUpTo = Math.Max(0, _handedUpTo - drop);
                 _releasedUpTo = Math.Max(0, _releasedUpTo - drop);
 
@@ -1708,7 +1771,7 @@ namespace HolyLogger
                 _unitsKeyed = Math.Max(0, _unitsKeyed - CwSendMonitorWindow.ComputeTotalUnits(text.Substring(0, drop)));
 
                 if (sent.Value) _openLine += " ";
-                _openLine += chunk;
+                _openLine += CwRadio.WithoutSpeedMarks(chunk);
                 moved = true;
             }
 
@@ -1725,7 +1788,9 @@ namespace HolyLogger
             double units = _unitsThisSend;
             _unitsThisSend = 0;
 
-            if (_learnWpm == null || units <= 0) return;
+            bool mixed = _speedMarksSent;
+            _speedMarksSent = false;
+            if (mixed || _learnWpm == null || units <= 0) return;
             if (_txStartedUtc == DateTime.MinValue || _txStoppedUtc == DateTime.MaxValue) return;
 
             double seconds = (_txStoppedUtc - _txStartedUtc).TotalSeconds;
@@ -1821,7 +1886,8 @@ namespace HolyLogger
             double seconds = (now - since).TotalSeconds;
             if (seconds <= 0) return;
 
-            _unitsKeyed += seconds * KeyingWpm() / 1.2;
+            string row = _box.Text ?? string.Empty;
+            _unitsKeyed += seconds * Math.Max(5, KeyingWpm() + SpeedOffsetAt(row, KeyedSoFar(row))) / 1.2;
 
             double handed = CwSendMonitorWindow.ComputeTotalUnits(HandedText());
             if (_unitsKeyed > handed) _unitsKeyed = handed;
@@ -2275,6 +2341,9 @@ namespace HolyLogger
             _handedUpTo = 0;
             _releasedUpTo = 0;
             _unitsKeyed = 0;
+            _frontOffset = 0;
+            _speedMarksSent = false;
+            TellSpeed(0);
             _box.Text = string.Empty;
 
             // AND THE TRANSMIT CLOCK, which used to be left standing. Stopping mid-message leaves the
@@ -3024,7 +3093,8 @@ namespace HolyLogger
 
             // Whatever a macro brought in is held to the same rule as typing: only what a keyer can
             // actually send gets through.
-            text = CwRadio.CloseSign(new string(text.Where(IsSendable).ToArray()).Trim());
+            // And > and <, the speed marks, which only a macro may hold.
+            text = CwRadio.CloseSign(new string(text.Where(c => IsSendable(c) || CwRadio.IsSpeedMark(c)).ToArray()).Trim());
 
             if (text.Length == 0)
             {
@@ -4681,6 +4751,7 @@ namespace HolyLogger
                 new[] { "=  or  {BT}",     "Sends <BT>: a pause between parts." },
                 new[] { "]  or  {SK}",     "Sends <SK>: end of contact." },
                 new[] { "[  or  {AS}",     "Sends <AS>: please wait." },
+                new[] { ">  or  <",        "In a macro only: > is 1 WPM faster from there on, < is 1 WPM slower. 5NN >>>5NN<<< sends the second 5NN 3 WPM faster. The closing signs are written for you." },
                 new[] { "^",               "Joins the letters after it into one sign: ^VE sends <VE>. In the typing line it goes out after the next space." },
                 new[] { "{LOG}",           "Logs the QSO, the same as pressing Add. It keys nothing itself, so TU {LOG} sends TU and logs. A text that is only {LOG} logs without transmitting." },
                 new[] { "{WIPE}",          "Clears the entry form, the same as pressing Clear. It keys nothing either." },

@@ -94,6 +94,9 @@ namespace HolyLogger
             if (_isShutdownCleanupDone)
                 return;
 
+            // Closed in the middle of a macro with > or < in it: the radio goes back to his own CW speed.
+            if (cwSpeedOffset != 0) ChangeCwSpeedBy(0);
+
             // X WINS: while closing, the received-grid check steps aside (see ContestRxGridOkBeforeSave).
             // Cleared again once this pass is over, in case the close was cancelled.
             _closeInProgress = true;

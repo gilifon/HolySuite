@@ -214,8 +214,10 @@ namespace HolyLogger
             // under the two Macro sets and made the window a row taller while this room stood empty).
             var qrl = (FrameworkElement)BuildQrlSection();
             WizQrl = qrl;
-            qrl.Margin = new Thickness(0, 24, 0, 0);
-            var rightTop = new StackPanel { VerticalAlignment = VerticalAlignment.Top };
+            qrl.Margin = new Thickness(0, 14, 0, 0);
+            // THE ROOM OF SAVE AND CANCEL KEPT FREE at the foot (40 and a gap): they stand in the same column, and
+            // one more shortcut line put the QRL row under them (measured, 2026-12-13). The window grows instead.
+            var rightTop = new StackPanel { VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 0, 0, 48) };
             rightTop.Children.Add(shortcutsFrame);
             rightTop.Children.Add(qrl);
 
@@ -2206,6 +2208,7 @@ namespace HolyLogger
             if (!FolderNamesOk()) return false;
 
             StashShown();
+            if (MacroSignCheck.TellMisplaced(MacroSignCheck.Misplaced(_book), this)) return false;
             CarryRenamesIntoMacros();
 
             var active = _book.Find(_pendingActive) ?? _book.Folders[0];
@@ -3190,6 +3193,36 @@ namespace HolyLogger
             text.Append("\nThese macros will not be sent. Change them, or key the radio from a COM port: "
                         + "Options, General, CW via.");
             HolyMessageBox.ShowWarning(text.ToString(), "CW Macros", owner);
+        }
+
+        // {LOG}, {WIPE}, {MACROSET:name} or {RUN:name} between > and <, in any set (CwRadio.ActionBetweenSpeedMarks).
+        internal static List<Found> Misplaced(MacroFolders.Book book)
+        {
+            var found = new List<Found>();
+            foreach (var set in book.Folders)
+                foreach (var macro in MacrosIn(set.Values))
+                {
+                    string token = CwRadio.ActionBetweenSpeedMarks(macro.Value);
+                    if (token != null) found.Add(new Found { Where = set.Name + ", " + macro.Key, Macro = macro.Value, Sign = token });
+                }
+            return found;
+        }
+
+        // True when there was something to say: then nothing is saved and the window stays open.
+        internal static bool TellMisplaced(List<Found> found, Window owner)
+        {
+            if (found.Count == 0) return false;
+            HolyMessageBox.ShowWarning(MisplacedText(found), "CW Macros", owner);
+            return true;
+        }
+
+        internal static string MisplacedText(List<Found> found)
+        {
+            var text = new StringBuilder("These cannot stand between the > and < signs:\n\n");
+            for (int i = 0; i < found.Count && i < MostLines; i++)
+                text.Append(found[i].Where).Append(":  ").Append(found[i].Sign).Append('\n');
+            if (found.Count > MostLines) text.Append("and ").Append(found.Count - MostLines).Append(" more.\n");
+            return text.Append("\nMove them outside the signs and save again.").ToString();
         }
 
         private static IEnumerable<KeyValuePair<string, string>> MacrosIn(Dictionary<string, string> values)

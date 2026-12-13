@@ -62,6 +62,7 @@ namespace HolyLogger
         private readonly DispatcherTimer _blinkTimer;
 
         private double _wpm;
+        private readonly int[] _fasterBy;      // WPM added to it at each letter - see CwRadio.SpeedMarks
         private DateTime _startUtc;
         private bool _running;
         private bool _finished;
@@ -73,7 +74,16 @@ namespace HolyLogger
 
         public CwSendMonitorWindow(string text, double initialWpm, string title)
         {
-            _text = string.IsNullOrEmpty(text) ? string.Empty : text.ToUpperInvariant();
+            // The speed marks are not letters: taken out of what is shown, and each letter knows its own speed.
+            string all = string.IsNullOrEmpty(text) ? string.Empty : text.ToUpperInvariant();
+            _text = CwRadio.WithoutSpeedMarks(all);
+            _fasterBy = new int[_text.Length];
+            int by = 0, letters = 0;
+            foreach (char c in all)
+            {
+                if (CwRadio.IsSpeedMark(c)) by += c == '>' ? 1 : -1;
+                else _fasterBy[letters++] = by;
+            }
             _wpm = initialWpm < 5 ? 5 : (initialWpm > 80 ? 80 : initialWpm);
 
             _cumulativeUnits = CumulativeUnits(_text);
@@ -261,6 +271,10 @@ namespace HolyLogger
                     joinedTo = CwRadio.JoinedEnd(text, i);      // the mark itself keys nothing
                     joined = false;
                 }
+                else if (CwRadio.IsSpeedMark(c))
+                {
+                    // Only the speed changes: nothing is keyed.
+                }
                 else
                 {
                     if (afterLetter) running += joined && i < joinedTo ? 1 : LetterGapUnits;
@@ -373,7 +387,7 @@ namespace HolyLogger
             _lastTickUtc = now;
 
             double seconds = (now - since).TotalSeconds;
-            if (seconds > 0) _unitsDone += seconds * _wpm / 1.2;
+            if (seconds > 0) _unitsDone += seconds * Math.Max(5, _wpm + (_currentIndex < _fasterBy.Length ? _fasterBy[_currentIndex] : 0)) / 1.2;
 
             double elapsedUnits = _unitsDone;
 
@@ -530,6 +544,20 @@ namespace HolyLogger
             set { lock (_gate) _wpm = Math.Max(SlowestWpm, Math.Min(FastestWpm, value)); }
         }
 
+        // > AND < IN THE TEXT: WPM added to the speed from that letter on (CwRadio.SpeedMarks).
+        private int _fasterBy;
+
+        private double WpmNow
+        {
+            get { lock (_gate) return Math.Max(SlowestWpm, Math.Min(FastestWpm, _wpm + _fasterBy)); }
+        }
+
+        /// <summary>Back to the plain speed, when nothing is being sent: a mark was taken out of the text.</summary>
+        public void ForgetSpeedMarks()
+        {
+            lock (_gate) if (!_sending && _waiting.Count == 0) _fasterBy = 0;
+        }
+
         /// <summary>True from the moment text is handed over until its last element has ended.</summary>
         public bool Busy
         {
@@ -617,7 +645,7 @@ namespace HolyLogger
             lock (_gate)
             {
                 started = !_sending && _waiting.Count == 0;
-                foreach (var letter in CwRadio.MorseLetters(text)) _waiting.Enqueue(letter);
+                foreach (var letter in CwRadio.MorseLetters(text, speedMarks: true)) _waiting.Enqueue(letter);
                 if (_waiting.Count > 0) _sending = true;
             }
             if (started && _sending) RaiseBusy(true);
@@ -632,6 +660,7 @@ namespace HolyLogger
             {
                 _waiting.Clear();
                 _stopGen++;
+                _fasterBy = 0;
             }
             Release();
             _wake.Set();
@@ -729,7 +758,13 @@ namespace HolyLogger
 
         private void KeyCharacter(string letter, string pattern, int gen)
         {
-            double unit = 1200.0 / Wpm;
+            if (letter == ">" || letter == "<")
+            {
+                lock (_gate) if (gen == _stopGen) _fasterBy += letter == ">" ? 1 : -1;
+                return;
+            }
+
+            double unit = 1200.0 / WpmNow;
             double now = _clock.Elapsed.TotalMilliseconds;
 
             if (letter == " ")

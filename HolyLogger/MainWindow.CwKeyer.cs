@@ -94,7 +94,7 @@ namespace HolyLogger
                     AskIcomBreakInBeforeCw(rigType);
 
                     // A Yaesu takes two: the text into a memory, then the memory played.
-                    CwDecodeWindow.CatCwSent(chunk, CwWpmNow());   // the decoder: our sending, not his station
+                    CwDecodeWindow.CatCwSent(chunk, CwWpmGoingOut());   // the decoder: our sending, not his station
                     string[] pair = CwRadio.BuildYaesuCwCommands(rigType, chunk);
                     if (pair != null)
                     {
@@ -191,6 +191,8 @@ namespace HolyLogger
 
             cwKeyboard.CanSendSkAndAs = CanSendSkAndAsNow;
             cwKeyboard.SignTrouble = SignTroubleNow;
+            cwKeyboard.ChangeSpeed = ChangeCwSpeedBy;            // > and < in a macro
+            cwKeyboard.KeysSpeedMarksItself = () => CwByPort;
 
             // The BK-IN button beside its speed - see AskRadioBreakIn.
             cwKeyboard.BreakInPress = PressBreakIn;

@@ -325,6 +325,9 @@ namespace HolyLogger
             // No CAT behind the port: the speed is a fixed 20 (CwPortWpm), so the wheel only redraws it.
             if (CwByPort && !PortFollowsRadio) { ShowCwPortSpeed(); return; }
 
+            // The wheel turned while a macro has the radio faster or slower: the macro stays that much off the new speed.
+            if (cwSpeedOffset != 0) { cwRadioWpm = wpm; wpm += cwSpeedOffset; }
+
             string command = CwRadio.BuildCwSpeedCommand(rigType, wpm);
             if (command == null) return;
 
@@ -353,6 +356,43 @@ namespace HolyLogger
         // own number is the truth wherever there is one; the timed estimate is for radios that will
         // not answer.
         private int cwRadioWpm;
+
+        // -- > AND < IN A MACRO, OVER CAT (his request, 2026-12-13) ---------------------------------
+        //
+        // The radio put at HIS speed plus this many WPM; 0 puts it back. cwRadioWpm stays his own speed all the
+        // while - see OmniRigEngine_CustomReply. The caller has waited until the radio has finished what was to
+        // go out at the old speed. From a COM port the keyer does it by itself, and there is only the putting back.
+        private volatile int cwSpeedOffset;
+        private DateTime cwSpeedBackUtc = DateTime.MinValue;
+        private DateTime cwSpeedHeardUtc = DateTime.MinValue;      // the radio's last answer to "what is your speed"
+
+        private void ChangeCwSpeedBy(int offset)
+        {
+            if (CwByPort && cwSpeedOffset == 0)
+            {
+                if (offset == 0 && portCwKeyer != null) portCwKeyer.ForgetSpeedMarks();
+                return;
+            }
+            if (offset == cwSpeedOffset) return;
+
+            // A radio that has not said its speed has none to go back to.
+            string rigType = NormalizeRigType(Rig != null ? Rig.RigType : null);
+            string command = cwRadioWpm > 0 ? CwRadio.BuildCwSpeedCommand(rigType, cwRadioWpm + offset) : null;
+            if (command == null) { Log.Warn("CW macro speed " + offset + ": " + rigType + " has not told its speed - not changed."); return; }
+
+            bool went = TrySendOmniRigCustomCommand(command);
+            Log.Warn("CW macro speed " + (offset > 0 ? "+" : string.Empty) + offset + " of " + cwRadioWpm + " WPM to " + rigType + ": "
+                     + command + (went ? "  sent" : "  REFUSED by OmniRig"));
+            if (!went) return;
+            if (offset == 0) cwSpeedBackUtc = DateTime.UtcNow;
+            cwSpeedOffset = offset;
+        }
+
+        // What the radio is keying at this moment.
+        private double CwWpmGoingOut()
+        {
+            return CwWpmNow() + cwSpeedOffset;
+        }
 
         private double CwWpmNow()
         {
@@ -393,6 +433,13 @@ namespace HolyLogger
             }
 
             int wpm = CwRadio.CwSpeedFromReply(Reply);
+            if (wpm <= 0) return;
+
+            cwSpeedHeardUtc = DateTime.UtcNow;
+
+            // In the middle of a macro that changes it (> and <) the radio is not at HIS speed, and an answer may
+            // come a moment late: his own number stays in the readouts and everywhere else.
+            if (cwSpeedOffset != 0 || DateTime.UtcNow - cwSpeedBackUtc < TimeSpan.FromSeconds(2)) wpm = cwRadioWpm;
             if (wpm <= 0) return;
 
             cwRadioWpm = wpm;

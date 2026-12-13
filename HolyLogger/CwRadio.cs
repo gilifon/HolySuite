@@ -106,11 +106,117 @@ namespace HolyLogger
             return KeyedByKyCommand(rigType) || GetIcomCivAddress(rigType) != null;
         }
 
+        // ── > AND < CHANGE THE SPEED INSIDE A MACRO (his request, 2026-12-13) ────────────────────
+        //
+        // Each > is one WPM faster from there on and each < one slower: "TU UR 5NN >>>5NN<<<" sends the second
+        // 5NN three faster. They are instructions to the program and are never keyed - CwCharacters takes them
+        // out of everything built for a radio, where < and > would mean something else (an Elecraft goes into TX
+        // TEST on <).
+        //
+        //   COM port   HolyLogger makes the Morse, so the very next letter is at the new speed (PortCwKeyer).
+        //   CAT        the radio's speed command acts at once, on what it is sending now. So the text is cut at
+        //              the marks, and the command waits until the radio has finished what came before.
+        //
+        // IN MACROS ONLY. Typed straight onto the air, a forgotten < would leave the radio at the wrong speed. A
+        // macro always ends at the speed it began with: SpeedMarks adds what was forgotten.
+        internal static bool IsSpeedMark(char c)
+        {
+            return c == '<' || c == '>';
+        }
+
+        internal static bool HasSpeedMarks(string text)
+        {
+            return (text ?? string.Empty).IndexOfAny(new[] { '<', '>' }) >= 0;
+        }
+
+        internal static string WithoutSpeedMarks(string text)
+        {
+            return (text ?? string.Empty).Replace("<", string.Empty).Replace(">", string.Empty);
+        }
+
+        // How many WPM the marks in this text add up to.
+        internal static int SpeedOffset(string text)
+        {
+            int offset = 0;
+            foreach (char c in text ?? string.Empty) offset += c == '>' ? 1 : c == '<' ? -1 : 0;
+            return offset;
+        }
+
+        // A macro's text made ready. THE MARKED TEXT IS A WORD OF ITS OWN (his request, 2026-12-13): UR>>>5NN<<<TU
+        // goes out as three words. The space stands before the marks: between two words is the time there is for
+        // changing a radio's speed. And at the end as many marks as it takes to be back where it began.
+        internal static string SpeedMarks(string text)
+        {
+            if (!HasSpeedMarks(text)) return text;
+            if (string.IsNullOrWhiteSpace(WithoutSpeedMarks(text))) return string.Empty;
+
+            string all = text.Trim();
+            string made = System.Text.RegularExpressions.Regex.Replace(all, @"[<> ]*[<>][<> ]*", m =>
+            {
+                // One space, however they were written, and none before the first word or after the last. An empty
+                // pair (><) is as if it were not there.
+                int by = SpeedOffset(m.Value);
+                bool space = (by != 0 || m.Value.IndexOf(' ') >= 0) && m.Index > 0 && m.Index + m.Length < all.Length;
+                return (space ? " " : string.Empty) + new string(by < 0 ? '<' : '>', Math.Abs(by));
+            });
+            int left = SpeedOffset(made);
+            return made.TrimEnd() + new string(left > 0 ? '<' : '>', Math.Abs(left));
+        }
+
+        // {LOG}, {WIPE}, {MACROSET:name} and {RUN:name} do something and send nothing, so they have no place between
+        // the marks (his request, 2026-12-13). The first one found there, or null.
+        private static readonly System.Text.RegularExpressions.Regex ActionShortcut = new System.Text.RegularExpressions.Regex(
+            @"\{(LOG|WIPE|MACROSET:[^}]*|RUN:[^}]*)\}", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+        internal static string ActionBetweenSpeedMarks(string macro)
+        {
+            if (!HasSpeedMarks(macro)) return null;
+            foreach (System.Text.RegularExpressions.Match m in ActionShortcut.Matches(macro))
+                if (SpeedOffset(ActionShortcut.Replace(macro.Substring(0, m.Index), string.Empty)) != 0) return m.Value;
+            return null;
+        }
+
+        // The text in pieces for a radio on CAT: every run of marks by itself, and between them the text in pieces
+        // of one command each.
+        internal static List<string> SpeedPieces(string rigType, string text)
+        {
+            var pieces = new List<string>();
+            foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(text ?? string.Empty, "[<>]+|[^<>]+"))
+            {
+                List<string> cut = IsSpeedMark(m.Value[0]) ? null : SplitLongCwText(rigType, m.Value);
+                if (cut == null) pieces.Add(m.Value); else pieces.AddRange(cut);
+            }
+            return pieces;
+        }
+
+        // When the marks after this text may be acted on, counted from the moment the text was to be finished: into
+        // the word gap when it ends with one, a touch after the last letter when it does not, and with nothing
+        // more to send there is no hurry at all.
+        internal static TimeSpan SpeedChangeAfter(string before, bool moreToSend, double wpm)
+        {
+            if (!moreToSend) return TimeSpan.FromSeconds(0.3);
+            return (before ?? string.Empty).EndsWith(" ", StringComparison.Ordinal)
+                 ? TimeSpan.FromSeconds(-3.5 * 1.2 / Math.Max(5, wpm)) : TimeSpan.FromSeconds(0.05);
+        }
+
+        // How long a text with marks in it takes, from this speed on.
+        internal static double KeyingSeconds(string text, double wpm)
+        {
+            double[] units = CwSendMonitorWindow.CumulativeUnits(text);
+            double seconds = 0;
+            for (int i = 0; i < units.Length; i++)
+            {
+                if (IsSpeedMark(text[i])) wpm += SpeedOffset(text[i].ToString());
+                else seconds += (units[i] - (i == 0 ? 0 : units[i - 1])) * 1.2 / Math.Max(5, wpm);
+            }
+            return seconds;
+        }
+
         // Capitals, and only what may be keyed: space to Z, and the two brackets, which stand after Z.
         internal static string CwCharacters(string text)
         {
             return new string((text ?? string.Empty).ToUpper()
-                              .Where(c => (c >= ' ' && c <= 'Z') || c == '[' || c == ']' || c == '^').ToArray());
+                              .Where(c => ((c >= ' ' && c <= 'Z') || c == '[' || c == ']' || c == '^') && !IsSpeedMark(c)).ToArray());
         }
 
         // ── ^ JOINS LETTERS (his request, 2026-12-12) ───────────────────────────────────────────
@@ -184,14 +290,19 @@ namespace HolyLogger
         }
 
         // The text letter by letter, as it is keyed: what it is called and its Morse. " " between words, with no
-        // Morse; a sign of several letters is one of them. What has no Morse is left out.
-        internal static IEnumerable<KeyValuePair<string, string>> MorseLetters(string text)
+        // Morse; a sign of several letters is one of them. What has no Morse is left out - and so are the speed
+        // marks, unless they are asked for (the COM port's keyer acts on them).
+        internal static IEnumerable<KeyValuePair<string, string>> MorseLetters(string text, bool speedMarks = false)
         {
             text = (text ?? string.Empty).ToUpperInvariant();
             for (int i = 0; i < text.Length; i++)
             {
                 string pattern;
                 if (text[i] == ' ') yield return new KeyValuePair<string, string>(" ", null);
+                else if (IsSpeedMark(text[i]))
+                {
+                    if (speedMarks) yield return new KeyValuePair<string, string>(text[i].ToString(), null);
+                }
                 else if (text[i] == '^')
                 {
                     int end = JoinedEnd(text, i);

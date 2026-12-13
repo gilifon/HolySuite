@@ -43,7 +43,8 @@ namespace HolyLogger
         // What the CW key sends: numbers short if the Short numbers tick is on (CwMacroMarks.CutSerial).
         internal string ExpandCwMacros(string text)
         {
-            return ExpandMacros(text, Properties.Settings.Default.CwShortNumbers);
+            // > and < only here: not in RTTY, and not in what a {RUN} program is given.
+            return CwRadio.SpeedMarks(ExpandMacros(text, Properties.Settings.Default.CwShortNumbers));
         }
 
         // shortNumbers is false for whatever is not CW - RTTY, and the arguments of a {RUN} program.

@@ -175,7 +175,7 @@ namespace HolyLogger
             AskIcomBreakInBeforeCw(rigType);
 
             // A Yaesu takes two: the text into a memory, then the memory played.
-            CwDecodeWindow.CatCwSent(chunk, CwWpmNow());   // the decoder: our sending, not his station
+            CwDecodeWindow.CatCwSent(chunk, CwWpmGoingOut());   // the decoder: our sending, not his station
             string[] pair = CwRadio.BuildYaesuCwCommands(rigType, chunk);
             if (pair != null)
             {
@@ -556,6 +556,31 @@ namespace HolyLogger
 
             AskIcomBreakInBeforeCw(rigType);
 
+            // > AND < IN IT: cut at the marks, with the speed changed between the pieces - see StartMsgSpeedPieces.
+            if (CwRadio.HasSpeedMarks(cwText) && CwRadio.CanKeyCw(rigType))
+            {
+                StopMsgPieces();
+                if (!StartMsgSpeedPieces(rigType, cwText))
+                {
+                    HolyMessageBox.ShowWarning(
+                        "Failed to send the CW text to " + rigType + ".\n\n"
+                        + "Nothing was sent.\n\n"
+                        + "When CAT is working, the radio's name shows in green at the right of the "
+                        + "status bar. Anything else there means it is not.",
+                        "CW Text", this);
+                    return;
+                }
+
+                pendingVoiceMessageNumber = messageNumber;
+                activeVoiceMessageNumber = null;
+                pendingVoiceMessageDeadlineUtc = DateTime.UtcNow.AddSeconds(30);
+                WatchMessageEnd();
+                if (isCqButton) CwKeyboardWindow.RememberCq(RxFrequencyHz());
+                ShowCwSendMonitor(cwText);
+                RunCwMacroActions(logsQso, wipesForm, folder, storedText);
+                return;
+            }
+
             // A Yaesu takes two commands - the text into memory 5, then that memory played - so it is
             // handled before the single-command path rather than inside it.
             CwDecodeWindow.CatCwSent(cwText, CwWpmNow());   // the decoder: our sending, not his station
@@ -648,6 +673,86 @@ namespace HolyLogger
         private System.Windows.Threading.DispatcherTimer _msgPiecesTimer;
         private static readonly TimeSpan MsgPiecesLead = TimeSpan.FromSeconds(0.6);   // the keyer's Lead
 
+        // ── > AND < IN A MSG TEXT, OVER CAT (his request, 2026-12-13) ────────────────────────
+        //
+        // The same queue, with each run of marks a piece of its own: when its turn comes the radio is left to
+        // finish what it has, its speed is changed, and the next piece follows at once. A Yaesu, which plays one
+        // memory at a time, is also waited for until it is back in receive. False when the first text was not sent.
+        private bool _msgSpeed;             // this message changes the speed
+        private int _msgSpeedOffset;
+        private string _msgBefore;          // the text piece handed over last
+        private DateTime _msgSpeedAskedUtc;
+
+        private bool StartMsgSpeedPieces(string rigType, string cwText)
+        {
+            _msgPieces.Clear();
+            foreach (string piece in CwRadio.SpeedPieces(rigType, cwText)) _msgPieces.Enqueue(piece);
+            _msgPiecesRig = rigType;
+            _msgPiecesBusyUntil = DateTime.MinValue;
+            _msgSpeed = true;
+            _msgSpeedOffset = 0;
+            _msgBefore = string.Empty;
+
+            // ITS SPEED ASKED FIRST. With the keyer closed nobody asks, and he may have turned the radio's own
+            // knob since: "back to his speed" would then be back to an old one.
+            _msgSpeedAskedUtc = DateTime.UtcNow;
+            AskRadioCwSpeed();
+
+            if (!SendNextSpeedPiece()) { StopMsgPieces(); return false; }
+            StartMsgPiecesTimer(30);
+            return true;
+        }
+
+        // Everything whose time has come. False when the radio did not take it.
+        private bool SendNextSpeedPiece()
+        {
+            bool yaesu = CwRadio.IsYaesuKeyer(_msgPiecesRig);
+            while (_msgPieces.Count > 0)
+            {
+                DateTime now = DateTime.UtcNow;
+                string piece = _msgPieces.Peek();
+                bool marks = CwRadio.IsSpeedMark(piece[0]);
+                if (yaesu && _msgBefore.Length > 0 && Rig != null && Rig.Tx == (OmniRig.RigParamX)PM_TX) return true;
+
+                if (marks)
+                {
+                    if (now < _msgPiecesBusyUntil + CwRadio.SpeedChangeAfter(_msgBefore, _msgPieces.Count > 1, CwWpmGoingOut())) return true;
+                    // No answer in a second: the text goes out all at the one speed.
+                    bool heard = cwSpeedHeardUtc >= _msgSpeedAskedUtc;
+                    if (!heard && now - _msgSpeedAskedUtc < TimeSpan.FromSeconds(1)) return true;
+                    _msgPieces.Dequeue();
+                    _msgSpeedOffset += CwRadio.SpeedOffset(piece);
+                    if (heard || cwSpeedOffset != 0) ChangeCwSpeedBy(_msgSpeedOffset);
+                    else Log.Warn("CW macro speed: the radio did not say its speed - not changed.");
+                    if (_msgPieces.Count == 0) return true;
+                    piece = _msgPieces.Peek();
+                }
+                else if (now + (yaesu ? TimeSpan.Zero : MsgPiecesLead) < _msgPiecesBusyUntil) return true;
+
+                _msgPieces.Dequeue();
+                CwDecodeWindow.CatCwSent(piece, CwWpmGoingOut());
+                string[] commands = CwRadio.BuildYaesuCwCommands(_msgPiecesRig, piece)
+                                    ?? new[] { CwRadio.BuildCwChunkCommand(_msgPiecesRig, piece) };
+                foreach (string one in commands)
+                    if (one == null || !TrySendOmniRigCustomCommand(one)) return false;
+
+                _msgBefore = piece;
+                _msgPiecesBusyUntil = (_msgPiecesBusyUntil > now ? _msgPiecesBusyUntil : now) + CwRadio.CwKeyingTime(piece, CwWpmGoingOut());
+            }
+            return true;
+        }
+
+        private void StartMsgPiecesTimer(int milliseconds)
+        {
+            if (_msgPiecesTimer == null)
+            {
+                _msgPiecesTimer = new System.Windows.Threading.DispatcherTimer();
+                _msgPiecesTimer.Tick += (s, e) => SendNextMsgPiece();
+            }
+            _msgPiecesTimer.Interval = TimeSpan.FromMilliseconds(milliseconds);
+            if (!_msgPiecesTimer.IsEnabled) _msgPiecesTimer.Start();
+        }
+
         // The first piece has just gone out; the rest follow on a short tick.
         private void StartMsgPieces(string rigType, List<string> pieces)
         {
@@ -657,15 +762,7 @@ namespace HolyLogger
             _msgPiecesBusyUntil = DateTime.UtcNow + CwRadio.CwKeyingTime(pieces[0], CwWpmNow());
             if (_msgPieces.Count == 0) return;
 
-            if (_msgPiecesTimer == null)
-            {
-                _msgPiecesTimer = new System.Windows.Threading.DispatcherTimer
-                {
-                    Interval = TimeSpan.FromMilliseconds(100)
-                };
-                _msgPiecesTimer.Tick += (s, e) => SendNextMsgPiece();
-            }
-            if (!_msgPiecesTimer.IsEnabled) _msgPiecesTimer.Start();
+            StartMsgPiecesTimer(100);
         }
 
         private void SendNextMsgPiece()
@@ -673,6 +770,11 @@ namespace HolyLogger
             try
             {
                 if (_msgPieces.Count == 0) { _msgPiecesTimer.Stop(); return; }
+                if (_msgSpeed)
+                {
+                    if (!SendNextSpeedPiece()) StopMsgPieces();
+                    return;
+                }
                 DateTime now = DateTime.UtcNow;
                 if (now + MsgPiecesLead < _msgPiecesBusyUntil) return;   // the radio still has enough
 
@@ -695,12 +797,15 @@ namespace HolyLogger
         {
             _msgPieces.Clear();
             _msgPiecesBusyUntil = DateTime.MinValue;
+            if (_msgSpeed) { _msgSpeed = false; ChangeCwSpeedBy(0); }     // back to his own speed
             if (_msgPiecesTimer != null) _msgPiecesTimer.Stop();
         }
 
         // Opens (or replaces) the CW sending monitor window for the given text. The cursor does not
         // start moving until the radio actually keys up (UpdateVoiceMessageState detects TX on);
         // this keeps the visual aligned with the real start of transmission regardless of CAT latency.
+        private bool cwMonitorMixedSpeed;
+
         private void ShowCwSendMonitor(string cwText)
         {
             CloseCwSendMonitor(false);
@@ -714,6 +819,7 @@ namespace HolyLogger
             {
                 cwMonitorTotalUnits = CwSendMonitorWindow.ComputeTotalUnits(cwText);
                 cwMonitorCursorStarted = false;
+                cwMonitorMixedSpeed = CwRadio.HasSpeedMarks(cwText);
 
                 // Asked again here because the keyer window may not be open, and it is the keyer that
                 // normally keeps this number fresh. The answer arrives while the message is going out,
@@ -773,7 +879,7 @@ namespace HolyLogger
         // the next message, so changing the radio's keyer speed is automatically tracked.
         private void OnCwTransmitEnded()
         {
-            if (cwMonitorCursorStarted && cwMonitorTotalUnits > 0)
+            if (cwMonitorCursorStarted && cwMonitorTotalUnits > 0 && !cwMonitorMixedSpeed)      // > and <: a mixed speed teaches nothing
             {
                 double elapsed = (DateTime.UtcNow - cwMonitorStartUtc).TotalSeconds;
                 if (elapsed > 0.2)
