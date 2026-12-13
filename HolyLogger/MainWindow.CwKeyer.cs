@@ -552,6 +552,35 @@ namespace HolyLogger
             catch (Exception swallowed) { Log.Swallow(swallowed); return "radio state not known"; }
         }
 
+        // WITH NO RADIO THE MODE IS THE MODE BOX'S, so the keyer follows the box out of CW as it follows
+        // the radio (his report, 2026-12-13: no radio connected, the box on SSB and the keyer still up).
+        // Only the change out of CW closes it: a keyer he opens himself in SSB stays.
+        private bool? _modeBoxWasCw;      // null until the box changes for the first time
+
+        private void CloseCwKeyerIfModeBoxLeftCw(string mode, SelectionChangedEventArgs e)
+        {
+            if (_modeBoxWasCw == null)
+                _modeBoxWasCw = e.RemovedItems.OfType<ComboBoxItem>().Any(i => (i.Content as string) == "CW");
+
+            // Editing a QSO puts that QSO's mode in the box and then puts his own back: not a mode change.
+            // Empty: the box is between two modes.
+            if (state == State.Edit || string.IsNullOrEmpty(mode)) return;
+
+            bool wasCw = _modeBoxWasCw.Value;
+            _modeBoxWasCw = mode == "CW";
+
+            bool radioOnline = Properties.Settings.Default.EnableOmniRigCAT && OmniRigEngine != null && Rig != null
+                               && Rig.Status == OmniRig.RigStatusX.ST_ONLINE;
+            if (cwKeyboard == null || !CwWindowRule.ClosesWithModeBox(wasCw, mode == "CW", radioOnline)) return;
+
+            // After the box has finished changing, not from inside its own event.
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                try { if (!IsCwModeActive()) CloseCwKeyboardByProgram("the Mode box left CW, no radio"); }
+                catch (Exception swallowed) { Log.Swallow(swallowed); }
+            }), DispatcherPriority.Background);
+        }
+
         private static void RememberCwKeyerOpen(bool open)
         {
             if (Properties.Settings.Default.CwKeyerWindowWasOpen == open) return;
@@ -610,6 +639,13 @@ namespace HolyLogger
         internal static bool OpensAtStart(bool wasOpen, bool inCwNow)
         {
             return wasOpen && inCwNow;
+        }
+
+        // Does the keyer close as the Mode box changes? Only as the box leaves CW, and only with no radio
+        // answering: with one, the radio's own mode decides.
+        internal static bool ClosesWithModeBox(bool boxWasCw, bool boxIsCw, bool radioOnline)
+        {
+            return boxWasCw && !boxIsCw && !radioOnline;
         }
     }
 }

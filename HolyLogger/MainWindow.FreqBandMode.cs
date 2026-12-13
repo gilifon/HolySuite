@@ -1060,6 +1060,7 @@ namespace HolyLogger
 
                 ResetRstForMode(val);
                 UpdateDup();
+                CloseCwKeyerIfModeBoxLeftCw(val, e);
                 // Refresh the Msg buttons so they switch to/from the CW look immediately on a mode
                 // change (matters when the radio is off, where the mode comes from this dropdown).
                 UpdateMessageButtonLabels();

@@ -33,6 +33,15 @@ namespace HolyLogger.Tests
             Check.True(!CwWindowRule.OpensAtStart(wasOpen: false, inCwNow: true), "closed in CW");
         }
 
+        // No radio (2026-12-13): the Mode box went from CW to SSB and the keyer stayed up.
+        [Test] public static void With_no_radio_the_keyer_closes_as_the_Mode_box_leaves_CW()
+        {
+            Check.True(CwWindowRule.ClosesWithModeBox(boxWasCw: true, boxIsCw: false, radioOnline: false), "CW to SSB, no radio");
+            Check.True(!CwWindowRule.ClosesWithModeBox(boxWasCw: false, boxIsCw: false, radioOnline: false), "SSB to DIGI, opened by hand");
+            Check.True(!CwWindowRule.ClosesWithModeBox(boxWasCw: false, boxIsCw: true, radioOnline: false), "SSB to CW");
+            Check.True(!CwWindowRule.ClosesWithModeBox(boxWasCw: true, boxIsCw: false, radioOnline: true), "the radio decides");
+        }
+
         // "Open on any switching to CW" in Options (2026-12-11).
         [Test] public static void Ticked_it_opens_with_CW_also_after_a_close_by_hand()
         {
