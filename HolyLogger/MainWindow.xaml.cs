@@ -445,6 +445,7 @@ namespace HolyLogger
             HeartbeatTimer.Tick += HeartbeatTimer_Tick;
             CallsignLookupDebounceTimer.Interval = TimeSpan.FromMilliseconds(CallsignLookupDebounceMs);
             CallsignLookupDebounceTimer.Tick += CallsignLookupDebounceTimer_Tick;
+            CloseCallsignSuggestionsOnClickElsewhere();
             // TWICE A SECOND, FOR EVER, ASKING THE RADIO A QUESTION IT WOULD HAVE ANSWERED BY ITSELF.
             //
             // This tick calls Rig.Status and Rig.RigType - COM calls into OmniRig - to decide whether to

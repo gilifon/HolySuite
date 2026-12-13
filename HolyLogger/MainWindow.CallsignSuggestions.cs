@@ -78,6 +78,22 @@ namespace HolyLogger
             Status = enabled ? "Callsign suggestions: On (F4)" : "Callsign suggestions: Off (F4)";
         }
 
+        // THE LIST NEVER TAKES THE CLICK (4Z1KD, 2026-12-13: the X of the QRZ photo closed it only at the
+        // second press). It used to be StaysOpen="False": WPF then holds the mouse while the list is open,
+        // so the first click anywhere in HolyLogger - another window's X too - only closed the list. Now it
+        // holds nothing, and these close it, with the click going on to what was clicked.
+        private void CloseCallsignSuggestionsOnClickElsewhere()
+        {
+            PreviewMouseDown += (s, e) =>
+            {
+                if (CallsignSuggestionsPopup.IsOpen && !LB_DXCallsignSuggestions.IsMouseOver)
+                    CallsignSuggestionsPopup.IsOpen = false;
+            };
+            Deactivated += (s, e) => CallsignSuggestionsPopup.IsOpen = false;
+            LocationChanged += (s, e) => CallsignSuggestionsPopup.IsOpen = false;
+            SizeChanged += (s, e) => CallsignSuggestionsPopup.IsOpen = false;
+        }
+
         private void BtnSuggestToggle_Click(object sender, RoutedEventArgs e)
         {
             // The ToggleButton has already flipped IsChecked by the time Click fires.
@@ -183,7 +199,9 @@ namespace HolyLogger
             // ONE SWITCH FOR THE DROPDOWN, and it is the Suggest button on the main window. There used
             // to be a second in Options doing the same job, so a man could turn it on at the button and
             // have nothing happen because the other one was off.
-            CallsignSuggestionsPopup.IsOpen = matches.Count > 0 && Properties.Settings.Default.CallsignSuggestionsEnabled;
+            //
+            // Not while another window has the keyboard: nothing would close it again.
+            CallsignSuggestionsPopup.IsOpen = matches.Count > 0 && IsActive && Properties.Settings.Default.CallsignSuggestionsEnabled;
 
             if (!Properties.Settings.Default.CallsignSuggestionsEnabled && hasWildcard)
             {
