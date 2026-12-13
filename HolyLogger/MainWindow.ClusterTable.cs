@@ -137,6 +137,13 @@ namespace HolyLogger
             };
             clusterSpotsGrid = spotsGrid;
 
+            // NO ROW IS EVER SELECTED HERE (user, 2026-12-13). A click never selected one, but the
+            // keyboard did: Tab into the table, then Tab or an arrow, painted a row blue - and it meant
+            // nothing. The table and its cells (see clusterCellStyle) do not take the keyboard at all.
+            spotsGrid.Focusable = false;
+            KeyboardNavigation.SetTabNavigation(spotsGrid, KeyboardNavigationMode.None);
+            KeyboardNavigation.SetDirectionalNavigation(spotsGrid, KeyboardNavigationMode.None);
+
             // THE ALERTS STRIP LIVES INSIDE THE TABLE (user, 2026-09-03). A WPF DataGrid has no such
             // thing as a frozen ROW, so the grid is given its own template: a copy of the stock one with
             // one row added between the column headers and the scrolling rows. The strip is handed to it
@@ -206,15 +213,12 @@ namespace HolyLogger
 
             // Default cell text follows the theme (Spotter/Country/UTC/Comment columns; the DX/Freq/
             // Mode columns override with their own semantic colors). DynamicResource so it live-
-            // updates on Light/Dark toggle. Selected rows use the accent selection colors.
+            // updates on Light/Dark toggle. No look for a selected row: none can be selected.
             var clusterCellStyle = new Style(typeof(DataGridCell));
             clusterCellStyle.Setters.Add(new Setter(Control.ForegroundProperty, new DynamicResourceExtension("TextBrush")));
             clusterCellStyle.Setters.Add(new Setter(Control.BackgroundProperty, Brushes.Transparent));
             clusterCellStyle.Setters.Add(new Setter(Control.BorderBrushProperty, Brushes.Transparent));
-            var clusterCellSelTrigger = new Trigger { Property = DataGridCell.IsSelectedProperty, Value = true };
-            clusterCellSelTrigger.Setters.Add(new Setter(Control.BackgroundProperty, new DynamicResourceExtension("SelectionBg")));
-            clusterCellSelTrigger.Setters.Add(new Setter(Control.ForegroundProperty, new DynamicResourceExtension("SelectionText")));
-            clusterCellStyle.Triggers.Add(clusterCellSelTrigger);
+            clusterCellStyle.Setters.Add(new Setter(UIElement.FocusableProperty, false));
             spotsGrid.CellStyle = clusterCellStyle;
 
             // Same rule as the QSO table header: the LogHeaderBg palette token (designer burlywood

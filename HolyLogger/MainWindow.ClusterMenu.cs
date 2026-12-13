@@ -42,7 +42,7 @@ namespace HolyLogger
     {
         private void ClusterSpotsGrid_MouseDoubleClick(object sender, MouseButtonEventArgs e)
         {
-            var selectedSpot = ClusterSpotFromEventSource(e.OriginalSource as DependencyObject, sender as DataGrid);
+            var selectedSpot = ClusterSpotFromEventSource(e.OriginalSource as DependencyObject);
             if (selectedSpot == null)
             {
                 return;
@@ -52,10 +52,9 @@ namespace HolyLogger
         }
 
         // Which spot is under the mouse. The cell's DataContext is the direct answer; the walk up to
-        // the row covers a click that landed on padding between cells, and the grid's selection is the
-        // last resort. Shared by the double-click (tune to it) and the right-click (menu about it), so
-        // both agree on which row was meant.
-        private ClusterSpotViewItem ClusterSpotFromEventSource(DependencyObject source, DataGrid grid)
+        // the row covers a click that landed on padding between cells. Shared by the double-click (tune
+        // to it) and the right-click (menu about it), so both agree on which row was meant.
+        private ClusterSpotViewItem ClusterSpotFromEventSource(DependencyObject source)
         {
             DataGridCell cell = FindVisualParent<DataGridCell>(source);
             if (cell != null)
@@ -70,7 +69,7 @@ namespace HolyLogger
             }
 
             var row = source as DataGridRow;
-            return row?.Item as ClusterSpotViewItem ?? grid?.SelectedItem as ClusterSpotViewItem;
+            return row?.Item as ClusterSpotViewItem;
         }
 
         // RIGHT-CLICK ON A SPOT. One menu, one item for now: put this station on the Try Again list.
@@ -81,7 +80,7 @@ namespace HolyLogger
             var grid = sender as DataGrid;
             if (grid == null) return;
 
-            var spot = ClusterSpotFromEventSource(e.OriginalSource as DependencyObject, grid);
+            var spot = ClusterSpotFromEventSource(e.OriginalSource as DependencyObject);
             if (spot == null) return;
 
             try

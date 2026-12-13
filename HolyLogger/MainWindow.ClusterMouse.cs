@@ -346,14 +346,7 @@ namespace HolyLogger
 
             DataGridRow row = FindVisualParent<DataGridRow>(cell);
             var spot = (row != null ? row.Item : cell.DataContext) as ClusterSpotViewItem;
-            if (spot == null)
-            {
-                spot = dataGrid.SelectedItem as ClusterSpotViewItem;
-                if (spot == null)
-                {
-                    return;
-                }
-            }
+            if (spot == null) return;
 
             if (e.ClickCount >= 2)
             {
