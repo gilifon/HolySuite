@@ -778,7 +778,8 @@ namespace HolyLogger
                                 win.CBX_PlotMap),
                             new WizardSpotlight.Part("Choose where spots come from: the DX cluster, POTA, SOTA or WWFF.",
                                 GroupBoxOf(win.CBX_SourceTelnet)),
-                            new WizardSpotlight.Part("Choose which spots play a sound.\nPress Test to hear each one.",
+                            new WizardSpotlight.Part("Choose which spots play a sound: a new entity, a spot on your Alerts list, "
+                                + "or an entity not yet confirmed on LoTW.\nPress Test to hear each one.",
                                 GroupBoxOf(win.CBX_NewCountrySound)),
                         }, () =>
                         {
@@ -803,6 +804,37 @@ namespace HolyLogger
             }
             catch (Exception swallowed) { Log.Swallow(swallowed); }
         }
+
+        // THE ALERTS WINDOW (his request, 2026-12-13: the wizard follows what was added to it). KEEP IN STEP
+        // with the Subs of the wizard's "Cluster Alerts" step.
+        internal void TourClusterAlerts(Action done, Action lost = null)
+        {
+            TourOwnWindow(() => clusterAlertsWindow, OpenClusterAlertsWindow, () => clusterAlertsWindow?.Close(),
+                          w => ClusterAlertsParts((ClusterAlertsWindow)w), done, lost);
+        }
+
+        internal static WizardSpotlight.Part[] ClusterAlertsParts(ClusterAlertsWindow a) => new[]
+        {
+            new WizardSpotlight.Part("This is the Alerts window. The red bell in the Cluster window opens it.\n"
+                + "Choose here which spots you want to be told about: they ring, and get a purple frame.\n"
+                + "Tick this one to be told about every DXpedition.",
+                a.CHK_Dxpedition),
+            new WizardSpotlight.Part("Alert on Entity: type an entity's number or name, then press Enter.",
+                a.PNL_Entity),
+            new WizardSpotlight.Part("Alert on USA State: type the state's two letters or its name, then press Enter.\n"
+                + "The state comes from the station's QRZ page, so it needs a QRZ subscription.",
+                a.PNL_State),
+            new WizardSpotlight.Part("Your list. To add a callsign, type it on the empty line at the bottom.\n"
+                + "Mode: Any, or the one mode you want to be told about.",
+                a.GRD_Calls),
+            new WizardSpotlight.Part("Tick a mode or a band, and every spot in it is an alert.",
+                GroupBoxOf(a.PNL_Modes), GroupBoxOf(a.PNL_Bands)),
+            new WizardSpotlight.Part("Remove: click a line so it turns blue, then press Remove.",
+                a.BTN_Remove),
+            new WizardSpotlight.Part("The ? explains all the alerts, their colours and their sounds.\n"
+                + "In the Cluster, point at the entity name of a spot to see why it is an alert.",
+                a.BTN_What),
+        };
 
         internal static FrameworkElement GroupBoxOf(FrameworkElement e)
         {
@@ -892,29 +924,7 @@ namespace HolyLogger
                         catch (Exception swallowed) { Log.Swallow(swallowed); }
                     }));
                     return (editor, true);
-                }, w =>
-                {
-                    var ed = (CwMacroEditorWindow)w;
-                    return new[]
-                    {
-                        new WizardSpotlight.Part("This is the Macros Editor: every CW macro in one place.\n"
-                            + "The macro sets, as folder tabs. Click a tab to see its set; + adds a set.",
-                            ed.WizFolders),
-                        new WizardSpotlight.Part("The CW Keyer's twelve keys, F1 to F12: the button text and the macro "
-                            + "for everyday use, and for contests the Run and S&P macros.",
-                            ed.WizKeyerTable),
-                        new WizardSpotlight.Part("The four Msg buttons of the main window.",
-                            ed.WizMsgTable),
-                        new WizardSpotlight.Part("The shortcuts, like your callsign or his.\n"
-                            + "Click one to put it in the macro box you are in.",
-                            ed.WizShortcuts),
-                        new WizardSpotlight.Part("QRL?: what the CQ button sends first, to ask if the frequency is free.\n"
-                            + "Use the standard contest texts: ready texts for F1 to F12, to accept or change.",
-                            ed.WizQrl),
-                        new WizardSpotlight.Part("Nothing is kept until you press Save. Cancel throws the changes away.",
-                            ed.WizSave),
-                    };
-                });
+                }, w => MacrosEditorParts((CwMacroEditorWindow)w));
                 // AUDIO MESSAGES: the SSB recordings. Its own window (not a dialog); one already open is left open.
                 AddGuidedWindowPart(parts, PlayCommandsBorder, null, "The Audio Messages window opens: your voice messages for SSB.", () =>
                 {
@@ -939,9 +949,69 @@ namespace HolyLogger
                             am.WizOuts),
                     };
                 });
+                // RECORD QSO AND PLAY (his request, 2026-12-13). They are on the screen only in SSB; otherwise the
+                // Msg buttons they stand above are lit instead, so the tour does not pass over them without a
+                // word. A grey one says why, as its tooltip does.
+                bool shown = QsoAudioBar.IsVisible;
+                Func<Button, string, string> state = (b, why) =>
+                    !shown ? "\nIt shows above these buttons in SSB." : b.IsEnabled ? "" : "\n" + why;
+                parts.Add(new WizardSpotlight.Part(() => "Record QSO: records what you hear from the radio.\n"
+                    + "Press it again to stop, then choose where to save it." + state(Btn_QsoRecord, QsoRecordGrey),
+                    shown ? (FrameworkElement)Btn_QsoRecord : PlayCommandsBorder));
+                parts.Add(new WizardSpotlight.Part(() => "PLAY: sends a recording on the air, or plays it to you on your speakers.\n"
+                    + "Press it again, or Esc, to stop." + state(Btn_QsoPlay, QsoPlayGrey),
+                    shown ? (FrameworkElement)Btn_QsoPlay : PlayCommandsBorder));
                 WizardSpotlight.Show(this, parts.ToArray(), done, lost);
             }
             catch (Exception swallowed) { Log.Swallow(swallowed); lost?.Invoke(); }
+        }
+
+        internal static WizardSpotlight.Part[] MacrosEditorParts(CwMacroEditorWindow ed) => new[]
+        {
+            new WizardSpotlight.Part("This is the Macros Editor: every CW macro in one place.\n"
+                + "The macro sets, as folder tabs. Click a tab to see its set; + adds a set.",
+                ed.WizFolders),
+            new WizardSpotlight.Part("The CW Keyer's twelve keys, F1 to F12: the button text and the macro "
+                + "for everyday use, and for contests the Run and S&P macros.",
+                ed.WizKeyerTable),
+            new WizardSpotlight.Part("The four Msg buttons of the main window.",
+                ed.WizMsgTable),
+            new WizardSpotlight.Part("The shortcuts, like your callsign or his.\n"
+                + "Click one to put it in the macro box you are in.",
+                ed.WizShortcuts),
+            // The signs of 2026-12-12 and 13 (his request, 2026-12-13).
+            new WizardSpotlight.Part("AR, BT, SK and AS: each is sent as one sign, with no gap between its letters.\n"
+                + "Use the one-key sign or the long form - they send the same.",
+                ShortcutRows(ed, "<AR>", "<AS>")),
+            new WizardSpotlight.Part("> makes the CW 1 WPM faster from there on, < makes it 1 WPM slower.\n"
+                + "Example: >>5NN<< sends 5NN faster by 2 WPM. After the macro your own speed is back.",
+                ShortcutRows(ed, "1 WPM faster", "1 WPM faster")),
+            new WizardSpotlight.Part("^ joins the letters after it, up to the next space: ^VE sends VE as one sign.",
+                ShortcutRows(ed, "joins letters", "joins letters")),
+            new WizardSpotlight.Part("Short numbers: 0 is sent as T and 9 as N, so 003 goes out as TT3.\n"
+                + "Your log keeps the full number.",
+                ed.WizShortNumbers),
+            new WizardSpotlight.Part("QRL?: what the CQ button sends first, to ask if the frequency is free.\n"
+                + "Use the standard contest texts: ready texts for F1 to F12, to accept or change.",
+                ed.WizQrl),
+            new WizardSpotlight.Part("Nothing is kept until you press Save. Cancel throws the changes away.",
+                ed.WizSave),
+        };
+
+        // The lines of the Shortcuts list from one to another, found by the start of their explanation.
+        private static FrameworkElement[] ShortcutRows(CwMacroEditorWindow ed, string from, string to)
+        {
+            var found = new List<FrameworkElement>();
+            Action<DependencyObject> look = null;
+            look = e =>
+            {
+                if (e is TextBlock t && t.Parent is Grid g && Grid.GetColumn(t) == 2
+                    && (t.Text.StartsWith(from, StringComparison.Ordinal) || t.Text.StartsWith(to, StringComparison.Ordinal)))
+                    found.AddRange(g.Children.OfType<FrameworkElement>().Where(c => Grid.GetRow(c) == Grid.GetRow(t)));
+                foreach (var child in LogicalTreeHelper.GetChildren(e).OfType<DependencyObject>()) look(child);
+            };
+            look(ed.WizShortcuts);
+            return found.Count > 0 ? found.ToArray() : new[] { ed.WizShortcuts };
         }
 
         // THE MAP (his request, 2026-12-10). The map is a web page in a window of its own, laid over the
@@ -1068,7 +1138,9 @@ namespace HolyLogger
                         + "Ctrl+D opens and closes this window.", d.WizWaterfall),
                     new WizardSpotlight.Part("What the other station is sending.\n"
                         + "Double-click a callsign in it to put it in the DX Callsign box.\n"
-                        + "A green callsign is registered on QRZ.com: put the mouse on it to see its QRZ card.", d.WizTexts),
+                        + "A green callsign is registered on QRZ.com, a yellow one also uses LoTW: "
+                        + "put the mouse on it to see its QRZ card.\n"
+                        + "A report, like 5NN, is purple: double-click it to put it in the RST-R box.", d.WizTexts),
                     new WizardSpotlight.Part("Just what your radio's filter lets through.\n"
                         + "Click a station on it and the radio moves it onto your pitch.", d.WizSpectrum),
                     new WizardSpotlight.Part("Auto: a station heard steadily near your pitch is moved onto it by itself.\n"
@@ -2519,8 +2591,8 @@ namespace HolyLogger
             var all = new System.Windows.Media.RectangleGeometry(new Rect(AdornedElement.RenderSize));
             var hole = new System.Windows.Media.RectangleGeometry(_hole, 8, 8);
             var dim = new System.Windows.Media.CombinedGeometry(System.Windows.Media.GeometryCombineMode.Exclude, all, hole);
-            // Lighter since 2026-12-09 (his request: the rest of the window was too dark) - 0x60 is about 38%, was 0xA0 (63%).
-            dc.DrawGeometry(new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromArgb(0x60, 0, 0, 0)), null, dim);
+            // HOW DARK: 0xA0 (63%) was too dark (his request, 2026-12-09), 0x60 (38%) too light (2026-12-13) - 0x80 is half.
+            dc.DrawGeometry(new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromArgb(0x80, 0, 0, 0)), null, dim);
         }
     }
 
@@ -2580,7 +2652,7 @@ namespace HolyLogger
                 new Step
                 {
                     Title = "General",
-                    Subs = new[] { "Filter QSOs table", "Upload to IARC", "Heartbeat", "Validate HAM frequency", "Omni-Rig CAT", "CW Mode", "CW via", "CW Decoder", "Input Device", "UDP Ports Manager", "ADIF Monitor Manager", "Audio Alerts", "RTTY sending", "New version" },
+                    Subs = new[] { "Filter QSOs table", "Upload to IARC", "Heartbeat", "Validate HAM frequency", "Omni-Rig CAT", "CW Mode", "CW via", "CW Decoder", "Input Device", "UDP Ports Manager", "ADIF Monitor Manager", "Audio Alerts", "RTTY sending", "Recordings", "New version" },
                     Text = "Your radio, CW, the CW decoder, RTTY, other programs and alert sounds.",
                     // No OmniRig button here (his rule, 2026-12-09): OmniRig has its own Tools menu item,
                     // and it is guided when the Tools menu is.
@@ -2633,6 +2705,9 @@ namespace HolyLogger
                                 new WizardSpotlight.Part("RTTY sending: FSK keys a line of a COM port, AFSK sends the tones "
                                     + "to an audio device.\nNo RTTY? Press Skip.",
                                     g.RttySendingBox),
+                                new WizardSpotlight.Part("Recordings: what Record QSO and your voice messages are saved as.\n"
+                                    + "MP3 files are much smaller. HolyLogger plays both.",
+                                    g.RecordingsBox),
                                 new WizardSpotlight.Part("Tell me when there is a new version: HolyLogger looks for one "
                                     + "when it starts and every hour.\nHelp > Check for updates works either way.",
                                     g.CBX_AutoCheckUpdates),
@@ -2749,15 +2824,19 @@ namespace HolyLogger
                     }) }
                 },
                 // THE MACRO BUTTONS, THE MAP, THE CW KEYER AND THE CW DECODER (his request, 2026-12-10).
-                // KEEP IN STEP with the tours' parts (TourMacroButtons, TourMap, TourCwKeyer, TourCwDecoder).
+                // KEEP IN STEP with the tours' parts (TourMacroButtons and its MacrosEditorParts,
+                // TourMap, TourCwKeyer, TourCwDecoder).
                 new Step
                 {
                     Title = "Macro Buttons",
                     Subs = new[] { "The Msg buttons", "CQ or ANS", "The macro set",
                                    "Macros Editor", ">*Macro sets", ">*Keyer keys", ">*Msg buttons", ">*Shortcuts",
+                                   ">*AR, BT, SK, AS", ">*Faster and slower", ">*Joined letters", ">*Short numbers",
                                    ">*QRL? and contest texts", ">*Save",
-                                   "Audio Messages", ">*Play from", ">*Microphone", ">*The four messages", ">*Playing" },
-                    Text = "The four macro buttons on the main window, and where their CW texts and SSB recordings are made.",
+                                   "Audio Messages", ">*Play from", ">*Microphone", ">*The four messages", ">*Playing",
+                                   "Record QSO", "PLAY" },
+                    Text = "The four macro buttons on the main window, where their CW texts and SSB recordings are made, "
+                         + "and the Record QSO and PLAY buttons.",
                     Buttons = new (string, Action)[] { ("Show the Macro Buttons", () =>
                     {
                         var done = Done();
@@ -2981,6 +3060,19 @@ namespace HolyLogger
                     Subs = new[] { "LoTW users", "Auto fill DX callsign", "Plot spots on map", "Spot source", "Sound alerts" },
                     Text = "Which spots the cluster shows you: bands, modes and alerts.",
                     Buttons = new (string, Action)[] { ("Open Cluster Settings", () => _main.OpenClusterSettingsFromWizard(Done())) }
+                },
+                // KEEP IN STEP with ClusterAlertsParts.
+                new Step
+                {
+                    Title = "Cluster Alerts",
+                    Subs = new[] { "DXpeditions", "Alert on Entity", "Alert on USA State", "Callsigns and Mode", "Modes and bands", "Remove", "The ? button" },
+                    Text = "Be told when a spot you are waiting for comes in.",
+                    Buttons = new (string, Action)[] { ("Open Alerts", () =>
+                    {
+                        var done = Done();
+                        Hide();
+                        _main.TourClusterAlerts(done, () => { if (!IsVisible) Show(); Activate(); });
+                    }) }
                 },
                 new Step
                 {

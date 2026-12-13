@@ -33,7 +33,7 @@ namespace HolyLogger
             _main = main;
             Owner = main;
 
-            RestoreBounds_();
+            RememberPlace();
 
             _loading = true;
             try
@@ -74,7 +74,6 @@ namespace HolyLogger
                 // asked about here, on the one path out that every other path ends at.
                 if (!ConfirmOddCallsignsBeforeClosing()) { b.Cancel = true; return; }
                 SaveList();
-                SaveBounds_();
             };
 
             // OPEN WITH THE CURSOR ON THE EMPTY LINE. The window is opened to write a callsign into
@@ -487,7 +486,28 @@ namespace HolyLogger
 
         private void BtnClose_Click(object sender, RoutedEventArgs e) => Close();
 
-        // The cluster window's own mode boxes, in its order: the word above, the box below it.
+        // The ? button: what stood at the top of the window, and what each kind of alert looks and
+        // sounds like in the cluster (user, 2026-12-13). The same is told at length in the User Manual
+        // under "Cluster alerts" - a change here belongs there too.
+        private void BtnWhat_Click(object sender, RoutedEventArgs e)
+        {
+            HolyMessageBox.Show(
+                "**THIS WINDOW**\n\n"
+                + "•  Type a callsign on the empty line at the bottom, or pick an entity or a USA state.\n"
+                + "•  Leave Mode on Any, or pick one mode to be told about that line on that mode only.\n"
+                + "•  Green lines are certificates you turned on in Log Statistics.\n"
+                + "•  The state is taken from the station's QRZ page, so it needs a QRZ subscription.\n\n"
+                + "**HOW AN ALERT LOOKS IN THE CLUSTER**\n\n"
+                + "•  **Purple frame round the row** — a callsign, entity, state, DXpedition, mode or band you chose in this window. It goes to the top of the spots. If it is on a band or mode you are not showing, it is pinned above the table. Sound: Alerts list spot.\n"
+                + "•  **Green frame round the callsign** — needed for a certificate you turned on. Sound: New-entity spot.\n"
+                + "•  **Red callsign** — a new entity, never worked. Sound: New-entity spot.\n"
+                + "•  **Orange callsign** — worked, but not confirmed on LoTW. Sound: Unconfirmed spot.\n\n"
+                + "Point at the entity name of a purple or green spot to see why it is an alert.\n\n"
+                + "Turn the sounds on or off with the gear in the Cluster window.",
+                "Alerts", HolyMsgType.Info, this, 760);
+        }
+
+        // The cluster window's own modes, in its order.
         private static readonly string[] AlertModes = { "SSB", "CW", "FT8", "DIGI", "RTTY", "FM", "AM" };
 
         // What the Mode box on each line offers: "Any" first, then the same modes in the same order.
@@ -499,81 +519,47 @@ namespace HolyLogger
         // A tick is saved the moment it is made, like an edit in the callsign table.
         private void BuildModeBoxes()
         {
-            var ticked = _main != null ? _main.GetClusterAlertModes()
-                                       : new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             PNL_Modes.Columns = AlertModes.Length;
-            foreach (string mode in AlertModes)
-            {
-                var box = new CheckBox
-                {
-                    HorizontalAlignment = HorizontalAlignment.Center,
-                    IsChecked = ticked.Contains(mode),
-                    Tag = mode
-                };
-                box.Checked += (a, b) => SaveModes();
-                box.Unchecked += (a, b) => SaveModes();
-
-                var cell = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center };
-                cell.Children.Add(new TextBlock
-                {
-                    Text = mode,
-                    FontSize = 16,
-                    FontWeight = FontWeights.Bold,
-                    HorizontalAlignment = HorizontalAlignment.Center,
-                    Margin = new Thickness(0, 0, 0, 2)
-                });
-                cell.Children.Add(box);
-                PNL_Modes.Children.Add(cell);
-            }
+            BuildBoxes(PNL_Modes, AlertModes, _main == null ? null : _main.GetClusterAlertModes(), SaveModes);
         }
 
         // The band boxes: the cluster window's own bands in its order, two rows of seven so each
-        // stands under a mode box. A tick is saved the moment it is made.
+        // stands under a mode box.
         private void BuildBandBoxes()
         {
-            var ticked = _main != null ? _main.GetClusterAlertBands()
-                                       : new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            string[] bands = MainWindow.ClusterBandOptions;
-            PNL_Bands.Columns = (bands.Length + 1) / 2;
-            for (int i = 0; i < bands.Length; i++)
+            PNL_Bands.Columns = (MainWindow.ClusterBandOptions.Length + 1) / 2;
+            BuildBoxes(PNL_Bands, MainWindow.ClusterBandOptions, _main == null ? null : _main.GetClusterAlertBands(), SaveBands);
+        }
+
+        // THE NAME STANDS BESIDE ITS BOX, not above it (user, 2026-12-13): the two sections took too
+        // much of the window's height. The name is part of the box, so clicking it ticks too.
+        private static void BuildBoxes(Panel panel, IEnumerable<string> names, HashSet<string> ticked, Action save)
+        {
+            foreach (string name in names)
             {
-                string band = bands[i];
                 var box = new CheckBox
                 {
-                    HorizontalAlignment = HorizontalAlignment.Center,
-                    IsChecked = ticked.Contains(band),
-                    Tag = band
-                };
-                box.Checked += (a, b) => SaveBands();
-                box.Unchecked += (a, b) => SaveBands();
-
-                // The second row stands a little clear of the boxes above it.
-                var cell = new StackPanel
-                {
-                    HorizontalAlignment = HorizontalAlignment.Center,
-                    Margin = new Thickness(0, i >= PNL_Bands.Columns ? 8 : 0, 0, 0)
-                };
-                cell.Children.Add(new TextBlock
-                {
-                    Text = band,
+                    Content = name,
                     FontSize = 16,
                     FontWeight = FontWeights.Bold,
-                    HorizontalAlignment = HorizontalAlignment.Center,
-                    Margin = new Thickness(0, 0, 0, 2)
-                });
-                cell.Children.Add(box);
-                PNL_Bands.Children.Add(cell);
+                    VerticalContentAlignment = VerticalAlignment.Center,
+                    HorizontalAlignment = HorizontalAlignment.Left,
+                    Margin = new Thickness(0, 1, 0, 1),
+                    IsChecked = ticked != null && ticked.Contains(name),
+                    Tag = name
+                };
+                box.Checked += (a, b) => save();
+                box.Unchecked += (a, b) => save();
+                panel.Children.Add(box);
             }
         }
 
+        private static List<string> TickedIn(Panel panel)
+            => panel.Children.OfType<CheckBox>().Where(c => c.IsChecked == true).Select(c => (string)c.Tag).ToList();
+
         private void SaveBands()
         {
-            if (_main == null) return;
-            var bands = PNL_Bands.Children.OfType<StackPanel>()
-                .SelectMany(p => p.Children.OfType<CheckBox>())
-                .Where(c => c.IsChecked == true)
-                .Select(c => (string)c.Tag);
-            _main.SetClusterAlertBands(bands);
+            if (_main != null) _main.SetClusterAlertBands(TickedIn(PNL_Bands));
         }
 
         // Saved the moment it is clicked, like the mode boxes beside it.
@@ -585,12 +571,7 @@ namespace HolyLogger
 
         private void SaveModes()
         {
-            if (_main == null) return;
-            var modes = PNL_Modes.Children.OfType<StackPanel>()
-                .SelectMany(p => p.Children.OfType<CheckBox>())
-                .Where(c => c.IsChecked == true)
-                .Select(c => (string)c.Tag);
-            _main.SetClusterAlertModes(modes);
+            if (_main != null) _main.SetClusterAlertModes(TickedIn(PNL_Modes));
         }
 
         // Blank lines are dropped and a callsign typed twice is kept once, so the list the cluster
@@ -746,58 +727,19 @@ namespace HolyLogger
 
         // ── window position / size persistence ────────────────────────────
 
-        private void RestoreBounds_()
+        // WHERE HE CLOSED IT IS WHERE IT OPENS (user, 2026-12-13). Kept by WindowBounds, like every
+        // other window. The window used to save its place itself, and only when it was closed by hand:
+        // left open as the program closed, the place it had been moved to was lost. The place saved the
+        // old way is taken over once; the height is not, since the window needs less of it now.
+        private void RememberPlace()
         {
+            const string key = "ClusterAlerts";
             var s = Properties.Settings.Default;
-            if (s.ClusterAlertsWindowWidth >= MinWidth) Width = s.ClusterAlertsWindowWidth;
-            if (s.ClusterAlertsWindowHeight >= MinHeight) Height = s.ClusterAlertsWindowHeight;
-
-            if (IsPositionOnScreen(s.ClusterAlertsWindowLeft, s.ClusterAlertsWindowTop))
-            {
-                Left = s.ClusterAlertsWindowLeft;
-                Top = s.ClusterAlertsWindowTop;
-            }
-            else
-            {
-                WindowStartupLocation = WindowStartupLocation.CenterOwner;
-            }
-        }
-
-        private void SaveBounds_()
-        {
-            try
-            {
-                var b = WindowState == WindowState.Normal
-                    ? new Rect(Left, Top, Width, Height)
-                    : RestoreBounds;
-                var s = Properties.Settings.Default;
-                if (!double.IsNaN(b.Left) && !double.IsInfinity(b.Left) &&
-                    !double.IsNaN(b.Top) && !double.IsInfinity(b.Top))
-                {
-                    s.ClusterAlertsWindowLeft = b.Left;
-                    s.ClusterAlertsWindowTop = b.Top;
-                }
-                if (b.Width > 0) s.ClusterAlertsWindowWidth = b.Width;
-                if (b.Height > 0) s.ClusterAlertsWindowHeight = b.Height;
-                s.Save();
-            }
-            catch (Exception swallowed) { Log.Swallow(swallowed); }
-        }
-
-        // A saved spot on a monitor that's since been removed must not strand the window off-screen.
-        private static bool IsPositionOnScreen(double left, double top)
-        {
-            if (double.IsNaN(left) || double.IsNaN(top) ||
-                double.IsInfinity(left) || double.IsInfinity(top))
-                return false;
-
-            double vsLeft = SystemParameters.VirtualScreenLeft;
-            double vsTop = SystemParameters.VirtualScreenTop;
-            double vsRight = vsLeft + SystemParameters.VirtualScreenWidth;
-            double vsBottom = vsTop + SystemParameters.VirtualScreenHeight;
-
-            return left >= vsLeft - 10 && top >= vsTop - 10 &&
-                   left <= vsRight - 100 && top <= vsBottom - 60;
+            if (!WindowBounds.HasSaved(key) && s.ClusterAlertsWindowWidth > 0
+                && !double.IsNaN(s.ClusterAlertsWindowLeft) && !double.IsNaN(s.ClusterAlertsWindowTop))
+                WindowBounds.SaveRect(key, new Rect(s.ClusterAlertsWindowLeft, s.ClusterAlertsWindowTop,
+                                                    Math.Max(s.ClusterAlertsWindowWidth, MinWidth), Height));
+            WindowBounds.Attach(this, key);
         }
     }
 

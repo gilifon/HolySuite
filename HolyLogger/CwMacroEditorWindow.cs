@@ -63,6 +63,7 @@ namespace HolyLogger
 
         // THE SETUP WIZARD'S TOUR of this window (MainWindow, the Macro Buttons step) lights these.
         internal FrameworkElement WizFolders, WizKeyerTable, WizMsgTable, WizShortcuts, WizQrl, WizSave;
+        internal FrameworkElement WizShortNumbers => _shortNumbers;
 
         internal CwMacroEditorWindow(Window owner, Func<int, string> getMsgText, Action<int, string> setMsgText)
         {

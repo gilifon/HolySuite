@@ -217,12 +217,12 @@ Everything the profile brought stays as it is: all the settings, the eQSL accoun
 
 In SSB, two buttons sit in one frame above the four Msg buttons. **Record QSO** records what you hear from the radio. **PLAY** sends a recording on the air, or plays it to you on the computer's speakers.
 
-## When the buttons show
+## When the buttons work
 
-- Both buttons show only in SSB.
-- **Record QSO** shows only when HolyLogger knows where the radio's sound comes in. Open **Options > General**, and in the **Input Device** box choose the radio's device under **Listen to:**. The device must also be plugged in. With **System default** the button stays hidden, because that is usually the computer's own microphone.
-- **PLAY** shows only when the sound card that goes to the radio is chosen in **Tools > Audio Messages** and is plugged in.
-- The buttons come and go by themselves when you plug the cable in or pull it out.
+- Both buttons show in SSB. A button is gray when HolyLogger cannot find the sound device it needs. Point at it to see what is missing.
+- **Record QSO** works when HolyLogger knows where the radio's sound comes in. Open **Options > General**, and in the **Input Device** box choose the radio's device under **Listen to:**. The device must also be plugged in. With **System default** the button stays gray, because that is usually the computer's own microphone.
+- **PLAY** works when the sound card that goes to the radio is chosen in **Tools > Audio Messages** and is plugged in.
+- The buttons turn gray and back by themselves when you pull the cable out or plug it in.
 
 An older radio with no USB works too. Bring its sound to the computer through an interface box (such as a SignaLink) or a cable into the computer's line-in, and choose that device under **Listen to:**.
 
@@ -256,6 +256,69 @@ Both MP3 and WAV files can be played, whatever is chosen under **Recordings** in
 ## The level on the air
 
 The level of the sound you transmit is set by **Level to the radio** in **Tools > Audio Messages**, the same level the Msg buttons use. Watch the radio's ALC meter while you transmit: raise the level until the ALC just moves, and keep it inside its zone. Too much drive makes your signal wide and distorted.
+
+# Cluster alerts
+
+The Cluster can tell you when a spot you are waiting for comes in. It does this with a sound and with a colour in the list of spots.
+
+## What the colours mean
+
+- **Purple frame round the row:** the spot is on your Alerts list.
+- **Green frame round the callsign:** the spot is needed for a certificate you asked to be told about.
+- **Red callsign:** a new entity. You have never worked it.
+- **Orange callsign:** you worked this entity, but it is not confirmed on LoTW.
+
+Two more marks are only information, and do not ring by themselves:
+
+- **Yellow frame round the callsign:** a DXpedition.
+- **Small red star after the callsign:** you worked this station before, but not on this band or not in this mode.
+
+## Why is this spot an alert?
+
+Point at the entity name of the spot. A small box gives the reason, for example "State Alert: Texas is on your Alerts list." If there is more than one reason, you see them all. This works for the purple and the green frames.
+
+## The Alerts list
+
+Click the red bell in the Cluster window. The number on the bell is how many alerts you have. The **?** button in the Alerts window explains it in short.
+
+![The Alerts window](cluster-alerts.png)
+
+- **A callsign:** type it on the empty line at the bottom of the table. 4Z5SL also finds 4Z5SL/M and 4Z5SL/P. You can also right-click a spot and choose **Copy to Alert**.
+- **An entity:** in **Alert on Entity**, type the entity number or its name, and press Enter or click it in the list. 336 finds Israel.
+- **A USA state:** in **Alert on USA State**, type the two letters or the name, and press Enter or click it in the list. TX finds Texas.
+- **DXpeditions:** tick **Alert on DXpedition spot**.
+- **Modes and bands:** tick a mode or a band, and every spot in it is an alert.
+
+Each callsign, entity and state has its own **Mode**. Leave it on **Any**, or choose one mode to be told about that mode only.
+
+To take a line off the list, click it so that it turns blue, and press **Remove**.
+
+A spot on the Alerts list goes to the top of the spots. If it is on a band or a mode you are not showing, it is pinned above the table. In Live Scale the spots stay in the order of their frequency.
+
+## USA states
+
+A spot does not say which state the station is in. HolyLogger takes it from the station's QRZ page.
+
+- You need a QRZ subscription, and your QRZ login in HolyLogger. Alaska and Hawaii work without it.
+- The alert can come a moment after the spot, when QRZ answers.
+- A callsign with a / such as K5AAA/P gives no state alert, because the station may be away from home.
+- A station in Washington DC counts as Maryland.
+
+## Certificates
+
+In Log Statistics, open a certificate and click **Alert me in the cluster**. From then on, a spot you still need for that certificate gets a green frame. The certificate also shows in green on the Alerts list. Remove it there to stop its alerts.
+
+## The sounds
+
+Click the gear in the Cluster window. Under **Sound alerts** you can turn each sound on or off, choose it and test it:
+
+- **New-entity spot:** for the red callsigns, and for the green frames.
+- **Alerts list spot:** for the purple frames.
+- **Unconfirmed spot:** for the orange callsigns.
+
+The sounds play only while the Cluster window is open. The Alerts list rings for every band and mode. The other sounds ring only for the bands and modes you show in the Cluster.
+
+If several alerts come together, you hear one sound. The Alerts list comes first.
 
 # Screen size
 
