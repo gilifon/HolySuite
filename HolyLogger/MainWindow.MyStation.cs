@@ -945,16 +945,19 @@ namespace HolyLogger
                             + "Play lets you hear it first.\nRename Button gives the button your own name.",
                             am.WizRows),
                         new WizardSpotlight.Part("Playing: the speakers you hear it on, the sound card to the radio and its level, "
-                            + "and how the transmitter goes on - CAT, a COM port, or the radio's VOX.",
+                            + "and how the transmitter goes on - CAT, a COM port, or the radio's VOX.\n"
+                            + "PLAY stays gray until the sound card to the radio is chosen here.",
                             am.WizOuts),
                     };
                 });
                 // RECORD QSO AND PLAY (his request, 2026-12-13). They are on the screen only in SSB; otherwise the
                 // Msg buttons they stand above are lit instead, so the tour does not pass over them without a
-                // word. A grey one says why, as its tooltip does.
+                // word. A grey one says why, as its tooltip does; the others say what a click does when it is grey.
                 bool shown = QsoAudioBar.IsVisible;
                 Func<Button, string, string> state = (b, why) =>
-                    !shown ? "\nIt shows above these buttons in SSB." : b.IsEnabled ? "" : "\n" + why;
+                    shown && IsQsoGrey(b) ? "\n" + why
+                    : (shown ? "" : "\nIt shows above these buttons in SSB.")
+                      + "\nIf it is gray, click on it: the setting it needs opens, in a red frame.";
                 parts.Add(new WizardSpotlight.Part(() => "Record QSO: records what you hear from the radio.\n"
                     + "Press it again to stop, then choose where to save it." + state(Btn_QsoRecord, QsoRecordGrey),
                     shown ? (FrameworkElement)Btn_QsoRecord : PlayCommandsBorder));
@@ -2692,7 +2695,8 @@ namespace HolyLogger
                                     + "On band switch: leave the text, show a bar with the band, or clear the text.",
                                     g.CwDecoderBox),
                                 new WizardSpotlight.Part("Input Device: choose the device the radio's audio comes in on, "
-                                    + "usually the radio's own USB codec.\nThe buttons help set the level and the radio.",
+                                    + "usually the radio's own USB codec.\nRecord QSO needs it too: with System default it stays gray."
+                                    + "\nThe buttons help set the level and the radio.",
                                     MainWindow.GroupBoxOf(g.CB_CwDecodeDevice)),
                                 new WizardSpotlight.Part("UDP Ports Manager: receive information from other software, "
                                     + "and send yours out to it.",

@@ -136,6 +136,7 @@ namespace HolyLogger
 
         // THE SETUP WIZARD'S TOUR of this window (MainWindow, the Macro Buttons step) lights these.
         internal FrameworkElement WizMic, WizRows, WizOuts;
+        Border _radioCardFrame;
         internal FrameworkElement[] WizSource => new FrameworkElement[] { _rbPc, _rbRadio };
 
         internal AudioMessageManagerWindow(Func<int, string> buttonName, Action<int> rename, Func<string> radioMemoryNote)
@@ -284,6 +285,11 @@ namespace HolyLogger
             AddRow(outs, 0, Label("Speakers (for Play)"), _cbSpeakers, new TextBlock());
             _cbRadio = new ComboBox { Width = 300, Height = 30, VerticalContentAlignment = VerticalAlignment.Center };
             AddRow(outs, 1, Label("Sound card to the radio"), _cbRadio, new TextBlock());
+            // Round the line, over both cells, and unseen until PointAtRadioCard paints it red.
+            _radioCardFrame = new Border { BorderThickness = new Thickness(3), BorderBrush = Brushes.Transparent,
+                                           IsHitTestVisible = false, Margin = new Thickness(-7, -1, -7, -1) };
+            Grid.SetColumnSpan(_radioCardFrame, 2);
+            Put(outs, _radioCardFrame, 1, 0);
             _radioLevel = new Slider { Minimum = 0, Maximum = 100, Width = 260, VerticalAlignment = VerticalAlignment.Center, IsSnapToTickEnabled = true, TickFrequency = 1 };
             _radioLevelText = new TextBlock { Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
             AddRow(outs, 2, Label("Level to the radio"), _radioLevel, _radioLevelText);
@@ -395,6 +401,20 @@ namespace HolyLogger
             if (n < 1 || n > AudioMessages.Count) return;
             try { _record[n].Focus(); } catch (Exception swallowed) { Log.Swallow(swallowed); }
         }
+
+        /// <summary>The grey PLAY button lands here (his request, 2026-12-13): the sound card to the radio, in red.</summary>
+        internal void PointAtRadioCard()
+        {
+            try
+            {
+                OptionsUserControls.GeneralSettingsControl.BlinkRed(_radioCardFrame);
+                _cbRadio.BringIntoView();
+                _cbRadio.Focus();
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+        }
+
+        internal FrameworkElement RadioCardLine { get { return _radioCardFrame; } }
 
         // ── BUILDING BLOCKS ─────────────────────────────────────────────────────────────────────────
 

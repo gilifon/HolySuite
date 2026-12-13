@@ -219,7 +219,7 @@ In SSB, two buttons sit in one frame above the four Msg buttons. **Record QSO** 
 
 ## When the buttons work
 
-- Both buttons show in SSB. A button is gray when HolyLogger cannot find the sound device it needs. Point at it to see what is missing.
+- Both buttons show in SSB. A button is gray when HolyLogger cannot find the sound device it needs. Point at it to see what is missing, and click on it to open the setting it needs, marked with a red frame.
 - **Record QSO** works when HolyLogger knows where the radio's sound comes in. Open **Options > General**, and in the **Input Device** box choose the radio's device under **Listen to:**. The device must also be plugged in. With **System default** the button stays gray, because that is usually the computer's own microphone.
 - **PLAY** works when the sound card that goes to the radio is chosen in **Tools > Audio Messages** and is plugged in.
 - The buttons turn gray and back by themselves when you pull the cable out or plug it in.

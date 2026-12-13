@@ -164,17 +164,56 @@ namespace HolyLogger.OptionsUserControls
         internal void ShowCwDecoderBox() { LightBox(CwDecoderBox, Color.FromRgb(0xD3, 0x2F, 0x2F)); }
         internal void ShowRttyBox() { LightBox(RttySendingBox, Color.FromRgb(0xFF, 0xD0, 0x00)); }
 
+        // The grey Record QSO button lands here (his request, 2026-12-13): only the line to set is framed,
+        // in red, with some room round it on the page.
+        internal void ShowListenTo()
+        {
+            try
+            {
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    ClearLights();
+                    ListenToFrame.BringIntoView(new Rect(0, -60, ListenToFrame.ActualWidth, ListenToFrame.ActualHeight + 160));
+                    BlinkRed(ListenToFrame);
+                }), System.Windows.Threading.DispatcherPriority.Input);
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+        }
+
+        // The red frame blinks for 2 seconds, to catch the eye, and then stays on (his request, 2026-12-13).
+        // Used by the Audio Messages window too, so both blink alike. Only the brush changes: nothing moves.
+        internal static void BlinkRed(Border frame)
+        {
+            var red = new SolidColorBrush(Color.FromRgb(0xD3, 0x2F, 0x2F));
+            frame.BorderBrush = red;
+            var blink = new System.Windows.Media.Animation.DoubleAnimationUsingKeyFrames
+            {
+                Duration = TimeSpan.FromMilliseconds(500),
+                RepeatBehavior = new System.Windows.Media.Animation.RepeatBehavior(4),
+                FillBehavior = System.Windows.Media.Animation.FillBehavior.Stop   // ends lit
+            };
+            blink.KeyFrames.Add(new System.Windows.Media.Animation.DiscreteDoubleKeyFrame(1, TimeSpan.Zero));
+            blink.KeyFrames.Add(new System.Windows.Media.Animation.DiscreteDoubleKeyFrame(0, TimeSpan.FromMilliseconds(250)));
+            red.BeginAnimation(Brush.OpacityProperty, blink);
+        }
+
+        void ClearLights()
+        {
+            foreach (var other in new[] { CwDecoderBox, RttySendingBox })
+            {
+                other.ClearValue(Control.BorderBrushProperty);
+                other.ClearValue(Control.BorderThicknessProperty);
+            }
+            ListenToFrame.BorderBrush = Brushes.Transparent;
+        }
+
         void LightBox(GroupBox box, Color colour)
         {
             try
             {
                 Dispatcher.BeginInvoke(new Action(() =>
                 {
-                    foreach (var other in new[] { CwDecoderBox, RttySendingBox })
-                    {
-                        other.ClearValue(Control.BorderBrushProperty);
-                        other.ClearValue(Control.BorderThicknessProperty);
-                    }
+                    ClearLights();
                     box.BringIntoView();
                     box.BorderBrush = new SolidColorBrush(colour);
                     box.BorderThickness = new Thickness(3);

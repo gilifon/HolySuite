@@ -178,7 +178,11 @@
              device to listen to before it opens - which means the answer has to live in Options. -->
         <GroupBox Header="Input Device" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="0,12,0,0" Width="580" FontSize="16">
             <StackPanel Margin="4,4,4,4">
-                <StackPanel Orientation="Horizontal" Margin="0,2,0,2">
+                <!-- Its frame is there all the time, unseen; a click on the grey Record QSO button paints it
+                     red (ShowListenTo), so it takes no room when it appears. -->
+                <Border x:Name="ListenToFrame" HorizontalAlignment="Left" BorderThickness="3" BorderBrush="Transparent"
+                        Padding="3,2,3,2" Margin="-6,-3,0,-3">
+                <StackPanel Orientation="Horizontal">
                     <!-- Only as wide as the words. It was 150, borrowed from the audio-alerts row in
                          the box below, which leaves a hand's width of nothing between the label and
                          the list - and the two are in different frames, so nothing was gained by
@@ -215,6 +219,7 @@
                             ToolTip="Look for devices again - use it after switching the radio on"
                             Click="BTN_RefreshCwDecodeDevices_Click"/>
                 </StackPanel>
+                </Border>
                 <!-- THE LEVEL, LIVE (his request, 2026-11-15): a friend's IC-7300 gave the decoder nothing because
                      Windows had the device's recording level far down, and the decode window's small lamp said
                      so in grey that neither of them noticed. So while this page is open the chosen device is

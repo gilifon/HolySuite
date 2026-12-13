@@ -70,7 +70,8 @@ namespace HolyLogger
         // Shown in SSB only - and also while it is recording or playing, so it can always be stopped.
         // BOTH BUTTONS ALWAYS, GREY WITHOUT THEIR DEVICE (his request, 2026-12-13; until then a button with
         // no device was hidden, and nobody knew it existed). Record QSO works when the radio's sound card is
-        // there, PLAY when the card to the radio is; a grey button's tooltip says what is missing.
+        // there, PLAY when the card to the radio is; a grey button's tooltip says what is missing, and a
+        // click on it opens that setting (ShowQsoRecordSetting, ShowQsoPlaySetting).
         void PaintQsoAudioBar()
         {
             if (QsoAudioBar == null) return;
@@ -83,8 +84,8 @@ namespace HolyLogger
                 bool canPlay = _radioSoundOutPresent || playing;
 
                 QsoAudioBar.Visibility = ssb || recording || playing ? Visibility.Visible : Visibility.Collapsed;
-                Btn_QsoRecord.IsEnabled = canRecord;
-                Btn_QsoPlay.IsEnabled = canPlay;
+                Btn_QsoRecord.Tag = canRecord ? null : QsoGreyTag;
+                Btn_QsoPlay.Tag = canPlay ? null : QsoGreyTag;
 
                 if (recording)
                 {
@@ -113,8 +114,65 @@ namespace HolyLogger
         }
 
         // Why a button is grey: its tooltip, and the Setup Wizard's bubble.
-        const string QsoRecordGrey = "Gray: the radio's sound was not found.\nChoose its device in Options > General > Input Device, and check it is plugged in.";
-        const string QsoPlayGrey = "Gray: the sound card to the radio was not found.\nChoose it in Tools > Audio Messages, and check it is plugged in.";
+        const string QsoRecordGrey = "Gray: the radio's sound was not found. Check that its cable is plugged in.\nClick on Record QSO to choose its device.";
+        const string QsoPlayGrey = "Gray: the sound card to the radio was not found. Check that its cable is plugged in.\nClick on PLAY to choose it.";
+
+        // The button's Tag while it is grey: MainWindow.xaml paints it grey by this.
+        const string QsoGreyTag = "Grey";
+        static bool IsQsoGrey(Button b) { return (b.Tag as string) == QsoGreyTag; }
+
+        // A CLICK ON A GREY BUTTON OPENS WHAT IS MISSING (his request, 2026-12-13), with a red frame round the
+        // line to set, as the decoders' gears do. Clicked during the Setup Wizard's tour, the line gets the
+        // wizard's bubble too; after OK the window closes again and the tour goes on.
+        void ShowQsoRecordSetting()
+        {
+            try
+            {
+                bool inTour = WizardSpotlight.Running;
+                OptionsMenuItemMenuItem_Click(null, null);
+                if (options == null) return;
+                var win = options;
+                win.GeneralItem.IsSelected = true;
+                win.Activate();
+                var g = win.GeneralSettingsControlControlInstance;
+                if (g == null) return;
+                g.ShowListenTo();
+                if (inTour) LightQsoSetting(win, "Listen to: choose the device the radio's sound comes in on, "
+                    + "usually the radio's own USB codec.\nWith System default, Record QSO stays gray.",
+                    () => g.ListenToFrame, true);
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+        }
+
+        void ShowQsoPlaySetting()
+        {
+            try
+            {
+                bool inTour = WizardSpotlight.Running, closeAfter = _audioMessagesWindow == null;
+                OpenAudioMessagesWindow(0);
+                var win = _audioMessagesWindow;
+                if (win == null) return;
+                win.PointAtRadioCard();
+                if (inTour) LightQsoSetting(win, "Sound card to the radio: choose the radio's own sound device, "
+                    + "usually its USB codec.\nUntil it is chosen, PLAY stays gray.",
+                    () => win.RadioCardLine, closeAfter);
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+        }
+
+        // After the window has been laid out, or the box has no place on the screen yet.
+        static void LightQsoSetting(Window win, string say, Func<FrameworkElement> box, bool closeAfter)
+        {
+            win.Dispatcher.BeginInvoke(new Action(() =>
+            {
+                try
+                {
+                    WizardSpotlight.ShowAside(win, new WizardSpotlight.Part(say, box()),
+                        () => { if (closeAfter) { try { win.Close(); } catch (Exception swallowed) { Log.Swallow(swallowed); } } });
+                }
+                catch (Exception swallowed) { Log.Swallow(swallowed); }
+            }), DispatcherPriority.Loaded);
+        }
 
         // "REC ■" / "PLAY ■": the word that stays, then the black square - the stop sign.
         static StackPanel WordAndSquare(string word)
@@ -162,6 +220,7 @@ namespace HolyLogger
         private void QsoRecord_Click(object sender, RoutedEventArgs e)
         {
             if (_qsoRec != null) StopQsoRecording(null);
+            else if (IsQsoGrey(Btn_QsoRecord)) ShowQsoRecordSetting();
             else StartQsoRecording();
         }
 
@@ -349,6 +408,7 @@ namespace HolyLogger
             if (_pcMsgNumber == QsoPlayNumber) { StopPcMessage(); return; }
             if (_qsoListenPlayer != null) { StopQsoListen(); return; }
             if (_qsoReading) return;
+            if (IsQsoGrey(Btn_QsoPlay)) { ShowQsoPlaySetting(); return; }
 
             // No default button: a stray Enter must not put anything on the air.
             int choice = QsoAudioChoiceWindow.Ask(this, "Play Recording", "QsoPlayChoice", 0,
