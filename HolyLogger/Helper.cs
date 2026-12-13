@@ -184,19 +184,29 @@ namespace HolyLogger
             // proxy for a request is worked out on whichever thread STARTS it, so with "automatically
             // detect proxy settings" switched on - the Windows default - the window was paying that
             // price once a minute, all day. Nobody waits for the answer: it is a heartbeat.
-            Task.Run(() =>
+            Task.Run(() => SendHeartbeatAsync(HeartbeatHttpClient, url));
+        }
+
+        // A TIME LIMIT ON THE HEARTBEAT. It was a WebRequest started with GetResponseAsync, which has
+        // no time limit at all. Windows allows two connections to one server, so when IARC accepted
+        // the connection and never answered, two heartbeats held both for good and every later one
+        // waited behind them: the operator stayed off the "On the air" page until HolyLogger was
+        // restarted, even after IARC was back (2026-12-13). Given up after 20 seconds, the connection
+        // is free again before the next minute's heartbeat.
+        internal static readonly HttpClient HeartbeatHttpClient = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
+
+        internal static async Task<bool> SendHeartbeatAsync(HttpClient client, string url)
+        {
+            try
             {
-                try
-                {
-                    WebRequest request = WebRequest.Create(url);
-                    request.GetResponseAsync().ContinueWith(t =>
-                    {
-                        if (t.Status == TaskStatus.RanToCompletion)
-                            t.Result?.Dispose();
-                    });
-                }
-                catch (Exception swallowed) { Log.Swallow(swallowed); }
-            });
+                using (var response = await client.GetAsync(url).ConfigureAwait(false))
+                    return response.IsSuccessStatusCode;
+            }
+            catch (Exception swallowed)
+            {
+                Log.Swallow(swallowed);
+                return false;
+            }
         }
 
         // "Is there really internet out there", answered in three seconds or not at all.
