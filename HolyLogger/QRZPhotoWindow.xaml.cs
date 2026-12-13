@@ -1,10 +1,8 @@
 
 using System;
-using System.IO;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media.Imaging;
-using System.Net;
 
 namespace HolyLogger
 {
@@ -28,63 +26,39 @@ namespace HolyLogger
         public void SetPhoto(BitmapImage photo)
         {
             PhotoImage.Source = photo;
-            StatusText.Visibility = Visibility.Collapsed;
         }
 
-        // Tracks the most recent requested URL so a slow download can't overwrite a newer photo.
-        private string _pendingPhotoUrl;
-
-        public async void SetPhoto(string imageUrl)
+        // SEEN ONLY WITH THE PHOTO IN IT. Windows shows a new window white for a moment, until WPF has drawn
+        // into it. So it is opened cloaked - Windows does not show it, but it is laid out and painted - and
+        // the cloak comes off after the first painting (the map window does the same, MainWindow.Map.cs).
+        // Whatever happens, it comes off after a second.
+        public void ShowWhenPainted()
         {
-            StatusText.Visibility = Visibility.Collapsed;
+            try { new System.Windows.Interop.WindowInteropHelper(this).EnsureHandle(); Cloak(true); }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
 
-            if (string.IsNullOrWhiteSpace(imageUrl))
-            {
-                _pendingPhotoUrl = null;
-                StatusText.Text = "QRZ photo not available";
-                StatusText.Visibility = Visibility.Visible;
-                PhotoImage.Source = null;
-                return;
-            }
+            ContentRendered += (s, e) => UncloakIn(16);   // one frame later, so the painting is on the screen
+            UncloakIn(1000);
+            Show();
+        }
 
-            string normalized = imageUrl.Trim();
-            if (normalized.StartsWith("//"))
-            {
-                normalized = "https:" + normalized;
-            }
-            _pendingPhotoUrl = normalized;
+        private void UncloakIn(int ms)
+        {
+            var timer = new System.Windows.Threading.DispatcherTimer(System.Windows.Threading.DispatcherPriority.Send)
+            { Interval = TimeSpan.FromMilliseconds(ms) };
+            timer.Tick += (s, e) => { timer.Stop(); Cloak(false); };
+            timer.Start();
+        }
 
-            try
-            {
-                // Download off the UI thread so typing in the callsign box never freezes.
-                byte[] data = await Helper.DownloadImageBytesAsync(normalized);
+        [System.Runtime.InteropServices.DllImport("dwmapi.dll")]
+        private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
 
-                // A newer callsign was looked up while this was downloading - discard the stale result.
-                if (_pendingPhotoUrl != normalized) return;
-
-                if (data == null || data.Length == 0)
-                {
-                    StatusText.Text = "QRZ photo could not be loaded";
-                    StatusText.Visibility = Visibility.Visible;
-                    PhotoImage.Source = null;
-                    return;
-                }
-
-                var bitmap = new BitmapImage();
-                bitmap.BeginInit();
-                bitmap.CacheOption = BitmapCacheOption.OnLoad;
-                bitmap.StreamSource = new MemoryStream(data);
-                bitmap.EndInit();
-                bitmap.Freeze();
-                PhotoImage.Source = bitmap;
-            }
-            catch (Exception)
-            {
-                if (_pendingPhotoUrl != normalized) return;
-                StatusText.Text = "QRZ photo could not be loaded";
-                StatusText.Visibility = Visibility.Visible;
-                PhotoImage.Source = null;
-            }
+        private void Cloak(bool on)
+        {
+            IntPtr hwnd = new System.Windows.Interop.WindowInteropHelper(this).Handle;
+            if (hwnd == IntPtr.Zero) return;      // closed meanwhile
+            int value = on ? 1 : 0;
+            DwmSetWindowAttribute(hwnd, 13 /* DWMWA_CLOAK */, ref value, sizeof(int));
         }
 
         private void Window_Loaded(object sender, RoutedEventArgs e)

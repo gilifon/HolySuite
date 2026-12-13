@@ -207,6 +207,7 @@ namespace HolyLogger
             SetClusterRowMapHighlight(null);
 
             callsignLookupRevision++;
+            _sinceCallsignTyped.Restart();
             PutOffWaitingHomeMap();
             string dxCallText = (TB_DXCallsign.Text ?? string.Empty).Trim();
 
@@ -314,6 +315,9 @@ namespace HolyLogger
                 RestartCallsignLookupDebounce();
             }
         }
+
+        // The time since the DX Callsign box last changed, for the QRZ photo line in the log.
+        private readonly System.Diagnostics.Stopwatch _sinceCallsignTyped = new System.Diagnostics.Stopwatch();
 
         private void RestartCallsignLookupDebounce()
         {
@@ -428,6 +432,24 @@ namespace HolyLogger
                                && Properties.Settings.Default.DisplayLastQSOinGrid;
             // Snapshot so background thread never touches ObservableCollection directly.
             var qsosSnapshot = Qsos.ToList();
+
+            // QRZ IS ASKED FIRST, and answers while the work below goes on. It needs about half a second to
+            // answer, and it used to be asked only after the log table and the map had been drawn, which put
+            // another 0.2-0.3 s on every name and photo (measured 2026-12-13). Here, after the country block
+            // above, so that QRZ's locator and zones still come last and win.
+            //
+            // AND ITS ANSWER DOES NOT STAND IN LINE. This method runs from a Background-priority timer, and
+            // WPF gives what follows an await the priority it was started with - so QRZ's answer waited
+            // behind all the drawing and every other timer: 0.4 s and 1.1 s measured, as long as QRZ itself.
+            // Started under a Normal-priority context, it is taken up as soon as the window's thread is free.
+            if (capturedState == State.New)
+            {
+                var contextBefore = System.Threading.SynchronizationContext.Current;
+                System.Threading.SynchronizationContext.SetSynchronizationContext(
+                    new DispatcherSynchronizationContext(Dispatcher, DispatcherPriority.Normal));
+                try { GetQrzData(); }
+                finally { System.Threading.SynchronizationContext.SetSynchronizationContext(contextBefore); }
+            }
 
             // Run all LINQ over 11k QSOs on a thread-pool thread so the UI thread
             // stays free for keystrokes while the queries execute.
@@ -548,8 +570,6 @@ namespace HolyLogger
                     }
 
                     SetAzimuth();
-                    if (capturedState == State.New)
-                        GetQrzData();
 
                 }), DispatcherPriority.Background);
             });

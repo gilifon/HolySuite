@@ -384,14 +384,57 @@ namespace HolyLogger
             catch (System.Exception swallowed) { Log.Swallow(swallowed); }
         }
 
-        private void ShowQrzPhotoWindow(string imageUrl)
+        // THE WINDOW OPENS ONLY WHEN ITS PHOTO IS IN MEMORY (his wish, 2026-12-13). It used to open white and
+        // wait there for the download, which made the photo feel slow. Downloaded and decoded first, off the
+        // window's thread; a window that is open already keeps its picture until the new one is ready.
+        private async void ShowQrzPhotoWindow(string imageUrl)
         {
-            if (string.IsNullOrWhiteSpace(imageUrl))
+            try
             {
-                ClearQrzPhoto();
-                return;
-            }
+                if (string.IsNullOrWhiteSpace(imageUrl))
+                {
+                    ClearQrzPhoto();
+                    return;
+                }
 
+                BitmapImage photo = await Task.Run(() => LoadQrzPhotoAsync(imageUrl));
+
+                // Meanwhile the callsign was changed or cleared, or the photo went into the picture area.
+                if (currentQrzImageUrl != imageUrl || QrzPhotoFitsInBox || !IsVisible) return;
+
+                if (photo == null)
+                {
+                    // no photo to show: no window, and not the last station's photo either
+                    if (qrzPhotoWindow != null) qrzPhotoWindow.Close();      // its Closed handler nulls it
+                    return;
+                }
+
+                OpenQrzPhotoWindow(photo);
+                Log.Warn("QRZ photo window shown " + _sinceCallsignTyped.ElapsedMilliseconds + " ms after the last key");
+            }
+            catch (System.Exception swallowed) { Log.Swallow(swallowed); }
+        }
+
+        // The photo at full size, ready to be shown; null = it could not be downloaded or is not a picture.
+        private static async Task<BitmapImage> LoadQrzPhotoAsync(string url)
+        {
+            byte[] data = await Helper.DownloadImageBytesAsync(url).ConfigureAwait(false);
+            if (data == null || data.Length == 0) return null;
+            try
+            {
+                var bitmap = new BitmapImage();
+                bitmap.BeginInit();
+                bitmap.CacheOption = BitmapCacheOption.OnLoad;
+                bitmap.StreamSource = new MemoryStream(data);
+                bitmap.EndInit();
+                bitmap.Freeze();
+                return bitmap;
+            }
+            catch (System.Exception swallowed) { Log.Swallow(swallowed); return null; }
+        }
+
+        private void OpenQrzPhotoWindow(BitmapImage photo)
+        {
             if (qrzPhotoWindow == null)
             {
                 qrzPhotoWindow = new QRZPhotoWindow();
@@ -424,10 +467,12 @@ namespace HolyLogger
                     qrzPhotoWindow.Top = Top + Height - qrzPhotoWindow.Height;
                 }
 
-                qrzPhotoWindow.Show();
+                qrzPhotoWindow.SetPhoto(photo);
+                qrzPhotoWindow.ShowWhenPainted();
+                return;
             }
 
-            qrzPhotoWindow.SetPhoto(imageUrl);
+            qrzPhotoWindow.SetPhoto(photo);
         }
     }
 }

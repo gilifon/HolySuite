@@ -113,10 +113,18 @@ namespace HolyLogger
                     // default, and what hotel and club networks run - that resolution can take a moment,
                     // and this method runs on every callsign the operator types. The startup code dodges
                     // the same trap for the QRZ login; this is the typing path, where it matters more.
-                    var lookupTook = System.Diagnostics.Stopwatch.StartNew();
-                    var response = await Task.Run(() => _sharedHttpClient.GetAsync(baseRequest + SessionKey + ";callsign=" + bare_dxcall));
+                    string lookupUrl = baseRequest + SessionKey + ";callsign=" + bare_dxcall;
+                    long askedAt = _sinceCallsignTyped.ElapsedMilliseconds;   // these times: ms after the last key
+                    long lookupMs = 0;   // QRZ's own time, taken off the window's thread: a busy window is not counted in it
+                    var response = await Task.Run(async () =>
+                    {
+                        var lookupTook = System.Diagnostics.Stopwatch.StartNew();
+                        var answer = await _sharedHttpClient.GetAsync(lookupUrl).ConfigureAwait(false);
+                        lookupMs = lookupTook.ElapsedMilliseconds;
+                        return answer;
+                    });
                     var responseFromServer = await response.Content.ReadAsStringAsync();
-                    long lookupMs = lookupTook.ElapsedMilliseconds;
+                    long takenAt = _sinceCallsignTyped.ElapsedMilliseconds;   // the window's thread has the answer in hand
                     XDocument xDoc = XDocument.Parse(responseFromServer);
                     XNamespace ns = xDoc.Root.GetDefaultNamespace();
 
@@ -171,12 +179,6 @@ namespace HolyLogger
                             XElement qthEl = xDoc.Root.Descendants(ns + "addr2").FirstOrDefault();
                             TB_QTH.Text = qthEl != null ? qthEl.Value.Trim() : string.Empty;
 
-                            SetAzimuth();
-                            SetDXLocator(QRZGrid);
-                            //*************************************************//
-
-                            AddNewCallsignIfMissing(bare_dxcall);
-
                             // Defer the QRZ photo: only fetch it once the operator has stayed on this
                             // callsign for a short predefined time. If they keep typing/correcting,
                             // callsignLookupRevision changes and the image download is skipped entirely.
@@ -204,6 +206,8 @@ namespace HolyLogger
                                     Log.Warn("QRZ photo for " + bare_dxcall + ": "
                                              + (string.IsNullOrWhiteSpace(xmlImageUrl) ? "QRZ sent no image" : "QRZ sent an image")
                                              + " | QRZ answered in " + lookupMs + " ms"
+                                             + " | after the last key: asked at " + askedAt + ", answer taken at " + takenAt
+                                             + ", name shown at " + _sinceCallsignTyped.ElapsedMilliseconds + " ms"
                                              + " | Show Photo From QRZ=" + Properties.Settings.Default.ShowPhotoFromQRZ
                                              + " | picture area mode=" + Properties.Settings.Default.MapAreaDisplayMode
                                              + " | QRZ subscription=" + (subExp ?? "(not given)"));
@@ -215,6 +219,14 @@ namespace HolyLogger
                                     ClearQrzPhoto();
                                 }
                             }
+
+                            // AFTER the photo was asked for: drawing the map takes 0.1-0.2 s, and the photo
+                            // downloads meanwhile.
+                            SetAzimuth();
+                            SetDXLocator(QRZGrid);
+                            //*************************************************//
+
+                            AddNewCallsignIfMissing(bare_dxcall);
 
                             string key = xDoc.Root.Descendants(ns + "Key").FirstOrDefault().Value;
                             if (SessionKey != key)
