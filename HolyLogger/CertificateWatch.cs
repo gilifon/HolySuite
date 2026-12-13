@@ -126,6 +126,11 @@ namespace HolyLogger
             }
         }
 
+        // The USA state a spotted station is in, "TX", or "" while it is not known: Alaska and Hawaii by
+        // the callsign, the rest by its home on QRZ (asked for in the background; LookedUp says when it
+        // came). For the Alerts window's "Alert on USA State".
+        public static string StateOf(string callsign) => new Spot(callsign, null).State();
+
         // Does this need want this spot? (The band and mode are asked before.)
         private static bool Needs(Need n, string countryKey, int zone, Spot spot)
         {

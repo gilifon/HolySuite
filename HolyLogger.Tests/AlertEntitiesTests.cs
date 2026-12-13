@@ -30,5 +30,25 @@ namespace HolyLogger.Tests
             Check.Equal(1, AlertEntities.Rank("germ", 230, "Fed. Rep. of Germany"), "a later word");
             Check.Equal(-1, AlertEntities.Rank("ra", 336, "Israel"), "not the middle of a word");
         }
+
+        [Test] public static void States_are_kept_and_matched_like_entities()
+        {
+            var map = AlertStates.Parse("TX,ca=cw,ZZ,TX=SSB");
+            Check.Equal("TX,CA=CW", AlertStates.Format(map), "written back");
+            Check.True(AlertStates.IsAlert(map, "TX", "FT8"), "any mode");
+            Check.True(AlertStates.IsAlert(map, "CA", "CW"), "the mode asked for");
+            Check.False(AlertStates.IsAlert(map, "CA", "SSB"), "another mode");
+            Check.False(AlertStates.IsAlert(map, "NY", "CW"), "another state");
+            Check.False(AlertStates.IsAlert(map, "", "CW"), "state not known");
+            Check.Equal(50, System.Linq.Enumerable.Count(AlertStates.All()), "all the states");
+        }
+
+        [Test] public static void Typing_finds_the_state()
+        {
+            Check.Equal(0, AlertStates.Rank("tx", "TX", "Texas"), "two letters");
+            Check.Equal(1, AlertStates.Rank("tex", "TX", "Texas"), "name");
+            Check.Equal(2, AlertStates.Rank("caro", "NC", "North Carolina"), "a later word");
+            Check.Equal(-1, AlertStates.Rank("tx", "CA", "California"), "not this one");
+        }
     }
 }

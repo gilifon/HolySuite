@@ -80,12 +80,15 @@ namespace HolyLogger
             public string Country { get; set; }
             // The ARRL entity number, 0 when the callsign belongs to no entity.
             public int DxccCode { get; set; }
-            // "Entity Alert: ..." when this spot's entity is on the Alerts list, else null. Shown when
-            // the entity name is pointed at (user, 2026-12-13).
+            // WHY THIS SPOT IS AN ALERT (user, 2026-12-13): one line per reason, as ClusterAlertReason
+            // words them, and the certificates that need it. Null when it is no alert. Shown when the
+            // entity name is pointed at.
             private string _entityAlertTip;
             public string EntityAlertTip
             {
-                get => _entityAlertTip;
+                get => _neededFor == null ? _entityAlertTip
+                     : _entityAlertTip == null ? NeededForTip
+                     : _entityAlertTip + Environment.NewLine + NeededForTip;
                 set
                 {
                     if (_entityAlertTip == value) return;
@@ -255,6 +258,7 @@ namespace HolyLogger
                     _neededFor = value;
                     PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(NeededFor)));
                     PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(NeededForTip)));
+                    PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(EntityAlertTip)));
                     PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(DxpeditionBrush)));
                     PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(DxpeditionThickness)));
                 }

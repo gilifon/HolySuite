@@ -43,6 +43,7 @@ namespace HolyLogger
             finally { _loading = false; }
 
             GRD_Calls.ItemsSource = _calls;
+            SetUpPickBoxes();
             BuildModeBoxes();
             BuildBandBoxes();
             CertificateWatch.Changed += CertificateWatch_Changed;
@@ -102,6 +103,8 @@ namespace HolyLogger
             {
                 foreach (var entity in _main.GetClusterAlertEntities())
                     Add(AlertCall.ForEntity(entity.Key, NameOfEntity(entity.Key), NameOfMode(entity.Value)));
+                foreach (var state in _main.GetClusterAlertStates())
+                    Add(AlertCall.ForState(state.Key, NameOfMode(state.Value)));
 
                 var modes = _main.GetClusterAlertCallModes();
                 foreach (string call in _main.GetClusterAlertCallsigns())
@@ -137,135 +140,46 @@ namespace HolyLogger
         private void CertificateWatch_Changed()
             => Dispatcher.BeginInvoke(new Action(LoadCertificateRows));
 
-        // ── Alert on Entity: the list to pick from ────────────────────────
-        // Built the first time it is needed: some 340 entities and a flag apiece. Deleted entities are
-        // left out, since nobody can be spotted from one.
-        private System.Windows.Data.ListCollectionView _entityView;
-        private string _entityFilter = string.Empty;
-        private bool _entityBoxBusy;
+        // ── Alert on Entity, Alert on USA State: the lists to pick from ───
+        private PickBox _entityBox, _stateBox;
 
-        private void EnsureEntityList()
+        private void SetUpPickBoxes()
         {
-            if (_entityView != null) return;
-            try
-            {
-                var items = DXCCManager.CountryLookup.Shared.AllEntities()
+            // Some 340 entities and a flag apiece. Deleted entities are left out, since nobody can be
+            // spotted from one.
+            _entityBox = new PickBox(PNL_Entity, CB_Entity,
+                () => DXCCManager.CountryLookup.Shared.AllEntities()
                     .Where(e => e.Code > 0 && !e.Deleted && !string.IsNullOrWhiteSpace(e.Name))
                     .Select(e => new SearchCountryItem(e.Name.Trim()))
                     .Where(i => i.Code > 0)
-                    .ToList();
-                if (items.Count == 0) return;   // no entity database yet
-
-                _entityView = new System.Windows.Data.ListCollectionView(items)
+                    .OrderBy(i => i.Name, StringComparer.OrdinalIgnoreCase),
+                (typed, o) => AlertEntities.Rank(typed, ((SearchCountryItem)o).Code, ((SearchCountryItem)o).Name),
+                o =>
                 {
-                    Filter = o => EntityRank(o) >= 0,
-                    CustomSort = Comparer<object>.Create((a, b) =>
-                    {
-                        int byRank = EntityRank(a).CompareTo(EntityRank(b));
-                        return byRank != 0 ? byRank
-                             : string.Compare(((SearchCountryItem)a).Name, ((SearchCountryItem)b).Name,
-                                              StringComparison.OrdinalIgnoreCase);
-                    })
-                };
-                CB_Entity.ItemsSource = _entityView;
-            }
-            catch (Exception swallowed) { Log.Swallow(swallowed); }
+                    var item = (SearchCountryItem)o;
+                    AddPicked(_calls.FirstOrDefault(r => r.EntityCode == item.Code)
+                              ?? AlertCall.ForEntity(item.Code, item.Name, MainWindow.ClusterAlertAnyMode));
+                });
+
+            _stateBox = new PickBox(PNL_State, CB_State,
+                () => AlertStates.All(),
+                (typed, o) => AlertStates.Rank(typed, ((AlertStates.State)o).Code, ((AlertStates.State)o).Name),
+                o =>
+                {
+                    var item = (AlertStates.State)o;
+                    AddPicked(_calls.FirstOrDefault(r => r.StateCode == item.Code)
+                              ?? AlertCall.ForState(item.Code, MainWindow.ClusterAlertAnyMode));
+                });
         }
 
-        private int EntityRank(object o)
+        // What was picked becomes a line above the callsigns. One already there is only shown.
+        private void AddPicked(AlertCall row)
         {
-            var item = (SearchCountryItem)o;
-            return AlertEntities.Rank(_entityFilter, item.Code, item.Name);
-        }
-
-        // The entity standing in the box, or null. Text typed over a picked one no longer counts as it.
-        private SearchCountryItem PickedEntity()
-        {
-            var item = CB_Entity.SelectedItem as SearchCountryItem;
-            return item != null && CB_Entity.Text == item.ToString() ? item : null;
-        }
-
-        private void CbEntity_DropDownOpened(object sender, EventArgs e) => EnsureEntityList();
-
-        private void CbEntity_TextChanged(object sender, TextChangedEventArgs e)
-        {
-            // Walking the list with the arrows writes each entity into the box; that is not typing.
-            if (_entityBoxBusy || PickedEntity() != null) return;
-            EnsureEntityList();
-            if (_entityView == null) return;
-
-            _entityBoxBusy = true;
-            try
-            {
-                var box = CB_Entity.Template.FindName("PART_EditableTextBox", CB_Entity) as TextBox;
-                string typed = CB_Entity.Text ?? string.Empty;
-                int caret = box == null ? 0 : box.CaretIndex;
-
-                _entityFilter = typed;
-                _entityView.Refresh();
-                CB_Entity.IsDropDownOpen = typed.Trim().Length > 0 && !_entityView.IsEmpty;
-
-                // Opening the list selects the whole text, and losing the picked entity empties it.
-                // Either would swallow the next letter, so the text and the caret are put back.
-                if (CB_Entity.Text != typed) CB_Entity.Text = typed;
-                if (box != null) box.Select(Math.Min(caret, typed.Length), 0);
-            }
-            catch (Exception swallowed) { Log.Swallow(swallowed); }
-            finally { _entityBoxBusy = false; }
-        }
-
-        private void CbEntity_PreviewKeyDown(object sender, KeyEventArgs e)
-        {
-            if (e.Key == Key.Escape)
-            {
-                ClearEntityBox();
-                e.Handled = true;
-            }
-            else if (e.Key == Key.Enter)
-            {
-                // The entity picked with the arrows, or else the best answer to what was typed.
-                var item = PickedEntity();
-                if (item == null && _entityView != null && (CB_Entity.Text ?? string.Empty).Trim().Length > 0)
-                    item = _entityView.Cast<SearchCountryItem>().FirstOrDefault();
-                if (item != null) AddEntity(item);
-                e.Handled = true;
-            }
-        }
-
-        // A click on an entity closes the list with that entity in the box.
-        private void CbEntity_DropDownClosed(object sender, EventArgs e)
-        {
-            if (_entityBoxBusy) return;
-            var item = PickedEntity();
-            if (item != null) AddEntity(item);
-        }
-
-        private void ClearEntityBox()
-        {
-            bool was = _entityBoxBusy;
-            _entityBoxBusy = true;
-            try
-            {
-                CB_Entity.IsDropDownOpen = false;
-                CB_Entity.SelectedItem = null;
-                CB_Entity.Text = string.Empty;
-                _entityFilter = string.Empty;
-                if (_entityView != null) _entityView.Refresh();
-            }
-            finally { _entityBoxBusy = was; }
-        }
-
-        // The entity becomes a line above the callsigns. One already there is only shown.
-        private void AddEntity(SearchCountryItem item)
-        {
-            ClearEntityBox();
             try
             {
                 GRD_Calls.CommitEdit(DataGridEditingUnit.Row, true);
-                var row = _calls.FirstOrDefault(r => r.EntityCode == item.Code);
-                if (row == null)
+                if (!_calls.Contains(row))
                 {
-                    row = AlertCall.ForEntity(item.Code, item.Name, MainWindow.ClusterAlertAnyMode);
                     row.PropertyChanged += Row_PropertyChanged;
                     _calls.Insert(_calls.Count(r => r.IsFixed), row);   // CollectionChanged saves it
                 }
@@ -282,7 +196,7 @@ namespace HolyLogger
             return string.Empty;
         }
 
-        // A certificate or entity line is not typed in.
+        // A certificate, entity or state line is not typed in.
         private void Calls_BeginningEdit(object sender, DataGridBeginningEditEventArgs e)
         {
             var row = e.Row == null ? null : e.Row.Item as AlertCall;
@@ -689,7 +603,7 @@ namespace HolyLogger
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var row in _calls)
             {
-                if (row == null || row.IsFixed) continue;   // certificates: CertificateWatch; entities: below
+                if (row == null || row.IsFixed) continue;   // certificates: CertificateWatch; entities and states: below
                 string call = (row.Call ?? string.Empty).Trim();
                 if (call.Length == 0) continue;
                 if (!seen.Add(call)) continue;
@@ -701,9 +615,14 @@ namespace HolyLogger
             }
             _main.SetClusterAlertCallsigns(list, modes);
             _main.SetClusterAlertEntities(_calls.Where(r => r != null && r.IsEntity)
-                .Select(r => new KeyValuePair<int, string>(r.EntityCode,
-                    string.Equals(r.Mode, MainWindow.ClusterAlertAnyMode, StringComparison.OrdinalIgnoreCase) ? null : r.Mode)));
+                .Select(r => new KeyValuePair<int, string>(r.EntityCode, OneMode(r))));
+            _main.SetClusterAlertStates(_calls.Where(r => r != null && r.IsState)
+                .Select(r => new KeyValuePair<string, string>(r.StateCode, OneMode(r))));
         }
+
+        // The one mode a line asks for, or null for any.
+        private static string OneMode(AlertCall row)
+            => string.Equals(row.Mode, MainWindow.ClusterAlertAnyMode, StringComparison.OrdinalIgnoreCase) ? null : row.Mode;
 
         // One row of the grid. The setter does the tidying (trim + upper) so a callsign typed in
         // lower case, or with a stray space, is stored in the one shape the matcher expects - and it
@@ -723,7 +642,12 @@ namespace HolyLogger
             // AN ENTITY LINE: "Entity 336" where a callsign goes, then its flag, its name and a mode.
             public int EntityCode { get; private set; }
             public bool IsEntity => EntityCode > 0;
-            public bool IsFixed => IsCertificate || IsEntity;   // picked, not typed
+
+            // A USA STATE LINE: "State TX", the USA flag, the state's name and a mode.
+            public string StateCode { get; private set; }
+            public bool IsState => StateCode != null;
+
+            public bool IsFixed => IsCertificate || IsEntity || IsState;   // picked, not typed
 
             // Painted when picked: every line but the empty one and a new callsign being written.
             private bool _isBeingWritten;
@@ -741,6 +665,16 @@ namespace HolyLogger
                     _call = "Entity " + code,
                     _country = name ?? string.Empty,
                     _flagPath = MainWindow.FlagPathFromCountryName(name),
+                    _mode = mode
+                };
+
+            public static AlertCall ForState(string code, string mode)
+                => new AlertCall
+                {
+                    StateCode = code,
+                    _call = "State " + code,
+                    _country = AlertStates.NameOf(code),
+                    _flagPath = MainWindow.FlagPathFromCountryName("United States"),
                     _mode = mode
                 };
 
@@ -929,6 +863,199 @@ namespace HolyLogger
                  at = at + 1 < n.Length ? n.IndexOf(t, at + 1, StringComparison.OrdinalIgnoreCase) : -1)
                 if (at > 0 && !char.IsLetterOrDigit(n[at - 1])) return 1;
             return -1;
+        }
+    }
+
+    // ALERT ON USA STATE (user, 2026-12-13): the states on the Alerts list, by their two letters.
+    // Stored like the entities: "TX,CA=CW".
+    internal static class AlertStates
+    {
+        // One state as the list shows it.
+        public sealed class State
+        {
+            public string Code { get; set; }
+            public string Name { get; set; }
+            public override string ToString() => Code + "  " + Name;   // what the box shows once it is picked
+        }
+
+        internal static IEnumerable<State> All()
+            => Enumerable.Range(1, ArrlCertificates.StateCount)
+                .Select(i => new State { Code = ArrlCertificates.StateCode(i), Name = ArrlCertificates.StateName(i) })
+                .OrderBy(s => s.Name, StringComparer.OrdinalIgnoreCase);
+
+        internal static string NameOf(string code) => ArrlCertificates.StateName(ArrlCertificates.StateIndexOf(code));
+
+        // State -> the mode it is wanted on, or null for any mode.
+        internal static Dictionary<string, string> Parse(string stored)
+        {
+            var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (string part in (stored ?? string.Empty).Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                int eq = part.IndexOf('=');
+                string code = ArrlCertificates.StateCode(ArrlCertificates.StateIndexOf(eq < 0 ? part : part.Substring(0, eq)));
+                string mode = eq < 0 ? string.Empty : part.Substring(eq + 1).Trim().ToUpperInvariant();
+                if (code.Length == 0 || map.ContainsKey(code)) continue;
+                map[code] = mode.Length == 0 ? null : mode;
+            }
+            return map;
+        }
+
+        internal static string Format(IEnumerable<KeyValuePair<string, string>> states)
+        {
+            return string.Join(",", states.Select(s =>
+                s.Key + (string.IsNullOrWhiteSpace(s.Value) ? string.Empty : "=" + s.Value.Trim().ToUpperInvariant())));
+        }
+
+        internal static bool IsAlert(IDictionary<string, string> states, string code, string mode)
+        {
+            string wanted;
+            if (string.IsNullOrEmpty(code) || !states.TryGetValue(code, out wanted)) return false;
+            return string.IsNullOrEmpty(wanted)
+                || string.Equals(wanted, (mode ?? string.Empty).Trim(), StringComparison.OrdinalIgnoreCase);
+        }
+
+        // As AlertEntities.Rank: the two letters first, then names beginning with what is typed, then
+        // names with a later word that does ("ca": California, then North Carolina).
+        internal static int Rank(string typed, string code, string name)
+        {
+            string t = (typed ?? string.Empty).Trim();
+            if (t.Length == 0) return 0;
+            if (string.Equals(t, code, StringComparison.OrdinalIgnoreCase) || t == code + "  " + name) return 0;
+            if (name.StartsWith(t, StringComparison.OrdinalIgnoreCase)) return 1;
+            return name.IndexOf(" " + t, StringComparison.OrdinalIgnoreCase) >= 0 ? 2 : -1;
+        }
+    }
+
+    // A DROP-DOWN LIST THAT IS SEARCHED BY TYPING. What is typed filters the list, the best answer on
+    // top; Enter or a click picks one, and the box is empty again for the next. Used by both lists of
+    // the Alerts window.
+    internal sealed class PickBox
+    {
+        private readonly ComboBox _box;
+        private readonly Func<IEnumerable<object>> _load;
+        private readonly Func<string, object, int> _rank;   // how well an item answers the text: 0 best, -1 not at all
+        private readonly Action<object> _picked;
+        private System.Windows.Data.ListCollectionView _view;
+        private string _filter = string.Empty;
+        private bool _busy;
+
+        // panel: the element the box sits in. Enter and Escape are caught there, because an editable
+        // ComboBox takes them for itself before its own PreviewKeyDown handler is asked.
+        public PickBox(UIElement panel, ComboBox box, Func<IEnumerable<object>> load,
+                       Func<string, object, int> rank, Action<object> picked)
+        {
+            _box = box;
+            _load = load;
+            _rank = rank;
+            _picked = picked;
+            panel.PreviewKeyDown += Panel_PreviewKeyDown;
+            box.AddHandler(System.Windows.Controls.Primitives.TextBoxBase.TextChangedEvent,
+                           new TextChangedEventHandler((a, b) => OnTextChanged()));
+            box.DropDownOpened += (a, b) => EnsureList();
+            // A click on an item closes the list with that item in the box.
+            box.DropDownClosed += (a, b) =>
+            {
+                object item = _busy ? null : Chosen();
+                if (item != null) Pick(item);
+            };
+        }
+
+        // Built the first time it is needed.
+        private void EnsureList()
+        {
+            if (_view != null) return;
+            try
+            {
+                var items = _load().ToList();
+                if (items.Count == 0) return;   // the data is not there yet
+
+                var place = new Dictionary<object, int>();   // the list's own order, kept within one rank
+                foreach (object item in items) place[item] = place.Count;
+                _view = new System.Windows.Data.ListCollectionView(items)
+                {
+                    Filter = o => _rank(_filter, o) >= 0,
+                    CustomSort = Comparer<object>.Create((a, b) =>
+                    {
+                        int byRank = _rank(_filter, a).CompareTo(_rank(_filter, b));
+                        return byRank != 0 ? byRank : place[a].CompareTo(place[b]);
+                    })
+                };
+                _box.ItemsSource = _view;
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+        }
+
+        // The item standing in the box, or null. Text typed over a picked one no longer counts as it.
+        private object Chosen()
+        {
+            object item = _box.SelectedItem;
+            return item != null && _box.Text == item.ToString() ? item : null;
+        }
+
+        private void OnTextChanged()
+        {
+            // Walking the list with the arrows writes each item into the box; that is not typing.
+            if (_busy || Chosen() != null) return;
+            EnsureList();
+            if (_view == null) return;
+
+            _busy = true;
+            try
+            {
+                var edit = _box.Template.FindName("PART_EditableTextBox", _box) as TextBox;
+                string typed = _box.Text ?? string.Empty;
+                int caret = edit == null ? 0 : edit.CaretIndex;
+
+                _filter = typed;
+                _view.Refresh();
+                _box.IsDropDownOpen = typed.Trim().Length > 0 && !_view.IsEmpty;
+
+                // Opening the list selects the whole text, and losing the picked item empties it.
+                // Either would swallow the next letter, so the text and the caret are put back.
+                if (_box.Text != typed) _box.Text = typed;
+                if (edit != null) edit.Select(Math.Min(caret, typed.Length), 0);
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+            finally { _busy = false; }
+        }
+
+        private void Panel_PreviewKeyDown(object sender, KeyEventArgs e)
+        {
+            if (e.Key == Key.Escape)
+            {
+                Clear();
+                e.Handled = true;
+            }
+            else if (e.Key == Key.Enter)
+            {
+                // The item chosen with the arrows, or else the best answer to what was typed.
+                object item = Chosen();
+                if (item == null && _view != null && (_box.Text ?? string.Empty).Trim().Length > 0)
+                    item = _view.Cast<object>().FirstOrDefault();
+                if (item != null) Pick(item);
+                e.Handled = true;
+            }
+        }
+
+        private void Pick(object item)
+        {
+            Clear();
+            _picked(item);
+        }
+
+        private void Clear()
+        {
+            bool was = _busy;
+            _busy = true;
+            try
+            {
+                _box.IsDropDownOpen = false;
+                _box.SelectedItem = null;
+                _box.Text = string.Empty;
+                _filter = string.Empty;
+                if (_view != null) _view.Refresh();
+            }
+            finally { _busy = was; }
         }
     }
 }

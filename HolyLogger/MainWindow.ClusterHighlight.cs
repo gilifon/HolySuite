@@ -113,15 +113,27 @@ namespace HolyLogger
                 try
                 {
                     if (clusterAllSpots == null || string.IsNullOrEmpty(callsign)) return;
-                    bool ring = false;
+                    bool ring = false, ringAlert = false, alertsChanged = false;
                     foreach (var spot in clusterAllSpots)
                     {
                         if (!string.Equals((spot.DXCallsign ?? "").Trim(), callsign, StringComparison.OrdinalIgnoreCase)) continue;
                         bool before = spot.NeededFor != null;
                         spot.NeededFor = CertificateWatch.NeededFor(spot.DXCallsign, spot.BandText, spot.Mode);
                         if (!before && spot.NeededFor != null && ClusterSpotQualifiesForCertificateAlert(spot)) ring = true;
+
+                        // "Alert on USA State": the state is known only now.
+                        bool wasAlert = spot.IsAlertCallsign;
+                        MarkClusterAlertSpot(spot);
+                        if (spot.IsAlertCallsign == wasAlert) continue;
+                        alertsChanged = true;
+                        if (ClusterSpotQualifiesForAlertCallsignAlert(spot)) ringAlert = true;
                     }
-                    if (ring && clusterWindow != null) PlayCertificateSpotAlert();
+                    if (clusterWindow != null)
+                    {
+                        if (ringAlert) PlayAlertCallsignAlert();
+                        else if (ring) PlayCertificateSpotAlert();
+                    }
+                    if (alertsChanged) RefreshClusterVisibleSpotsKeepingRows();   // an alert goes to the top
                 }
                 catch (Exception swallowed) { Log.Swallow(swallowed); }
             }));

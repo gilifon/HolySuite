@@ -409,7 +409,6 @@ namespace HolyLogger
                         SpotterLon = spotterLon,
                         Country = countryName,
                         DxccCode = dxccCode,
-                        EntityAlertTip = ClusterEntityAlertText(countryName, dxccCode, mode),
                         FlagPath = flagPath,
                         IsInLog = !string.IsNullOrWhiteSpace(dx) && loggedDxCalls.Contains(dx.Trim()),
                         IsNewBandOrMode = IsSpotNewBandOrMode(dx, bandText, mode),
@@ -423,6 +422,7 @@ namespace HolyLogger
                         SpotKey = key
                     };
 
+                    item.EntityAlertTip = ClusterAlertReason(item);
                     newItems.Add(item);
                 }
 
