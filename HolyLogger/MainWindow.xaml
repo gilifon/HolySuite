@@ -1267,14 +1267,16 @@
                             <Setter Property="Width" Value="100"/>
                             <Setter Property="Foreground" Value="White"/>
                             <Setter Property="Cursor" Value="Hand"/>
+                            <!-- Grey, it still says why (PaintQsoAudioBar). -->
+                            <Setter Property="ToolTipService.ShowOnDisabled" Value="True"/>
                             <Setter Property="Template">
                                 <Setter.Value>
                                     <ControlTemplate TargetType="Button">
                                         <Grid SnapsToDevicePixels="True">
-                                            <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                                            <Border x:Name="Face" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
                                                     BorderThickness="1" CornerRadius="4"/>
                                             <Border x:Name="Shade" Background="White" Opacity="0" CornerRadius="4" Margin="1"/>
-                                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                            <ContentPresenter x:Name="Words" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                         </Grid>
                                         <ControlTemplate.Triggers>
                                             <Trigger Property="IsMouseOver" Value="True">
@@ -1283,6 +1285,13 @@
                                             <Trigger Property="IsPressed" Value="True">
                                                 <Setter TargetName="Shade" Property="Background" Value="Black"/>
                                                 <Setter TargetName="Shade" Property="Opacity" Value="0.2"/>
+                                            </Trigger>
+                                            <!-- The same grey as every other button that cannot be pressed. -->
+                                            <Trigger Property="IsEnabled" Value="False">
+                                                <Setter TargetName="Face" Property="Background" Value="#E4E4E4"/>
+                                                <Setter TargetName="Face" Property="BorderBrush" Value="#B5B5B5"/>
+                                                <Setter TargetName="Words" Property="TextElement.Foreground" Value="#7A7A7A"/>
+                                                <Setter TargetName="Shade" Property="Opacity" Value="0"/>
                                             </Trigger>
                                         </ControlTemplate.Triggers>
                                     </ControlTemplate>

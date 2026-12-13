@@ -506,7 +506,7 @@ namespace HolyLogger
 
         // ── IS THE RADIO'S SOUND CARD THERE? (his rule, 2026-11-26) ─────────────────────────────────
         //
-        // REC QSO is offered only when we are sure there is something to record from: the device named
+        // REC QSO works (is not grey) only when we are sure there is something to record from: the device named
         // in Options > Listen to: (the radio's USB codec, or whatever interface brings its sound in), and
         // that device is plugged in right now. "System default" is not enough - it is most often the
         // PC's own microphone, and a recording of the shack is not a recording of the QSO.
@@ -517,7 +517,7 @@ namespace HolyLogger
         //
         // PLAY THE SAME WAY, for the other direction: only when the sound card that goes TO the radio
         // (Tools > Audio Messages) is chosen and plugged in. Read again whenever Audio Messages saves
-        // its settings, so picking the card there shows PLAY at once.
+        // its settings, so picking the card there lights PLAY at once.
         bool _radioSoundCardPresent;
         bool _radioSoundOutPresent;
         DispatcherTimer _soundCardSettle;

@@ -68,8 +68,9 @@ namespace HolyLogger
         }
 
         // Shown in SSB only - and also while it is recording or playing, so it can always be stopped.
-        // REC QSO itself only when the radio's sound card is there (above), or while it records; PLAY
-        // only when the card to the radio is there, or while it plays.
+        // BOTH BUTTONS ALWAYS, GREY WITHOUT THEIR DEVICE (his request, 2026-12-13; until then a button with
+        // no device was hidden, and nobody knew it existed). Record QSO works when the radio's sound card is
+        // there, PLAY when the card to the radio is; a grey button's tooltip says what is missing.
         void PaintQsoAudioBar()
         {
             if (QsoAudioBar == null) return;
@@ -81,12 +82,9 @@ namespace HolyLogger
                 bool canRecord = _radioSoundCardPresent || recording;
                 bool canPlay = _radioSoundOutPresent || playing;
 
-                // No button to show, no frame either - an empty frame would sit there meaning nothing.
-                QsoAudioBar.Visibility = (ssb || recording || playing) && (canRecord || canPlay)
-                                         ? Visibility.Visible : Visibility.Collapsed;
-                Btn_QsoRecord.Visibility = canRecord ? Visibility.Visible : Visibility.Collapsed;
-                Btn_QsoPlay.Visibility = canPlay ? Visibility.Visible : Visibility.Collapsed;
-                Btn_QsoPlay.Margin = canRecord ? new Thickness(8, 0, 0, 0) : new Thickness(0);
+                QsoAudioBar.Visibility = ssb || recording || playing ? Visibility.Visible : Visibility.Collapsed;
+                Btn_QsoRecord.IsEnabled = canRecord;
+                Btn_QsoPlay.IsEnabled = canPlay;
 
                 if (recording)
                 {
@@ -97,7 +95,7 @@ namespace HolyLogger
                 else
                 {
                     Btn_QsoRecord.Content = "Record QSO";
-                    Btn_QsoRecord.ToolTip = "Record the radio's sound. Press again to stop.";
+                    Btn_QsoRecord.ToolTip = canRecord ? "Record the radio's sound. Press again to stop." : QsoRecordGrey;
                 }
 
                 if (playing)
@@ -108,11 +106,15 @@ namespace HolyLogger
                 else
                 {
                     Btn_QsoPlay.Content = "PLAY";
-                    Btn_QsoPlay.ToolTip = "Send a recording on the air. Esc stops it.";
+                    Btn_QsoPlay.ToolTip = canPlay ? "Send a recording on the air. Esc stops it." : QsoPlayGrey;
                 }
             }
             catch (Exception swallowed) { Log.Swallow(swallowed); }
         }
+
+        // Why a button is grey: its tooltip, and the Setup Wizard's bubble.
+        const string QsoRecordGrey = "Gray: the radio's sound was not found.\nChoose its device in Options > General > Input Device, and check it is plugged in.";
+        const string QsoPlayGrey = "Gray: the sound card to the radio was not found.\nChoose it in Tools > Audio Messages, and check it is plugged in.";
 
         // "REC ■" / "PLAY ■": the word that stays, then the black square - the stop sign.
         static StackPanel WordAndSquare(string word)
@@ -147,7 +149,7 @@ namespace HolyLogger
                 double frameLeft = PlayCommandsBorder.TranslatePoint(new Point(0, 0), parent).X;
                 // Record QSO is 22 px wider than it was (122, not 100: "Record" for "REC"); he wanted it
                 // to grow to the left only, so centre as if it were still 100 and let the 22 stick out left.
-                double grewLeft = Btn_QsoRecord.Visibility == Visibility.Visible ? Btn_QsoRecord.Width - 100 : 0;
+                double grewLeft = Btn_QsoRecord.Width - 100;
                 double left = frameLeft + (PlayCommandsBorder.ActualWidth - (QsoAudioBar.ActualWidth - grewLeft)) / 2 - grewLeft;
                 if (left < 0) left = 0;
                 if (Math.Abs(left - QsoAudioBar.Margin.Left) < 0.5) return;
