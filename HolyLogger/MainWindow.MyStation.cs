@@ -831,7 +831,7 @@ namespace HolyLogger
                 GroupBoxOf(a.PNL_Modes), GroupBoxOf(a.PNL_Bands)),
             new WizardSpotlight.Part("Remove: click a line so it turns blue, then press Remove.",
                 a.BTN_Remove),
-            new WizardSpotlight.Part("The ? explains all the alerts, their colours and their sounds.\n"
+            new WizardSpotlight.Part("The ? shows a sample spot of each kind of alert, and tells the reason and the sound.\n"
                 + "In the Cluster, point at the entity name of a spot to see why it is an alert.",
                 a.BTN_What),
         };

@@ -268,10 +268,13 @@ The Cluster can tell you when a spot you are waiting for comes in. It does this 
 - **Red callsign:** a new entity. You have never worked it.
 - **Orange callsign:** you worked this entity, but it is not confirmed on LoTW.
 
-Two more marks are only information, and do not ring by themselves:
+Three more marks are only information, and do not ring by themselves:
 
+- **Blue callsign:** you worked this station before.
+- **Blue callsign with a small red star:** you worked this station before, but not on this band or not in this mode.
 - **Yellow frame round the callsign:** a DXpedition.
-- **Small red star after the callsign:** you worked this station before, but not on this band or not in this mode.
+
+![One spot of each kind, in the same order, with invented callsigns](alert-samples.png)
 
 ## Why is this spot an alert?
 

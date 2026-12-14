@@ -957,6 +957,79 @@ namespace HolyLogger
             return text;
         }
 
+        // A SPOT AS THE TABLE SHOWS IT, for the Alerts window's ? (user, 2026-12-14): one sample for each kind
+        // of alert and mark. Colours, frames and the entity's tooltip are read from the table's own row item, so a
+        // sample cannot look different from the real thing. The callsigns are invented.
+        internal static FrameworkElement SampleAlertSpot(string callsign, string mhz, string band, string mode, string utc,
+                                                         string alertTip = null, string neededFor = null,
+                                                         bool newEntity = false, bool unconfirmed = false,
+                                                         bool inLog = false, bool newBandOrMode = false, bool dxpedition = false)
+        {
+            string entity, flag;
+            ResolveCallsignCountry(callsign, out entity, out flag);
+            var spot = new ClusterSpotViewItem
+            {
+                DXCallsign = callsign, FreqDisplayText = mhz, BandText = band, Mode = mode, TimeUtc = utc,
+                Country = entity, FlagPath = flag,
+                IsAlertCallsign = alertTip != null, EntityAlertTip = alertTip, NeededFor = neededFor,
+                IsNeededCountry = newEntity, IsUnconfirmedCountry = unconfirmed,
+                IsInLog = inLog, IsNewBandOrMode = newBandOrMode, IsDxpedition = dxpedition
+            };
+
+            var cells = new Grid { Height = 26 };
+            Action<double, FrameworkElement> add = (width, cell) =>
+            {
+                cells.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(width) });
+                cell.VerticalAlignment = VerticalAlignment.Center;
+                Grid.SetColumn(cell, cells.ColumnDefinitions.Count - 1);
+                cells.Children.Add(cell);
+            };
+            Func<string, Brush, FontWeight, TextBlock> words = (text, brush, weight) =>
+            {
+                var t = new TextBlock { Text = text, FontWeight = weight, Margin = new Thickness(4, 0, 4, 0) };
+                if (brush != null) t.Foreground = brush; else t.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
+                return t;
+            };
+
+            var call = words(spot.DXCallsign, spot.DXForeground, spot.DXFontWeight);
+            call.Margin = new Thickness(0);
+            var callAndStar = new StackPanel { Orientation = Orientation.Horizontal };
+            callAndStar.Children.Add(call);
+            callAndStar.Children.Add(new TextBlock
+            {
+                Text = "*", Foreground = Brushes.Red, FontWeight = FontWeights.Bold, Visibility = spot.DXStarVisibility,
+                ToolTip = "Worked before, but not on this band or not in this mode."
+            });
+            add(118, new Border
+            {
+                Child = callAndStar, BorderBrush = spot.DxpeditionBrush, BorderThickness = spot.DxpeditionThickness,
+                CornerRadius = new CornerRadius(2), Padding = new Thickness(2, 0, 2, 0), Margin = new Thickness(4, 0, 0, 0),
+                HorizontalAlignment = HorizontalAlignment.Left, ToolTip = spot.NeededForTip
+            });
+            var image = new System.Windows.Controls.Image { Width = 24, Height = 16, Stretch = Stretch.Uniform };
+            if (flag != null)
+                try { image.Source = (ImageSource)new ImageSourceConverter().ConvertFromString(flag); }
+                catch (Exception swallowed) { Log.Swallow(swallowed); }
+            add(40, image);
+            var where = words(spot.Country, null, FontWeights.Normal);
+            where.ToolTip = spot.EntityAlertTip;
+            add(200, where);
+            add(76, words(spot.FreqDisplayText, spot.FreqForeground, FontWeights.Bold));
+            add(54, words(spot.Mode, spot.ModeForeground, spot.ModeFontWeight));
+            add(58, words(spot.TimeUtc, null, FontWeights.Normal));
+
+            // The table's own blue line round the row, and inside it the purple frame when there is one.
+            var row = new Border
+            {
+                Child = new Border { Child = cells, BorderBrush = spot.RowBorderBrush, BorderThickness = spot.RowBorderThickness },
+                BorderBrush = new SolidColorBrush(Color.FromRgb(0x15, 0x65, 0xC0)), BorderThickness = new Thickness(1),
+                HorizontalAlignment = HorizontalAlignment.Left, SnapsToDevicePixels = true
+            };
+            TextBlock.SetFontSize(row, 16);
+            row.SetResourceReference(Border.BackgroundProperty, "GridRowBg");
+            return row;
+        }
+
         // The bell under "Latest". One window only — clicking the bell again brings it forward.
         private void OpenClusterAlertsWindow()
         {

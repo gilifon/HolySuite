@@ -489,22 +489,79 @@ namespace HolyLogger
         // The ? button: what stood at the top of the window, and what each kind of alert looks and
         // sounds like in the cluster (user, 2026-12-13). The same is told at length in the User Manual
         // under "Cluster alerts" - a change here belongs there too.
-        private void BtnWhat_Click(object sender, RoutedEventArgs e)
+        private void BtnWhat_Click(object sender, RoutedEventArgs e) => BuildHelp(this).ShowDialog();
+
+        // A SAMPLE SPOT UNDER EACH EXPLANATION (user, 2026-12-14): a colour is seen, not described.
+        internal static Window BuildHelp(Window owner)
         {
-            HolyMessageBox.Show(
-                "**THIS WINDOW**\n\n"
-                + "•  Type a callsign on the empty line at the bottom, or pick an entity or a USA state.\n"
-                + "•  Leave Mode on Any, or pick one mode to be told about that line on that mode only.\n"
-                + "•  Green lines are certificates you turned on in Log Statistics.\n"
-                + "•  The state is taken from the station's QRZ page, so it needs a QRZ subscription.\n\n"
-                + "**HOW AN ALERT LOOKS IN THE CLUSTER**\n\n"
-                + "•  **Purple frame round the row** — a callsign, entity, state, DXpedition, mode or band you chose in this window. It goes to the top of the spots. If it is on a band or mode you are not showing, it is pinned above the table. Sound: Alerts list spot.\n"
-                + "•  **Green frame round the callsign** — needed for a certificate you turned on. Sound: New-entity spot.\n"
-                + "•  **Red callsign** — a new entity, never worked. Sound: New-entity spot.\n"
-                + "•  **Orange callsign** — worked, but not confirmed on LoTW. Sound: Unconfirmed spot.\n\n"
-                + "Point at the entity name of a purple or green spot to see why it is an alert.\n\n"
-                + "Turn the sounds on or off with the gear in the Cluster window.",
-                "Alerts", HolyMsgType.Info, this, 760);
+            var page = new StackPanel { Margin = new Thickness(20, 16, 20, 4) };
+            Action<string, double> title = (text, above) => page.Children.Add(new TextBlock
+                { Text = text, FontWeight = FontWeights.Bold, Margin = new Thickness(0, above, 0, 6) });
+            Action<string, double> say = (text, above) => page.Children.Add(new TextBlock
+                { Text = text, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, above, 0, 0) });
+            // THE REASONS, NOT THE LOOK (user, 2026-12-14): the sample below shows how the row looks, so the
+            // words say only why - each reason in bold, with a little space before the next one.
+            Action<string, string[], string, double> why = (lead, reasons, sound, above) =>
+            {
+                var line = new WrapPanel { Margin = new Thickness(0, above, 0, 0) };
+                if (lead != null) line.Children.Add(new TextBlock { Text = lead, Margin = new Thickness(0, 0, 14, 0) });
+                foreach (string reason in reasons)
+                    line.Children.Add(new TextBlock { Text = reason, FontWeight = FontWeights.Bold, Margin = new Thickness(0, 0, 22, 0) });
+                if (sound != null) line.Children.Add(new TextBlock { Text = "Sound: " + sound });
+                page.Children.Add(line);
+            };
+            Action<FrameworkElement> sample = row => { row.Margin = new Thickness(0, 5, 0, 0); page.Children.Add(row); };
+
+            title("THIS WINDOW", 0);
+            say("Type a callsign on the empty line at the bottom, or pick an entity or a USA state.", 0);
+            say("Leave Mode on Any, or pick one mode to be told about that line on that mode only.", 2);
+            say("Green lines are certificates you turned on in Log Statistics.", 2);
+            say("The state is taken from the station's QRZ page, so it needs a QRZ subscription.", 2);
+
+            title("WHY A SPOT IS AN ALERT", 16);
+            why("You chose here:", new[] { "its callsign", "its entity", "its USA state", "its mode", "its band", "DXpeditions" }, "Alerts list spot", 0);
+            sample(MainWindow.SampleAlertSpot("K5HOLY", "14.025", "20", "CW", "18:42", alertTip: "State Alert: Texas is on your Alerts list."));
+            why(null, new[] { "Needed for a certificate you turned on" }, "New-entity spot", 14);
+            sample(MainWindow.SampleAlertSpot("DL7HOLY", "7.012", "40", "CW", "18:40", neededFor: "DXCC CW"));
+            why(null, new[] { "A new entity, never worked" }, "New-entity spot", 14);
+            sample(MainWindow.SampleAlertSpot("P5HOLY", "18.135", "17", "SSB", "18:37", newEntity: true));
+            why(null, new[] { "You worked this entity, but it is not confirmed on LoTW" }, "Unconfirmed spot", 14);
+            sample(MainWindow.SampleAlertSpot("JA1HOLY", "21.074", "15", "FT8", "18:35", unconfirmed: true));
+
+            title("ONLY INFORMATION, NO SOUND", 18);
+            why(null, new[] { "You worked this station before" }, null, 0);
+            sample(MainWindow.SampleAlertSpot("G4HOLY", "10.118", "30", "CW", "18:33", inLog: true));
+            why("You worked this station before, but:", new[] { "not on this band", "not in this mode" }, null, 14);
+            sample(MainWindow.SampleAlertSpot("F5HOLY", "28.450", "10", "SSB", "18:31", inLog: true, newBandOrMode: true));
+            why(null, new[] { "A DXpedition" }, null, 14);
+            sample(MainWindow.SampleAlertSpot("3B8HOLY", "24.905", "12", "CW", "18:30", dxpedition: true));
+
+            say("A spot you chose here goes to the top of the spots. If it is on a band or mode you are not showing, it is pinned above the table.", 16);
+            say("Point at the entity name of a purple or green spot to see why it is an alert. You can try it here. The callsigns are invented.", 4);
+            say("Turn the sounds on or off with the gear in the Cluster window.", 4);
+
+            var ok = new Button { Content = "OK", Width = 90, Height = 36, FontSize = 16, IsDefault = true, IsCancel = true,
+                                  HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 12, 0, 14) };
+            ok.SetResourceReference(StyleProperty, "GoActionButtonStyle");
+            // A low screen scrolls the text; OK stays in sight below it.
+            var all = new DockPanel();
+            DockPanel.SetDock(ok, Dock.Bottom);
+            all.Children.Add(ok);
+            all.Children.Add(new ScrollViewer { Content = page, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false });
+
+            var win = new Window
+            {
+                Title = "How the alerts work", Width = 780, SizeToContent = SizeToContent.Height, ResizeMode = ResizeMode.NoResize,
+                FontSize = 16, ShowInTaskbar = false, Owner = owner, Content = all,
+                MaxHeight = SystemParameters.WorkArea.Height,
+                WindowStartupLocation = WindowStartupLocation.CenterOwner
+            };
+            if (owner != null) win.Icon = owner.Icon;
+            win.SetResourceReference(BackgroundProperty, "WindowBg");
+            win.SetResourceReference(ForegroundProperty, "TextBrush");
+            ok.Click += (s, e) => win.Close();
+            WindowBounds.Attach(win, "AlertsHelp");
+            return win;
         }
 
         // The cluster window's own modes, in its order.
