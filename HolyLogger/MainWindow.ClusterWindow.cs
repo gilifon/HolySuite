@@ -369,6 +369,7 @@ namespace HolyLogger
 
             var bar = new Border { Height = 32, Child = dock };
             bar.SetResourceReference(Border.BackgroundProperty, "TitleBarBg");
+            WindowFit.SetIsTitleBar(bar, true);
             return bar;
         }
 

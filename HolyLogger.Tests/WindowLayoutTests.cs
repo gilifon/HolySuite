@@ -67,5 +67,38 @@ namespace HolyLogger.Tests
             Check.Equal(30, MainWindow.NormalizeLogTableRows(500), "at most 30");
             Check.Equal(12, MainWindow.NormalizeLogTableRows(12), "his 12");
         }
+
+        // EVERY WINDOW OPENS WHOLLY INSIDE THE SCREEN (WindowFit, 2026-12-14). 1366 x 728 is a small
+        // notebook's screen less the taskbar.
+        [Test] public static void A_window_that_fits_is_not_touched()
+        {
+            var screen = new Rect(0, 0, 1366, 728);
+            var r = new Rect(100, 50, 800, 600);
+            Check.Equal(r, WindowFit.PlaceInside(r, screen), "inside: as it is");
+            r = new Rect(-7, 0, 800, 735);
+            Check.Equal(r, WindowFit.PlaceInside(r, screen), "Windows' invisible edge may stand outside");
+        }
+
+        [Test] public static void A_window_too_big_is_cut_to_the_screen()
+        {
+            var screen = new Rect(0, 0, 1366, 728);
+            Check.Equal(screen, WindowFit.PlaceInside(new Rect(-50, -117, 1466, 962), screen), "Statistics: the whole screen");
+            Check.Equal(new Rect(300, 0, 600, 728), WindowFit.PlaceInside(new Rect(300, -20, 600, 900), screen), "too high only: its width and left stay");
+        }
+
+        [Test] public static void A_window_hanging_off_its_own_screen_comes_back_onto_that_screen()
+        {
+            var second = new Rect(1920, 0, 1920, 1040);
+            Check.Equal(new Rect(3240, 440, 600, 600), WindowFit.PlaceInside(new Rect(3500, 700, 600, 600), second), "off the corner: size kept");
+            Check.Equal(new Rect(1920, 0, 600, 600), WindowFit.PlaceInside(new Rect(1800, -30, 600, 600), second), "title bar above the top");
+        }
+
+        [Test] public static void Tab_scrolls_to_the_box_it_goes_to()
+        {
+            Check.Equal(0.0, WindowFitHost.Step(100, 130, 32, 500), "seen already");
+            Check.Equal(100.0, WindowFitHost.Step(570, 600, 32, 500), "below: up to the bottom edge");
+            Check.Equal(-42.0, WindowFitHost.Step(-10, 20, 32, 500), "above, under the title bar");
+            Check.Equal(0.0, WindowFitHost.Step(-200, 900, 32, 500), "bigger than the view and showing: no jump");
+        }
     }
 }

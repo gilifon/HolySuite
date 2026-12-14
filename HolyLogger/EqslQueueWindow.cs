@@ -61,6 +61,8 @@ namespace HolyLogger
             Title = $"QSOs waiting for {serviceName}";
             Width = 680;
             Height = hasDismissed ? 580 : 460;
+            MinWidth = 560;
+            MinHeight = hasDismissed ? 480 : 360;
             WindowStartupLocation = WindowStartupLocation.CenterOwner;
             ResizeMode = ResizeMode.CanResize;
             // Per service, so the eQSL / LoTW / QRZ queues each keep their own placement.

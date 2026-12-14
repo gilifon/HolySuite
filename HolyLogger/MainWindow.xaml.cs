@@ -1187,6 +1187,7 @@ namespace HolyLogger
         // whichever monitor Windows calls primary, which is all SystemParameters.WorkArea can tell us.
         private static Rect WorkAreaContaining(double x, double y)
         {
+            if (WindowFit.TestScreen.HasValue) return WindowFit.TestScreen.Value;   // tests only
             try
             {
                 double scale;

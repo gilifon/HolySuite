@@ -763,6 +763,7 @@ namespace HolyLogger
             _body = new DockPanel { LastChildFill = false };
 
             var titleBar = BuildTitleBar();
+            WindowFit.SetIsTitleBar(titleBar, true);
             DockPanel.SetDock(titleBar, Dock.Top);
             DockPanel.SetDock(sendFrame, Dock.Top);
             DockPanel.SetDock(_history, Dock.Top);

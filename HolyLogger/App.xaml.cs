@@ -293,6 +293,7 @@ namespace HolyLogger
             // between the last startup job and the picture appearing. These marks are the clock in
             // those stretches. They only write lines to the log - nothing else changes.
             Log.Step("app: .NET is up, our first line runs");
+            WindowFit.Install();   // before any window: each one fits the screen, resizes and scrolls
             RemoveMinimiseFromTaskbarlessWindows();
 
             // Last-chance handling. Every unhandled exception lands in holylogger.log with a stack

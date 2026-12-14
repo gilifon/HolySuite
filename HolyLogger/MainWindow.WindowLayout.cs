@@ -363,13 +363,13 @@ namespace HolyLogger
         {
             Rect wa = WorkAreaContaining(Left + Math.Max(0, ActualWidth) / 2, Top + 10);
             double w = ActualWidth > 0 ? ActualWidth : Width;
-            double minH = cwDecodeWindow != null && cwDecodeWindow.MinHeight > 0 ? cwDecodeWindow.MinHeight : 150;
+            double minH = cwDecodeWindow != null && WindowFit.DesignMinHeight(cwDecodeWindow) > 0 ? WindowFit.DesignMinHeight(cwDecodeWindow) : 150;
             return PlanCwDecodeRect(wa, Left, Top, w, minH);
         }
 
         private void PlaceCwDecodeAboveLog(double mainLeft, double mainTop, double mainW, Rect wa)
         {
-            double minH = cwDecodeWindow != null && cwDecodeWindow.MinHeight > 0 ? cwDecodeWindow.MinHeight : 150;
+            double minH = cwDecodeWindow != null && WindowFit.DesignMinHeight(cwDecodeWindow) > 0 ? WindowFit.DesignMinHeight(cwDecodeWindow) : 150;
             Rect r = PlanCwDecodeRect(wa, mainLeft, mainTop, mainW, minH);
             if (cwDecodeWindow != null)
             {
@@ -391,13 +391,13 @@ namespace HolyLogger
             // Widths. The log at its own minimum (it follows the pinned map, so it is read live), the
             // panel at its fixed width, the cluster as it is now - narrowed only if the screen needs it.
             double panelW = radioPanel != null && radioPanel.ActualWidth > 0 ? radioPanel.ActualWidth : 248;
-            double mainW = Math.Max(MinWidth, 400);
+            double mainW = Math.Max(WindowFit.DesignMinWidth(this), 400);
             double clusterW = ClusterWidthToSpaceWeatherBox();
-            double clusterMin = clusterWindow != null && clusterWindow.MinWidth > 0 ? clusterWindow.MinWidth : 391;
+            double clusterMin = clusterWindow != null && WindowFit.DesignMinWidth(clusterWindow) > 0 ? WindowFit.DesignMinWidth(clusterWindow) : 391;
 
             int rows = NormalizeLogTableRows(Properties.Settings.Default.LogTableRows);
             double wanted = HeightForLogRows(rows);
-            WindowLayoutPlan plan = PlanWindowLayout(wa, panelW, mainW, clusterW, clusterMin, MinHeight, wanted);
+            WindowLayoutPlan plan = PlanWindowLayout(wa, panelW, mainW, clusterW, clusterMin, WindowFit.DesignMinHeight(this), wanted);
 
             // THE LOG'S NARROWEST WIDTH FOLLOWS ITS HEIGHT: the pinned map is kept square
             // (EnforceMapSquareMinWidth), so a new height gives a new MinWidth. Read at the OLD height it
@@ -409,16 +409,19 @@ namespace HolyLogger
                 Height = plan.Height;
                 UpdateLayout();
                 EnforceMapSquareMinWidth();
-                double newMainW = Math.Max(MinWidth, 400);
+                double newMainW = Math.Max(WindowFit.DesignMinWidth(this), 400);
                 if (Math.Abs(newMainW - mainW) > 0.5)
                 {
                     mainW = newMainW;
-                    plan = PlanWindowLayout(wa, panelW, mainW, clusterW, clusterMin, MinHeight, wanted);
+                    plan = PlanWindowLayout(wa, panelW, mainW, clusterW, clusterMin, WindowFit.DesignMinHeight(this), wanted);
                 }
             }
             double top = plan.Top, height = plan.Height;
             double panelLeft = plan.PanelLeft, mainLeft = plan.MainLeft, clusterLeft = plan.ClusterLeft;
             clusterW = plan.ClusterWidth;
+            // On a small screen the log is kept wholly on it: over the panel's edge before it is made narrower.
+            mainW = Math.Min(mainW, wa.Width);
+            mainLeft = Math.Min(mainLeft, wa.Right - mainW);
 
             var s = Properties.Settings.Default;
 

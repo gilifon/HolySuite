@@ -410,6 +410,7 @@
 
     <!-- Every window: themed surface + default text color (buttons/colored text override it). -->
     <Style TargetType="Window">
+        <Setter Property="Template" Value="{x:Static local:WindowFit.Template}"/>
         <Setter Property="Background" Value="{DynamicResource WindowBg}"/>
         <Setter Property="TextElement.Foreground" Value="{DynamicResource TextBrush}"/>
     </Style>

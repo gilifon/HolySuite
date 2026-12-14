@@ -359,6 +359,7 @@ namespace HolyLogger
             _deepLabel.Visibility = Visibility.Collapsed;
 
             var titleBar = BuildTitleBar();
+            WindowFit.SetIsTitleBar(titleBar, true);
             DockPanel.SetDock(titleBar, Dock.Top);
 
             // A grid rather than a stack: in Both the two boxes share the room equally however the

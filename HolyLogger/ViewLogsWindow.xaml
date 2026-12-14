@@ -1,7 +1,7 @@
 ﻿<Window x:Class="HolyLogger.ViewLogsWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Logs" SizeToContent="Width" Height="440" MinWidth="640"
+        Title="Logs" SizeToContent="Width" Height="440" MinWidth="640" MinHeight="300"
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False" Background="{DynamicResource WindowBg}">
     <Window.Resources>
         <!-- The station-callsign drop-down, framed in red so BOTH halves of it are unmistakable: the

@@ -219,6 +219,7 @@ namespace HolyLogger
         void BuildContent()
         {
             var bar = BuildTitleBar();
+            WindowFit.SetIsTitleBar(bar, true);
 
             // The frequency ruler, then the waterfall, as one framed picture.
             var ruler = BuildRuler();

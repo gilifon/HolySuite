@@ -1584,8 +1584,9 @@ namespace HolyLogger
                 FiltersPanel.InvalidateMeasure();
 
                 double required = wanted + 20 + 8;
-                if (required > MinWidth) MinWidth = required;
-                if (ActualWidth < MinWidth) Width = MinWidth;
+                // The window grows to a new minimum by itself. One he dragged narrower stays so and is
+                // scrolled (see WindowFit).
+                if (required > WindowFit.DesignMinWidth(this)) MinWidth = required;
             }
             catch (Exception swallowed) { Log.Swallow(swallowed); }
         }

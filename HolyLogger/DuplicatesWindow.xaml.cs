@@ -445,7 +445,7 @@ namespace HolyLogger
 
                 double need = Math.Min(Math.Max(footer, table), SystemParameters.WorkArea.Width);
                 if (Width < need) Width = need;
-                if (MinWidth < need) MinWidth = need;
+                if (WindowFit.DesignMinWidth(this) < need) MinWidth = need;
                 return;
             }
 
@@ -456,7 +456,7 @@ namespace HolyLogger
             // grid border (2) + vertical scrollbar (~20) + window margins (28) + frame (~4).
             double target = columns + 54;
             double max = SystemParameters.WorkArea.Width;
-            Width = System.Math.Max(MinWidth, System.Math.Min(target, max));
+            Width = System.Math.Max(WindowFit.DesignMinWidth(this), System.Math.Min(target, max));
         }
 
         // yyyyMMdd -> dd-MM-yyyy; unexpected values shown as-is.

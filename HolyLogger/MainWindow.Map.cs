@@ -117,7 +117,7 @@ namespace HolyLogger
             double outer = this.Content is FrameworkElement root && root.ActualWidth > 0 ? root.ActualWidth : this.ActualWidth;
             double overhead = outer - mapWidth;   // blue panel + gaps (constant)
             double squareMinWidth = Math.Ceiling(overhead + mapHeight);
-            if (Math.Abs(this.MinWidth - squareMinWidth) > 0.5)
+            if (Math.Abs(WindowFit.DesignMinWidth(this) - squareMinWidth) > 0.5)
                 this.MinWidth = squareMinWidth;
         }
 
@@ -965,9 +965,15 @@ namespace HolyLogger
                 if (source?.CompositionTarget == null) return;
 
                 var toDips = source.CompositionTarget.TransformFromDevice;
-                Point a = toDips.Transform(_pinArea.PointToScreen(new Point(0, 0)));
-                Point b = toDips.Transform(_pinArea.PointToScreen(new Point(_pinArea.ActualWidth, _pinArea.ActualHeight)));
-                var r = new Rect(a, b);
+                // Only over the part of the picture area that is seen: in a log window dragged smaller than
+                // its layout the rest is scrolled away, and the map must not hang outside the window.
+                Rect seen = WindowFit.VisiblePart(_main, _pinArea);
+                Rect r;
+                if (seen.IsEmpty || seen.Width < 1 || seen.Height < 1)
+                    r = new Rect(-32000, -32000, 1, 1);      // none of it is seen: where Windows keeps minimized windows
+                else
+                    r = new Rect(toDips.Transform(_pinArea.PointToScreen(seen.TopLeft)),
+                                 toDips.Transform(_pinArea.PointToScreen(seen.BottomRight)));
                 if (r.Width < 1 || r.Height < 1 || r == _pinnedRect) return;
 
                 _pinnedRect = r;
