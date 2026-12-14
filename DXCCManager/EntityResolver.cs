@@ -498,7 +498,7 @@ namespace DXCCManager
         // The everyday endings that say something about the STATION, never about the country: mobile,
         // portable, maritime and aeronautical mobile, low power, a lighthouse, an alternate operator -
         // and a bare digit, which in the USA moves the station to another call area of the SAME country.
-        private static bool IsPlacelessSuffix(string part)
+        internal static bool IsPlacelessSuffix(string part)
         {
             switch (part)
             {
@@ -519,6 +519,12 @@ namespace DXCCManager
 
             foreach (char c in part) if (c < '0' || c > '9') return false;
             return true;      // all digits - a call-area change, not a country
+        }
+
+        // Does cty.dat list this very callsign by itself (=UA0JL/6), not merely its prefix?
+        internal bool ListsCallsign(string callsign)
+        {
+            return !string.IsNullOrEmpty(callsign) && exactCalls.ContainsKey(callsign);
         }
 
         public DXCC GetDXCC(string callsign)

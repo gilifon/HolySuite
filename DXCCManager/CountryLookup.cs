@@ -276,6 +276,17 @@ namespace DXCCManager
         // imported QSOs; that is the whole reason Club Log is consulted.
         public DXCC Resolve(string callsign, DateTime whenUtc)
         {
+            // Russian calls neither file names properly are read as an ordinary Russian prefix.
+            string listedStroke = RussianStrokeListedByCty(callsign, whenUtc);
+            if (listedStroke != null)
+            {
+                DXCC stroke = cty.GetDXCC(listedStroke);
+                stroke.ResolvedBy = "cty.dat";
+                return WithEntityNumber(stroke);
+            }
+            string russian = RussianPrefixFor(callsign, whenUtc);
+            if (russian != null) callsign = russian;
+
             DXCC fromCty = cty.GetDXCC(callsign);
             if (fromCty != null) fromCty.ResolvedBy = "cty.dat";
 
@@ -381,6 +392,57 @@ namespace DXCCManager
                 return WithEntityNumber(fromCty);   // cty.dat's country, Club Log's number for it
 
             return Combine(cl, fromCty);
+        }
+
+        // UA0JL/6 AS cty.dat LISTS IT. cty.dat names some fifteen hundred Russian calls with their district
+        // number, each one placed by hand. Club Log has no record of most of them, drops the number, and
+        // answers from the home call - "UA0", three characters - which then outranked cty.dat's entry for
+        // the whole call. So the listed call is returned here, unless Club Log lists that call too.
+        private string RussianStrokeListedByCty(string callsign, DateTime whenUtc)
+        {
+            string core = RussianCalls.Core(callsign);
+            string home;
+            char district;
+            if (!RussianCalls.SplitDistrict(core, out home, out district)) return null;
+
+            string call = callsign.Trim().ToUpperInvariant();
+            if (clubLog != null && (clubLog.ListsCallsign(call, whenUtc) || clubLog.ListsCallsign(core, whenUtc)))
+                return null;
+            return cty.ListsCallsign(call) ? call : cty.ListsCallsign(core) ? core : null;
+        }
+
+        // The ordinary prefix to look up instead of this callsign, or null - which is the answer for every
+        // callsign but the few kinds described in RussianCalls.
+        private string RussianPrefixFor(string callsign, DateTime whenUtc)
+        {
+            string core = RussianCalls.Core(callsign);
+            if (core == null) return null;
+
+            string home;
+            char district;
+            string prefix;
+            if (RussianCalls.SplitDistrict(core, out home, out district))
+            {
+                prefix = RussianCalls.ForDistrict(home, district);
+                if (prefix == null) return null;
+
+                // Only when the station itself is Russian: R1FJ/3, or a Ukrainian UB5 of 1990, is not.
+                DXCC own = Resolve(home, whenUtc);
+                if (own == null || (own.Name != "European Russia" && own.Name != "Asiatic Russia"
+                                    && own.Name != "Kaliningrad")) return null;
+            }
+            else
+            {
+                prefix = RussianCalls.ForPrefix(core, whenUtc);
+                if (prefix == null) return null;
+            }
+
+            // A CALLSIGN LISTED BY ITSELF IS SETTLED. Somebody looked that station up.
+            foreach (string listed in new[] { callsign.Trim().ToUpperInvariant(), core })
+                if (cty.ListsCallsign(listed) || (clubLog != null && clubLog.ListsCallsign(listed, whenUtc)))
+                    return null;
+
+            return prefix;
         }
 
         // A LONGER MATCH IS NOT A BETTER ONE WHEN IT BELONGS TO A LATER YEAR.
@@ -517,7 +579,11 @@ namespace DXCCManager
 
             public string FinalName;    public int FinalCode;
 
-            public bool Agree { get { return CtyCode > 0 && ClubCode > 0 && CtyCode == ClubCode; } }
+            // Set when HolyLogger's own rule for Russian calls gave the answer (see RussianCalls). Then
+            // what the two files say is not what is recommended, and "both agree" must not be printed.
+            public string RussianPrefix;
+
+            public bool Agree { get { return RussianPrefix == null && CtyCode > 0 && ClubCode > 0 && CtyCode == ClubCode; } }
 
             // THE VERDICT, ON ITS OWN LINE. What each database matched belongs UNDER it, one per line,
             // not run together behind it: the reader is comparing two things and a paragraph makes him
@@ -526,6 +592,9 @@ namespace DXCCManager
             {
                 get
                 {
+                    if (RussianPrefix != null)
+                        return "Neither file lists this callsign. By the Russian prefix rules it counts as "
+                               + RussianPrefix + ".";
                     if (ClubCode <= 0 && CtyCode <= 0) return "Neither cty.dat nor Club Log knows this callsign.";
                     if (ClubCode <= 0) return "Club Log has nothing for this callsign. cty.dat answered alone.";
                     if (CtyCode <= 0) return "cty.dat has nothing for this callsign. Club Log answered alone.";
@@ -751,6 +820,8 @@ namespace DXCCManager
                                                        + ex.GetType().Name + ": " + ex.Message);
                 }
             }
+
+            e.RussianPrefix = RussianPrefixFor(e.Callsign, whenUtc);
 
             DXCC final = null;
             try { final = Resolve(e.Callsign, whenUtc); } catch (Exception) { final = null; }

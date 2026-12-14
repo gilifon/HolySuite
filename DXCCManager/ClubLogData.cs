@@ -305,6 +305,12 @@ namespace DXCCManager
             if (into == prefixes && call.Length > maxPrefixLength) maxPrefixLength = call.Length;
         }
 
+        // Does Club Log list this very callsign on that date, not merely its prefix?
+        internal bool ListsCallsign(string callsign, DateTime whenUtc)
+        {
+            return !string.IsNullOrEmpty(callsign) && Pick(exceptions, callsign, whenUtc) != null;
+        }
+
         // Resolves a callsign as it stood on a given date. Returns null when Club Log has nothing to
         // say, which is the caller's cue to fall back to cty.dat.
         public ClubLogMatch Resolve(string callsign, DateTime whenUtc)
