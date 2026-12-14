@@ -112,8 +112,35 @@ namespace HolyLogger.Tests
                 Check.Equal("Kaliningrad", both.Resolve("R1NW/2", when).Name);
                 Check.Equal(EU, both.Resolve("UA2AQQ", when).Name);
                 Check.Equal(AS, both.Resolve("UA0JL", when).Name);
+
+                // The Log Fixer leaves a stroke call alone when the saved entity is one side of it. For a
+                // Russian district number the home side is no excuse.
+                Check.True(!both.StrokeSettledByLog("RL3AA/0", 54, when), "RL3AA/0 as European is reported");
+                Check.True(both.StrokeSettledByLog("RL3AA/0", 15, when), "RL3AA/0 as Asiatic is right");
+                Check.True(!both.StrokeSettledByLog("UA3QQQ/0", 54, when), "UA3QQQ/0 as European is reported");
+                Check.True(both.StrokeSettledByLog("UA9/UA3QQQ", 54, when), "UA9/UA3QQQ: either side stands");
             }
             finally { File.Delete(file); }
+        }
+
+        [Test] public static void Log_Fixer_hides_only_what_the_operator_answered()
+        {
+            Check.True(!LogVerifierWindow.AnsweredByOperator(new HolyParser.QSO { ReviewState = 0 }), "never checked");
+            Check.True(!LogVerifierWindow.AnsweredByOperator(new HolyParser.QSO { ReviewState = 3 }), "found clean");
+            Check.True(LogVerifierWindow.AnsweredByOperator(new HolyParser.QSO { ReviewState = 1 }), "fixed");
+            Check.True(LogVerifierWindow.AnsweredByOperator(new HolyParser.QSO { ReviewState = 2 }), "approved");
+            Check.True(LogVerifierWindow.AnsweredByOperator(new HolyParser.QSO { ReviewState = 4 }), "approved with AI");
+        }
+
+        [Test] public static void A_contact_found_clean_comes_back_only_for_a_wrong_entity()
+        {
+            var clean = new HolyParser.QSO { ReviewState = 3 };
+            Check.True(!LogVerifierWindow.IsSettled(clean, LogVerifierWindow.CountryNeedsDecision), "needs a decision");
+            Check.True(!LogVerifierWindow.IsSettled(clean, LogVerifierWindow.CountryBothAgree), "both agree");
+            Check.True(LogVerifierWindow.IsSettled(clean, "DX Locator does not match the entity"), "locator");
+            Check.True(LogVerifierWindow.IsSettled(new HolyParser.QSO { ReviewState = 2 },
+                                                   LogVerifierWindow.CountryNeedsDecision), "approved by him");
+            Check.True(!LogVerifierWindow.IsSettled(new HolyParser.QSO(), "anything"), "never checked");
         }
 
         static string Entity(int code, string name, string prefix)

@@ -912,6 +912,14 @@ namespace HolyLogger
                 || !string.IsNullOrWhiteSpace(q.Sig);
         }
 
+        // AA00JJ AND AA00AA MEAN "NO LOCATOR WAS GIVEN". They are a corner of the map at the South Pole, and
+        // programs - this one too, see MainWindow.QrzLookup - write them when there is none. Checked as a
+        // place, every one of them came out thousands of kilometres from the entity.
+        internal static bool IsNoLocator(string grid)
+        {
+            return grid != null && grid.Trim().StartsWith("AA00", StringComparison.OrdinalIgnoreCase);
+        }
+
         // Does the worked station's grid square look like it is really in the country the callsign
         // resolved to? Only fires when CountryBoundaryService actually holds a boundary for that
         // country - about 250 of DXCC's ~340 entities (see the data file's own header for which and
@@ -1400,6 +1408,20 @@ namespace HolyLogger
             UpdateFixButton();
         }
 
+        // Has he answered for this contact himself? 0 is never checked, 3 is "the scan found nothing".
+        internal static bool AnsweredByOperator(QSO q)
+        {
+            return q != null && q.ReviewState != 0 && q.ReviewState != 3;
+        }
+
+        // Is this problem of this contact left off the list, because it was dealt with before?
+        internal static bool IsSettled(QSO q, string problem)
+        {
+            if (q == null || q.ReviewState == 0) return false;
+            if (AnsweredByOperator(q)) return true;
+            return problem != CountryBothAgree && problem != CountryNeedsDecision && problem != WrongCountryCode;
+        }
+
         private async Task RunCheck()
         {
             _findings.Clear();
@@ -1419,9 +1441,11 @@ namespace HolyLogger
             // each other, so a log with a corrected QSO taken out of the scan would stop seeing the pair
             // it belongs to - and report the survivor as fine. Everything is scanned; what has already
             // been dealt with is simply not shown.
-            // ANYTHING BUT 0 HIDES A ROW, because every other state is an answer he gave with the Fix
-            // button under his hand: 1 he corrected, 2 he approved as it stood, 4 he approved with an
-            // AI backing him, 3 the scan found nothing wrong with. None of that used to be true of 2 -
+            // AN ANSWER HE GAVE HIDES A ROW: 1 he corrected, 2 he approved as it stood, 4 he approved
+            // with an AI backing him. 3 - the scan found nothing wrong with it - was the program's answer,
+            // under the rules of that day, so it does not hide a WRONG ENTITY found by today's rules
+            // (UI2A, 2026-12-14): that one changes what the QSO counts for, and he has never seen it.
+            // Everything else stays hidden - 678 old locator remarks came back with it otherwise. None of that used to be true of 2 -
             // an old build wrote it from a question on the way out of the window - so the 2s from that
             // build are cleared out of the file once, and every one read here is his own decision.
             //
@@ -1437,7 +1461,7 @@ namespace HolyLogger
             var hidden = new HashSet<QSO>();
             foreach (Finding f in found)
             {
-                    if (_hideAlreadySettled && f.Qso != null && f.Qso.ReviewState != 0)
+                if (_hideAlreadySettled && IsSettled(f.Qso, f.Problem))
                 { hidden.Add(f.Qso); continue; }
                 kept.Add(f);
             }
@@ -2014,6 +2038,7 @@ namespace HolyLogger
 
                 // --- the worked station's grid ------------------------------------------------------
                 string grid = (q.DXLocator ?? string.Empty).Trim();
+                if (IsNoLocator(grid)) grid = string.Empty;
                 if (grid.Length > 0 && !IsLegalLocator(grid) && !HolylandSquare.IsMatch(grid))
                     // "Grid is not a locator" said nothing: to an operator those two words mean the same
                     // thing, so the sentence read as a contradiction rather than a fault. What is
@@ -4583,7 +4608,7 @@ namespace HolyLogger
 
         private static bool CanApprove(FixRow r)
         {
-            return r != null && r.Keep && r.Qso != null && r.Qso.ReviewState == 0;
+            return r != null && r.Keep && r.Qso != null && !AnsweredByOperator(r.Qso);
         }
 
         // THE BUTTON SAYS BOTH HALVES OF WHAT IT DOES. It wrote corrections and, in the same press,
@@ -4682,12 +4707,12 @@ namespace HolyLogger
         // and sit in a column, so "Different entity — cty.dat and Club Log agree" stretched the whole
         // panel to fit one of them. The naming of the two files belongs in the explanation on the
         // right, where there is room for it.
-        private const string CountryBothAgree = "Different entity — safe to accept";
-        private const string CountryNeedsDecision = "Different entity — needs a decision";
+        internal const string CountryBothAgree = "Different entity — safe to accept";
+        internal const string CountryNeedsDecision = "Different entity — needs a decision";
 
         // The country NAME in the log is already right and only its code is not, so the QSO counts for
         // a country it does not say. Named for what is wrong, like "Wrong country name" beside it.
-        private const string WrongCountryCode = "Wrong country code";
+        internal const string WrongCountryCode = "Wrong country code";
 
         private const string LocatorProblem = "DX Locator is wrong";
 

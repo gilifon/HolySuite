@@ -931,23 +931,34 @@ namespace DXCCManager
             string call = callsign.Trim().ToUpperInvariant();
             if (call.IndexOf('/') < 0) return codes;
 
+            // A RUSSIAN DISTRICT NUMBER IS NOT A GUESS BETWEEN TWO SIDES: RL3AA/0 says the station is in
+            // district 0, Asiatic Russia, and only that. Taking the home call as a second possibility
+            // made the Log Fixer accept exactly the mistake the number is there to prevent.
+            if (RussianStrokeListedByCty(call, whenUtc) != null || RussianPrefixFor(call, whenUtc) != null)
+            {
+                int only = CodeOf(Resolve(call, whenUtc), whenUtc);
+                if (only > 0) codes.Add(only);
+                return codes;
+            }
+
             foreach (string side in new[] { EntityResolver.OperatingPart(call), EntityResolver.OtherPart(call) })
             {
                 if (string.IsNullOrEmpty(side)) continue;
                 DXCC d;
                 try { d = Resolve(side, whenUtc); }
                 catch { continue; }
-                if (d == null || !d.IsDxccEntity) continue;
-
-                int code = d.DxccCode;
-                if (code <= 0)
-                {
-                    try { code = EntityCodeForCountry(d.Name, whenUtc); }
-                    catch { code = 0; }
-                }
+                int code = CodeOf(d, whenUtc);
                 if (code > 0) codes.Add(code);
             }
             return codes;
+        }
+
+        private int CodeOf(DXCC d, DateTime whenUtc)
+        {
+            if (d == null || !d.IsDxccEntity) return 0;
+            if (d.DxccCode > 0) return d.DxccCode;
+            try { return EntityCodeForCountry(d.Name, whenUtc); }
+            catch { return 0; }
         }
 
         // THE OPERATOR'S OWN COUNTRY SETTLES A STROKE, asked in ONE place because two places ask it.
