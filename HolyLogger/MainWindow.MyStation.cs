@@ -1810,7 +1810,7 @@ namespace HolyLogger
                         + "A report, like 5NN, is purple: double-click it to put it in the RST-R box.", d.WizTexts),
                     new WizardSpotlight.Part("A callsign confirmed by QRZ.com looks as it does in the Cluster.\n"
                         + CallsignColours
-                        + "\nPut the mouse on a callsign to see its QRZ card and the reason for its colours.", d.WizTexts),
+                        + "\nPut the mouse on a callsign to see its QRZ card, the reason for its colours and the azimuth to it.", d.WizTexts),
                     new WizardSpotlight.Part("Just what your radio's filter lets through.\n"
                         + "Click a station on it and the radio moves it onto your pitch.", d.WizSpectrum),
                     new WizardSpotlight.Part("Auto: a station heard steadily near your pitch is moved onto it by itself.\n"
