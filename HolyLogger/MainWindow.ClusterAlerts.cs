@@ -607,8 +607,8 @@ namespace HolyLogger
             if (state == null) return entity;
             string wanted;
             GetClusterAlertStates().TryGetValue(state, out wanted);
-            string text = "State Alert: " + AlertStates.NameOf(state) + " is on your Alerts list"
-                          + (string.IsNullOrEmpty(wanted) ? "." : " for " + wanted + ".");
+            string text = CallsignLook.InRows("State Alert: " + AlertStates.NameOf(state), "is on your Alerts list"
+                          + (string.IsNullOrEmpty(wanted) ? "." : " for " + wanted + "."));
             return entity == null ? text : entity + Environment.NewLine + text;
         }
 
@@ -617,8 +617,8 @@ namespace HolyLogger
         {
             var entities = GetClusterAlertEntities();
             if (!AlertEntities.IsAlert(entities, dxccCode, mode)) return null;
-            return "Entity Alert: " + entityName + " is on your Alerts list"
-                   + (string.IsNullOrEmpty(entities[dxccCode]) ? "." : " for " + entities[dxccCode] + ".");
+            return CallsignLook.InRows("Entity Alert: " + entityName, "is on your Alerts list"
+                   + (string.IsNullOrEmpty(entities[dxccCode]) ? "." : " for " + entities[dxccCode] + "."));
         }
 
         // A watched callsign OR a ticked mode OR a ticked band OR a picked entity or state. IsAlertCallsign carries them all, so
@@ -659,7 +659,7 @@ namespace HolyLogger
                 if (string.IsNullOrEmpty(wanted))
                     why.Add("Alert: " + call + " is on your Alerts list.");
                 else if (string.Equals(wanted, mode, StringComparison.OrdinalIgnoreCase))
-                    why.Add("Alert: " + call + " is on your Alerts list for " + mode + ".");
+                    why.Add(CallsignLook.InRows("Alert: " + call, "is on your Alerts list for " + mode + "."));
             }
             string placeAlert = ClusterPlaceAlertText(spot.Country, spot.DxccCode, call, mode);
             if (placeAlert != null) why.Add(placeAlert);

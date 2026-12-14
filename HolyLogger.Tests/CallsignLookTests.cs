@@ -96,14 +96,22 @@ namespace HolyLogger.Tests
             Check.Equal(new System.Windows.Point(2525, -200), QrzCallsignWindow.NextTo(tall, word(3000, 200), screen), "neither: on its left");
         }
 
+        // A reason that needs two rows breaks at its second half; one that fits stays whole (2026-12-14).
+        [Test] public static void A_long_reason_breaks_at_its_second_half()
+        {
+            string nl = System.Environment.NewLine;
+            Check.Equal("You worked Reunion Island," + nl + "but it is not confirmed on LoTW.", CallsignLook.InRows("You worked Reunion Island,", "but it is not confirmed on LoTW."));
+            Check.Equal("New entity: you have never worked Cuba.", CallsignLook.InRows("New entity:", "you have never worked Cuba."));
+        }
+
         // It is the entity that is not confirmed, not the station: the words must say so.
         [Test] public static void The_green_frame_says_what_is_not_confirmed()
         {
             string cw = "Lithuania" + CertificateWatch.HowOf(new CertificateWatch.Need { ModeGroup = CertModeGroup.Cw });
             string on20 = "Lithuania" + CertificateWatch.HowOf(new CertificateWatch.Need { Band = "20" });
             Check.Equal("Lithuania is not confirmed on 70 cm", "Lithuania" + CertificateWatch.HowOf(new CertificateWatch.Need { Band = "70cm" }), "cm band");
-            Check.Equal("Lithuania is not confirmed in CW, needed for DXCC CW." + System.Environment.NewLine
-                        + "Lithuania is not confirmed on 20 m, needed for 5-Band DXCC, DXCC Challenge.",
+            Check.Equal("Lithuania is not confirmed in CW," + System.Environment.NewLine + "needed for DXCC CW." + System.Environment.NewLine
+                        + "Lithuania is not confirmed on 20 m," + System.Environment.NewLine + "needed for 5-Band DXCC, DXCC Challenge.",
                 CertificateWatch.ReasonText(new[]
                 {
                     new System.Collections.Generic.KeyValuePair<string, string>(cw, "DXCC CW"),

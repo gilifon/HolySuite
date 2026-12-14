@@ -374,10 +374,11 @@ namespace HolyLogger
         }
 
         // Each pair: what is not confirmed ("Lithuania is not confirmed in CW"), and the certificate's name.
+        // "needed for ..." starts a row of its own (his request, 2026-12-14): on the QRZ card it broke after "for".
         internal static string ReasonText(IEnumerable<KeyValuePair<string, string>> reasons)
         {
             var lines = reasons.GroupBy(r => r.Key)
-                               .Select(g => g.Key + ", needed for " + string.Join(", ", g.Select(r => r.Value).Distinct()) + ".").ToList();
+                               .Select(g => g.Key + "," + Environment.NewLine + "needed for " + string.Join(", ", g.Select(r => r.Value).Distinct()) + ".").ToList();
             return lines.Count == 0 ? null : string.Join(Environment.NewLine, lines);
         }
 

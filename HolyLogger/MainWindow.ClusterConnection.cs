@@ -541,10 +541,10 @@ namespace HolyLogger
         {
             var why = new List<string>();
             if (item.EntityAlertTip != null) why.Add(item.EntityAlertTip);
-            if (item.IsNeededCountry) why.Add("New entity: you have never worked " + item.Country + ".");
-            else if (item.IsUnconfirmedCountry) why.Add("You worked " + item.Country + ", but it is not confirmed on LoTW.");
+            if (item.IsNeededCountry) why.Add(CallsignLook.InRows("New entity:", "you have never worked " + item.Country + "."));
+            else if (item.IsUnconfirmedCountry) why.Add(CallsignLook.InRows("You worked " + item.Country + ",", "but it is not confirmed on LoTW."));
             if (item.IsInLog)
-                why.Add(item.IsNewBandOrMode ? "Worked before, but not on this band or not in this mode."
+                why.Add(item.IsNewBandOrMode ? CallsignLook.InRows("Worked before,", "but not on this band or not in this mode.")
                                              : "You worked this station before.");
             if (item.IsDxpedition && (item.EntityAlertTip == null || item.EntityAlertTip.IndexOf("DXpedition", StringComparison.Ordinal) < 0))
                 why.Add("It is a DXpedition.");

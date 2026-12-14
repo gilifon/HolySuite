@@ -460,6 +460,12 @@ namespace HolyLogger
             return null;
         }
 
+        // A REASON TOO LONG FOR ONE ROW BREAKS WHERE ITS SECOND HALF BEGINS (his request, 2026-12-14), not where
+        // the row happens to be full. The QRZ card takes about 48 letters; a reason that fits stays on one row.
+        internal const int OneRow = 44;
+        internal static string InRows(string first, string second)
+            => first + (first.Length + 1 + second.Length > OneRow ? Environment.NewLine : " ") + second;
+
         /// <summary>The frame round the callsign, or null: green for a certificate, else yellow for a DXpedition.</summary>
         internal static Brush FrameOf(bool neededForCertificate, bool dxpedition)
         {
