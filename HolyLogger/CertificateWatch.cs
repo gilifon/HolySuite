@@ -353,7 +353,9 @@ namespace HolyLogger
 
         // ---- the cluster's questions ----
 
-        // The certificates a spot is needed for ("5-Band DXCC, DXCC CW"), or null.
+        // Why a spot is needed, or null: "Lithuania is not confirmed in CW, needed for DXCC CW." - a line for
+        // each thing not confirmed. It says WHAT is not confirmed (his question, 2026-12-14): "Needed for DXCC CW"
+        // alone read as if the STATION were needed, though he had it in the log twice, not confirmed.
         public static string NeededFor(string callsign, string bandText, string mode)
         {
             try
@@ -365,10 +367,51 @@ namespace HolyLogger
                 int zone = ZoneForSure(callsign);
                 string band = SpotBand(bandText);
                 var spot = new Spot(callsign, band);
-                var names = needs.Where(n => n.Takes(band, mode) && Needs(n, key, zone, spot)).Select(n => n.Name).Distinct().ToList();
-                return names.Count == 0 ? null : string.Join(", ", names);
+                return ReasonText(needs.Where(n => n.Takes(band, mode) && Needs(n, key, zone, spot))
+                                       .Select(n => new KeyValuePair<string, string>(WhatOf(n, key, zone, spot) + HowOf(n), n.Name)));
             }
             catch (Exception swallowed) { Log.Swallow(swallowed); return null; }
+        }
+
+        // Each pair: what is not confirmed ("Lithuania is not confirmed in CW"), and the certificate's name.
+        internal static string ReasonText(IEnumerable<KeyValuePair<string, string>> reasons)
+        {
+            var lines = reasons.GroupBy(r => r.Key)
+                               .Select(g => g.Key + ", needed for " + string.Join(", ", g.Select(r => r.Value).Distinct()) + ".").ToList();
+            return lines.Count == 0 ? null : string.Join(Environment.NewLine, lines);
+        }
+
+        // What this need still lacks, that the spot would give. Asked only after Needs said yes.
+        private static string WhatOf(Need n, string countryKey, int zone, Spot spot)
+        {
+            switch (n.Kind)
+            {
+                case "Continent":
+                {
+                    string c = n.ArrlContinents ? QrzCertificates.ArrlContinent(spot.Entity)
+                                                : EqslCertificates.WacContinent(spot.Dxcc.Continent, spot.Dxcc.Name, spot.Call);
+                    for (int i = 1; i <= EqslCertificates.ContinentCount; i++)
+                        if (EqslCertificates.ContinentCode(i) == c) return EqslCertificates.ContinentName(i);
+                    return c;
+                }
+                case "State": return ArrlCertificates.StateName(ArrlCertificates.StateIndexOf(spot.State()));
+                case "County": return "The county " + QrzCertificates.CountyKey(spot.State(), spot.Home()?.County);
+                case "Grid": return "Grid square " + spot.Home().Grid.Trim().ToUpperInvariant().Substring(0, 4);
+                case "Station": return spot.Call;
+                default: return n.Countries.Contains(countryKey) ? spot.Dxcc?.Name ?? "This entity" : "CQ zone " + zone;
+            }
+        }
+
+        // " is not confirmed", and on which band or in which mode when the certificate asks for one.
+        internal static string HowOf(Need n)
+        {
+            string mode = n.ModeName != null ? " in " + n.ModeName
+                        : n.ModeGroup == CertModeGroup.Cw ? " in CW"
+                        : n.ModeGroup == CertModeGroup.Phone ? " in voice"
+                        : n.ModeGroup == CertModeGroup.Digital ? " in digital" : "";
+            string band = n.Band == null ? n.Kind == "Station" ? " on this band" : ""
+                        : " on " + (n.Band.EndsWith("cm") ? n.Band.Replace("cm", " cm") : n.Band + " m");
+            return " is not confirmed" + mode + band;
         }
 
         // A country's key: "c" and its DXCC number, or "n" and its name when there is no number (no

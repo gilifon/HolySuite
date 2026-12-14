@@ -106,7 +106,7 @@ namespace HolyLogger
             // Slightly tighter gaps (3 instead of 5) on the remaining lines so the new line barely moves
             // anything below the legend.
             legendPanel.Children.Add(BuildClusterLegendItem(new SolidColorBrush(Color.FromRgb(0x00, 0x7A, 0xCC)), "Worked Before", false, new Thickness(0, 2, 0, 0)));
-            legendPanel.Children.Add(BuildClusterLegendItem(ThemeManager.Brush("TextBrush"), "Worked Entity", false, new Thickness(0, 2, 0, 0)));
+            legendPanel.Children.Add(BuildClusterLegendItem(CallsignLook.WorkedEntityInk, "Worked Entity", false, new Thickness(0, 2, 0, 0)));
 
             var onMyFreqLegend = BuildClusterLegendItem(new SolidColorBrush(Color.FromRgb(0x90, 0xEE, 0x90)), "On My Radio Freq", true, new Thickness(0, 2, 0, 0));
             onMyFreqLegend.HorizontalAlignment = HorizontalAlignment.Left;
@@ -402,7 +402,7 @@ namespace HolyLogger
                     itemPanel.ToolTip = "Blue: you have worked this callsign before.\nA red * after it: not on this band or not in this mode.";
                     break;
                 case "Worked Entity":
-                    itemPanel.ToolTip = "Plain text: the entity is worked and confirmed.";
+                    itemPanel.ToolTip = "Green: you have worked this entity before, but not this station.";
                     break;
                 case "On My Radio Freq":
                     itemPanel.ToolTip = "Green background: the spot is on the frequency your radio is tuned to now.";

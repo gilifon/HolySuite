@@ -342,6 +342,8 @@ namespace HolyLogger
             // re-paint code-colored areas (QSO rows) whenever the theme changes.
             BuildColorSchemeMenu();
             ThemeManager.ThemeChanged += OnThemeChanged;
+            CallsignLook.Ask = LookOfCallsign;
+            CallsignLook.BandNow = () => TB_Band == null ? string.Empty : (TB_Band.Text ?? string.Empty);
 
             // Overlay that shows the 3-decimal display while the box is not focused. Positioned to
             // sit exactly over TB_Frequency's text (its margin + border + left padding), at the same
@@ -1407,6 +1409,8 @@ namespace HolyLogger
                 UpdateLotwMenuCount();
                 UpdateQrzMenuCount();
             }
+
+            CallsignLook.RaiseChanged();   // worked now, or not any more: the decoded text shows it as the cluster does
 
             if (clusterVisibleSpots != null)
             {

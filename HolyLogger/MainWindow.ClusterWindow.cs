@@ -402,6 +402,7 @@ namespace HolyLogger
         {
             Properties.Settings.Default.ClusterShowLotw = on;
             Properties.Settings.Default.Save();
+            CallsignLook.RaiseChanged();   // the decoded text looks the same
             try { clusterSpotsGrid?.Items.Refresh(); } catch (System.Exception swallowed) { Log.Swallow(swallowed); }
         }
 

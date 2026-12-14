@@ -25,7 +25,7 @@ namespace HolyLogger
     // were measured within 0.03 s of each other (see CwTimeLine), so SameLetterSeconds is plenty.
     //
     // CALLSIGNS, AS IN THE OTHER BOXES (his request): a word shaped like a callsign gets the blue patch, is
-    // checked on QRZ.com by itself and turns green if QRZ knows it; double-click logs it, right-click shows
+    // checked on QRZ.com by itself and looks as in the cluster if QRZ knows it; double-click logs it, right-click shows
     // its QRZ card. Same test and colours as CwDecodedText.
     //
     // JUDGED AT ONCE ON PLAIN'S WORD, AND AGAIN AFTER THE NETWORK (his rule, 2026-10-17). Plain is right
@@ -268,6 +268,7 @@ namespace HolyLogger
             }
         }
 
+        readonly CallsignMarks _marks;
         readonly RichTextBox _box;
         readonly Paragraph _paragraph;
         readonly List<Entry> _entries = new List<Entry>();
@@ -334,6 +335,7 @@ namespace HolyLogger
             CwStripes.Apply(_box.Document);
             _box.MouseDoubleClick += OnDoubleClick;
             _box.ContextMenuOpening += OnContextMenuOpening;
+            _marks = new CallsignMarks(_box, () => "CW");
             CwCallsignHover.Attach(_box);
         }
 
@@ -994,7 +996,8 @@ namespace HolyLogger
             return _paragraph;
         }
 
-        // Asks QRZ.com in the background; green if it knows the call, yellow if it is also an LoTW user (and the word still shows that call).
+        // Asks QRZ.com in the background; if it knows the call (and the word still shows that call) the word gets
+        // the look it would have in the cluster - see CallsignLook.
         //
         // SAID ALOUD AT THE MOMENT IT TURNS GREEN (his word, 2026-12-10: "big delay !!!"). It was tried the other
         // way the same day - speak only once the network had read the word and nothing could change it - because
@@ -1006,21 +1009,18 @@ namespace HolyLogger
         {
             try
             {
+                string band = CallsignLook.BandNow();
                 VoiceAlerts.PrepareCallsign(call);   // the sound is made while QRZ.com is being asked
                 QrzResult result = await QrzLookup.CheckAsync(call);
                 if (result.Answer != QrzAnswer.Registered) return;
-                bool green = false;
-                bool lotw = LotwUserService.IsLotwUser(call);
-                foreach (Run r in runs)
-                {
-                    if (r.Tag == null || r.Tag.ToString() != call) continue;
-                    r.Background = lotw ? CwDecodedText.LotwPatch : CwDecodedText.RegisteredPatch;
-                    // A letter the decoder is not sure of stays paler than the rest, in an ink made for yellow.
-                    if (lotw) r.Foreground = ReferenceEquals(r.Foreground, DoubtOnPatch) ? DoubtOnOwn : CwDecodedText.LotwInk;
-                    r.ToolTip = CwDecodedText.ConfirmedTip(call, lotw);
-                    if (r.Parent != null) green = true;
-                }
-                if (green && _box.IsVisible) VoiceAlerts.SayCallsign(call, over);
+                List<Run> shown = runs.FindAll(r => r.Parent != null && r.Tag != null && r.Tag.ToString() == call);
+                if (shown.Count == 0) return;
+                // A letter the decoder is not sure of stays paler than the rest.
+                List<bool> doubted = shown.ConvertAll(r => _entries.Exists(e => ReferenceEquals(e.Run, r) && e.Doubted));
+                _marks.Confirm(shown.ToArray(), doubted.ToArray(), call, band);
+                string tip = CwDecodedText.ConfirmedTip(call, LotwUserService.IsLotwUser(call));
+                foreach (Run r in shown) r.ToolTip = tip;
+                if (_box.IsVisible) VoiceAlerts.SayCallsign(call, over);
             }
             catch (Exception swallowed) { Log.Swallow(swallowed); }
         }
@@ -1062,7 +1062,7 @@ namespace HolyLogger
                 string call = run.Tag.ToString().Trim().ToUpperInvariant();
                 if (call.Length == 0) return;
                 e.Handled = true;
-                QrzCallsignWindow.Open(call, Window.GetWindow(_box));
+                QrzCallsignWindow.Open(call, Window.GetWindow(_box), false, CallsignMarks.WhyOf(run));
             }
             catch (Exception swallowed) { Log.Swallow(swallowed); }
         }

@@ -268,17 +268,22 @@ The Cluster can tell you when a spot you are waiting for comes in. It does this 
 - **Red callsign:** a new entity. You have never worked it.
 - **Orange callsign:** you worked this entity, but it is not confirmed on LoTW.
 
-Three more marks are only information, and do not ring by themselves:
+Four more marks are only information, and do not ring by themselves:
 
+- **Dark green callsign:** you worked this entity before, but not this station.
 - **Blue callsign:** you worked this station before.
 - **Blue callsign with a small red star:** you worked this station before, but not on this band or not in this mode.
 - **Yellow frame round the callsign:** a DXpedition.
 
 ![One spot of each kind, in the same order, with invented callsigns](alert-samples.png)
 
+The CW and RTTY decoders use the same colours, frames and star, for every callsign that QRZ.com knows. Point at the callsign: the window that opens gives the reason. The decoders make no sound for an alert. A white callsign on blue only looks like a callsign: QRZ.com has not confirmed it.
+
 ## Why is this spot an alert?
 
 Point at the entity name of the spot. A small box gives the reason, for example "State Alert: Texas is on your Alerts list." If there is more than one reason, you see them all. This works for the purple and the green frames.
+
+For a green frame it says what is not confirmed yet, for example "Lithuania is not confirmed in CW, needed for DXCC CW." You may have worked the station before: a certificate counts only confirmed contacts.
 
 ## The Alerts list
 

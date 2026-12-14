@@ -164,6 +164,7 @@ namespace HolyLogger
 
         private void RebuildWorkedCountriesAndRefreshCluster()
         {
+            CallsignLook.RaiseChanged();   // another log, or another content: the decoded text too
             if (clusterWorkedCountries == null)
             {
                 return;

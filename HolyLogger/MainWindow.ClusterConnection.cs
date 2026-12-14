@@ -385,9 +385,7 @@ namespace HolyLogger
                     string countryName = dxccInfo != null ? dxccInfo.Name : string.Empty;
                     string flagPath = GetFlagPathFromCountryName(countryName);
                     // cty.dat alone gives a name without a number; the number is then found by the name.
-                    int dxccCode = dxccInfo == null || !dxccInfo.IsDxccEntity ? 0
-                                 : dxccInfo.DxccCode > 0 ? dxccInfo.DxccCode
-                                 : CountryLookup.Shared.EntityCodeForCountry(countryName);
+                    int dxccCode = ClusterEntityCodeOf(dxccInfo);
                     var item = new ClusterSpotViewItem
                     {
                         UnixTime = unixTime,
@@ -410,19 +408,11 @@ namespace HolyLogger
                         Country = countryName,
                         DxccCode = dxccCode,
                         FlagPath = flagPath,
-                        IsInLog = !string.IsNullOrWhiteSpace(dx) && loggedDxCalls.Contains(dx.Trim()),
-                        IsNewBandOrMode = IsSpotNewBandOrMode(dx, bandText, mode),
-                        IsMyCallsign = IsMyStationCallsign(dx),
-                        IsNeededCountry = IsNeededCountry(dx, workedCountries),
-                        IsUnconfirmedCountry = IsUnconfirmedCountry(dx, workedCountries, confirmedEntities),
-                        IsLotwUser = LotwUserService.IsLotwUser(dx),
                         IsDxpedition = isDxpedition,
-                        IsAlertCallsign = IsClusterAlertSpot(dx, mode, isDxpedition, bandText, dxccCode),
-                        NeededFor = CertificateWatch.NeededFor(dx, bandText, mode),
                         SpotKey = key
                     };
 
-                    item.EntityAlertTip = ClusterAlertReason(item);
+                    MarkSpotCallsign(item, workedCountries, confirmedEntities, loggedDxCalls);
                     newItems.Add(item);
                 }
 
@@ -492,6 +482,74 @@ namespace HolyLogger
                 }));
             }
             catch (System.Exception swallowed) { Log.Swallow(swallowed); }
+        }
+
+        private static int ClusterEntityCodeOf(DXCC dxcc)
+        {
+            return dxcc == null || !dxcc.IsDxccEntity ? 0
+                 : dxcc.DxccCode > 0 ? dxcc.DxccCode
+                 : CountryLookup.Shared.EntityCodeForCountry(dxcc.Name);
+        }
+
+        // Everything the look of a spot's callsign depends on. For a spot from the feed, and for a callsign
+        // read by the decoder (LookOfCallsign): one test for both, so they cannot come out different.
+        private void MarkSpotCallsign(ClusterSpotViewItem item, HashSet<string> workedCountries,
+                                      HashSet<string> confirmedEntities, HashSet<string> loggedDxCalls)
+        {
+            string dx = item.DXCallsign;
+            item.IsInLog = !string.IsNullOrWhiteSpace(dx) && loggedDxCalls.Contains(dx.Trim());
+            item.IsNewBandOrMode = IsSpotNewBandOrMode(dx, item.BandText, item.Mode);
+            item.IsMyCallsign = IsMyStationCallsign(dx);
+            item.IsNeededCountry = IsNeededCountry(dx, workedCountries);
+            item.IsUnconfirmedCountry = IsUnconfirmedCountry(dx, workedCountries, confirmedEntities);
+            item.IsLotwUser = LotwUserService.IsLotwUser(dx);
+            item.NeededFor = CertificateWatch.NeededFor(dx, item.BandText, item.Mode);
+            MarkClusterAlertSpot(item);
+        }
+
+        // A CALLSIGN IN THE DECODED TEXT LOOKS AS IT WOULD IN THE CLUSTER (his request, 2026-12-14): it is made
+        // into a spot on the band and mode it was heard on, and asked the spot's own questions. No sound - he
+        // does not want to be disturbed. A DXpedition is known only from the feed, so it is one when the cluster
+        // has a spot that says so.
+        private CallsignAppearance LookOfCallsign(string call, string band, string mode)
+        {
+            if (clusterWorkedCountries == null) clusterWorkedCountries = GetWorkedCountriesFromLog();
+            var dxcc = CountryLookup.Shared.Resolve(call);
+            var item = new ClusterSpotViewItem
+            {
+                DXCallsign = call, BandText = band, Mode = mode,
+                Country = dxcc != null ? dxcc.Name : string.Empty,
+                DxccCode = ClusterEntityCodeOf(dxcc),
+                IsDxpedition = clusterAllSpots != null && clusterAllSpots.Any(s => s.IsDxpedition
+                               && string.Equals((s.DXCallsign ?? string.Empty).Trim(), call, StringComparison.OrdinalIgnoreCase))
+            };
+            MarkSpotCallsign(item, clusterWorkedCountries, GetClusterConfirmedEntities(), BuildLoggedDxCallSet());
+            return new CallsignAppearance
+            {
+                Ink = CallsignLook.InkOf(item.IsMyCallsign, item.IsNeededCountry, item.IsUnconfirmedCountry, item.IsInLog, true),
+                Patch = CallsignLook.PatchOf(item.IsMyCallsign, item.IsLotwUser, true),
+                Frame = CallsignLook.FrameOf(item.NeededFor != null, item.IsDxpedition),
+                AlertFrame = item.IsAlertCallsign ? CallsignLook.AlertFrame : null,
+                Star = item.IsInLog && item.IsNewBandOrMode,
+                Why = WhyThisLook(item)
+            };
+        }
+
+        // What the look says, in words, a line for each mark - for the card that opens when the mouse is on the
+        // callsign (his request, 2026-12-14). The alert lines are the cluster's own (ClusterAlertReason).
+        private static string WhyThisLook(ClusterSpotViewItem item)
+        {
+            var why = new List<string>();
+            if (item.EntityAlertTip != null) why.Add(item.EntityAlertTip);
+            if (item.IsNeededCountry) why.Add("New entity: you have never worked " + item.Country + ".");
+            else if (item.IsUnconfirmedCountry) why.Add("You worked " + item.Country + ", but it is not confirmed on LoTW.");
+            if (item.IsInLog)
+                why.Add(item.IsNewBandOrMode ? "Worked before, but not on this band or not in this mode."
+                                             : "You worked this station before.");
+            if (item.IsDxpedition && (item.EntityAlertTip == null || item.EntityAlertTip.IndexOf("DXpedition", StringComparison.Ordinal) < 0))
+                why.Add("It is a DXpedition.");
+            if (item.IsLotwUser) why.Add("Uses LoTW.");
+            return why.Count == 0 ? null : string.Join(Environment.NewLine, why);
         }
 
         private void DisposeClusterWebSocket()

@@ -741,6 +741,7 @@ namespace HolyLogger
                 foreach (var spot in clusterAllSpots)
                     MarkClusterAlertSpot(spot);
             RefreshClusterVisibleSpots();
+            CallsignLook.RaiseChanged();   // the decoded text looks the same
         }
 
         // ── Alerts strip: the watched spots the table is not showing ─────────────────────────

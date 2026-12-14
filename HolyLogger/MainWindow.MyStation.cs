@@ -1369,6 +1369,8 @@ namespace HolyLogger
             new WizardSpotlight.Part("The ? shows a sample spot of each kind of alert, and tells the reason and the sound.\n"
                 + "In the Cluster, point at the entity name of a spot to see why it is an alert.",
                 a.BTN_What),
+            new WizardSpotlight.Part("What the colours of a callsign mean, in the Cluster and in the decoders.\n" + CallsignColours,
+                a.BTN_What),
         };
 
         internal static FrameworkElement GroupBoxOf(FrameworkElement e)
@@ -1660,6 +1662,16 @@ namespace HolyLogger
             }, done, lost);
         }
 
+        // What the look of a callsign says (CallsignLook), for the tours of the Cluster Alerts and of the CW
+        // Decoder: the same look in both, so the same words (his request, 2026-12-14).
+        internal const string CallsignColours =
+              "Red: a new entity, never worked.\n"
+            + "Orange: you worked this entity, but it is not confirmed on LoTW.\n"
+            + "Blue: you worked this station before. A red star: not on this band or not in this mode.\n"
+            + "Dark green: you worked this entity before, but not this station.\n"
+            + "Yellow background: the station uses LoTW.\n"
+            + "Frames: purple - on your Alerts list, green - needed for a certificate, yellow - a DXpedition.";
+
         // THE CW DECODER (his request, 2026-12-10). Closed again by the program, as the keyer is.
         internal void TourCwDecoder(Action done, Action lost = null)
         {
@@ -1678,9 +1690,11 @@ namespace HolyLogger
                         + "Ctrl+D opens and closes this window.", d.WizWaterfall),
                     new WizardSpotlight.Part("What the other station is sending.\n"
                         + "Double-click a callsign in it to put it in the DX Callsign box.\n"
-                        + "A green callsign is registered on QRZ.com, a yellow one also uses LoTW: "
-                        + "put the mouse on it to see its QRZ card.\n"
+                        + "White on blue: it looks like a callsign, but QRZ.com has not confirmed it.\n"
                         + "A report, like 5NN, is purple: double-click it to put it in the RST-R box.", d.WizTexts),
+                    new WizardSpotlight.Part("A callsign confirmed by QRZ.com looks as it does in the Cluster.\n"
+                        + CallsignColours
+                        + "\nPut the mouse on a callsign to see its QRZ card and the reason for its colours.", d.WizTexts),
                     new WizardSpotlight.Part("Just what your radio's filter lets through.\n"
                         + "Click a station on it and the radio moves it onto your pitch.", d.WizSpectrum),
                     new WizardSpotlight.Part("Auto: a station heard steadily near your pitch is moved onto it by itself.\n"
@@ -3414,7 +3428,7 @@ namespace HolyLogger
                 new Step
                 {
                     Title = "CW Decoder",
-                    Subs = new[] { "Waterfall", "Decoded text", "Filter waterfall", "Auto and pitch", "Level and speed", "Save and Clear", "Settings" },
+                    Subs = new[] { "Waterfall", "Decoded text", "Callsign colours", "Filter waterfall", "Auto and pitch", "Level and speed", "Save and Clear", "Settings" },
                     Text = "It listens to your radio and reads the CW.",
                     Buttons = new (string, Action)[] { ("Show the CW Decoder", () =>
                     {
@@ -3608,7 +3622,7 @@ namespace HolyLogger
                 new Step
                 {
                     Title = "Cluster Alerts",
-                    Subs = new[] { "DXpeditions", "Alert on Entity", "Alert on USA State", "Callsigns and Mode", "Modes and bands", "Remove", "The ? button" },
+                    Subs = new[] { "DXpeditions", "Alert on Entity", "Alert on USA State", "Callsigns and Mode", "Modes and bands", "Remove", "The ? button", "Callsign colours" },
                     Text = "Be told when a spot you are waiting for comes in.",
                     Buttons = new (string, Action)[] { ("Open Alerts", () =>
                     {

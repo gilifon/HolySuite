@@ -522,14 +522,16 @@ namespace HolyLogger
             why("You chose here:", new[] { "its callsign", "its entity", "its USA state", "its mode", "its band", "DXpeditions" }, "Alerts list spot", 0);
             sample(MainWindow.SampleAlertSpot("K5HOLY", "14.025", "20", "CW", "18:42", alertTip: "State Alert: Texas is on your Alerts list."));
             why(null, new[] { "Needed for a certificate you turned on" }, "New-entity spot", 14);
-            sample(MainWindow.SampleAlertSpot("DL7HOLY", "7.012", "40", "CW", "18:40", neededFor: "DXCC CW"));
+            sample(MainWindow.SampleAlertSpot("DL7HOLY", "7.012", "40", "CW", "18:40", neededFor: "Fed. Rep. of Germany is not confirmed in CW, needed for DXCC CW."));
             why(null, new[] { "A new entity, never worked" }, "New-entity spot", 14);
             sample(MainWindow.SampleAlertSpot("P5HOLY", "18.135", "17", "SSB", "18:37", newEntity: true));
             why(null, new[] { "You worked this entity, but it is not confirmed on LoTW" }, "Unconfirmed spot", 14);
             sample(MainWindow.SampleAlertSpot("JA1HOLY", "21.074", "15", "FT8", "18:35", unconfirmed: true));
 
             title("ONLY INFORMATION, NO SOUND", 18);
-            why(null, new[] { "You worked this station before" }, null, 0);
+            why(null, new[] { "You worked this entity before, but not this station" }, null, 0);
+            sample(MainWindow.SampleAlertSpot("SP5HOLY", "14.031", "20", "CW", "18:34"));
+            why(null, new[] { "You worked this station before" }, null, 14);
             sample(MainWindow.SampleAlertSpot("G4HOLY", "10.118", "30", "CW", "18:33", inLog: true));
             why("You worked this station before, but:", new[] { "not on this band", "not in this mode" }, null, 14);
             sample(MainWindow.SampleAlertSpot("F5HOLY", "28.450", "10", "SSB", "18:31", inLog: true, newBandOrMode: true));

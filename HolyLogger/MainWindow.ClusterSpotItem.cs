@@ -243,28 +243,18 @@ namespace HolyLogger
             // The frame around a watch-list row: a vivid purple, the same in every scheme like the blue
             // table frame - it is a mark on the spot, not part of the colour scheme. The row itself is
             // NOT tinted (user, 2026-09-03): the frame alone does the marking.
-            static readonly Brush AlertRowBorderBrush = MakeFrozenBrush(Color.FromRgb(0xAA, 0x00, 0xFF));
-
-            static Brush MakeFrozenBrush(Color c)
-            {
-                var b = new SolidColorBrush(c);
-                b.Freeze();
-                return b;
-            }
-
-            public Brush RowBorderBrush => IsAlertCallsign ? AlertRowBorderBrush : Brushes.Transparent;
-            public Thickness RowBorderThickness => IsAlertCallsign ? new Thickness(2) : new Thickness(0);
+            // The colour itself is in CallsignLook, shared with the decoded text.
+            public Brush RowBorderBrush => IsAlertCallsign ? CallsignLook.AlertFrame : Brushes.Transparent;
+            public Thickness RowBorderThickness => new Thickness(IsAlertCallsign ? CallsignLook.FrameWidth : 0);
 
             // A DXPEDITION, as the feed itself says (its "is_dxpedition" flag). HolyCluster puts a
             // yellow frame round the callsign of such a spot and so do we - it is a fact about the
             // station, shown whether or not DXpeditions are being alerted on.
             public bool IsDxpedition { get; set; }
 
-            static readonly Brush DxpeditionBorderBrush = MakeFrozenBrush(Color.FromRgb(0xFF, 0xC1, 0x07));
-
             // NEEDED FOR A CERTIFICATE the operator ticked "Alert me in the cluster" on (his idea,
-            // 2026-12-08): the certificates' names, or null. A GREEN frame round the callsign - the
-            // cluster window is often too narrow to show a comment - and the names when pointed at.
+            // 2026-12-08): the reason in words (CertificateWatch.NeededFor), or null. A GREEN frame round the callsign - the
+            // cluster window is often too narrow to show a comment - and the reason when pointed at.
             // It wins the frame over the DXpedition yellow: it is about HIS awards.
             private string _neededFor;
             public string NeededFor
@@ -281,14 +271,12 @@ namespace HolyLogger
                     PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(DxpeditionThickness)));
                 }
             }
-            public string NeededForTip => _neededFor == null ? null : "Needed for " + _neededFor;
-
-            static readonly Brush NeededForBorderBrush = MakeFrozenBrush(Color.FromRgb(0x1E, 0xB0, 0x3C));
+            public string NeededForTip => _neededFor;
 
             // The frame round the callsign: green when a ticked certificate needs it, else yellow for a
             // DXpedition. (The names stay as they were: the cell binds to them.)
-            public Brush DxpeditionBrush => _neededFor != null ? NeededForBorderBrush : IsDxpedition ? DxpeditionBorderBrush : Brushes.Transparent;
-            public Thickness DxpeditionThickness => _neededFor != null || IsDxpedition ? new Thickness(2) : new Thickness(0);
+            public Brush DxpeditionBrush => CallsignLook.FrameOf(_neededFor != null, IsDxpedition) ?? Brushes.Transparent;
+            public Thickness DxpeditionThickness => new Thickness(_neededFor != null || IsDxpedition ? CallsignLook.FrameWidth : 0);
 
             private bool _isOnFrequency;
             public bool IsOnFrequency
@@ -324,35 +312,12 @@ namespace HolyLogger
             public FontWeight DXFontWeight => FontWeights.Bold;
             public Brush DXForeground
             {
-                get
-                {
-                    if (IsMyCallsign)
-                        return Brushes.White;
-                    if (IsNeededCountry)
-                        return Brushes.Red;
-                    if (IsUnconfirmedCountry)
-                        return new SolidColorBrush(Color.FromRgb(0xFF, 0x8C, 0x00)); // amber: worked, not confirmed on LoTW
-                    if (IsInLog)
-                        return new SolidColorBrush(Color.FromRgb(0x00, 0x7A, 0xCC)); // Bold blue (not too dark)
-                    return ThemeManager.Brush("TextBrush"); // normal: theme text (black light / light dark)
-                }
+                get { return CallsignLook.InkOf(IsMyCallsign, IsNeededCountry, IsUnconfirmedCountry, IsInLog, false); }
             }
 
             public Brush DXBackground
             {
-                get
-                {
-                    if (IsMyCallsign)
-                    {
-                        return new SolidColorBrush(Color.FromRgb(0x00, 0x33, 0x99));
-                    }
-                    if (IsLotwUser && Properties.Settings.Default.ClusterShowLotw)
-                    {
-                        return ThemeManager.Brush("RowLotwBg"); // LoTW user: mark only the callsign cell (yellow)
-                    }
-
-                    return Brushes.Transparent;
-                }
+                get { return CallsignLook.PatchOf(IsMyCallsign, IsLotwUser, false) ?? Brushes.Transparent; }
             }
 
             private bool _isMapHovered;
@@ -437,6 +402,120 @@ namespace HolyLogger
                 clusterNewCountryCountText.Opacity = 1.0;
             _clusterNewCountryBlinkTimer.Stop();
             _clusterNewCountryBlinkTimer.Start();
+        }
+    }
+
+    // HOW A CALLSIGN LOOKS - THE ONE PLACE (his rule, 2026-12-14). The cluster list and the decoded text (CW and
+    // RTTY, once QRZ.com has confirmed the callsign) both take their colours, frames and star from here, so a
+    // change of appearance made here is made in both. Never change the look in one of the two.
+    //
+    // onPaper: the decoded text is written on white paper in every colour scheme. In the dark schemes the
+    // cluster's green and LoTW colours cannot be read on white, so there the light scheme's are taken.
+    internal static class CallsignLook
+    {
+        internal const double FrameWidth = 2;
+        internal const double FrameCorner = 2;
+
+        internal static readonly Brush AlertFrame = Frozen(0xAA, 0x00, 0xFF);        // purple: on the Alerts list
+        internal static readonly Brush CertificateFrame = Frozen(0x1E, 0xB0, 0x3C);  // green: a ticked certificate needs it
+        internal static readonly Brush DxpeditionFrame = Frozen(0xFF, 0xC1, 0x07);   // yellow
+        static readonly Brush UnconfirmedInk = Frozen(0xFF, 0x8C, 0x00);             // amber: worked, not confirmed on LoTW
+        static readonly Brush InLogInk = Frozen(0x00, 0x7A, 0xCC);                   // blue, not too dark
+        static readonly Brush MyPatch = Frozen(0x00, 0x33, 0x99);
+        // DARK GREEN: nothing special - a station not worked before, from an entity worked already (his choice,
+        // 2026-12-14). It was the text's own black, and in the decoded text a bold black callsign cannot be told
+        // from the words round it. A light green in the dark schemes, where dark green cannot be read.
+        static readonly Brush PlainInk = Frozen(0x0B, 0x6B, 0x2B);
+        static readonly Brush PlainInkOnDark = Frozen(0x7B, 0xD8, 0x8F);
+
+        static Brush Frozen(byte r, byte g, byte b)
+        {
+            var brush = new SolidColorBrush(Color.FromRgb(r, g, b));
+            brush.Freeze();
+            return brush;
+        }
+
+        internal static Brush InkOf(bool mine, bool newEntity, bool unconfirmed, bool inLog, bool onPaper)
+        {
+            if (mine) return Brushes.White;
+            if (newEntity) return Brushes.Red;
+            if (unconfirmed) return UnconfirmedInk;
+            if (inLog) return InLogInk;
+            return onPaper ? PlainInk : WorkedEntityInk;
+        }
+
+        // The dark green, for the cluster's legend too.
+        internal static Brush WorkedEntityInk => LightScheme() ? PlainInk : PlainInkOnDark;
+
+        static bool LightScheme()
+        {
+            return ThemeManager.CurrentScheme != null && ThemeManager.CurrentScheme.Column == 0;
+        }
+
+        /// <summary>The colour behind the callsign, or null for none.</summary>
+        internal static Brush PatchOf(bool mine, bool lotw, bool onPaper)
+        {
+            if (mine) return MyPatch;
+            if (lotw && Properties.Settings.Default.ClusterShowLotw) return SchemeBrush("RowLotwBg", onPaper);
+            return null;
+        }
+
+        /// <summary>The frame round the callsign, or null: green for a certificate, else yellow for a DXpedition.</summary>
+        internal static Brush FrameOf(bool neededForCertificate, bool dxpedition)
+        {
+            return neededForCertificate ? CertificateFrame : dxpedition ? DxpeditionFrame : null;
+        }
+
+        static readonly Dictionary<string, Brush> _lightBrushes = new Dictionary<string, Brush>();
+
+        static Brush SchemeBrush(string token, bool onPaper)
+        {
+            if (!onPaper || (Application.Current != null && LightScheme()))
+                return ThemeManager.Brush(token);
+            Brush light;
+            if (_lightBrushes.TryGetValue(token, out light)) return light;
+            var c = (Color)ColorConverter.ConvertFromString(ThemePalette.Tokens[token][0]);
+            return _lightBrushes[token] = Frozen(c.R, c.G, c.B);
+        }
+
+        /// <summary>The look of a callsign heard on this band in this mode, as if it were a spot: callsign, band,
+        /// mode. The main window answers; without one (the tests) only LoTW is known.</summary>
+        internal static Func<string, string, string, CallsignAppearance> Ask = (call, band, mode) => new CallsignAppearance
+        {
+            Ink = InkOf(false, false, false, false, true),
+            Patch = PatchOf(false, LotwUserService.IsLotwUser(call), true)
+        };
+
+        /// <summary>The band the radio is on now, as the main window shows it.</summary>
+        internal static Func<string> BandNow = () => string.Empty;
+
+        /// <summary>Something a look depends on has changed: the log, the Alerts list, the colour scheme. Static, so
+        /// whoever listens must stop listening when his window closes (see CallsignMarks).</summary>
+        internal static event Action Changed;
+        internal static void RaiseChanged()
+        {
+            try { Changed?.Invoke(); }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+        }
+    }
+
+    // One callsign's look, worked out: for text on paper (the decoder).
+    internal sealed class CallsignAppearance
+    {
+        public Brush Ink;
+        public Brush Patch;        // null: none
+        public Brush Frame;        // null: none
+        public Brush AlertFrame;   // null: none; drawn outside Frame, as the cluster's row frame is
+        public bool Star;          // worked before, but not on this band or not in this mode
+        public string Why;         // what the colours, frames and star say, a line each; null: nothing to say
+
+        public bool HasMarks { get { return Frame != null || AlertFrame != null || Star; } }
+
+        public bool SameAs(CallsignAppearance o)
+        {
+            return o != null && ReferenceEquals(Ink, o.Ink) && ReferenceEquals(Patch, o.Patch)
+                   && ReferenceEquals(Frame, o.Frame) && ReferenceEquals(AlertFrame, o.AlertFrame)
+                   && Star == o.Star && Why == o.Why;
         }
     }
 }

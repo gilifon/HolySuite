@@ -80,19 +80,14 @@ namespace HolyLogger
         internal static readonly Brush CallsignInk = Brushes.White;
         internal static readonly Brush CallsignPatch = Frozen(Color.FromRgb(0x00, 0x77, 0xCC));
 
-        // GREEN MEANS QRZ.COM KNOWS IT. Blue says only "shaped like a callsign", and the decoder can
-        // make a wrong one look every bit as right - 4Z5SR for 4Z5SL. A callsign with a QRZ record
-        // is far more likely to be what was sent, so it is checked by itself as it is decoded and
-        // turns green when QRZ answers yes. Still an offer and not an answer: a misread can land on
-        // somebody else's real call. Stays blue when QRZ says no, and when it cannot be asked.
-        internal static readonly Brush RegisteredPatch = Frozen(Color.FromRgb(0x1E, 0x8E, 0x3E));
-
-        // YELLOW IS GREEN PLUS LoTW (his request, 2026-12-12): QRZ.com knows the callsign AND it is on
-        // ARRL's list of LoTW users - the same yellow the cluster and the log use for them. The list is
-        // in memory (LotwUserService), so nothing is asked over the internet. Black ink: white cannot be
-        // read on this yellow. Everything green does, yellow does too: said aloud, QRZ card, double-click.
-        internal static readonly Brush LotwPatch = Frozen(Color.FromRgb(0xFF, 0xF1, 0x76));
-        internal static readonly Brush LotwInk = Brushes.Black;
+        // WHEN QRZ.COM KNOWS IT, IT LOOKS AS IT WOULD IN THE CLUSTER (his rule, 2026-12-14; it was a green patch,
+        // and yellow for an LoTW user). Blue says only "shaped like a callsign", and the decoder can make a
+        // wrong one look every bit as right - 4Z5SR for 4Z5SL. A callsign with a QRZ record is far more
+        // likely to be what was sent, so it is checked by itself as it is decoded, and then takes the
+        // cluster's colours, frames and star - all of them from CallsignLook, none of them written here.
+        // Still an offer and not an answer: a misread can land on somebody else's real call. Stays blue
+        // when QRZ says no, and when it cannot be asked.
+        readonly CallsignMarks _marks;
 
         /// <summary>What a callsign confirmed by QRZ.com says when the mouse rests on it.</summary>
         internal static string ConfirmedTip(string call, bool lotw)
@@ -465,6 +460,7 @@ namespace HolyLogger
             };
             _box.MouseDoubleClick += OnDoubleClick;
             _box.ContextMenuOpening += OnContextMenuOpening;
+            _marks = new CallsignMarks(_box, () => LineEndsAsSent ? "RTTY" : "CW");   // LineEndsAsSent: the RTTY window
             CwCallsignHover.Attach(_box);
         }
 
@@ -910,7 +906,7 @@ namespace HolyLogger
             return now.Length > was.Length && now.IndexOf(was, StringComparison.OrdinalIgnoreCase) >= 0;
         }
 
-        // Asks QRZ.com in the background and turns the patch green if it knows the callsign. The text
+        // Asks QRZ.com in the background and gives the word the cluster's look if it knows the callsign. The text
         // keeps coming while it asks; a word already trimmed off the top by then is simply not seen.
         // Stands for the line being printed: a callsign is said aloud once per over (VoiceAlerts.SayCallsign),
         // and an over is a line here. A new one at every line break.
@@ -921,14 +917,15 @@ namespace HolyLogger
             try
             {
                 object over = _over;   // the line the word stands in, before the wait: QRZ may answer a line later
+                string band = CallsignLook.BandNow();
                 VoiceAlerts.PrepareCallsign(call);   // the sound is made while QRZ.com is being asked
                 QrzResult result = await QrzLookup.CheckAsync(call);
                 if (result.Answer != QrzAnswer.Registered) return;
+                // Shown as a longer callsign by now (WhyTheLongerCallWins): that one is asked by itself.
+                if (word.Tag == null || word.Tag.ToString() != call) return;
 
-                bool lotw = LotwUserService.IsLotwUser(call);
-                word.Background = lotw ? LotwPatch : RegisteredPatch;
-                if (lotw) word.Foreground = LotwInk;
-                word.ToolTip = ConfirmedTip(call, lotw);
+                _marks.Confirm(new[] { word }, new[] { false }, call, band);
+                word.ToolTip = ConfirmedTip(call, LotwUserService.IsLotwUser(call));
                 // Aloud too, if he ticked the box in Options - from the text he is looking at only.
                 if (_box.IsVisible) VoiceAlerts.SayCallsign(call, over);
             }
@@ -981,16 +978,15 @@ namespace HolyLogger
                 if (call.Length == 0) return;
 
                 e.Handled = true;
-                QrzCallsignWindow.Open(call, Window.GetWindow(_box));
+                QrzCallsignWindow.Open(call, Window.GetWindow(_box), false, CallsignMarks.WhyOf(run));
             }
             catch (Exception swallowed) { Log.Swallow(swallowed); }
         }
 
-        // The callsign of a word QRZ.com has confirmed (the green or yellow patch), or null for any other word.
-        internal static string GreenCallsignOf(Run run)
+        // The callsign of a word QRZ.com has confirmed (it has the cluster's look), or null for any other word.
+        internal static string ConfirmedCallsignOf(Run run)
         {
-            if (run == null || run.Tag == null) return null;
-            if (!ReferenceEquals(run.Background, RegisteredPatch) && !ReferenceEquals(run.Background, LotwPatch)) return null;
+            if (CallsignMarks.LookOf(run) == null) return null;
             string call = run.Tag.ToString().Trim().ToUpperInvariant();
             return call.Length == 0 ? null : call;
         }
@@ -1091,11 +1087,11 @@ namespace HolyLogger
     public class QrzCallsignWindow : Window
     {
         static readonly Brush HeaderPatch = Frozen(Color.FromRgb(0x00, 0x77, 0xCC));
-        static readonly Brush FoundInk = Frozen(Color.FromRgb(0x1E, 0x8E, 0x3E));
         static readonly Brush NotFoundInk = Frozen(Color.FromRgb(0xC6, 0x28, 0x28));
         static readonly Brush LabelInk = Frozen(Color.FromRgb(0x6B, 0x75, 0x80));
         static readonly Brush ValueInk = Frozen(Color.FromRgb(0x1E, 0x2A, 0x34));
         static readonly Brush PhotoFrame = Frozen(Color.FromRgb(0xD5, 0xDB, 0xE1));
+        static readonly Brush WhyPatch = Frozen(Color.FromRgb(0xEE, 0xF2, 0xF6));
 
         static Brush Frozen(Color colour)
         {
@@ -1108,7 +1104,8 @@ namespace HolyLogger
         // same card, instead of stacking a pile of them over the decoder.
         static QrzCallsignWindow _open;
 
-        readonly TextBlock _callText, _status;
+        readonly TextBlock _callText, _status, _why;
+        readonly Border _whyFrame;
         ImageSource _flagPicture;   // the flag of the callsign's entity (FindEntity), or null
         Button _fullPage;
         readonly Image _photo;
@@ -1119,10 +1116,13 @@ namespace HolyLogger
         bool _byHover;    // opened because the mouse came onto a callsign: closes when it leaves
         int _revision;
 
-        // byHover: the mouse rested on a green callsign - nobody clicked. The card then opens
+        // byHover: the mouse rested on a confirmed callsign - nobody clicked. The card then opens
         // WITHOUT taking the keyboard (he may be typing a callsign), never opens a web page, and is
         // left alone when it already shows this callsign.
-        public static void Open(string call, Window owner, bool byHover = false)
+        //
+        // why: the reason for the callsign's colours, frames and star in the decoded text, a line each (his
+        // request, 2026-12-14). Null: there is none, or QRZ.com has not confirmed it yet.
+        public static void Open(string call, Window owner, bool byHover = false, string why = null)
         {
             if (_closeSoon != null) _closeSoon.Stop();
             if (!QrzLookup.HasLogin)
@@ -1146,6 +1146,7 @@ namespace HolyLogger
                 _open.ShowActivated = !byHover;
                 _open._byHover = byHover;
                 _open.Closed += (s, a) => _open = null;
+                _open.ShowWhy(why);
                 _open.Lookup(call);
                 _open.Show();
             }
@@ -1153,6 +1154,7 @@ namespace HolyLogger
             {
                 if (!byHover) _open._byHover = false;   // asked for by a click: it stays
                 if (byHover && string.Equals(_open._call, call, StringComparison.OrdinalIgnoreCase)) return;
+                _open.ShowWhy(why);
                 _open.Lookup(call);
                 if (!byHover) _open.Activate();
             }
@@ -1248,6 +1250,16 @@ namespace HolyLogger
                 Margin = new Thickness(16, 12, 16, 4)
             };
 
+            _why = new TextBlock { FontSize = 16, Foreground = ValueInk, TextWrapping = TextWrapping.Wrap };
+            _whyFrame = new Border
+            {
+                Background = WhyPatch,
+                Padding = new Thickness(10, 6, 10, 6),
+                Margin = new Thickness(16, 12, 16, 2),
+                Child = _why,
+                Visibility = Visibility.Collapsed
+            };
+
             _photo = new Image { Stretch = Stretch.Uniform, MaxWidth = 130, MaxHeight = 160 };
             _photoFrame = new Border
             {
@@ -1291,6 +1303,7 @@ namespace HolyLogger
             var page = new StackPanel();
             page.Children.Add(header);
             page.Children.Add(_status);
+            page.Children.Add(_whyFrame);
             page.Children.Add(body);
             page.Children.Add(buttons);
             Content = page;
@@ -1300,12 +1313,19 @@ namespace HolyLogger
             MouseLeave += (s, a) => CloseIfOpenedByMouse();
         }
 
+        void ShowWhy(string why)
+        {
+            _why.Text = why ?? string.Empty;
+            _whyFrame.Visibility = string.IsNullOrEmpty(why) ? Visibility.Collapsed : Visibility.Visible;
+        }
+
         async void Lookup(string call)
         {
             int revision = ++_revision;
             _call = call;
             Title = "QRZ.com - " + call;
             _callText.Text = call;
+            _status.Visibility = Visibility.Visible;
             _status.Text = "Looking up on QRZ.com...";
             _status.Foreground = LabelInk;
             _details.Children.Clear();
@@ -1354,8 +1374,9 @@ namespace HolyLogger
             if (found.Length > 0 && !string.Equals(found, _call, StringComparison.OrdinalIgnoreCase))
                 _callText.Text = _call + "  (" + found + ")";
 
-            _status.Text = "✔ Registered on QRZ.com";
-            _status.Foreground = FoundInk;
+            // Nothing said about being registered (his word, 2026-12-14): the callsign has its look in the text
+            // because QRZ.com knows it, and the name and photo show it.
+            _status.Visibility = Visibility.Collapsed;
 
             string name = (field("fname") + " " + field("name")).Trim();
             string nickname = field("nickname");
@@ -1454,7 +1475,7 @@ namespace HolyLogger
         }
     }
 
-    // THE MOUSE COMES ONTO A GREEN CALLSIGN: its QRZ card opens by itself, and closes again when the
+    // THE MOUSE COMES ONTO A CONFIRMED CALLSIGN: its QRZ card opens by itself, and closes again when the
     // mouse leaves the callsign (his requests, 2026-12-11).
     //
     // The word under the mouse is found the way the double-click and the right-click find it - by
@@ -1463,16 +1484,16 @@ namespace HolyLogger
     // does, so they are never asked. (Their tooltips have never shown either.)
     //
     // AT ONCE, with no wait. A half-second "rest" was tried first and he found it slow. The answer
-    // is already here (the word is green because QRZ was asked), and there is one card that changes
+    // is already here (the word is confirmed because QRZ was asked), and there is one card that changes
     // what it shows, so passing over several callsigns costs nothing.
     //
     // The callsign is remembered, not the word: the decoder rewrites its words while it prints, and
-    // the green word under the mouse may be a new one saying the same thing. So the card opens once
+    // the confirmed word under the mouse may be a new one saying the same thing. So the card opens once
     // per visit to a callsign - closing it and staying on the word does not bring it straight back.
     internal sealed class CwCallsignHover
     {
         readonly RichTextBox _box;
-        string _over;   // the green callsign the mouse is on, or null
+        string _over;   // the confirmed callsign the mouse is on, or null
 
         public static void Attach(RichTextBox box)
         {
@@ -1491,21 +1512,306 @@ namespace HolyLogger
         {
             try
             {
-                string call = GreenCallsignAt(_box, e.GetPosition(_box));
+                Run run = RunAt(_box, e.GetPosition(_box));
+                string call = CwDecodedText.ConfirmedCallsignOf(run);
                 if (call == _over) return;
 
                 _over = call;
-                if (call != null) QrzCallsignWindow.Open(call, Window.GetWindow(_box), true);
+                if (call != null) QrzCallsignWindow.Open(call, Window.GetWindow(_box), true, CallsignMarks.WhyOf(run));
                 else QrzCallsignWindow.CloseIfOpenedByMouse();
             }
             catch (Exception swallowed) { Log.Swallow(swallowed); }
         }
 
-        // The green callsign drawn at this point of the box, or null.
-        internal static string GreenCallsignAt(RichTextBox box, Point at)
+        // The piece of text drawn at this point of the box, or null.
+        static Run RunAt(RichTextBox box, Point at)
         {
             var position = box.GetPositionFromPoint(at, false);
-            return CwDecodedText.GreenCallsignOf(position == null ? null : position.Parent as Run);
+            return position == null ? null : position.Parent as Run;
+        }
+    }
+
+    // THE CONFIRMED CALLSIGNS OF ONE BOX OF DECODED TEXT, each with the look it would have in the cluster
+    // (CallsignLook; his rule, 2026-12-14). The colours go on the letters themselves. The frames and the red star
+    // are drawn OVER the box: a word of running text has no border of its own, and a star put into the text would
+    // be a letter nobody sent - in the saved file too.
+    //
+    // A word stays confirmed for as long as it is shown as that callsign: painted again as anything else
+    // (the decoder rewrites its words while it prints) it is not, without being told - see Stands.
+    //
+    // WHERE THE FRAMES STAND is worked out only after the text has been laid out (LayoutUpdated), never by
+    // asking for a layout: that made rows blink (see ScrollToEndInFrame). And only for the rows in sight.
+    internal sealed class CallsignMarks
+    {
+        sealed class Mark
+        {
+            public Run[] Runs;
+            public bool[] Doubted;     // letters the decoder is not sure of: kept paler than the rest
+            public string Call, Band;
+            public CallsignAppearance Look;
+        }
+
+        sealed class Drawn
+        {
+            public Rect Word;
+            public string Call;
+            public bool Piece;         // a part of a callsign sent with pauses in it: HB9 D NP
+            public CallsignAppearance Look;
+        }
+
+        static readonly DependencyProperty MarkProperty =
+            DependencyProperty.RegisterAttached("CallsignMark", typeof(object), typeof(CallsignMarks));
+
+        static readonly Brush DoubtInk = Brushes.Gray;
+        static readonly Brush DoubtOnPatch = Frozen(Color.FromRgb(0x8A, 0x55, 0x00));   // on the LoTW yellow
+
+        static Brush Frozen(Color c)
+        {
+            var b = new SolidColorBrush(c);
+            b.Freeze();
+            return b;
+        }
+
+        readonly RichTextBox _box;
+        readonly Func<string> _mode;
+        readonly List<Mark> _marks = new List<Mark>();
+        List<Drawn> _drawn = new List<Drawn>();
+        Overlay _overlay;
+        bool _dirty, _listening, _refreshWaits;
+
+        public CallsignMarks(RichTextBox box, Func<string> mode)
+        {
+            _box = box;
+            _mode = mode;
+            _box.TextChanged += (s, e) => _dirty = true;
+            _box.SizeChanged += (s, e) => _dirty = true;
+            _box.IsVisibleChanged += (s, e) => _dirty = true;
+            _box.AddHandler(ScrollViewer.ScrollChangedEvent, new ScrollChangedEventHandler((s, e) => _dirty = true));
+            _box.LayoutUpdated += (s, e) => { if (_dirty) PlaceFrames(); };
+            // The events are static: listened to only while the box is in an open window, or it would never be freed.
+            _box.Loaded += (s, e) => Listen(true);
+            _box.Unloaded += (s, e) => Listen(false);
+        }
+
+        void Listen(bool on)
+        {
+            if (_listening == on) return;
+            _listening = on;
+            if (on)
+            {
+                CallsignLook.Changed += RefreshSoon;
+                CertificateWatch.Changed += RefreshSoon;
+                CertificateWatch.LookedUp += OnLookedUp;
+                var layer = AdornerLayer.GetAdornerLayer(_box);
+                if (layer != null) layer.Add(_overlay = new Overlay(_box, this));
+                _dirty = true;
+                RefreshSoon();
+            }
+            else
+            {
+                CallsignLook.Changed -= RefreshSoon;
+                CertificateWatch.Changed -= RefreshSoon;
+                CertificateWatch.LookedUp -= OnLookedUp;
+                if (_overlay != null)
+                {
+                    var layer = VisualTreeHelper.GetParent(_overlay) as AdornerLayer;
+                    if (layer != null) layer.Remove(_overlay);
+                    _overlay = null;
+                }
+            }
+        }
+
+        // The station's QRZ record came: its state may be on his Alerts list. On any thread.
+        void OnLookedUp(string call) { RefreshSoon(); }
+
+        /// <summary>QRZ.com knows the callsign these letters show: they get its look.</summary>
+        public void Confirm(Run[] runs, bool[] doubted, string call, string band)
+        {
+            if (runs.Length == 0) return;
+            var mark = new Mark { Runs = runs, Doubted = doubted, Call = call, Band = band };
+            mark.Look = CallsignLook.Ask(call, band, _mode());
+            foreach (Run r in runs) r.SetValue(MarkProperty, mark);
+            Paint(mark);
+            _marks.Add(mark);
+            if (_marks.Count > 600) _marks.RemoveAll(m => !Stands(m));
+            _dirty = true;
+        }
+
+        static void Paint(Mark mark)
+        {
+            for (int i = 0; i < mark.Runs.Length; i++)
+            {
+                Run r = mark.Runs[i];
+                if (mark.Look.Patch == null) r.ClearValue(TextElement.BackgroundProperty);
+                else r.Background = mark.Look.Patch;
+                r.Foreground = !mark.Doubted[i] ? mark.Look.Ink : mark.Look.Patch == null ? DoubtInk : DoubtOnPatch;
+            }
+        }
+
+        static bool Stands(Mark mark)
+        {
+            foreach (Run r in mark.Runs)
+                if (r.Parent == null || !ReferenceEquals(r.GetValue(MarkProperty), mark) || LookOf(r) == null) return false;
+            return true;
+        }
+
+        /// <summary>The look of a confirmed callsign's word, or null when the word is not one.</summary>
+        internal static CallsignAppearance LookOf(Run run)
+        {
+            if (run == null || run.Tag == null) return null;
+            var mark = run.GetValue(MarkProperty) as Mark;
+            return mark != null && run.Tag.ToString() == mark.Call && ReferenceEquals(run.Background, mark.Look.Patch)
+                   ? mark.Look : null;
+        }
+
+        /// <summary>The reason for the look, for the card; null when there is none.</summary>
+        internal static string WhyOf(Run run)
+        {
+            CallsignAppearance look = LookOf(run);
+            return look == null ? null : look.Why;
+        }
+
+        // The log, the Alerts list or the colours changed: every callsign in the text is asked again, as the
+        // cluster's spots are. Once for a burst of changes, and never in the middle of what caused them.
+        void RefreshSoon()
+        {
+            if (_refreshWaits) return;
+            _refreshWaits = true;
+            _box.Dispatcher.BeginInvoke(new Action(() =>
+            {
+                _refreshWaits = false;
+                try { Refresh(); }
+                catch (Exception swallowed) { Log.Swallow(swallowed); }
+            }), System.Windows.Threading.DispatcherPriority.Background);
+        }
+
+        void Refresh()
+        {
+            _marks.RemoveAll(m => !Stands(m));
+            var looks = new Dictionary<string, CallsignAppearance>();
+            string mode = _mode();
+            foreach (Mark mark in _marks)
+            {
+                string key = mark.Call + "|" + mark.Band;
+                CallsignAppearance look;
+                if (!looks.TryGetValue(key, out look)) looks[key] = look = CallsignLook.Ask(mark.Call, mark.Band, mode);
+                if (look.SameAs(mark.Look)) continue;
+                mark.Look = look;
+                Paint(mark);
+                _dirty = true;
+            }
+        }
+
+        // The places of the frames and stars in sight, newest first; stops well above the top of the box.
+        void PlaceFrames()
+        {
+            _dirty = false;
+            try
+            {
+                var fresh = new List<Drawn>();
+                if (_overlay != null && _box.IsVisible)
+                    for (int i = _marks.Count - 1; i >= 0; i--)
+                    {
+                        Mark mark = _marks[i];
+                        if (!mark.Look.HasMarks || !Stands(mark)) continue;
+                        Rect word = Rect.Empty;
+                        var lines = new List<Rect>();            // a word broken over two lines gets a frame on each
+                        foreach (Run r in mark.Runs)
+                        {
+                            if (r.Text.Length == 0) continue;    // a doubted letter, hidden
+                            Rect a = r.ContentStart.GetCharacterRect(LogicalDirection.Forward);
+                            Rect b = r.ContentEnd.GetCharacterRect(LogicalDirection.Backward);
+                            if (a.IsEmpty || b.IsEmpty) continue;
+                            a.Union(b);
+                            if (!word.IsEmpty && Math.Abs(word.Top - a.Top) > 4) { lines.Add(word); word = a; }
+                            else word.Union(a);
+                        }
+                        if (word.IsEmpty) continue;
+                        lines.Add(word);
+                        if (word.Bottom < -10 * CwStripes.LineHeight) break;
+                        foreach (Rect line in lines)
+                            if (line.Bottom > 0 && line.Top < _box.ActualHeight)
+                                fresh.Add(new Drawn
+                                {
+                                    Word = line, Call = mark.Call, Look = mark.Look,
+                                    Piece = mark.Runs.Length == 1 && mark.Runs[0].Text.Trim().Length < mark.Call.Length
+                                });
+                    }
+                JoinPieces(fresh);
+                if (fresh.Count == 0 && _drawn.Count == 0) return;
+                _drawn = fresh;
+                if (_overlay != null) _overlay.InvalidateVisual();
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+        }
+
+        // "HB9 D NP" is one callsign: one frame round the three pieces.
+        static void JoinPieces(List<Drawn> drawn)
+        {
+            for (int i = 0; i < drawn.Count; i++)
+                for (int j = i + 1; j < drawn.Count; j++)
+                {
+                    Drawn a = drawn[i], b = drawn[j];
+                    if (!a.Piece || !b.Piece || a.Call != b.Call || Math.Abs(a.Word.Top - b.Word.Top) > 4) continue;
+                    if (Math.Max(a.Word.Left, b.Word.Left) - Math.Min(a.Word.Right, b.Word.Right) > 14) continue;
+                    a.Word = Rect.Union(a.Word, b.Word);
+                    drawn.RemoveAt(j);
+                    j = i;
+                }
+        }
+
+        sealed class Overlay : Adorner
+        {
+            readonly CallsignMarks _of;
+
+            public Overlay(RichTextBox box, CallsignMarks of) : base(box)
+            {
+                _of = of;
+                IsHitTestVisible = false;
+                SnapsToDevicePixels = true;
+            }
+
+            protected override void OnRender(DrawingContext dc)
+            {
+                if (_of._drawn.Count == 0) return;
+                var box = _of._box;
+                double width = box.ViewportWidth > 0 ? Math.Min(box.ActualWidth, box.ViewportWidth) : box.ActualWidth;
+                dc.PushClip(new RectangleGeometry(new Rect(0, 0, width, box.ActualHeight)));
+                foreach (Drawn d in _of._drawn)
+                {
+                    // Exactly one line of the text high, so a frame never lies over the rows above and below.
+                    double middle = d.Word.Top + d.Word.Height / 2;
+                    var word = new Rect(d.Word.Left, middle - CwStripes.LineHeight / 2, d.Word.Width, CwStripes.LineHeight);
+                    if (d.Look.Star)
+                    {
+                        var star = new FormattedText("*", System.Globalization.CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
+                            new Typeface(box.FontFamily, FontStyles.Normal, FontWeights.Bold, FontStretches.Normal),
+                            box.FontSize, Brushes.Red, VisualTreeHelper.GetDpi(this).PixelsPerDip);
+                        dc.DrawText(star, new Point(word.Right - 1, middle - star.Height / 2));
+                        word.Width += 7;
+                    }
+                    double w = CallsignLook.FrameWidth;
+                    if (d.Look.AlertFrame != null)
+                        Frame(dc, d.Look.AlertFrame, Grown(word, d.Look.Frame != null ? 2 * w : w, 0));
+                    if (d.Look.Frame != null)
+                        Frame(dc, d.Look.Frame, Grown(word, w, d.Look.AlertFrame != null ? -w : 0));
+                }
+                dc.Pop();
+            }
+
+            static Rect Grown(Rect r, double across, double down)
+            {
+                r.Inflate(across, down);
+                return r;
+            }
+
+            // The frame's line lies inside the rectangle given.
+            static void Frame(DrawingContext dc, Brush brush, Rect r)
+            {
+                double w = CallsignLook.FrameWidth;
+                r.Inflate(-w / 2, -w / 2);
+                dc.DrawRoundedRectangle(null, new Pen(brush, w), r, CallsignLook.FrameCorner, CallsignLook.FrameCorner);
+            }
         }
     }
 
@@ -1552,7 +1858,7 @@ namespace HolyLogger
     }
 
     // DOES QRZ.COM KNOW THIS CALLSIGN? Asked ONCE per callsign per session, and the one answer is
-    // shared by the green patch in the decoded text and the card behind the right-click.
+    // shared by the confirmed callsigns in the decoded text and the card behind the right-click.
     //
     // ONCE, because the decoder offers the same callsign over and over - he sends it at the start of
     // every over and the other station reads it back - and each of those must not be a trip to QRZ.
