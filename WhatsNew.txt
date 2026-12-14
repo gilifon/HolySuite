@@ -1,3 +1,416 @@
+== 10.0.12 ==
+
+New
+- Tools > Check My Settings: shows what is set, what is missing, and a Set button for each.
+- Title bar: a green check mark when all is set, a red or orange "!" when something is missing.
+- View > Who Spotted Me: who heard or spotted you, from the cluster, RBN and PSK Reporter, with a map.
+- Alerts: alert on an entity, by its number or name.
+- Alerts: alert on a USA state.
+- Alerts: the ? button shows a sample of each kind of alert.
+- Cluster: point at the entity name to see why the spot is an alert.
+- Cluster: the state shows after a USA callsign, for example K5AAA (TX). Needs a QRZ subscription.
+- Cluster: 4 m has its own band button.
+- Cluster: the callsign of a worked entity is green.
+- CW and RTTY Decoder: a callsign confirmed by QRZ.com is bigger, with the same colors as in the cluster.
+- CW and RTTY Decoder: the QRZ card opens next to the callsign and says why it has that color.
+- CW and RTTY Decoder: a report such as 5NN is purple; double-click it to put it in RST-R.
+- CW Macros: AR, BT, SK and AS signs: type + = ] [ or {AR} {BT} {SK} {AS}.
+- CW Macros: > and < make part of a macro faster or slower.
+- CW Macros: ^ joins letters into one sign, for example ^VE.
+- CW Macros: Short numbers sends 003 as TT3 and 599 as 5NN.
+- CW Macros: {EXCHANGE#} is the same as #, the serial number.
+- CW Macros: a warning names the macros your radio cannot send.
+- Recordings: save as MP3 or WAV (Options > General).
+- Audio Messages: play MP3 and every common WAV file.
+- Record QSO and PLAY: always shown in SSB; click a gray button to open the setting it needs.
+- After an SSB voice message the cursor goes to the DX Callsign box.
+- Profiles: also hold the SSB Msg buttons, {RUN} programs, contest texts and contest radio commands.
+- Profiles: an exported profile also holds your Msg recordings.
+- Undo button: right-click > Remove Undo hides it; your changes stay.
+- What's New: a button that starts the Setup Wizard.
+- Setup Wizard: shows the new windows and settings.
+- User Manual: new subject, Cluster alerts.
+
+Fixed
+- Log table: the Delete key now really deletes the QSO, also with a callsign typed in.
+- Log table: every delete can be undone.
+- RST: the boxes take only a report, and N becomes 9.
+- RST: editing an FT8 QSO no longer changes +05 to 59+05.
+- Russian callsigns: the number after the / decides between European and Asiatic Russia.
+- Russian callsigns: Kaliningrad follows the ARRL rule; RI00ANT to RI99ANT are Antarctica.
+- Log Fixer: finds QSOs saved with the wrong entity under the old Russian rules.
+- Log Fixer: locator AA00JJ is no longer reported; it means no locator.
+- CW Keyer: at start it opens only when the radio is in CW.
+- CW Keyer: with no radio, it closes when you leave CW.
+- CW Keyer: the WPM shown is the speed being sent.
+- Callsign suggestions: the first click outside the list now works.
+- QRZ photo: the window opens only when there is a photo.
+- Cluster: the keyboard no longer paints a row blue.
+- IARC: On the air works again by itself after the server did not answer.
+
+Faster
+- Saving a QSO: the wait after it is about three times shorter.
+- Closing HolyLogger: no more waiting for Google Drive; the sending finishes by itself.
+- QRZ photo: shows sooner.
+
+== 10.0.11 ==
+
+New
+- CW Decoder: rest the mouse on a green callsign to see its QRZ card, with the country flag.
+- CW Decoder: Ctrl+D opens and closes it.
+- Ctrl+K and Ctrl+D work from any HolyLogger window.
+- Options: open the CW Keyer or the CW Decoder on any switching to CW.
+- Options: CW Decoder on band switch - leave the text, show a band bar, or clear the text.
+- Options: "Tell me when there is a new version" check box.
+- After any CW or RTTY macro the cursor goes to the DX Callsign box.
+- Setup Wizard: shows the new settings and keys.
+
+Fixed
+- KG4 callsigns: only KG4 with two letters after the 4 is Guantanamo Bay; the others are USA.
+
+== 10.0.10 ==
+
+New
+- Cluster: a red * after a worked-before callsign means a new band or a new mode.
+- OmniRig: when it does not start, the message says why.
+- OmniRig: a "Close OmniRig and try again" button.
+
+Fixed
+- Send log to IARC: the "Uri string is too long" error is gone.
+- OmniRig: ticking CAT no longer stops the window for a minute.
+- CW Keyer and CW Decoder: closing them outside CW no longer keeps them closed in CW.
+
+Faster
+- Send log to IARC: the upload is about five times smaller.
+
+== 10.0.9 ==
+
+New
+- Tools > Setup Wizard: a guided tour that helps you set up HolyLogger, step by step.
+- Setup Wizard: every Options page, the main window and its menus, the macro buttons, the map, the CW Keyer and the CW Decoder.
+- CW Decoder: says a callsign aloud when QRZ.com confirms it (Options > General > CW Decoder).
+- CW Decoder: a red bar in the text marks a band change.
+- Alerts: alert on every spot in the bands you tick.
+- Cluster: a pinned alert's pop-up says why it is an alert.
+- Updates: checked every hour while HolyLogger is open.
+- Updates: Remind me later and Do not show again.
+- My Favorite Channels: double-click a column edge to fit it.
+- The installer ends with a Launch HolyLogger box.
+
+Fixed
+- My Favorite Channels: setting a channel no longer closes the window.
+- My Favorite Channels: Delete asks first.
+- Import: every ADIF ham band is accepted.
+
+== 10.0.8 ==
+
+New
+- My Favorite Channels: the window is as wide as the table.
+- My Favorite Channels: drag the Name and Frequency column edges.
+- My Favorite Channels: Add button for a new channel; Delete removes the empty row too.
+- Achievements Summary: 5-Band DXCC added.
+- User Manual: the screen size for the full layout.
+
+Fixed
+- My Favorite Channels: the frequency is easy to read while its row is selected.
+- eQSL, QRZ, Club Log: a server error is shown as an error, not as "no new confirmations".
+
+== 10.0.7 ==
+
+New
+- CW decoder: a second AI model reads weak signals.
+- Statistics: Achievements Summary, a short look at what you worked, confirmed and can apply for.
+- Statistics: eQSL awards (eDX, eDX100, eWAC, eWAS, eZ40).
+- Statistics: QRZ Operating Awards.
+- Statistics: ARRL VUCC grid square awards.
+- Statistics: DXCC Honor Roll and #1 Honor Roll.
+- Certificates: each report has a "What to do next" box.
+- Certificates: each report shows when LoTW was last checked, with a Check LoTW Updates button.
+- Cluster: an alert for spots that a certificate still needs.
+- Copy QSOs, or a whole log, into another log.
+- View > Window Layout: save your own layout and put it back.
+- Send Log: IARC Event shows the IARC logo and the log name.
+- CW Macros: click a key's name to change it.
+- A new installation starts with ready-made settings.
+- The screens say "entity" where the ARRL counts entities.
+
+Fixed
+- HolyLogger no longer hangs when the Statistics window closes.
+- One Enter logs the QSO while the callsign suggestion list is open.
+- CW decoder: rows no longer go blank for a moment.
+- CW decoder: your callsign stays orange with another callsign's log open.
+- Some settings were skipped at start; now they are read.
+- The log no longer runs under the Cluster at start.
+- Frequency box without CAT: a number that fits two bands lets you pick the band.
+- Google Drive Sync: a full confirmation check no longer undoes an edit from another computer.
+- Google Drive Sync: two computers changing the same QSO at once end the same.
+
+Faster
+- Google Drive Sync sends only the part of the diary that changed, once all your computers have 10.0.7.
+- Google Drive Sync: closing HolyLogger is quick.
+
+== 10.0.6 ==
+
+New
+- Cluster: DXpeditions have a yellow frame, and you can get an alert for them.
+- Statistics: Potential Certificates lists the ARRL DXCC certificates and what is still missing.
+- Statistics: the ARRL Worked All States certificates.
+- Statistics: a polar map of the confirmed QSOs for the certificate you click.
+- Statistics: the paper QSL cards still to send to the ARRL.
+- Statistics: the Paper QSL folder shows the number of confirmed QSOs.
+- Log table and Log Workshop: a Granted column shows the ARRL award credit.
+- QRZ: free members can load their QSOs into the QRZ logbook through a file.
+- View > Reset Window Layout puts the panel, log, Cluster and CW decoder side by side.
+- CW decoder: your own callsign shows in orange.
+- First start after updating from an old version: only the log, Cluster and Radio Control Panel open.
+
+Fixed
+- Updating from version 8 no longer stops with "Failed to connect to DB".
+- A full confirmation check no longer clears the ticks of an older callsign.
+- Your settings are kept after an update.
+- Frequency box without CAT: MHz, kHz or Hz are understood, and mistakes are explained.
+- WAS reports say when a full LoTW check is needed.
+- Map: no white box at start.
+- Delete Log: clearer messages and a red Delete button.
+
+== 10.0.5 ==
+
+New
+- Radio Control Panel: split has two sides, Chase DX and I am DX.
+- Split: the transmit frequency has its own LED; RX and TX are marked.
+- Split: in Chase DX the mouse wheel cannot move the listening frequency by mistake.
+- CW macros: {RUN:name} starts a program on this computer.
+- Log Workshop: a Statistics button gives the QSO and DXCC statistics of the QSOs listed.
+- Statistics: the Confirmed column shows the number of confirmed QSOs per country.
+- Statistics: click that number to see those QSOs in the Log Workshop.
+- Statistics: the ARRL folder shows the number of granted QSOs per country.
+- Statistics: the Country headers show how many countries are listed.
+- Statistics: the Club Log folder is back.
+- Statistics: a new Potential Certificates folder, still empty.
+
+Fixed
+- LoTW, QRZ, eQSL and Club Log checks keep the confirmations of an older callsign in the same log.
+- If a first LoTW check removed confirmations, press Get All LoTW Confirmations once.
+- Statistics: clicking a country always opens its QSOs.
+- Statistics: the window follows the log after an import, Undo or Remove Duplicates.
+- Undo of a delete puts all the QSOs back, or none.
+
+Faster
+- HolyLogger starts faster.
+- Undo of a big delete is faster.
+
+== 10.0.4 ==
+
+New
+- CW key: CW can be keyed through the radio's own USB cable - no keying cable needed.
+- CW key: HolyLogger checks the radio's USB keying setting and offers to set it (14 radios).
+- CW key: when it cannot send, it says why, and whether your radio can key over USB.
+- Radio Control Panel: the SSB button shows U or L; press it again to swap USB and LSB.
+
+== 10.0.3 ==
+
+New
+- Radio Control Panel: three memories per band, like the IC-7610's band stacking.
+- Radio Control Panel: right-click the band buttons to reset band memories.
+- A menu pointer shows where a right-click opens a menu.
+- CW macros are kept in one shared file, the same for every copy of HolyLogger.
+- CW macros: each macro key can have its own color.
+- CW Macros: rename a macro set on its tab; the tab row scrolls.
+- Esc stops all CW going out, from any CW window.
+- CW and RTTY decoders: Save text key writes the text to a dated file.
+- Contest Settings: each subject in its own frame.
+- Contest Settings: Logging Service per contest (eQSL, QRZ, Club Log, LoTW).
+- Contest Settings: Copy new QSOs into another log.
+- Contest Settings: Radio Setup per contest (band and mode).
+- Contest Settings: Special radio commands per contest, with ready-made commands for 23 radio models.
+- Contest Settings: choose which macro sets a contest uses.
+- Contest Settings: choose the log table columns and their order per contest.
+- Contest Settings: save the decoder text by itself during the contest.
+- Contests: UTC and 599 filled in by themselves; the radio is set to the contest mode.
+- Contests: exchange boxes refuse wrong entries.
+- Contests: a warning when you add a QSO with an empty exchange box.
+- Contest list: rules check and Last Update date.
+- Log Manager: Rename, Delete and Edit Contest Settings on the right-click menu.
+- Log table: two-digit year and two-line headers make the columns narrower.
+- Title bar: long names end in "..." and show in full on hover.
+
+Fixed
+- Contest list: wrong dates, missing bands and dead rules links.
+- Log table: the sideways scroll bar shows also when the log is empty.
+- Log table: no empty column after the last one.
+- Upload Queue: says when a service is off or not set up, with an Open Options button.
+- CW keyer: the "CW Keyer" title is never covered.
+- Contest: the Macro buttons frame is no longer cut off.
+
+== 10.0.2 ==
+
+New
+- Contest logs: Mode category offers only the contest's own modes.
+- Contest Settings: choose which windows open for each contest.
+- CW Macros: a "Sends:" strip shows what the macro will send as you type.
+- Macro keys show on hover what they will send.
+- CW Decoder: a red Clear key empties the text.
+- CW Decoder: "network" is now called "AI decoder".
+
+Fixed
+- CW Decoder: the AI decoder reads better after a pause, on a weak or bad fist.
+- CW Macros: Esc and Enter no longer close the window.
+- CW keyer: the CQ key's tip no longer disappears.
+
+== 10.0.1 ==
+
+New
+- CW: macro sets. Keep several sets of macros and switch between them.
+- CW: {MACROSET:name} switches to that macro set after sending.
+- CW: the active macro set shows on the title bar and the keyer; click it to pick another.
+- CW: the ; and ' keys send their own macros while the keyer is open.
+- CW: right-click a macro key to edit that macro.
+- CW Macros: drag a key up or down to move its row.
+- Keep on top: an up-arrow button on eight windows.
+- Alerts: right-click a callsign to remove it.
+- Exchange shows "(received)" outside a contest.
+- SSB PC messages: the radio's input is set to USB for the message, then put back (22 radios).
+- CW: QRL? is asked only after the frequency moves.
+
+Fixed
+- Icom CW by CAT: the first letter is no longer lost.
+- Log table: part of a callsign no longer lists other stations.
+- Confirmations show in every window that shows the contact.
+
+== 10.0.0 ==
+
+New
+- HolyLogger is now a 64-bit program. It replaces the old one in one click.
+- SSB: REC QSO records the radio's sound; PLAY plays a recording or transmits it.
+- Audio Messages: choose any sound file for each Msg key.
+- SSB Msg: HolyLogger checks the radio is set to transmit the PC's sound, and tells you what to set.
+- CW: a BK-IN button beside the WPM in both keyers.
+- CW via COM port: a Test button, and keying at the radio's own speed.
+- CW Macros: a shortcuts list; click one to put it in the box.
+- CW Macros: the green button shows the standard texts for F1 to F12.
+- UTC clock in the title bar.
+
+Fixed
+- Long freezes on PCs that run screen-reading or automation programs.
+- Manual mode: the mouse wheel on the frequency box no longer tunes the radio.
+- Frequency display: a click no longer opens an edit box when CAT is on.
+- CW: no more BK-IN message box.
+- Sound cards: the same card is still found when Windows renames it.
+- Audio Messages: the window closes when the radio leaves SSB.
+
+Faster
+- CW decoder: the network reads almost 3 times faster.
+
+== 9.1.12 ==
+
+New
+- SSB: the Msg buttons can play your own recordings from this PC (Tools > Audio Messages).
+- Audio Messages: record, play, rename and delete each message.
+- Audio Messages: transmit by CAT, a COM port line, or VOX.
+- The log now writes how long each QSO save takes.
+
+Fixed
+- Google Drive Sync: a very large diary no longer fails with "out of memory".
+- ARRL Granted list: a QSO with the exact callsign is no longer shown as not granted.
+- Statistics: Sint Maarten now shows its flag.
+- HolyLogger's own log file is no longer deleted when it grows big.
+
+Faster
+- HolyLogger opens its database faster at start.
+
+== 9.1.11 ==
+
+New
+- CW: a long Msg text is sent in pieces, so the radio keys all of it.
+- CW: new macro {SENTRSTCUT} sends 599 as 5NN.
+- CW: click a macro in the list to put it in the box.
+- CW decoder: the pitch from Options is shown on the bar.
+- CW decoder: each message you send starts a new line.
+- ARRL Granted folder: click a number to see the ARRL's list beside your log.
+- Split: right-click SPLIT to open its settings.
+- The log now writes down every freeze, to find the cause.
+
+Fixed
+- CW: sending no longer stops after the first 5NN.
+- Split no longer ends when you switch or tune the other VFO.
+- Cluster: column widths you drag are kept.
+
+== 9.1.10 ==
+
+New
+- CW decoder: your own sending shows in the text rows, in bold purple.
+- CW decoder: the radio's filter width and pitch are read from more radios: IC-7300, IC-9700, Kenwood TS-590/890/990, Yaesu FTDX10/FTDX101/FT-991A/FT-891.
+
+Fixed
+- CW decoder: no more random letters on an empty band.
+- CW decoder: no stray E or T after a station stops.
+- CW decoder: no speed shown for noise.
+- LoTW: big logs no longer stop with "no changes were made"; only 5 minutes of silence from LoTW stops a download.
+
+== 9.1.9 ==
+
+New
+- Alerts: each watched callsign has a Mode box (Any, or one mode).
+- Radio Control Panel: a second row shows the TX frequency while split is on, blinking while transmitting.
+- Radio Control Panel: split turns off when the main frequency moves away (5 kHz by default).
+- Radio Control Panel: CW has its own split range and wheel step.
+- Options: the split settings are in one table.
+- CW decoder: a filter waterfall on the right side of the window.
+- CW decoder: click a station on the waterfall to tune it onto the pitch.
+- CW decoder: an Auto tune switch keeps a steady station on the pitch.
+- CW decoder: a better trained network for weak signals and uneven sending.
+
+Fixed
+- Radio Control Panel: a band or mode button turns split off first.
+- Radio Control Panel: turning split on copies A to B first, so both use the same mode.
+- CW decoder: the IC-7610 is set to the pitch in Options, so its filter sits on the red line.
+- CW decoder: the Tune button is gone (click the waterfall or use Auto tune).
+
+Faster
+- Cluster: new spots no longer redraw the whole table.
+
+== 9.1.8 ==
+
+New
+- Radio Control Panel: a SPLIT button and a kHz/UP box.
+- Radio Control Panel: the split range and the mouse wheel step (0.1 / 0.5 / 1 kHz) are set in Options.
+- Statistics: a "Get All ARRL Granted DXCC" button on the ARRL folder.
+- Statistics: the ARRL folder counts only DXCC credits granted by ARRL.
+- Alerts: each callsign in the watch list has an Any Mode box.
+
+Fixed
+- Alerts: the mode boxes now say what they do: alert on every spot in these modes.
+- Statistics: a narrower window, with no blank strip on the right.
+- Statistics: the table headers say "QSOs" and "Confirmed" ("Granted" on the ARRL folder), and country names fit.
+
+== 9.1.7 ==
+
+New
+- CW: the 4 Msg buttons have two sets, CQ and ANS (answering a CQ). The CQ / ANS button on the top bar picks one.
+- CW Macros window: both sets side by side.
+- Right-click a Msg button: a Macros Editor button opens the CW Macros window.
+- CW Macros: an Ask tick box turns the QRL? question on or off.
+- New installs come with a CQ set: CQ, RST, TU, AGN.
+- The top bar: the menu takes less room, and the lock sits next to Help.
+
+Fixed
+- Msg buttons: pressing again right after a message ends sends it again (it used to wait up to 5 seconds), in CW and SSB.
+- "My call" now fits on a Msg button.
+- CW Macros: long macros are no longer cut off.
+- CW Keyer Settings: the seconds box is no longer too tall.
+
+== 9.1.6 ==
+
+Fixed
+- Google Drive Sync: if the HolyLogger Sync folder or its files are deleted, they are sent again.
+- Google Drive Sync: signing out and in again sends all this computer's logs and QSOs again.
+
+== 9.1.5 ==
+
+New
+- Help > Support: the mail now says which computer sent it, with its clock and language.
+- Help > Support: it also shows how Google Drive Sync stands on that computer.
+
 == 9.1.4 ==
 
 New

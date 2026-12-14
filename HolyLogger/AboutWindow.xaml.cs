@@ -134,6 +134,14 @@ namespace HolyLogger
                     if (!reply.IsSuccessStatusCode) return LocalCopy();
 
                     string text = await reply.Content.ReadAsStringAsync();
+#if DEBUG
+                    // A RUN FROM VISUAL STUDIO SHOWS THE NEWS THAT IS NOT PUBLISHED YET, so it can be
+                    // read in the real window before a release. Once something newer is published,
+                    // that is shown again. The installer is a Release build and has none of this.
+                    string own = LocalCopy();
+                    if (!string.IsNullOrWhiteSpace(own) && Compare(NewestVersion(own), NewestVersion(text)) >= 0)
+                        return own;
+#endif
                     return text ?? string.Empty;
                 }
             }
@@ -159,6 +167,14 @@ namespace HolyLogger
             }
             catch (Exception swallowed) { Log.Swallow(swallowed); return null; }
         }
+
+#if DEBUG
+        // The version of the first section: the newest stands at the top of the file.
+        private static string NewestVersion(string file)
+        {
+            return Sections(file).Select(s => s.Key).FirstOrDefault();
+        }
+#endif
 
         // One version's lines. Empty when that version has no section.
         public static string SectionFor(string file, string version)
