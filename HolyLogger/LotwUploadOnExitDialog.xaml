@@ -51,7 +51,7 @@
             <Button x:Name="YesBtn" Content="Yes — Upload" Width="140" Height="38"
                     FontSize="16" IsDefault="True" Margin="0,0,10,0"
                     Click="YesBtn_Click"/>
-            <Button x:Name="NoBtn" Content="No — Exit now" Width="140" Height="38"
+            <Button x:Name="NoBtn" Content="No" Width="140" Height="38"
                     FontSize="16" Margin="0,0,10,0"
                     Click="NoBtn_Click"/>
             <Button x:Name="CancelBtn" Content="Cancel" Width="100" Height="38"
