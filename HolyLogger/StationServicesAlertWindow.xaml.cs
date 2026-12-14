@@ -383,12 +383,20 @@ namespace HolyLogger
         private readonly Action<CheckGoTo> _go;
         private readonly Func<string> _radioNow;
         private readonly Grid _boxes;
+        // One place per box, kept while the box in it is painted anew: the Setup Wizard's light stands on it.
+        private readonly Dictionary<string, Decorator> _slots = new Dictionary<string, Decorator>();
         private readonly ContentControl _head;
         private readonly System.Windows.Threading.DispatcherTimer _radioWatch;
         private string _radioWas;
         private string _shown;          // what is painted now, so an unchanged report is left alone
         private string _folderAsked;
         private bool? _folderFound;
+
+        // What the Setup Wizard lights (MainWindow.CheckSettingsParts).
+        internal FrameworkElement WizHead => _head;
+        internal FrameworkElement WizCheckAgain { get; private set; }
+        internal FrameworkElement[] WizColumn(int column)
+            => _slots.Values.Where(d => Grid.GetColumn(d) == column).ToArray<FrameworkElement>();
 
         internal CheckSettingsWindow(Func<SettingsFacts> read, Action<CheckGoTo> go, Func<string> radioNow)
         {
@@ -419,6 +427,7 @@ namespace HolyLogger
             again.Click += (s, e) => { _folderAsked = null; Refresh(); };
             var close = new Button { Content = "Close", MinWidth = 100, Height = 34, FontSize = 16, IsCancel = true, HorizontalAlignment = HorizontalAlignment.Right };
             close.Click += (s, e) => Close();
+            WizCheckAgain = again;
             foot.Children.Add(again);
             foot.Children.Add(close);
             DockPanel.SetDock(foot, Dock.Bottom);
@@ -485,18 +494,20 @@ namespace HolyLogger
                         new TextBlock { Text = headline, FontSize = 20, FontWeight = FontWeights.Bold, Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center }
                     }
                 };
-                _boxes.Children.Clear();
                 // Station, Radio, Macros and Backup on the left; the services, Sound and the windows on the right.
                 int left = 0, right = 0;
                 foreach (var s in all)
                 {
                     bool onRight = s.Title == "Upload services" || s.Title == "Sound" || s.Title == "Windows and cluster";
                     int row = onRight ? right++ : left++;
-                    var box = Box(s, row);
-                    box.Margin = onRight ? new Thickness(5, 0, 0, 8) : new Thickness(0, 0, 5, 8);
-                    Grid.SetColumn(box, onRight ? 1 : 0);
-                    Grid.SetRow(box, row);
-                    _boxes.Children.Add(box);
+                    if (!_slots.TryGetValue(s.Title, out Decorator slot))
+                    {
+                        _slots[s.Title] = slot = new Decorator { Margin = onRight ? new Thickness(5, 0, 0, 8) : new Thickness(0, 0, 5, 8) };
+                        Grid.SetColumn(slot, onRight ? 1 : 0);
+                        Grid.SetRow(slot, row);
+                        _boxes.Children.Add(slot);
+                    }
+                    slot.Child = Box(s, row);
                 }
                 _shown = now;   // only once it really is on the screen
             }

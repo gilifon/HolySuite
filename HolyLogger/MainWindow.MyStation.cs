@@ -659,7 +659,7 @@ namespace HolyLogger
         // ── CHECK MY SETTINGS ─────────────────────────────────────────────────────────────────────
         //
         // His design, 2026-12-14. The report (CheckSettingsWindow, in StationServicesAlertWindow.xaml.cs)
-        // opens from Tools, from the Setup Wizard's last step, and by itself at start when a setting
+        // opens from Tools, from the Setup Wizard's step 20, and by itself at start when a setting
         // that must be set is missing. The orange button over the log table stays until none is.
         // A warning only: what Add asks for is as it always was.
         private CheckSettingsWindow _checkSettings;
@@ -673,18 +673,121 @@ namespace HolyLogger
                 if (_checkSettings == null)
                 {
                     var win = new CheckSettingsWindow(ReadSettingsFacts, GoToSetting, RadioStateForCheck) { Owner = this };
-                    win.Closed += (s, e) => { if (_checkSettings == win) _checkSettings = null; };
+                    win.Closed += (s, e) =>
+                    {
+                        if (_checkSettings == win) _checkSettings = null;
+                        // Closed while the wizard waited for a setting: the wizard goes on.
+                        var waiting = _checkTourWaiting;
+                        _checkTourWaiting = null;
+                        if (waiting != null) Dispatcher.BeginInvoke(waiting);
+                    };
                     _checkSettings = win;
                 }
                 if (!_checkSettings.IsVisible) _checkSettings.Show();
                 if (_checkSettings.WindowState == WindowState.Minimized) _checkSettings.WindowState = WindowState.Normal;
                 _checkSettings.Activate();
+                if (_checkTourWaiting != null)
+                    Dispatcher.BeginInvoke(new Action(ResumeCheckSettingsTour), System.Windows.Threading.DispatcherPriority.Loaded);
             }
             catch (Exception ex)
             {
                 Log.Warn("Check My Settings could not open: " + ex.GetType().Name + ": " + ex.Message);
                 _checkSettings = null;
             }
+        }
+
+        // THE WIZARD'S TOUR OF IT (his request, 2026-12-14: "this is very important"). First the sign in the
+        // title bar, then the window itself, part by part. KEEP IN STEP with the Subs of the wizard's
+        // "Check My Settings" step.
+        //
+        // SET WORKS DURING THE TOUR, as everything lit does: the tour steps aside (_checkTourWaiting), the
+        // setting opens with its own bubble, and when the report is back so is the tour, at the same part.
+        private Action _checkTourDone;      // the wizard's "done", while the tour is on
+        private Action _checkTourWaiting;   // the same, while a setting is being set
+        private int _checkTourAt;           // the part to come back to
+        private Func<int, int, string> _checkTourPath;   // the wizard's path line: not for the setting's own bubble
+
+        internal void TourCheckSettings(Action done, Action lost = null)
+        {
+            try
+            {
+                if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+                Activate();
+                _checkTourWaiting = null;
+                _checkTourDone = done;
+                var parts = new List<WizardSpotlight.Part>
+                {
+                    new WizardSpotlight.Part("This sign is always here, beside the clock.\n"
+                        + "Green check mark: all is set.\n"
+                        + "Blinking red \"!\": a setting must be set before you log.\n"
+                        + "Orange \"!\": something is not ready.\n"
+                        + "Click it at any time to open Check My Settings.",
+                        TitleSetupFlag),
+                };
+                var tools = CheckSettingsMenuItem.Parent as FrameworkElement;
+                AddGuidedWindowPart(parts, tools, null, "Check My Settings opens. It is also in the Tools menu.",
+                    () =>
+                    {
+                        bool mine = _checkSettings == null;
+                        OpenCheckSettings();
+                        return (_checkSettings, mine);
+                    },
+                    w => CheckSettingsParts((CheckSettingsWindow)w));
+                WizardSpotlight.Show(this, parts.ToArray(),
+                    () => { _checkTourDone = null; done?.Invoke(); },
+                    () => { _checkTourDone = null; lost?.Invoke(); });
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); _checkTourDone = null; lost?.Invoke(); }
+        }
+
+        internal static WizardSpotlight.Part[] CheckSettingsParts(CheckSettingsWindow w) => new[]
+        {
+            new WizardSpotlight.Part("Check My Settings looks at your whole setup.\n"
+                + "This line, and the color of the window, tell you if you are ready to log.",
+                w.WizHead),
+            new WizardSpotlight.Part("Green: ready.\nRed: must be set before you log.\nOrange: not ready yet.\n"
+                + "Gray: not in use.",
+                w.WizColumn(0)),
+            new WizardSpotlight.Part("Press Set beside a line to set it now.\n"
+                + "The right window opens and shows you what to do. Then you come back here.",
+                w.WizColumn(1)),
+            new WizardSpotlight.Part("Check again looks at everything once more.",
+                w.WizCheckAgain),
+        };
+
+        // Set was pressed while the tour is on the report: the tour waits.
+        private void PauseCheckSettingsTour()
+        {
+            if (_checkTourDone == null || _checkSettings == null || !WizardSpotlight.IsOn(_checkSettings)) return;
+            _checkTourWaiting = _checkTourDone;
+            _checkTourDone = null;
+            _checkTourAt = WizardSpotlight.At;
+            WizardSpotlight.Diary("Set pressed during the tour: it waits at part " + (_checkTourAt + 1));
+            WizardSpotlight.Remove();
+            _checkTourPath = WizardSpotlight.PathOf;
+            WizardSpotlight.PathOf = null;
+        }
+
+        // The report is in front again after Set: the tour goes on where it was.
+        private void ResumeCheckSettingsTour()
+        {
+            var win = _checkSettings;
+            var done = _checkTourWaiting;
+            if (win == null || done == null || !win.IsVisible || WizardSpotlight.Running) return;
+            _checkTourWaiting = null;
+            _checkTourDone = done;
+            Action end = () =>
+            {
+                _checkTourDone = null;
+                var how = WizardSpotlight.Ending;
+                try { if (win.IsVisible) win.Close(); }
+                catch (Exception swallowed) { Log.Swallow(swallowed); }
+                WizardSpotlight.Ending = how;
+                done();
+            };
+            WizardSpotlight.PathOf = _checkTourPath;
+            WizardSpotlight._pendingAsideOf = 1;   // these are the parts of the window the tour's second part opens
+            WizardSpotlight.Show(win, CheckSettingsParts(win), end, end, _checkTourAt);
         }
 
         private bool RadioOnlineNow()
@@ -905,7 +1008,12 @@ namespace HolyLogger
             Closed += (s, e) => look.Stop();
         }
 
-        private void SetupFlagButton_Click(object sender, RoutedEventArgs e) => OpenCheckSettings();
+        private void SetupFlagButton_Click(object sender, RoutedEventArgs e)
+        {
+            // The sign lit by the wizard's tour: on to the tour's next part, which opens the window.
+            if (_checkTourDone != null && WizardSpotlight.IsOn(this)) WizardSpotlight.JumpTo(1);
+            else OpenCheckSettings();
+        }
 
         // From Window_Loaded, once. Never on top of another question, and not when the Setup Wizard is
         // open or about to be offered: that one leads to the same settings.
@@ -998,6 +1106,7 @@ namespace HolyLogger
         {
             try
             {
+                PauseCheckSettingsTour();
                 switch (where)
                 {
                     case CheckGoTo.Callsign:
@@ -1009,11 +1118,16 @@ namespace HolyLogger
                     case CheckGoTo.Log:
                         ShowLitDialog(new ViewLogsWindow(this, dal), w => LogPart((ViewLogsWindow)w));
                         RefreshCallsignLockState();
+                        if (_checkTourWaiting != null) OpenCheckSettings();   // the wizard's tour goes on
                         break;
                     case CheckGoTo.Backup:
                         ShowLitDialog(new BackupRestoreWindow(dal.BackupsFolder), w => BackupPart((BackupRestoreWindow)w));
+                        if (_checkTourWaiting != null) OpenCheckSettings();
                         break;
-                    case CheckGoTo.Layout: AskWindowLayout(); break;
+                    case CheckGoTo.Layout:
+                        AskWindowLayout();
+                        if (_checkTourWaiting != null) OpenCheckSettings();
+                        break;
                     case CheckGoTo.CwMacros: ReviewCwMacros(); break;
                     case CheckGoTo.SsbMessages: ReviewSsbMessages(); break;
                     case CheckGoTo.Cluster: OpenClusterSettingsFromWizard(OpenCheckSettings); break;
@@ -1165,6 +1279,8 @@ namespace HolyLogger
                     // bringing it forward did nothing for a hidden window. Any tour still running ends.
                     WizardSpotlight.Diary("menu pressed, the wizard was already open" + (_setupWizard.IsVisible ? "" : " but hidden")
                              + (WizardSpotlight.Running ? "; a tour was running - ended" : ""));
+                    if (_checkTourWaiting != null) WizardSpotlight.PathOf = _checkTourPath;
+                    _checkTourWaiting = null;   // he came back to the wizard himself
                     if (WizardSpotlight.Running) WizardSpotlight.SkipNow();
                     if (!_setupWizard.IsVisible) _setupWizard.Show();
                     if (_setupWizard.WindowState == WindowState.Minimized) _setupWizard.WindowState = WindowState.Normal;
@@ -1730,7 +1846,7 @@ namespace HolyLogger
                         + "backups and restore, Google Drive Sync, Profile Manager and Exit." },
                     { "View", "View: colors and window layout, and the other windows - Signboard, CW Keyer, "
                         + "CW and RTTY Decoders, Radio Control Panel, Timer, Matrix, Cluster, Who Spotted Me and Map." },
-                    { "Tools", "Tools: this Setup Wizard, Open OmniRig (your radio and its COM port), Audio Messages, "
+                    { "Tools", "Tools: Check My Settings (what is set and what is missing), this Setup Wizard, Open OmniRig (your radio and its COM port), Audio Messages, "
                         + "the upload queues, Log Workshop, Statistics and Options.\n"
                         + "Right-click an upload queue to view or clear it." },
                     { "Links", "Links: your LoTW, eQSL, QRZ.com and Club Log pages, and other web pages, in your browser." },
@@ -2415,7 +2531,7 @@ namespace HolyLogger
         // -1); null when the wizard is closed.
         internal static Func<int, int, string> PathOf;
         private int _asideOf = -1;          // a side trip: the part of the tour that opened it
-        private static int _pendingAsideOf = -1;
+        internal static int _pendingAsideOf = -1;
         private Rect _hole = Rect.Empty;
 
         internal static void Show(Window win, FrameworkElement[] targets, string say, Action done = null)
@@ -2527,6 +2643,8 @@ namespace HolyLogger
         }
 
         internal static bool Running => _current != null;
+        internal static bool IsOn(Window win) => _current != null && _current._host == win;
+        internal static int At => _current?._index ?? 0;
 
         // Straight to another part of the tour shown (a guided menu item was clicked).
         internal static void JumpTo(int index)
@@ -3161,7 +3279,9 @@ namespace HolyLogger
         private readonly TextBlock _counter, _title, _text;
         private readonly WrapPanel _actions;
         private readonly ListBox _list;   // every step, always in view: a click goes straight to it
-        private readonly Button _back, _next;   // kept beside the list (his request, 2026-12-09)
+        // NO NEXT AND NO BACK HERE (his request, 2026-12-14): the list goes to any step, and a tour that is
+        // done goes on to the next step by itself. Back in the tour's own bubble stays.
+        private readonly Button _start;   // on the Welcome page only
 
         private class Step
         {
@@ -3180,11 +3300,13 @@ namespace HolyLogger
         {
             _main = main;
             Title = "Setup Wizard";
-            // Room for the list of all 16 steps beside the step itself (his request, 2026-12-09).
+            // Room for the list of all the steps beside the step itself (his request, 2026-12-09) - but never
+            // taller than a small screen; the list scrolls then.
+            double tall = Math.Min(840, SystemParameters.WorkArea.Height - 20);
             Width = 900;
-            Height = 700;
+            Height = tall;
             MinWidth = 820;
-            MinHeight = 680;
+            MinHeight = tall;
             FontSize = 16;
             ShowInTaskbar = false;
             WindowStartupLocation = WindowStartupLocation.CenterOwner;
@@ -3442,7 +3564,7 @@ namespace HolyLogger
                 {
                     Title = "QRZ.com",
                     Subs = new[] { "Login", "QRZ Logbook", "On exit" },
-                    Text = "Your QRZ.com login, for callsign lookups and the QRZ logbook.\n\nNo QRZ.com account? Press Next.",
+                    Text = "Your QRZ.com login, for callsign lookups and the QRZ logbook.\n\nNo QRZ.com account? Click the next step in the list.",
                     Buttons = new (string, Action)[] { ("Open QRZ Settings", () => _main.OpenOptionsTour(o => o.QRZItem, o =>
                     {
                         var q = o.QRZServicesControlInstance;
@@ -3464,7 +3586,7 @@ namespace HolyLogger
                 {
                     Title = "eQSL",
                     Subs = new[] { "Login", "Upload each QSO", "On exit" },
-                    Text = "Your eQSL.cc login.\n\nNo eQSL account? Press Next.",
+                    Text = "Your eQSL.cc login.\n\nNo eQSL account? Click the next step in the list.",
                     Buttons = new (string, Action)[] { ("Open eQSL Settings", () => _main.OpenOptionsTour(o => o.EqslItem, o =>
                     {
                         var q = o.EqslServiceControlInstance;
@@ -3486,7 +3608,7 @@ namespace HolyLogger
                 {
                     Title = "Club Log",
                     Subs = new[] { "Login", "Upload each QSO", "On exit" },
-                    Text = "Your Club Log login.\n\nNo Club Log account? Press Next.",
+                    Text = "Your Club Log login.\n\nNo Club Log account? Click the next step in the list.",
                     Buttons = new (string, Action)[] { ("Open Club Log Settings", () => _main.OpenOptionsTour(o => o.ClublogItem, o =>
                     {
                         var c = o.ClublogServiceControlInstance;
@@ -3506,7 +3628,7 @@ namespace HolyLogger
                 {
                     Title = "LoTW",
                     Subs = new[] { "Login", "TQSL", "Test TQSL", "Station locations", "On exit" },
-                    Text = "Your ARRL Logbook of the World (LoTW) details.\n\nNo LoTW account? Press Next.",
+                    Text = "Your ARRL Logbook of the World (LoTW) details.\n\nNo LoTW account? Click the next step in the list.",
                     Buttons = new (string, Action)[] { ("Open LoTW Settings", () => _main.OpenOptionsTour(o => o.LotwItem, o =>
                     {
                         var l = o.LotwControlInstance;
@@ -3549,7 +3671,7 @@ namespace HolyLogger
                 new Step
                 {
                     Title = "Satellite Mode",
-                    Text = "For QSOs through a satellite.\n\nNo satellites? Press Next.",
+                    Text = "For QSOs through a satellite.\n\nNo satellites? Click the next step in the list.",
                     Buttons = new (string, Action)[] { ("Open Satellite Settings", () => _main.OpenOptionsTour(o => o.SatelliteItem, o =>
                     {
                         var s = o.SatelliteControlInstance;
@@ -3595,7 +3717,7 @@ namespace HolyLogger
                 {
                     Title = "AI Service",
                     Subs = new[] { "Choose the service", "Get an API key", "Save the API key" },
-                    Text = "An AI service that helps you check your QSOs.\n\nNot wanted? Press Next.",
+                    Text = "An AI service that helps you check your QSOs.\n\nNot wanted? Click the next step in the list.",
                     Buttons = new (string, Action)[] { ("Open AI Service Settings", () => _main.OpenOptionsTour(o => o.AiItem, o =>
                     {
                         var a = o.AiHostInstance.Children.OfType<AiServicePanel>().FirstOrDefault();
@@ -3631,11 +3753,28 @@ namespace HolyLogger
                         _main.TourClusterAlerts(done, () => { if (!IsVisible) Show(); Activate(); });
                     }) }
                 },
+                // KEEP IN STEP with TourCheckSettings and CheckSettingsParts. Last, when he has been through
+                // the settings: what is still missing shows here.
+                new Step
+                {
+                    Title = "Check My Settings",
+                    Subs = new[] { "The sign beside the clock", "Check My Settings window",
+                                   ">*Ready to log?", ">*The colors", ">*The Set button", ">*Check again" },
+                    Text = "See what is set, what is still missing, and set it from there.",
+                    Buttons = new (string, Action)[] { ("Show Check My Settings", () =>
+                    {
+                        var done = Done();
+                        Hide();
+                        _main.TourCheckSettings(done, () => { if (!IsVisible) Show(); Activate(); });
+                    }) }
+                },
                 new Step
                 {
                     Title = "All done",
                     Text = "HolyLogger is ready.\n\nYou can run this wizard again at any time from Tools > Setup Wizard.",
-                    Buttons = new (string, Action)[] { ("Check My Settings", () => _main.OpenCheckSettings()) }
+                    // NO BUTTON: the last tour's OK comes here, and a step's first button is pressed for him - the
+                    // report opened again with no bubble and the wizard stayed hidden (his report, 2026-12-14).
+                    Buttons = new (string, Action)[0]
                 },
             };
 
@@ -3717,12 +3856,19 @@ namespace HolyLogger
             Grid.SetRow(_title, 1);
             root.Children.Add(_title);
 
-            var body = new StackPanel();
-            _text = new TextBlock { FontSize = 16, TextWrapping = TextWrapping.Wrap };
+            // THE BUTTON STANDS IN THE MIDDLE (his request, 2026-12-14), at the same place on every step:
+            // equal room above and below it, the text at the top. A text that needs more pushes it down.
+            var body = new Grid();
+            body.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+            body.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            body.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+            _text = new TextBlock { FontSize = 16, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Top };
             body.Children.Add(_text);
-            _actions = new WrapPanel { Margin = new Thickness(0, 16, 0, 0) };
+            _actions = new WrapPanel { Margin = new Thickness(0, 16, 0, 0), HorizontalAlignment = HorizontalAlignment.Center };
+            Grid.SetRow(_actions, 1);
             body.Children.Add(_actions);
             var scroller = new ScrollViewer { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+            body.SetBinding(MinHeightProperty, new System.Windows.Data.Binding("ViewportHeight") { Source = scroller });
             Grid.SetRow(scroller, 2);
             root.Children.Add(scroller);
             Grid.SetColumn(root, 1);
@@ -3733,16 +3879,12 @@ namespace HolyLogger
             close.Click += (s, e) => Close();
             DockPanel.SetDock(close, Dock.Left);
             nav.Children.Add(close);
-            _next = new Button { Content = "Next", MinWidth = 100, Height = 34, FontSize = 16, FontWeight = FontWeights.Bold,
-                                 IsDefault = true };
-            _next.SetResourceReference(StyleProperty, "BlueActionButtonStyle");   // white over blue (his request, 2026-12-10)
-            _next.Click += (s, e) => { if (_step >= _steps.Length - 1) Close(); else ShowStep(_step + 1); };
-            DockPanel.SetDock(_next, Dock.Right);
-            nav.Children.Add(_next);
-            _back = new Button { Content = "Back", MinWidth = 100, Height = 34, FontSize = 16, Margin = new Thickness(0, 0, 8, 0) };
-            _back.Click += (s, e) => ShowStep(_step - 1);
-            DockPanel.SetDock(_back, Dock.Right);
-            nav.Children.Add(_back);
+            _start = new Button { Content = "Start", MinWidth = 100, Height = 34, FontSize = 16, FontWeight = FontWeights.Bold,
+                                  IsDefault = true };
+            _start.SetResourceReference(StyleProperty, "BlueActionButtonStyle");   // white over blue (his request, 2026-12-10)
+            _start.Click += (s, e) => ShowStep(1);
+            DockPanel.SetDock(_start, Dock.Right);
+            nav.Children.Add(_start);
             Grid.SetRow(nav, 1);
             Grid.SetColumn(nav, 1);
             outer.Children.Add(nav);
@@ -4079,7 +4221,8 @@ namespace HolyLogger
                 // White over green, the program's "go" key (his request, 2026-12-10). Its template
                 // ignores Padding, so the room at the sides is the label's own margin.
                 var b = new Button { Content = new TextBlock { Text = label, Margin = new Thickness(10, 0, 10, 0) },
-                                     MinWidth = 120, Height = 34, FontSize = 16, Margin = new Thickness(0, 0, 10, 10) };
+                                     MinWidth = 120, Height = 34, FontSize = 16, Margin = new Thickness(5, 0, 5, 10) };
+                b.IsDefault = _actions.Children.Count == 0;   // Enter opens the step
                 b.SetResourceReference(StyleProperty, "GoActionButtonStyle");
                 b.Click += (s, e) =>
                 {
@@ -4091,8 +4234,7 @@ namespace HolyLogger
                 _actions.Children.Add(b);
             }
             FillList();
-            _back.Visibility = step == 0 ? Visibility.Hidden : Visibility.Visible;
-            _next.Content = step == 0 ? "Start" : step == _steps.Length - 1 ? "Finish" : "Next";
+            _start.Visibility = step == 0 ? Visibility.Visible : Visibility.Collapsed;
         }
     }
 }
