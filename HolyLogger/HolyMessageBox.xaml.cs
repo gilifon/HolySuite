@@ -149,11 +149,30 @@ namespace HolyLogger
                 Brushes.Black, VisualTreeHelper.GetDpi(this).PixelsPerDip);
             var mark = new System.Windows.Controls.TextBlock { Text = bullet.Value, FontSize = target.FontSize, Width = drawn.WidthIncludingTrailingWhitespace };
             var words = new System.Windows.Controls.TextBlock { FontSize = target.FontSize, TextWrapping = TextWrapping.Wrap };
+            // A TAB after the first words ("Icom:<tab>IC-705, ...") starts the next rows under what follows the
+            // tab (his request, 2026-12-14). The first words then stand in a block of their own.
+            System.Windows.Controls.TextBlock lead = null;
+            int tabAt = line.FindIndex(i => i is System.Windows.Documents.Run t && t.Text.IndexOf('\t') >= 0);
+            if (tabAt >= 0)
+            {
+                var split = (System.Windows.Documents.Run)line[tabAt];
+                int cut = split.Text.IndexOf('\t');
+                lead = new System.Windows.Controls.TextBlock { FontSize = target.FontSize, Margin = new Thickness(0, 0, target.FontSize * 0.3, 0) };
+                for (int i = 0; i < tabAt; i++) lead.Inlines.Add(line[i]);
+                lead.Inlines.Add(new System.Windows.Documents.Run(split.Text.Substring(0, cut)) { FontWeight = split.FontWeight });
+                split.Text = split.Text.Substring(cut + 1);
+                line.RemoveRange(0, tabAt);
+            }
             foreach (var piece in line) words.Inlines.Add(piece);
 
             var row = new System.Windows.Controls.DockPanel();
             System.Windows.Controls.DockPanel.SetDock(mark, System.Windows.Controls.Dock.Left);
             row.Children.Add(mark);
+            if (lead != null)
+            {
+                System.Windows.Controls.DockPanel.SetDock(lead, System.Windows.Controls.Dock.Left);
+                row.Children.Add(lead);
+            }
             row.Children.Add(words);
             // As wide as the text may be, also after he drags the window's edge.
             row.SetBinding(WidthProperty, new System.Windows.Data.Binding("ViewportWidth") { Source = MessageScroller });

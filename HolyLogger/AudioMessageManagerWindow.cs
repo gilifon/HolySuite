@@ -135,10 +135,10 @@ namespace HolyLogger
         const double MeterWidth = 260;
 
         internal const string RadioSoundHelp =
-            "**These radios, connected by USB** — HolyLogger turns the microphone off while a message plays, and on again after it:\n\n"
-            + "•  Icom: IC-705, IC-905, IC-7100, IC-7200, IC-7300, IC-7300MK2, IC-7410, IC-7600, IC-7610, IC-7760, IC-7850, IC-7851, IC-9100, IC-9700\n\n"
-            + "•  Yaesu: FTDX101, FTDX10, FT-710, FT-991A\n\n"
-            + "•  Kenwood: TS-590S, TS-590SG, TS-890S, TS-990S\n\n"
+            "**These radios, connected by USB** — HolyLogger turns the microphone OFF while a message plays, and ON again after it:\n\n"
+            + "•  **Icom**:\tIC-705, IC-905, IC-7100, IC-7200, IC-7300, IC-7300MK2, IC-7410, IC-7600, IC-7610, IC-7760, IC-7850, IC-7851, IC-9100, IC-9700\n\n"
+            + "•  **Yaesu**:\tFTDX101, FTDX10, FT-710, FT-991A\n\n"
+            + "•  **Kenwood**:\tTS-590S, TS-590SG, TS-890S, TS-990S\n\n"
             + "**Other radios with USB** — in the radio's menu, choose USB for the transmit sound.\n\n"
             + "**Older radios, without USB** — connect the sound card to the radio's microphone jack, through an interface box.\n\n"
             + "In **Transmit by** you choose how the radio goes to transmit.";
