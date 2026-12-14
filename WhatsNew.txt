@@ -47,6 +47,8 @@ Fixed
 - QRZ photo: the window opens only when there is a photo.
 - Cluster: the keyboard no longer paints a row blue.
 - IARC: On the air works again by itself after the server did not answer.
+- Google Drive Sync: a big log now reaches another computer also on slow internet.
+- Radio Control Panel: on a small screen it opens again where you left it.
 
 Faster
 - Saving a QSO: the wait after it is about three times shorter.
