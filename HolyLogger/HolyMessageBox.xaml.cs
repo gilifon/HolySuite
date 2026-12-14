@@ -92,6 +92,74 @@ namespace HolyLogger
             }
         }
 
+        // THE SECOND ROW OF A BULLET STARTS UNDER ITS WORDS, not under the bullet (his request, 2026-12-14).
+        // A TextBlock has no hanging indent, so a line that starts with a bullet becomes two blocks side by
+        // side: the bullet, and its words wrapping in the room that is left. Every other line stays as it was.
+        private void LineUpBullets(System.Windows.Controls.TextBlock target)
+        {
+            try
+            {
+                var old = System.Linq.Enumerable.ToList(target.Inlines);
+                if (!old.Exists(i => i is System.Windows.Documents.Run r && r.Text.IndexOf('\u2022') >= 0)) return;
+
+                target.Inlines.Clear();
+                var line = new System.Collections.Generic.List<System.Windows.Documents.Inline>();
+                Action endLine = () => { AddLine(target, line); line.Clear(); };
+                foreach (var piece in old)
+                {
+                    var run = piece as System.Windows.Documents.Run;
+                    if (run == null)
+                    {
+                        bool ends = piece is System.Windows.Documents.LineBreak;
+                        if (ends) endLine();
+                        if (ends) target.Inlines.Add(piece); else line.Add(piece);
+                        continue;
+                    }
+                    string[] parts = run.Text.Replace("\r\n", "\n").Split('\n');
+                    for (int i = 0; i < parts.Length; i++)
+                    {
+                        if (i > 0) { endLine(); target.Inlines.Add(new System.Windows.Documents.LineBreak()); }
+                        if (parts[i].Length == 0) continue;
+                        var part = new System.Windows.Documents.Run(parts[i]);
+                        object weight = run.ReadLocalValue(System.Windows.Documents.TextElement.FontWeightProperty);
+                        object ink = run.ReadLocalValue(System.Windows.Documents.TextElement.ForegroundProperty);
+                        if (weight is FontWeight) part.FontWeight = (FontWeight)weight;
+                        if (ink is Brush) part.Foreground = (Brush)ink;
+                        line.Add(part);
+                    }
+                }
+                endLine();
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+        }
+
+        private void AddLine(System.Windows.Controls.TextBlock target, System.Collections.Generic.List<System.Windows.Documents.Inline> line)
+        {
+            var first = line.Count > 0 ? line[0] as System.Windows.Documents.Run : null;
+            var bullet = first == null ? null : System.Text.RegularExpressions.Regex.Match(first.Text, "^\\s*\u2022\\s*");
+            if (bullet == null || !bullet.Success)
+            {
+                foreach (var piece in line) target.Inlines.Add(piece);
+                return;
+            }
+            first.Text = first.Text.Substring(bullet.Length);
+
+            var drawn = new FormattedText(bullet.Value, System.Globalization.CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
+                new Typeface(target.FontFamily, target.FontStyle, target.FontWeight, target.FontStretch), target.FontSize,
+                Brushes.Black, VisualTreeHelper.GetDpi(this).PixelsPerDip);
+            var mark = new System.Windows.Controls.TextBlock { Text = bullet.Value, FontSize = target.FontSize, Width = drawn.WidthIncludingTrailingWhitespace };
+            var words = new System.Windows.Controls.TextBlock { FontSize = target.FontSize, TextWrapping = TextWrapping.Wrap };
+            foreach (var piece in line) words.Inlines.Add(piece);
+
+            var row = new System.Windows.Controls.DockPanel();
+            System.Windows.Controls.DockPanel.SetDock(mark, System.Windows.Controls.Dock.Left);
+            row.Children.Add(mark);
+            row.Children.Add(words);
+            // As wide as the text may be, also after he drags the window's edge.
+            row.SetBinding(WidthProperty, new System.Windows.Data.Binding("ViewportWidth") { Source = MessageScroller });
+            target.Inlines.Add(new System.Windows.Documents.InlineUIContainer(row) { BaselineAlignment = BaselineAlignment.Bottom });
+        }
+
         private HolyMessageBox(string message, string title, HolyMsgType type, Window owner, bool confirm, double width = 0,
                                UIElement picture = null, string messageAfter = null, string heading = null)
         {
@@ -135,7 +203,9 @@ namespace HolyLogger
             // advice under it, and a long one - a database error quoting a full path, say - made a
             // narrow ribbon of a window taller than the screen, with its own OK button below the
             // bottom edge. Sized here, once, when everything that is going into it is in.
-            Loaded += (s, e) => CapHeight();
+            // The bullets first: they change how tall the text is. At Loaded, so the widths above have been
+            // chosen from the plain words.
+            Loaded += (s, e) => { LineUpBullets(MessageText); LineUpBullets(MessageTextAfter); CapHeight(); };
 
             // Remember where the user last placed any of these popups: restore that spot if it still
             // lands on a visible monitor, otherwise fall back to the XAML default (centered on owner).

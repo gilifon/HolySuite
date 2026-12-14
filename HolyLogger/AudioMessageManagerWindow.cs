@@ -134,6 +134,15 @@ namespace HolyLogger
 
         const double MeterWidth = 260;
 
+        internal const string RadioSoundHelp =
+            "**These radios, connected by USB** — HolyLogger turns the microphone off while a message plays, and on again after it:\n\n"
+            + "•  Icom: IC-705, IC-905, IC-7100, IC-7200, IC-7300, IC-7300MK2, IC-7410, IC-7600, IC-7610, IC-7760, IC-7850, IC-7851, IC-9100, IC-9700\n\n"
+            + "•  Yaesu: FTDX101, FTDX10, FT-710, FT-991A\n\n"
+            + "•  Kenwood: TS-590S, TS-590SG, TS-890S, TS-990S\n\n"
+            + "**Other radios with USB** — in the radio's menu, choose USB for the transmit sound.\n\n"
+            + "**Older radios, without USB** — connect the sound card to the radio's microphone jack, through an interface box.\n\n"
+            + "In **Transmit by** you choose how the radio goes to transmit.";
+
         // THE SETUP WIZARD'S TOUR of this window (MainWindow, the Macro Buttons step) lights these.
         internal FrameworkElement WizMic, WizRows, WizOuts;
         Border _radioCardFrame;
@@ -319,15 +328,8 @@ namespace HolyLogger
             // ICOM IC-7300/7300MK2/7610/9700, YAESU FTDX101/FTDX10/FT-991A: HolyLogger sets their SSB input to
             // USB alone for each message and puts it back after (his request, 2026-12-01 - see
             // MainWindow.AudioMessages, SetRadioInputForPcSound). Other USB radios still need it set by hand.
-            var radioHint = Muted("Radio with USB: for each message HolyLogger sets the radio's SSB input to USB alone and puts it back "
-                                + "afterwards (IC-705, IC-905, IC-7100, IC-7200, IC-7300, IC-7300MK2, IC-7410, IC-7600, IC-7610, IC-7760, "
-                                + "IC-7850, IC-7851, IC-9100, IC-9700, "
-                                + "FTDX101, FTDX10, FT-710, FT-991A, TS-590S, TS-590SG, TS-890S, TS-990S). "
-                                + "On other radios, set it to take its transmit sound from USB (a menu setting on the radio). "
-                                + "Older radio: connect this sound card to the radio's microphone jack through an interface box. "
-                                + "While a message plays, HolyLogger switches the radio to transmit as chosen in Transmit by.");
-            radioHint.Margin = new Thickness(0, 6, 0, 0);
-            page.Children.Add(radioHint);
+            // The words are behind the ? at the top right (his request, 2026-12-14): seven lines at the bottom
+            // made the window tall.
 
             // THE COM PORT, DRAWN (his request, 2026-11-25) - shown only while Transmit by is COM port.
             _comPortHelp = ComPortPicture();
@@ -337,7 +339,20 @@ namespace HolyLogger
             close.Click += (s, e) => Close();
             page.Children.Add(close);
 
-            Content = page;
+            // Laid over the page at the top right, so it costs no height. He marked this spot on a picture
+            // of the window (2026-12-14): a little in from the corner.
+            var what = new Button
+            {
+                Content = "?", Width = 34, Height = 34, FontSize = 16, FontWeight = FontWeights.Bold, Cursor = System.Windows.Input.Cursors.Hand,
+                HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top,
+                Margin = new Thickness(0, 24, 31, 0), ToolTip = "How the sound gets to the radio"
+            };
+            what.SetResourceReference(StyleProperty, "OrangeActionButtonStyle");
+            what.Click += (s, e) => HolyMessageBox.Show(RadioSoundHelp, "How the sound gets to the radio", HolyMsgType.Info, this, 760);
+            var all = new Grid();
+            all.Children.Add(page);
+            all.Children.Add(what);
+            Content = all;
 
             FillDevices();
             var cfg = AudioMessages.Settings;
