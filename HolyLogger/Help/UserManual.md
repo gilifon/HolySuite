@@ -168,7 +168,7 @@ The K3S manual does not say whether the side tone is sent to the computer.
 
 # Profile
 
-A profile is your whole HolyLogger setup saved under a name: your station callsign and locator, the logins for LoTW, eQSL, QRZ and Club Log, the colours, the cluster, the radio and every other choice in Options. Your logs and QSOs are not part of a profile.
+A profile is your whole HolyLogger setup saved under a name: your station callsign and locator, the logins for LoTW, eQSL, QRZ and Club Log, the colours, the cluster, the radio, the CW macros, the SSB Msg buttons, the contest texts and every other choice in Options. Your logs and QSOs are not part of a profile.
 
 Open **File > Profile Manager**.
 

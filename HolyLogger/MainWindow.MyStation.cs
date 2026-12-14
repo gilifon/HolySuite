@@ -292,6 +292,7 @@ namespace HolyLogger
         private void SetCallsignLocked(bool locked, string pending, string caption = "Select Log")
         {
             _callsignLocked = locked;
+            RefreshSetupFlag(true);   // a log opened, closed or changed, or another callsign
             _pendingStationCallsign = locked ? pending : null;
             if (CallsignLockOverlay != null)
             {
@@ -655,6 +656,489 @@ namespace HolyLogger
             }
         }
 
+        // ── CHECK MY SETTINGS ─────────────────────────────────────────────────────────────────────
+        //
+        // His design, 2026-12-14. The report (CheckSettingsWindow, in StationServicesAlertWindow.xaml.cs)
+        // opens from Tools, from the Setup Wizard's last step, and by itself at start when a setting
+        // that must be set is missing. The orange button over the log table stays until none is.
+        // A warning only: what Add asks for is as it always was.
+        private CheckSettingsWindow _checkSettings;
+
+        private void CheckSettingsMenuItem_Click(object sender, RoutedEventArgs e) => OpenCheckSettings();
+
+        internal void OpenCheckSettings()
+        {
+            try
+            {
+                if (_checkSettings == null)
+                {
+                    var win = new CheckSettingsWindow(ReadSettingsFacts, GoToSetting, RadioStateForCheck) { Owner = this };
+                    win.Closed += (s, e) => { if (_checkSettings == win) _checkSettings = null; };
+                    _checkSettings = win;
+                }
+                if (!_checkSettings.IsVisible) _checkSettings.Show();
+                if (_checkSettings.WindowState == WindowState.Minimized) _checkSettings.WindowState = WindowState.Normal;
+                _checkSettings.Activate();
+            }
+            catch (Exception ex)
+            {
+                Log.Warn("Check My Settings could not open: " + ex.GetType().Name + ": " + ex.Message);
+                _checkSettings = null;
+            }
+        }
+
+        private bool RadioOnlineNow()
+        {
+            try
+            {
+                return Properties.Settings.Default.EnableOmniRigCAT && OmniRigEngine != null && Rig != null
+                       && Rig.Status == OmniRig.RigStatusX.ST_ONLINE;
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); return false; }
+        }
+
+        private string RadioStateForCheck()
+            => Properties.Settings.Default.EnableOmniRigCAT + "|" + RadioOnlineNow();
+
+        // The station boxes and the log - all the orange button needs, and no database read.
+        private SettingsFacts ReadStationFacts()
+        {
+            return new SettingsFacts
+            {
+                Callsign = TB_MyCallsign.Text,
+                Operator = TB_Operator.Text,
+                Locator = TB_MyLocator.Text,
+                LogOpen = dal != null && dal.HasActiveLog,
+                LogFitsCallsign = !_callsignLocked,   // the same rule that puts "Select Log" on the DX callsign box
+            };
+        }
+
+        private SettingsFacts ReadSettingsFacts()
+        {
+            var f = ReadStationFacts();
+            var s = Properties.Settings.Default;
+            string call = (f.Callsign ?? string.Empty).Trim();
+            if (f.LogOpen) f.LogName = SafeActiveLogName();
+
+            f.CatOn = s.EnableOmniRigCAT;
+            f.RadioOnline = RadioOnlineNow();
+            f.RadioChosen = HasRadio(ReadOmniRigRigTypeFromFile(s.SelectedOmniRig2));
+            try
+            {
+                string rigType = Rig != null ? NormalizeRigType(Rig.RigType) : null;
+                f.RadioName = rigType;
+                f.RadioKeysCw = f.RadioOnline && CwRadio.CanKeyCw(rigType);
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+
+            f.CwByPort = string.Equals(s.CwVia, "PORT", StringComparison.OrdinalIgnoreCase);
+            f.CwPort = s.CwKeyPort;
+            // Looked up by name, never opened: opening a keying port can key the radio.
+            try
+            {
+                string port = (s.CwKeyPort ?? string.Empty).Trim();
+                f.CwPortPresent = System.IO.Ports.SerialPort.GetPortNames().Any(p => string.Equals(p, port, StringComparison.OrdinalIgnoreCase));
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+
+            // The same answers as ShowStationCallsignServicesAlert.
+            f.UseLotw = s.UseLotwService;
+            if (f.UseLotw && call.Length > 0)
+            {
+                try
+                {
+                    var choice = LotwStationResolver.Resolve(call, s.LotwCallsignLocations);
+                    f.LotwSeveral = choice.Ambiguous;
+                    f.LotwLocation = choice.LocationName;
+                }
+                catch (Exception swallowed) { Log.Swallow(swallowed); }
+            }
+            f.UseEqsl = s.UseEqslService;
+            if (f.UseEqsl && call.Length > 0 && dal != null)
+            {
+                try { f.EqslAccount = dal.IsCallsignInEqslTable(call); }
+                catch (Exception swallowed) { Log.Swallow(swallowed); }
+            }
+            f.UseQrz = s.UseQrzLogbook;
+            f.QrzKey = !string.IsNullOrWhiteSpace(s.qrz_api_key);
+            f.QrzKeyValid = s.qrz_logbook_key_valid;
+            f.UseClublog = s.UseClublogService;
+            f.ClublogLogin = !string.IsNullOrWhiteSpace(s.ClublogEmail) && !string.IsNullOrWhiteSpace(s.ClublogPassword);
+
+            f.SoundIn = s.CwDecodeInputDevice;
+            f.SoundOut = s.SoundOutputDevice;
+            try { f.SoundInPresent = !string.IsNullOrWhiteSpace(f.SoundIn) && WaveInRecorder.FindDevice(WaveInRecorder.GetInputDeviceNames(), f.SoundIn) != null; }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+            try { f.SoundOutPresent = !string.IsNullOrWhiteSpace(f.SoundOut) && WaveInRecorder.FindDevice(WaveOutPlayer.GetOutputDeviceNames(), f.SoundOut) != null; }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+
+            f.BackupFolder = s.ExtraBackupFolder;
+            if (_watchedFolder == (s.ExtraBackupFolder ?? string.Empty).Trim()) f.BackupFolderFound = _watchedFolderFound;
+            f.Layout = s.WindowLayoutChosen;
+            f.MyLayoutSaved = ParseMyLayout(s.MyWindowLayout).Count > 0;
+            f.ClusterReviewed = s.ClusterSettingsReviewed;
+
+            f.CwMacrosReviewed = s.CwMacrosReviewed;
+            f.SsbReviewed = s.SsbMessagesReviewed;
+            // Texts or recordings of his own: he knows he can.
+            f.OwnCwMacros = !string.IsNullOrWhiteSpace(s.CwKeyerButtonsJson) || !string.IsNullOrWhiteSpace(s.CwKeyerButtonsSpJson)
+                || !string.IsNullOrWhiteSpace(s.CwKeyerButtonsOffJson)
+                || new[] { "CwMsgText1", "CwMsgText2", "CwMsgText3", "CwMsgText4" }.Any(n => (s[n] as string ?? "") != (s.Properties[n].DefaultValue as string ?? ""));
+            try { f.OwnSsbMessages = Enumerable.Range(1, AudioMessages.Count).Any(n => AudioMessages.FilePath(n).Length > 0); }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+            return f;
+        }
+
+        // THE ORANGE BUTTON. Asked after every change of a station box or of the log, once per round of
+        // changes. Not while an old QSO is being edited: the boxes then hold THAT contact's values.
+        //
+        // AND THE "!" IN THE TITLE BAR (his request, 2026-12-14): the same, and also for a service or a
+        // keying port turned on and not completed, and a radio that is off. Red while something must be set, orange otherwise.
+        // all: read those others again too - files, devices, the database - so not for every letter typed.
+        private bool _setupFlagAsked, _setupFlagAll;
+        private int _setupOpen;              // not ready, but he can log: a steady orange "!"
+        // A clear orange (his request, 2026-12-14): the report's own, made dark to carry white words, looked brown here.
+        private static readonly Brush SetupFlagOrange = new SolidColorBrush(Color.FromRgb(0xFF, 0x8C, 0x00));
+        private bool _setupRadioCounts;      // not before OmniRig has said whether the radio answers
+        private string _setupRadioState;
+        private void RefreshSetupFlag(bool all = false)
+        {
+            _setupFlagAll |= all;
+            if (_setupFlagAsked) return;
+            _setupFlagAsked = true;
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                _setupFlagAsked = false;
+                try
+                {
+                    if (state == State.Edit || SetupFlagButton == null) return;
+                    if (_setupFlagAll)
+                    {
+                        _setupFlagAll = false;
+                        var report = SettingsCheck.Build(ReadSettingsFacts());
+                        _setupOpen = SettingsCheck.NotReady(report, _setupRadioCounts);
+                    }
+                    int must = SettingsCheck.Station(ReadStationFacts()).Must;
+                    SetupFlagButton.Visibility = must > 0 ? Visibility.Visible : Visibility.Collapsed;
+                    TitleSetupFlag.Background = must > 0 ? CheckSettingsWindow.Fill(CheckMark.MustSet)
+                        : _setupOpen > 0 ? SetupFlagOrange : CheckSettingsWindow.Fill(CheckMark.Ready);
+                    // ALL SET: a white check mark on green (his request, 2026-12-14), the same as the report says.
+                    // Not in the first seconds, before the radio has answered: it might turn into a "!".
+                    bool ready = must == 0 && _setupOpen == 0;
+                    TitleSetupFlag.Tag = ready ? "Ready" : null;
+                    TitleSetupFlag.ToolTip = SettingsCheck.FlagTip(must, _setupOpen);
+                    TitleSetupFlag.Visibility = ready && !_setupRadioCounts ? Visibility.Collapsed : Visibility.Visible;
+                    if (_setupBlink == null) _setupBlink = new SetupBlink(TitleSetupFlag);
+                    _setupBlink.On = must > 0;
+                    if (_checkSettings != null && _checkSettings.IsVisible) _checkSettings.Refresh();
+                }
+                catch (Exception swallowed) { Log.Swallow(swallowed); }
+            }), System.Windows.Threading.DispatcherPriority.Background);
+        }
+
+        // From every radio event (ShowRigParams): asked again only when the radio comes or goes.
+        private void RadioChangedForSetupFlag()
+        {
+            // OmniRig's first word on the radio comes within a second of the window, and it is right: in
+            // his log a radio that is on says ONLINE in that first report. So the "!" need not wait.
+            bool first = !_setupRadioCounts && Rig != null;
+            if (first) _setupRadioCounts = true;
+            string now = RadioStateForCheck();
+            if (!first && now == _setupRadioState) return;
+            _setupRadioState = now;
+            RefreshSetupFlag(true);
+        }
+
+        // ALWAYS UP TO DATE (his request, 2026-12-14: "an active indicator about the status of my settings").
+        // The sign and the report read the same things, and everything that can change them is followed:
+        // the station boxes, the log and the radio by their own events, the settings below as they change,
+        // and what is plugged into the computer by a look every three seconds. That look is on another
+        // thread - a drive that is away can take many seconds to say so - and the report is read again
+        // only when something is different from the last look.
+        private static readonly HashSet<string> SetupSettings = new HashSet<string>
+        {
+            "EnableOmniRigCAT", "CwVia", "CwKeyPort", "UseLotwService", "LotwCallsignLocations", "UseEqslService",
+            "UseQrzLogbook", "qrz_api_key", "qrz_logbook_key_valid", "UseClublogService", "ClublogEmail", "ClublogPassword",
+            "CwDecodeInputDevice", "SoundOutputDevice", "ExtraBackupFolder", "WindowLayoutChosen", "MyWindowLayout",
+            "ClusterSettingsReviewed", "CwMacrosReviewed", "SsbMessagesReviewed",
+            "CwKeyerButtonsJson", "CwKeyerButtonsSpJson", "CwKeyerButtonsOffJson", "CwMsgText1", "CwMsgText2", "CwMsgText3", "CwMsgText4",
+        };
+        private string _watchedFolder;
+        private bool? _watchedFolderFound;
+        private string _watchedDevices;
+        private bool _watchLooking;
+
+        private void StartSetupWatch()
+        {
+            Properties.Settings.Default.PropertyChanged += (s, e) =>
+            {
+                if (!SetupSettings.Contains(e.PropertyName ?? string.Empty)) return;
+                if (Dispatcher.CheckAccess()) RefreshSetupFlag(true);
+                else Dispatcher.BeginInvoke(new Action(() => RefreshSetupFlag(true)));
+            };
+            var look = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
+            look.Tick += async (s, e) =>
+            {
+                if (_setupRadioCounts) RadioChangedForSetupFlag();   // a radio whose going away OmniRig did not report
+                if (_setupFlagAll && state != State.Edit) RefreshSetupFlag();   // what waited while an old QSO was being edited
+                if (_watchLooking) return;
+                _watchLooking = true;
+                try
+                {
+                    string folder = (Properties.Settings.Default.ExtraBackupFolder ?? string.Empty).Trim();
+                    bool? found = null;
+                    string devices = await System.Threading.Tasks.Task.Run(() =>
+                    {
+                        if (folder.Length > 0) found = System.IO.Directory.Exists(folder);
+                        return string.Join("|", System.IO.Ports.SerialPort.GetPortNames().OrderBy(p => p)) + "||"
+                             + string.Join("|", WaveInRecorder.GetInputDeviceNames()) + "||"
+                             + string.Join("|", WaveOutPlayer.GetOutputDeviceNames());
+                    });
+                    if (devices == _watchedDevices && folder == _watchedFolder && found == _watchedFolderFound) return;
+                    _watchedDevices = devices; _watchedFolder = folder; _watchedFolderFound = found;
+                    RefreshSetupFlag(true);
+                }
+                catch (Exception swallowed) { Log.Swallow(swallowed); }
+                finally { _watchLooking = false; }
+            };
+            look.Start();
+            Closed += (s, e) => look.Stop();
+        }
+
+        private void SetupFlagButton_Click(object sender, RoutedEventArgs e) => OpenCheckSettings();
+
+        // From Window_Loaded, once. Never on top of another question, and not when the Setup Wizard is
+        // open or about to be offered: that one leads to the same settings.
+        private void StartSetupFlag()
+        {
+            TextChangedEventHandler changed = (s, e) => RefreshSetupFlag();
+            TB_MyCallsign.TextChanged += changed;
+            TB_Operator.TextChanged += changed;
+            TB_MyLocator.TextChanged += changed;
+            RefreshSetupFlag(true);
+            StartSetupWatch();
+
+            // A radio OmniRig has said nothing about after six seconds counts as off.
+            int ticks = 0;
+            var ask = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+            ask.Tick += (s, e) =>
+            {
+                ticks++;
+                if (ticks < 3) return;
+                if (ticks < 6 && !_setupRadioCounts && Properties.Settings.Default.EnableOmniRigCAT) return;
+                ask.Stop();
+                _setupRadioCounts = true;
+                RefreshSetupFlag(true);
+            };
+            ask.Start();
+
+            var started = DateTime.Now;
+            var wait = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+            wait.Tick += (s, e) =>
+            {
+                if ((DateTime.Now - started).TotalSeconds < 5) return;
+                if (ServicesAlertMustWait) return;
+                wait.Stop();
+                try
+                {
+                    if (_offerSetupWizard || _setupWizard != null || _checkSettings != null) return;
+                    if (state == State.Edit || SettingsCheck.Station(ReadStationFacts()).Must == 0) return;
+                    OpenCheckSettings();
+                }
+                catch (Exception swallowed) { Log.Swallow(swallowed); }
+            };
+            wait.Start();
+        }
+
+        private SetupBlink _setupBlink;
+
+        // THE BLINKING OF THE "!" (his requests, 2026-12-14): only while he is not able to log - a station
+        // detail or the log is missing - and then all the time. On and off, no fading: 0.75 s off, 0.75 s on.
+        // It rests while the mouse is on it, so it can be read and pressed.
+        internal sealed class SetupBlink
+        {
+            private readonly UIElement _flag;
+            private bool _on;
+
+            internal SetupBlink(UIElement flag)
+            {
+                _flag = flag;
+                flag.MouseEnter += (s, e) => Stop();
+                flag.MouseLeave += (s, e) => { if (_on) Start(); };
+            }
+
+            internal bool On
+            {
+                get => _on;
+                set
+                {
+                    if (_on == value) return;
+                    _on = value;
+                    if (value && !_flag.IsMouseOver) Start(); else Stop();
+                }
+            }
+
+            private void Stop() => _flag.BeginAnimation(OpacityProperty, null);
+
+            private void Start()
+            {
+                var onOff = new System.Windows.Media.Animation.DoubleAnimationUsingKeyFrames
+                {
+                    Duration = TimeSpan.FromMilliseconds(1500),
+                    RepeatBehavior = System.Windows.Media.Animation.RepeatBehavior.Forever,
+                };
+                onOff.KeyFrames.Add(new System.Windows.Media.Animation.DiscreteDoubleKeyFrame(0, TimeSpan.Zero));
+                onOff.KeyFrames.Add(new System.Windows.Media.Animation.DiscreteDoubleKeyFrame(1, TimeSpan.FromMilliseconds(750)));
+                _flag.BeginAnimation(OpacityProperty, onOff);
+            }
+        }
+
+        // A row's Set button: the setting's own window, with the box lit as in the wizard.
+        private void GoToSetting(CheckGoTo where)
+        {
+            try
+            {
+                switch (where)
+                {
+                    case CheckGoTo.Callsign:
+                        LightStationBox("Type the callsign you are on the air with.", TB_MyCallsign, LBL_StationCallsign); break;
+                    case CheckGoTo.Operator:
+                        LightStationBox("Type your own personal callsign.", TB_Operator, LBL_Operator); break;
+                    case CheckGoTo.Locator:
+                        LightStationBox("Type your grid locator, for example KM72.", TB_MyLocator, LBL_MyLocator); break;
+                    case CheckGoTo.Log:
+                        ShowLitDialog(new ViewLogsWindow(this, dal), w => LogPart((ViewLogsWindow)w));
+                        RefreshCallsignLockState();
+                        break;
+                    case CheckGoTo.Backup:
+                        ShowLitDialog(new BackupRestoreWindow(dal.BackupsFolder), w => BackupPart((BackupRestoreWindow)w));
+                        break;
+                    case CheckGoTo.Layout: AskWindowLayout(); break;
+                    case CheckGoTo.CwMacros: ReviewCwMacros(); break;
+                    case CheckGoTo.SsbMessages: ReviewSsbMessages(); break;
+                    case CheckGoTo.Cluster: OpenClusterSettingsFromWizard(OpenCheckSettings); break;
+                    default:
+                        OpenOptionsTour(o => CheckPageOf(where, o), o => CheckPartsOf(where, o), BackToCheckSettings);
+                        break;
+                }
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+        }
+
+        // The Options page for a row, and what is lit on it. Static, so a test window can show each one.
+        // The same boxes and words as the wizard's pages.
+        internal static TreeViewItem CheckPageOf(CheckGoTo where, OptionsWindow o)
+        {
+            switch (where)
+            {
+                case CheckGoTo.Lotw: return o.LotwItem;
+                case CheckGoTo.Eqsl: return o.EqslItem;
+                case CheckGoTo.Qrz: return o.QRZItem;
+                case CheckGoTo.Clublog: return o.ClublogItem;
+                default: return o.GeneralItem;
+            }
+        }
+
+        internal static WizardSpotlight.Part[] CheckPartsOf(CheckGoTo where, OptionsWindow o)
+        {
+            var g = o.GeneralSettingsControlControlInstance;
+            switch (where)
+            {
+                case CheckGoTo.Radio:
+                    return new[] { new WizardSpotlight.Part("Tick Enable Omni-Rig CAT.\nThen pick the rig number you set up in OmniRig.",
+                        g.CBX_EnableOmniRigCAT, g.groupBox) };
+                case CheckGoTo.CwVia:
+                    return new[] { new WizardSpotlight.Part("CW via: choose how your radio is keyed for CW.\nPress Test to try it.", g.CwViaBox) };
+                case CheckGoTo.SoundIn:
+                    return new[] { new WizardSpotlight.Part("Choose the device the radio's audio comes in on, usually the radio's own USB codec.",
+                        GroupBoxOf(g.CB_CwDecodeDevice)) };
+                case CheckGoTo.SoundOut:
+                    return new[] { new WizardSpotlight.Part("Choose the device the alert sounds play on.\nPick your speakers, not the radio's USB codec.",
+                        GroupBoxOf(g.CBX_NonEnglishKeyBeep)) };
+                case CheckGoTo.Lotw:
+                    var l = o.LotwControlInstance;
+                    return new[]
+                    {
+                        new WizardSpotlight.Part("Tick Use LoTW for QSOs logging.\nThen type your LoTW website username and password.",
+                            l.CBX_UseLotw.Parent as FrameworkElement, l.TB_WebUser.Parent as FrameworkElement),
+                        new WizardSpotlight.Part("Your QSOs are signed with the TQSL program.\n"
+                            + "If TQSL is not found, press Browse and pick tqsl.exe.\n"
+                            + "Type your certificate password, or leave it blank if it has none.",
+                            l.TB_TqslPath.Parent as FrameworkElement, l.PB_Password.Parent as FrameworkElement),
+                        new WizardSpotlight.Part("Check that your callsign has a station location here.\n"
+                            + "Nothing to type: they come from TQSL. Changed them in TQSL? Press Refresh from TQSL.",
+                            l.TB_CurrentCallsign.Parent is FrameworkElement row ? row.Parent as FrameworkElement : null,
+                            l.DG_Locations, l.RefreshLocationsBtn.Parent as FrameworkElement),
+                    };
+                case CheckGoTo.Eqsl:
+                    var q = o.EqslServiceControlInstance;
+                    return new[] { new WizardSpotlight.Part("Tick Use eQSL for QSOs logging.\n"
+                        + "Then press Add row and type your callsign, eQSL user name and password.\n"
+                        + "Select the row and press Test Connection (selected).",
+                        q.CBX_UseEqsl.Parent as FrameworkElement, q.AddBtn, q.DG_Accounts, q.TestConnectionBtn.Parent as FrameworkElement) };
+                case CheckGoTo.Qrz:
+                    var z = o.QRZServicesControlInstance;
+                    return new[] { new WizardSpotlight.Part("Upload your QSOs to your QRZ.com logbook?\n"
+                        + "Tick Use QRZ Logbook, press Get My QRZ API Key Automatically, then Test.\n"
+                        + "Then tick Automatically upload each QSO.",
+                        z.CBX_UseQrzLogbook.Parent as FrameworkElement, z.TB_ApiKey, z.GetKeyBtn.Parent as FrameworkElement, z.CB_AutoPush) };
+                case CheckGoTo.Clublog:
+                    var c = o.ClublogServiceControlInstance;
+                    return new[] { new WizardSpotlight.Part("Tick Use Club Log for QSOs logging.\nThen type your Club Log e-mail and password, and press Test Connection.",
+                        c.CBX_UseClublog.Parent as FrameworkElement, c.TB_Email.Parent as FrameworkElement, c.TestBtn.Parent as FrameworkElement) };
+            }
+            return null;
+        }
+
+        // OK or Skip in the bubble: the settings window closes, as in the wizard, and the report is there.
+        private void BackToCheckSettings()
+        {
+            CloseOptionsFromWizard();
+            OpenCheckSettings();
+        }
+
+        // EVERY SET SAYS WHAT TO DO (his report, 2026-12-14: Set beside the backup folder opened Backups &
+        // Restore "and I have no idea what to do"). A window that is not an Options page opens with the
+        // part it is about lit too; OK or Skip closes it.
+        private void ShowLitDialog(Window win, Func<Window, WizardSpotlight.Part> part)
+        {
+            win.Owner = this;
+            win.ContentRendered += (s, e) =>
+            {
+                try { WizardSpotlight.Show(win, new[] { part(win) }, () => { try { win.Close(); } catch (Exception swallowed) { Log.Swallow(swallowed); } }); }
+                catch (Exception swallowed) { Log.Swallow(swallowed); }
+            };
+            win.Closed += (s, e) => WizardSpotlight.EndIfOn(win);
+            win.ShowDialog();
+        }
+
+        internal static WizardSpotlight.Part BackupPart(BackupRestoreWindow win)
+            => new WizardSpotlight.Part("Want an extra copy of your backups? Tick this and choose a folder.\n"
+                + "A cloud folder or an external drive is best: it is safe if this computer breaks.\n"
+                + "Don't want it? Leave it unticked and press OK.",
+                BorderOf(win.TB_ExtraFolder));
+
+        internal static WizardSpotlight.Part LogPart(ViewLogsWindow win)
+            => new WizardSpotlight.Part("Double-click your log to open it.\nNo log yet? Press Create New Regular Log.",
+                win.Btn_NewRegularLog, win.LogsGrid);
+
+        // The report steps aside (it would sit over the boxes) and comes back when he is done.
+        private void LightStationBox(string say, TextBox box, FrameworkElement label)
+        {
+            if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+            _checkSettings?.Hide();
+            Activate();
+            Action back = () => { if (_checkSettings != null) OpenCheckSettings(); };
+            var parts = new List<WizardSpotlight.Part>();
+            if (Properties.Settings.Default.isLocked)
+                parts.Add(new WizardSpotlight.Part(() => Properties.Settings.Default.isLocked
+                    ? "The boxes are locked.\nPress the lock, then OK."
+                    : "The lock is open now. Press OK.", LockBtnBorder));
+            parts.Add(new WizardSpotlight.Part(say, label, box));
+            try { WizardSpotlight.Show(this, parts.ToArray(), back, back); }
+            catch (Exception swallowed) { Log.Swallow(swallowed); back(); }
+        }
+
         // ── THE SETUP WIZARD ──────────────────────────────────────────────────────────────────────
         //
         // Tools > Setup Wizard (his decision 2026-12-07: Tools menu, at the top), and on a brand-new
@@ -783,7 +1267,12 @@ namespace HolyLogger
                                 GroupBoxOf(win.CBX_NewCountrySound)),
                         }, () =>
                         {
+                            // Gone through to the last box: reviewed, from the wizard and from Check My
+                            // Settings alike. Skip is not.
+                            var how = WizardSpotlight.Ending;
+                            if (how == WizardSpotlight.End.Ok) Reviewed("ClusterSettingsReviewed");
                             try { win.Close(); } catch (Exception swallowed) { Log.Swallow(swallowed); }
+                            WizardSpotlight.Ending = how;
                             done?.Invoke();
                         });
                     }
@@ -803,6 +1292,52 @@ namespace HolyLogger
                 }
             }
             catch (Exception swallowed) { Log.Swallow(swallowed); }
+        }
+
+        // Gone through to the end: Check My Settings need not ask about it again.
+        private void Reviewed(params string[] settings)
+        {
+            var s = Properties.Settings.Default;
+            if (settings.All(n => (bool)s[n])) return;
+            foreach (string n in settings) s[n] = true;
+            s.Save();
+            RefreshSetupFlag(true);
+        }
+
+        // CHECK MY SETTINGS > CW MACROS and SSB MESSAGES > Set (his request, 2026-12-14): the window with the
+        // wizard's bubbles. It stays open when they are over, so he can write or record right away - closing
+        // it would throw away what he typed on the way. The report comes back once he closes it.
+        private void ReviewCwMacros()
+        {
+            var editor = new CwMacroEditorWindow(this,
+                n => GetCwMessageTextIn(false, n),
+                (n, text) => { SetCwMessageTextIn(false, n, text); UpdateMessageButtonLabels(); });
+            editor.ContentRendered += (s, e) =>
+            {
+                try { WizardSpotlight.Show(editor, MacrosEditorParts(editor), () => { if (WizardSpotlight.Ending == WizardSpotlight.End.Ok) Reviewed("CwMacrosReviewed"); }); }
+                catch (Exception swallowed) { Log.Swallow(swallowed); }
+            };
+            editor.Closed += (s, e) => WizardSpotlight.EndIfOn(editor);
+            if (editor.ShowDialog() == true)
+            {
+                UpdateMessageButtonLabels();
+                if (cwKeyboard != null) cwKeyboard.ReloadButtonTexts();
+                RefreshSetupFlag(true);
+            }
+            OpenCheckSettings();
+        }
+
+        private void ReviewSsbMessages()
+        {
+            TourOwnWindow(() => _audioMessagesWindow, () =>
+            {
+                OpenAudioMessagesWindow(0);
+                var win = _audioMessagesWindow;
+                if (win == null) return;
+                win.Closed += (s, e) => { WizardSpotlight.EndIfOn(win); RefreshSetupFlag(true); OpenCheckSettings(); };
+            },
+            () => { }, w => AudioMessagesParts((AudioMessageManagerWindow)w),
+            () => { if (WizardSpotlight.Ending == WizardSpotlight.End.Ok) Reviewed("SsbMessagesReviewed"); }, null);
         }
 
         // THE ALERTS WINDOW (his request, 2026-12-13: the wizard follows what was added to it). KEEP IN STEP
@@ -931,25 +1466,7 @@ namespace HolyLogger
                     bool mine = _audioMessagesWindow == null;
                     OpenAudioMessagesWindow(1);
                     return (_audioMessagesWindow, mine);
-                }, w =>
-                {
-                    var am = (AudioMessageManagerWindow)w;
-                    return new[]
-                    {
-                        new WizardSpotlight.Part("Where the Msg buttons play from in SSB: your recordings on this computer, "
-                            + "or the messages stored in the radio.",
-                            am.WizSource),
-                        new WizardSpotlight.Part("Your microphone, how loud it is now, and its level.",
-                            am.WizMic),
-                        new WizardSpotlight.Part("The four messages. Press Record, speak, then Stop. "
-                            + "Play lets you hear it first.\nRename Button gives the button your own name.",
-                            am.WizRows),
-                        new WizardSpotlight.Part("Playing: the speakers you hear it on, the sound card to the radio and its level, "
-                            + "and how the transmitter goes on - CAT, a COM port, or the radio's VOX.\n"
-                            + "PLAY stays gray until the sound card to the radio is chosen here.",
-                            am.WizOuts),
-                    };
-                });
+                }, w => AudioMessagesParts((AudioMessageManagerWindow)w));
                 // RECORD QSO AND PLAY (his request, 2026-12-13). They are on the screen only in SSB; otherwise the
                 // Msg buttons they stand above are lit instead, so the tour does not pass over them without a
                 // word. A grey one says why, as its tooltip does; the others say what a click does when it is grey.
@@ -964,10 +1481,30 @@ namespace HolyLogger
                 parts.Add(new WizardSpotlight.Part(() => "PLAY: sends a recording on the air, or plays it to you on your speakers.\n"
                     + "Press it again, or Esc, to stop." + state(Btn_QsoPlay, QsoPlayGrey),
                     shown ? (FrameworkElement)Btn_QsoPlay : PlayCommandsBorder));
-                WizardSpotlight.Show(this, parts.ToArray(), done, lost);
+                WizardSpotlight.Show(this, parts.ToArray(), () =>
+                {
+                    if (WizardSpotlight.Ending == WizardSpotlight.End.Ok) Reviewed("CwMacrosReviewed", "SsbMessagesReviewed");
+                    done?.Invoke();
+                }, lost);
             }
             catch (Exception swallowed) { Log.Swallow(swallowed); lost?.Invoke(); }
         }
+
+        internal static WizardSpotlight.Part[] AudioMessagesParts(AudioMessageManagerWindow am) => new[]
+        {
+            new WizardSpotlight.Part("Where the Msg buttons play from in SSB: your recordings on this computer, "
+                + "or the messages stored in the radio.",
+                am.WizSource),
+            new WizardSpotlight.Part("Your microphone, how loud it is now, and its level.",
+                am.WizMic),
+            new WizardSpotlight.Part("The four messages. Press Record, speak, then Stop. "
+                + "Play lets you hear it first.\nRename Button gives the button your own name.",
+                am.WizRows),
+            new WizardSpotlight.Part("Playing: the speakers you hear it on, the sound card to the radio and its level, "
+                + "and how the transmitter goes on - CAT, a COM port, or the radio's VOX.\n"
+                + "PLAY stays gray until the sound card to the radio is chosen here.",
+                am.WizOuts),
+        };
 
         internal static WizardSpotlight.Part[] MacrosEditorParts(CwMacroEditorWindow ed) => new[]
         {
@@ -1598,6 +2135,7 @@ namespace HolyLogger
                 Enter = () =>
                 {
                     CloseAllMenus();
+                    LayoutChosen("Seen");
                     Action open = () =>
                     {
                         view.IsSubmenuOpen = true;
@@ -3083,7 +3621,7 @@ namespace HolyLogger
                 {
                     Title = "All done",
                     Text = "HolyLogger is ready.\n\nYou can run this wizard again at any time from Tools > Setup Wizard.",
-                    Buttons = new (string, Action)[0]
+                    Buttons = new (string, Action)[] { ("Check My Settings", () => _main.OpenCheckSettings()) }
                 },
             };
 

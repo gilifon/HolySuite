@@ -497,6 +497,7 @@ namespace HolyLogger
         {
             string path = Properties.Settings.Default.ExtraBackupFolder;
             TB_ExtraFolder.Text = string.IsNullOrWhiteSpace(path) ? NoneText : path;
+            CB_ExtraCopy.IsChecked = !string.IsNullOrWhiteSpace(path);
         }
 
         private void Btn_Browse_Click(object sender, RoutedEventArgs e)
@@ -641,10 +642,16 @@ namespace HolyLogger
                     "Deleted logs folder", this);
         }
 
-        private void Btn_Clear_Click(object sender, RoutedEventArgs e)
+        // Ticked: choose the folder now (no folder chosen - the tick goes back off). Unticked: no extra
+        // copies any more. The copies already made stay where they are.
+        private void CB_ExtraCopy_Click(object sender, RoutedEventArgs e)
         {
-            Properties.Settings.Default.ExtraBackupFolder = string.Empty;
-            Properties.Settings.Default.Save();
+            if (CB_ExtraCopy.IsChecked == true) Btn_Browse_Click(sender, e);
+            else
+            {
+                Properties.Settings.Default.ExtraBackupFolder = string.Empty;
+                Properties.Settings.Default.Save();
+            }
             RefreshExtraFolder();
         }
 

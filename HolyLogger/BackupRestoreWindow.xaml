@@ -143,14 +143,16 @@
                 Background="{DynamicResource PanelBg}" BorderBrush="{DynamicResource AccentBrush}"
                 BorderThickness="1" CornerRadius="3">
             <StackPanel>
-                <TextBlock Text="Extra backup copy folder (optional)"
-                           FontSize="16" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}"/>
+                <!-- YES OR NO (his request, 2026-12-14): the extra copy is not a must. Ticked means a folder
+                     is chosen; unticking is "no thanks", so there is no Clear button. -->
+                <CheckBox x:Name="CB_ExtraCopy" Click="CB_ExtraCopy_Click" VerticalContentAlignment="Center" HorizontalAlignment="Left"
+                          FontSize="16" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}"
+                          Content="Keep an extra copy of my backups in another folder (optional)"/>
                 <TextBlock Margin="0,4,0,0" TextWrapping="Wrap" FontSize="16" Foreground="{DynamicResource TextBrush}"
                            Text="A copy of each daily database backup is also saved here. A cloud folder (Dropbox / OneDrive / Google Drive) or an external drive is perfectly fine for these copies — they are static files, never opened live by the program. The folder is remembered, so you only pick it once."/>
                 <Grid Margin="0,8,0,0">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="Auto"/>
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
                     <TextBox x:Name="TB_ExtraFolder" Grid.Column="0" IsReadOnly="True"
@@ -158,8 +160,6 @@
                              Background="{DynamicResource WindowBg}" Foreground="{DynamicResource TextBrush}"/>
                     <Button x:Name="Btn_Browse" Grid.Column="1" Content="Browse…" MinWidth="90" Height="30"
                             FontSize="16" Margin="8,0,0,0" Click="Btn_Browse_Click"/>
-                    <Button x:Name="Btn_Clear" Grid.Column="2" Content="Clear" MinWidth="70" Height="30"
-                            FontSize="16" Margin="8,0,0,0" Click="Btn_Clear_Click"/>
                 </Grid>
             </StackPanel>
         </Border>

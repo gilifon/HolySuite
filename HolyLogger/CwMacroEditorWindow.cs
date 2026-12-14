@@ -1915,6 +1915,20 @@ namespace HolyLogger
             }
         }
 
+        // For the profiles (ProfileParts): the file as it is, null when he has no standard of his own.
+        internal static string ReadStandardFile()
+            => System.IO.File.Exists(StandardSetPath) ? System.IO.File.ReadAllText(StandardSetPath) : null;
+
+        // Null: back to the program's own texts - his are set aside beside it, not deleted.
+        internal static void WriteStandardFile(string text)
+        {
+            System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(StandardSetPath));
+            if (text != null) { System.IO.File.WriteAllText(StandardSetPath, text); return; }
+            if (!System.IO.File.Exists(StandardSetPath)) return;
+            System.IO.File.Copy(StandardSetPath, StandardSetPath + ".bak", true);
+            System.IO.File.Delete(StandardSetPath);
+        }
+
         private static StandardSet ProgramStandard()
         {
             return new StandardSet

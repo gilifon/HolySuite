@@ -678,6 +678,7 @@ namespace HolyLogger
             ToggleMatrixControl();
             UpdateSatelliteModeIcon();
             ToggleAzimuthControl();
+            RefreshSetupFlag(true);   // a service set up or switched off: the "!" in the title bar follows
             if (optionWindow.GeneralSettingsControlControlInstance.HasChanged)
             {
                 SelectRig();

@@ -35,9 +35,38 @@ namespace HolyLogger
 
         private void ResetWindowLayoutMenuItem_Click(object sender, RoutedEventArgs e)
         {
-            try { ResetWindowLayout(); }
+            try { ResetWindowLayout(); LayoutChosen("Factory"); }
             catch (Exception swallowed) { Log.Swallow(swallowed); }
         }
+
+        // HE KNOWS THE TWO LAYOUTS (his request, 2026-12-14: "make sure the user ... be aware of My
+        // Layout"). "Factory" or "Mine", the one he chose last; "Seen" when the menu tour showed them.
+        // Empty: Check My Settings says so. The Factory Layout a new install gets by itself is not a choice.
+        private void LayoutChosen(string what)
+        {
+            var s = Properties.Settings.Default;
+            if (what == "Seen" && !string.IsNullOrEmpty(s.WindowLayoutChosen)) return;
+            if (s.WindowLayoutChosen == what) return;
+            s.WindowLayoutChosen = what;
+            s.Save();
+            RefreshSetupFlag(true);
+        }
+
+        // Check My Settings > Window layout > Set. The X changes nothing.
+        private void AskWindowLayout()
+        {
+            bool factory = HolyMessageBox.ShowConfirm(LayoutQuestion, "Window Layout", HolyMsgType.Info,
+                (Window)_checkSettings ?? this, out bool dismissed, LayoutFactoryWord, LayoutKeepWord);
+            if (dismissed) return;
+            if (factory) ResetWindowLayoutMenuItem_Click(null, null);
+            else SaveMyLayoutMenuItem_Click(null, null);
+        }
+
+        internal const string LayoutFactoryWord = "Use Factory Layout", LayoutKeepWord = "Keep my windows as they are";
+        internal const string LayoutQuestion =
+            "Factory Layout: the Radio Control Panel, the log and the Cluster stand side by side.\n\n" +
+            "My Layout: your own places. Your windows stay where they are now, and HolyLogger remembers them.\n\n" +
+            "You can change this at any time in View > Window Layout. Moved your windows? Choose Save My Layout there.";
 
         // ── MY LAYOUT ────────────────────────────────────────────────────────────────────────────
         //
@@ -108,13 +137,14 @@ namespace HolyLogger
                 s.MyWindowLayout = FormatMyLayout(places);
                 s.Save();
                 Log.Warn("MY LAYOUT saved: " + s.MyWindowLayout);
+                LayoutChosen("Mine");
             }
             catch (Exception swallowed) { Log.Swallow(swallowed); }
         }
 
         private void MyLayoutMenuItem_Click(object sender, RoutedEventArgs e)
         {
-            try { ApplyMyLayout(); }
+            try { ApplyMyLayout(); LayoutChosen("Mine"); }
             catch (Exception swallowed) { Log.Swallow(swallowed); }
         }
 

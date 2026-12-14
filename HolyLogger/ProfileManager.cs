@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 
 namespace HolyLogger
 {
@@ -89,6 +90,15 @@ namespace HolyLogger
             // "The extra backup folder was already offered" - a one-time flag. In a profile, an old
             // profile or Restore Factory Defaults set it back to false and the offer came up again.
             "ExtraBackupPrompted",
+
+            // What Check My Settings knows he has looked at: the same kind of one-time flag.
+            "WindowLayoutChosen", "ClusterSettingsReviewed", "CwMacrosReviewed", "SsbMessagesReviewed",
+
+            // FOUR MORE THAT MOVE BY THEMSELVES (2026-12-14, his go-ahead). BandStacks: the last
+            // frequencies on each band, written as he tunes - a profile brought the old ones back at
+            // every start. LastMyWwffRef: the park he was last in, like LastMyCastleRef. The other two
+            // are one-time marks: 4 m was added to the cluster, and "do not remind me" about OmniRig.
+            "BandStacks", "LastMyWwffRef", "ClusterFourMetersAdded", "OmniRigPollNagOff",
 
             // NOT EXCLUDED, deliberately: SignBoardWindowIsOpen, MatrixWindowIsOpen, TimerWindowIsOpen
             // and HasClosedClusterWindow. Those say which windows were open, and a profile is expected
@@ -234,6 +244,7 @@ namespace HolyLogger
                 if (Excluded.Contains(v.Name) || IsWindowLayoutSetting(v.Name)) continue;
                 values[v.Name] = SharedSettingsProvider.SerializedText(v);   // never "" for a bool or number
             }
+            ProfileParts.AddMissing(values);   // the parts of his setup that are files of their own
             return values;
         }
 
@@ -331,7 +342,22 @@ namespace HolyLogger
 
             Apply(name);
             ApplyMoveKitSettings(name);
+            AdoptMissingParts(name);
             return null;
+        }
+
+        // A PROFILE FROM BEFORE THE PARTS WERE IN IT (2026-12-14) takes them as they are now, quietly: they
+        // are what he has been using with it, and asking "you changed settings" about them would be asking
+        // a man who changed nothing.
+        private static void AdoptMissingParts(string name)
+        {
+            try
+            {
+                var values = JsonConvert.DeserializeObject<Dictionary<string, string>>(File.ReadAllText(PathFor(name)));
+                if (values != null && ProfileParts.AddMissing(values))
+                    File.WriteAllText(PathFor(name), JsonConvert.SerializeObject(values, Formatting.Indented));
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
         }
 
         // True when the live configuration no longer matches the active profile file, i.e. there are
@@ -412,6 +438,10 @@ namespace HolyLogger
             { "MatrixWindowIsOpen", "Matrix window open" },
             { "TimerWindowIsOpen", "Timer window open" },
             { "HasClosedClusterWindow", "Cluster window closed" },
+            { ProfileParts.AudioKey, "SSB Msg buttons: their setup and recordings" },
+            { ProfileParts.ProgramsKey, "Programs for the {RUN} macro" },
+            { ProfileParts.StandardTextsKey, "Standard contest texts" },
+            { ProfileParts.ContestRadioKey, "Contest Radio Setup commands" },
         };
 
         public static string PlainName(string setting)
@@ -458,6 +488,8 @@ namespace HolyLogger
                     }
                     catch (Exception swallowed) { Log.Swallow(swallowed); }   // skip one bad value, keep going
                 }
+
+                ProfileParts.Apply(values);
 
                 s.ActiveProfile = name;
                 s.Save();
@@ -570,7 +602,8 @@ namespace HolyLogger
             {
                 var values = JsonConvert.DeserializeObject<Dictionary<string, string>>(
                     File.ReadAllText(PathFor(name))) ?? new Dictionary<string, string>();
-                values[MoveKitKey] = JsonConvert.SerializeObject(BuildMoveKit());
+                ProfileParts.AddMissing(values);
+                values[MoveKitKey] = JsonConvert.SerializeObject(BuildMoveKit(values));
                 File.WriteAllText(targetFile, JsonConvert.SerializeObject(values, Formatting.Indented));
                 return true;
             }
@@ -604,7 +637,7 @@ namespace HolyLogger
         private static readonly HashSet<string> CarriedOnMove = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
             "CwKeyerWpm", "ClusterLastMinutesFilter", "LastActivityProgram", "LastMyCastleRef",
-            "LastExportFolder", "RttyWaterfallHeight", "ClusterWindowMinimized", "RadioPanelMinimized",
+            "BandStacks", "LastMyWwffRef", "LastExportFolder", "RttyWaterfallHeight", "ClusterWindowMinimized", "RadioPanelMinimized",
         };
 
         private sealed class MoveKit
@@ -613,9 +646,10 @@ namespace HolyLogger
             public List<EqslAccount> EqslAccounts { get; set; }
             public string ContestRadioCommands { get; set; }
             public string ClublogUserKey { get; set; }
+            public List<MsgRecording> Recordings { get; set; }   // the Msg buttons' sound files themselves
         }
 
-        private static MoveKit BuildMoveKit()
+        private static MoveKit BuildMoveKit(Dictionary<string, string> profile)
         {
             var kit = new MoveKit { Settings = new Dictionary<string, string>() };
             foreach (System.Configuration.SettingsPropertyValue v in Properties.Settings.Default.PropertyValues)
@@ -635,6 +669,9 @@ namespace HolyLogger
                     kit.ClublogUserKey = File.ReadAllText(ClublogKey.UserKeyPath);
             }
             catch (Exception swallowed) { Log.Swallow(swallowed); }
+
+            profile.TryGetValue(ProfileParts.AudioKey, out string audio);
+            kit.Recordings = ProfileParts.ReadRecordings(audio);
 
             return kit;
         }
@@ -703,6 +740,7 @@ namespace HolyLogger
                 s.Save();
 
                 Contests.ContestRadioCommands.WriteFileText(kit.ContestRadioCommands);
+                ProfileParts.PutRecordings(kit.Recordings, AudioMessages.Folder, AudioMessages.SetFile);
 
                 if (!string.IsNullOrWhiteSpace(kit.ClublogUserKey))
                 {
@@ -751,7 +789,12 @@ namespace HolyLogger
 
                 ReadMoveKit(name, out Dictionary<string, string> values);
                 if (values != null && values.Remove(MoveKitKey))
+                {
+                    // The recordings have places on THIS computer now; the profile must know them, or the
+                    // next start would put the main computer's paths back.
+                    values[ProfileParts.AudioKey] = ProfileParts.CaptureAudio();
                     File.WriteAllText(PathFor(name), JsonConvert.SerializeObject(values, Formatting.Indented));
+                }
             }
             catch (Exception swallowed) { Log.Swallow(swallowed); }
             finally { _moveKitEqsl = null; }
@@ -829,5 +872,191 @@ namespace HolyLogger
             }
             catch (Exception swallowed) { Log.Swallow(swallowed); }
         }
+    }
+
+    // One recording of a Msg button, carried inside an exported profile.
+    internal sealed class MsgRecording
+    {
+        public int Key { get; set; }          // 1 to 4
+        public string File { get; set; }      // the file's name, without its folder
+        public string Data { get; set; }      // the file itself, in base 64
+    }
+
+    // ── THE PARTS OF A PROFILE THAT ARE FILES OF THEIR OWN (his request, 2026-12-14) ─────────────────
+    //
+    // "We have added many features and I think we have to include them in the profile." Every ordinary
+    // setting is in a profile by itself; these four are kept outside Properties.Settings and were missed:
+    // the SSB Msg buttons, the programs of the {RUN} macro, his own standard contest texts, and the
+    // Contest Radio Setup commands. Each is one entry in the profile, its name beginning with ~ so that it
+    // is never taken for a setting (an older HolyLogger passes over it).
+    //
+    // What is kept is the CHOICE only, never what the program notes for itself - the folder last opened,
+    // the radio last shown, a radio menu item waiting to be put back - or the profile would look changed
+    // for nothing.
+    internal static class ProfileParts
+    {
+        internal const string AudioKey = "~SsbMessages", ProgramsKey = "~MacroPrograms",
+                              StandardTextsKey = "~StandardContestTexts", ContestRadioKey = "~ContestRadioCommands";
+
+        private static string Capture(string key)
+        {
+            switch (key)
+            {
+                case AudioKey: return CaptureAudio();
+                case ProgramsKey: return JsonConvert.SerializeObject(MacroPrograms.Load());
+                case StandardTextsKey: return Plain(CwMacroEditorWindow.ReadStandardFile());
+                default: return RadiosOf(Contests.ContestRadioCommands.ReadFileText());
+            }
+        }
+
+        private static readonly string[] Keys = { AudioKey, ProgramsKey, StandardTextsKey, ContestRadioKey };
+
+        // The parts that are not in the profile yet, as they are now. True when any was added.
+        internal static bool AddMissing(Dictionary<string, string> values)
+        {
+            bool added = false;
+            foreach (string key in Keys)
+            {
+                if (values.ContainsKey(key)) continue;
+                try { values[key] = Capture(key) ?? string.Empty; added = true; }
+                catch (Exception swallowed) { Log.Swallow(swallowed); }
+            }
+            return added;
+        }
+
+        // The profile's parts put in place. One the profile does not hold is left as it is, and so is one
+        // that is already the same: this runs at every start.
+        internal static void Apply(Dictionary<string, string> values)
+        {
+            foreach (string key in Keys)
+            {
+                try
+                {
+                    if (!values.TryGetValue(key, out string wanted)) continue;
+                    wanted = wanted ?? string.Empty;
+                    if (string.Equals(wanted, Capture(key) ?? string.Empty, StringComparison.Ordinal)) continue;
+                    switch (key)
+                    {
+                        case AudioKey:
+                            if (wanted.Length == 0) break;
+                            PutAudio(AudioMessages.Settings, wanted);
+                            AudioMessages.SaveSettings();
+                            break;
+                        case ProgramsKey:
+                            MacroPrograms.Save(JsonConvert.DeserializeObject<List<MacroProgram>>(wanted));
+                            break;
+                        case StandardTextsKey:
+                            CwMacroEditorWindow.WriteStandardFile(wanted.Length == 0 ? null : JToken.Parse(wanted).ToString(Formatting.Indented));
+                            break;
+                        default:
+                            Contests.ContestRadioCommands.WriteFileText(WithRadios(Contests.ContestRadioCommands.ReadFileText(), wanted));
+                            break;
+                    }
+                }
+                catch (Exception swallowed) { Log.Swallow(swallowed); }   // one bad part, the rest go on
+            }
+        }
+
+        // ── The SSB Msg buttons ──
+
+        internal static string CaptureAudio()
+        {
+            var cfg = AudioMessages.Settings;
+            // The PC names start as a copy of the radio's, made on first use; the same copy is made here, so
+            // that first use does not look like a change.
+            var names = cfg.PcButtonNames
+                ?? new List<string>(CwKeyboardWindow.ReadLabels(CwKeyboardWindow.VoiceMsgLabelsSetting, AudioMessages.Count));
+            return AudioText(cfg, names);
+        }
+
+        internal static string AudioText(AudioMessages.Config cfg, List<string> names)
+        {
+            var o = JObject.FromObject(cfg);
+            foreach (string own in new[] { "LastFolder", "QsoFolder", "PendingRadioRestore" }) o.Remove(own);
+            o["PcButtonNames"] = JArray.FromObject(names);
+            return o.ToString(Formatting.None);
+        }
+
+        internal static void PutAudio(AudioMessages.Config cfg, string text)
+        {
+            var o = JObject.Parse(text);
+            foreach (string own in new[] { "LastFolder", "QsoFolder", "PendingRadioRestore" }) o.Remove(own);
+            JsonConvert.PopulateObject(o.ToString(), cfg,
+                new JsonSerializerSettings { ObjectCreationHandling = ObjectCreationHandling.Replace });
+        }
+
+        // ── The recordings, for an exported profile ──
+
+        private const long LongestRecording = 20 * 1024 * 1024;   // a minute of WAV is under 3 MB
+
+        internal static List<MsgRecording> ReadRecordings(string audioText)
+        {
+            var all = new List<MsgRecording>();
+            try
+            {
+                var files = string.IsNullOrWhiteSpace(audioText) ? null : JObject.Parse(audioText)["MessageFiles"] as JArray;
+                for (int i = 0; files != null && i < files.Count && i < AudioMessages.Count; i++)
+                {
+                    string path = ((string)files[i] ?? string.Empty).Trim();
+                    try
+                    {
+                        if (path.Length == 0 || !IsSound(path) || !File.Exists(path)) continue;
+                        if (new FileInfo(path).Length > LongestRecording) { Log.Warn("Profile export: Msg" + (i + 1) + " is too big to carry"); continue; }
+                        all.Add(new MsgRecording { Key = i + 1, File = Path.GetFileName(path), Data = Convert.ToBase64String(File.ReadAllBytes(path)) });
+                    }
+                    catch (Exception swallowed) { Log.Swallow(swallowed); }
+                }
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+            return all;
+        }
+
+        private static bool IsSound(string path)
+        {
+            string ext = Path.GetExtension(path) ?? string.Empty;
+            return ext.Equals(".wav", StringComparison.OrdinalIgnoreCase) || ext.Equals(".mp3", StringComparison.OrdinalIgnoreCase);
+        }
+
+        // Written into the folder, never over a different file of the same name, and each button told
+        // where its recording is now.
+        internal static void PutRecordings(List<MsgRecording> all, string folder, Action<int, string> setFile)
+        {
+            foreach (var r in all ?? new List<MsgRecording>())
+            {
+                try
+                {
+                    string name = Path.GetFileName(r?.File ?? string.Empty);
+                    if (name.Length == 0 || !IsSound(name) || r.Key < 1 || r.Key > AudioMessages.Count) continue;
+                    byte[] data = Convert.FromBase64String(r.Data ?? string.Empty);
+                    Directory.CreateDirectory(folder);
+                    string path = Path.Combine(folder, name);
+                    for (int n = 2; File.Exists(path) && !File.ReadAllBytes(path).SequenceEqual(data); n++)
+                        path = Path.Combine(folder, Path.GetFileNameWithoutExtension(name) + " (" + n + ")" + Path.GetExtension(name));
+                    if (!File.Exists(path)) File.WriteAllBytes(path, data);
+                    setFile(r.Key, path);
+                }
+                catch (Exception swallowed) { Log.Swallow(swallowed); }
+            }
+        }
+
+        // ── Contest Radio Setup: the radios and their commands, not which radio was shown last ──
+
+        internal static string RadiosOf(string fileText)
+        {
+            if (string.IsNullOrWhiteSpace(fileText)) return string.Empty;
+            var t = JToken.Parse(fileText);
+            var radios = t as JArray ?? t["radios"] as JArray;      // the first files were the list alone
+            return radios == null || radios.Count == 0 ? string.Empty : radios.ToString(Formatting.None);
+        }
+
+        internal static string WithRadios(string fileText, string radios)
+        {
+            var o = (string.IsNullOrWhiteSpace(fileText) ? null : JToken.Parse(fileText) as JObject) ?? new JObject();
+            o["radios"] = string.IsNullOrWhiteSpace(radios) ? new JArray() : JArray.Parse(radios);
+            return o.ToString(Formatting.Indented);
+        }
+
+        private static string Plain(string json)
+            => string.IsNullOrWhiteSpace(json) ? string.Empty : JToken.Parse(json).ToString(Formatting.None);
     }
 }

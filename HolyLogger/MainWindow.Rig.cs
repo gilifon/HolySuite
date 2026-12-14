@@ -694,6 +694,27 @@ namespace HolyLogger
             return 0;
         }
 
+        // WHICH RADIO IS CHOSEN IN OMNIRIG, out of the same file - there with CAT switched off too.
+        internal static string ReadOmniRigRigTypeFromFile(bool rig2)
+        {
+            try
+            {
+                string path = System.IO.Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+                    "Afreet", "Products", "OmniRig", "OmniRig.ini");
+                if (!System.IO.File.Exists(path)) return null;
+                return System.IO.File.ReadAllLines(path).Select(l => (l ?? string.Empty).Trim())
+                    .SkipWhile(l => !l.Equals(rig2 ? "[RIG2]" : "[RIG1]", StringComparison.OrdinalIgnoreCase)).Skip(1)
+                    .TakeWhile(l => !l.StartsWith("[", StringComparison.Ordinal))
+                    .Where(l => l.StartsWith("RigType=", StringComparison.OrdinalIgnoreCase))
+                    .Select(l => l.Substring(8).Trim()).FirstOrDefault();
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); return null; }
+        }
+
+        internal static bool HasRadio(string rigType)
+            => !string.IsNullOrWhiteSpace(rigType) && !rigType.Trim().Equals("NONE", StringComparison.OrdinalIgnoreCase);
+
         // WHICH COM PORT OMNIRIG TALKS TO THE RADIO ON, out of the same file - "COM9", or null when it
         // cannot be read. The CW keying port must never be that one: see PortKeyer.
         internal static string ReadOmniRigCatPortFromFile(bool rig2)
@@ -980,6 +1001,7 @@ namespace HolyLogger
         private void ShowRigParams()
         {
             ShowRigStatus();
+            RadioChangedForSetupFlag();   // the "!" in the title bar
 
             // The CW decoder window: while the radio transmits, the sound is our own (see
             // CwDecodeWindow.RadioTransmitting). A rig whose OmniRig .ini does not read the PTT counts as receiving.

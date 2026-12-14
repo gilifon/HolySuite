@@ -1545,6 +1545,7 @@ namespace HolyLogger
             if (!_startupCallsignChecked)
             {
                 _startupCallsignChecked = true;
+                StartSetupFlag();   // the orange "Setup not finished" button (MainWindow.MyStation)
                 Dispatcher.BeginInvoke(new Action(() =>
                 {
                     ShowStationCallsignServicesAlert(TB_MyCallsign.Text?.Trim(), isStartup: true);

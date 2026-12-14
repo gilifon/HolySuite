@@ -4561,5 +4561,53 @@ namespace HolyLogger.Properties {
                 this["ContestSettingsStore"] = value;
             }
         }
+        
+        [global::System.Configuration.UserScopedSettingAttribute()]
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
+        [global::System.Configuration.DefaultSettingValueAttribute("")]
+        public string WindowLayoutChosen {
+            get {
+                return ((string)(this["WindowLayoutChosen"]));
+            }
+            set {
+                this["WindowLayoutChosen"] = value;
+            }
+        }
+        
+        [global::System.Configuration.UserScopedSettingAttribute()]
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
+        [global::System.Configuration.DefaultSettingValueAttribute("False")]
+        public bool ClusterSettingsReviewed {
+            get {
+                return ((bool)(this["ClusterSettingsReviewed"]));
+            }
+            set {
+                this["ClusterSettingsReviewed"] = value;
+            }
+        }
+        
+        [global::System.Configuration.UserScopedSettingAttribute()]
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
+        [global::System.Configuration.DefaultSettingValueAttribute("False")]
+        public bool CwMacrosReviewed {
+            get {
+                return ((bool)(this["CwMacrosReviewed"]));
+            }
+            set {
+                this["CwMacrosReviewed"] = value;
+            }
+        }
+        
+        [global::System.Configuration.UserScopedSettingAttribute()]
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
+        [global::System.Configuration.DefaultSettingValueAttribute("False")]
+        public bool SsbMessagesReviewed {
+            get {
+                return ((bool)(this["SsbMessagesReviewed"]));
+            }
+            set {
+                this["SsbMessagesReviewed"] = value;
+            }
+        }
     }
 }

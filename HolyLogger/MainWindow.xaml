@@ -556,8 +556,8 @@
                     </StackPanel>
                 </DockPanel>
                 <!-- MACRO SET, AT A FIXED PLACE JUST BEFORE THE UTC CLOCK (his request, 2026-12-02): room for a
-                     10-letter name (MacroFolders.NameMaxLength), the label placed so that box ends 16 px before
-                     the clock. The clock is centred over the map, so it moves when the window is resized, and
+                     10-letter name (MacroFolders.NameMaxLength), the label placed so that box ends before
+                     the "!" (TitleSetupFlag), which stands before the clock. The clock is centred over the map, so it moves when the window is resized, and
                      this moves with it - MainWindow.PlaceTitleMacroSet sets the left margin. -->
                 <StackPanel x:Name="TitleMacroSetPanel" Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Center"
                             TextElement.FontSize="16" TextElement.Foreground="{DynamicResource TextBrush}"
@@ -565,6 +565,29 @@
                     <TextBlock x:Name="TitleMacroSetLabelText" Text="{Binding TitleMacroSetLabel, Mode=OneWay}" FontWeight="Bold" VerticalAlignment="Center"/>
                     <Border x:Name="TitleMacroSetTag" BorderBrush="#062A2C" BorderThickness="1" CornerRadius="5" Padding="6,0,6,1" Background="White" Cursor="Hand" local:RightClickHint.Marked="True" ToolTip="{Binding TitleMacroSetTip, Mode=OneWay}" shell:WindowChrome.IsHitTestVisibleInChrome="True" MouseLeftButtonUp="TitleMacroSetTag_Click" PreviewMouseRightButtonUp="TitleMacroSetTag_RightClick"><TextBlock x:Name="TitleMacroSetText" Text="{Binding TitleMacroSetName, Mode=OneWay}" FontWeight="Bold" Foreground="Black" TextTrimming="CharacterEllipsis"/></Border>
                 </StackPanel>
+                <!-- SETTINGS NOT COMPLETED (his request, 2026-12-14): a white check mark on green when all is set (Tag
+                     "Ready"), a blinking red "!" when he cannot log yet (SetupBlink), a steady orange "!" for the rest. A click opens Check My Settings (RefreshSetupFlag).
+                     Just left of the UTC clock, its place worked out in PlaceTitleMacroSet. -->
+                <Button x:Name="TitleSetupFlag" Width="24" Height="24" HorizontalAlignment="Left" VerticalAlignment="Center"
+                        Cursor="Hand" Focusable="False" Visibility="Collapsed" Background="#FF8C00"
+                        shell:WindowChrome.IsHitTestVisibleInChrome="True" Click="SetupFlagButton_Click">
+                    <Button.Template>
+                        <ControlTemplate TargetType="Button">
+                            <Viewbox>
+                                <Canvas Width="20" Height="20">
+                                    <Ellipse Width="20" Height="20" Fill="{TemplateBinding Background}" Stroke="White" StrokeThickness="1.2"/>
+                                    <Path x:Name="Mark" Data="M10,4.8 L10,11.2 M10,14.4 L10,14.9" Stroke="White" StrokeThickness="2.4"
+                                          StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                                </Canvas>
+                            </Viewbox>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="Tag" Value="Ready">
+                                    <Setter TargetName="Mark" Property="Data" Value="M5,10.5 L8.6,14 L15,6.8"/>
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Button.Template>
+                </Button>
                 </Grid>
             </Border>
             <Grid DockPanel.Dock="Top">
@@ -864,6 +887,21 @@
                                     <Path Data="M12,6.6 Q12,9.4 14.8,9.4 Q12,9.4 12,12.2 Q12,9.4 9.2,9.4 Q12,9.4 12,6.6 Z" Fill="#F5C518"/>
                                     <Path Data="M20.3,1 Q20.3,3.9 23.2,3.9 Q20.3,3.9 20.3,6.8 Q20.3,3.9 17.4,3.9 Q20.3,3.9 20.3,1 Z" Fill="#F5B800"/>
                                     <Ellipse Canvas.Left="8.6" Canvas.Top="12" Width="1.6" Height="1.6" Fill="#FFE680"/>
+                                </Canvas>
+                            </Viewbox>
+                        </MenuItem.Icon>
+                    </MenuItem>
+                    <!-- What is set, what must be set, and what is not used - a box for each subject
+                         (MainWindow.MyStation, CheckSettingsWindow). -->
+                    <MenuItem x:Name="CheckSettingsMenuItem" Header="Check My Settings" Click="CheckSettingsMenuItem_Click"
+                              ToolTip="See what is set and what is still missing">
+                        <MenuItem.Icon>
+                            <Viewbox Width="16" Height="16">
+                                <Canvas Width="24" Height="24">
+                                    <Rectangle Canvas.Left="3" Canvas.Top="2" Width="18" Height="20" RadiusX="2" RadiusY="2"
+                                               Fill="White" Stroke="#1565C0" StrokeThickness="1.6"/>
+                                    <Path Data="M6,8 L7.6,9.8 L10.4,6.2 M6,16 L7.6,17.8 L10.4,14.2" Stroke="#2E7D32" StrokeThickness="2"/>
+                                    <Path Data="M12.5,8.2 L18,8.2 M12.5,16.2 L18,16.2" Stroke="#444444" StrokeThickness="1.6"/>
                                 </Canvas>
                             </Viewbox>
                         </MenuItem.Icon>
@@ -2870,6 +2908,14 @@
                 </DataGridTemplateColumn>
             </DataGrid.Columns>
         </DataGrid>
+
+        <!-- SETUP NOT FINISHED (his design, 2026-12-14): up while the callsign, operator, locator or a log
+             for the callsign is missing, and gone by itself when all are set (RefreshSetupFlag). At the
+             bottom of the table, clear of its headers and of the scroll bar: no room in the rows above. -->
+        <Button x:Name="SetupFlagButton" Style="{StaticResource OrangeActionButtonStyle}" Visibility="Collapsed"
+                HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,28" Panel.ZIndex="60"
+                Width="220" Height="40" FontSize="18" Content="Setup not finished" Click="SetupFlagButton_Click"
+                ToolTip="Some settings must be set before you log. Click to see which."/>
 
         <!-- Spans the combined width of the LoTW..Paper QSL header group with one line of text - see
              ConfirmationStripHelper.cs for why an overlay is needed rather than per-column text. Kept

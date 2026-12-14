@@ -167,7 +167,8 @@ namespace HolyLogger
         // (L_TitleClock's margin: 677 from the left, 6 from the right), so its left edge is worked out from the
         // title bar's width and the width of "00:00:00 UTC". Room is kept for a 10-letter name - the width of
         // "ABCDEFGHIJ" in the box's bold, so wide letters (WWW...) may still end in "..." - and the label is put
-        // where that room ends 16 px before the clock. The log name gives way when the title before it would
+        // where that room ends 10 px before the "!" (TitleSetupFlag), which stands 8 px before the clock (his
+        // request, 2026-12-14). The "!" keeps its place when it is not up, so nothing moves as it comes and goes. The log name gives way when the title before it would
         // reach the label: it trims sooner (never under 40 px), its whole name still in its tooltip.
         private double _titleMacroNameRoom = -1;
 
@@ -194,9 +195,13 @@ namespace HolyLogger
                 double clockW = width("00:00:00 UTC", L_TitleClock, L_TitleClock.FontSize, L_TitleClock.FontWeight);
                 double clockLeft = cm.Left + (gridW - cm.Left - cm.Right - clockW) / 2;
 
+                double flagLeft = Math.Max(0, Math.Floor(clockLeft - 8 - TitleSetupFlag.Width));
+                if (Math.Abs(TitleSetupFlag.Margin.Left - flagLeft) > 0.5)
+                    TitleSetupFlag.Margin = new Thickness(flagLeft, 0, 0, 0);
+
                 Thickness bt = TitleMacroSetTag.BorderThickness, pd = TitleMacroSetTag.Padding;
                 double room = TitleMacroSetLabelText.ActualWidth + bt.Left + bt.Right + pd.Left + pd.Right + _titleMacroNameRoom;
-                double left = Math.Max(0, Math.Floor(clockLeft - 16 - room));
+                double left = Math.Max(0, Math.Floor(flagLeft - 10 - room));
                 if (Math.Abs(TitleMacroSetPanel.Margin.Left - left) > 0.5)
                     TitleMacroSetPanel.Margin = new Thickness(left, 0, 0, 0);
 

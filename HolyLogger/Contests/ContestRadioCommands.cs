@@ -458,8 +458,8 @@ namespace HolyLogger.Contests
 
     public static class ContestRadioCommands
     {
-        // Its own file rather than a setting: it is a list of radios, not a preference, and a profile
-        // switch must not swap it out.
+        // Its own file rather than a setting: it is a list of radios, not a preference. The radios and
+        // their commands go with a profile since 2026-12-14 (his decision; see ProfileParts).
         private static readonly string FilePath = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
             "HolyLogger", "contest_radio_commands.json");
