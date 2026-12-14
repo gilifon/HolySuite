@@ -144,7 +144,7 @@ namespace HolyLogger
             + "In **Transmit by** you choose how the radio goes to transmit.";
 
         // THE SETUP WIZARD'S TOUR of this window (MainWindow, the Macro Buttons step) lights these.
-        internal FrameworkElement WizMic, WizRows, WizOuts;
+        internal FrameworkElement WizMic, WizRows, WizOuts, WizWhat;
         Border _radioCardFrame;
         internal FrameworkElement[] WizSource => new FrameworkElement[] { _rbPc, _rbRadio };
 
@@ -352,6 +352,7 @@ namespace HolyLogger
             var all = new Grid();
             all.Children.Add(page);
             all.Children.Add(what);
+            WizWhat = what;
             Content = all;
 
             FillDevices();

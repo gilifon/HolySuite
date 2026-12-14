@@ -83,7 +83,7 @@
                 <DockPanel Margin="0,0,0,6">
                     <ComboBox x:Name="CB_LogTableRows" DockPanel.Dock="Right" Width="70" Height="28" FontSize="16"
                               SelectionChanged="CB_LogTableRows_SelectionChanged"
-                              ToolTip="View &gt; Reset Window Layout makes the log this tall"/>
+                              ToolTip="View &gt; Window Layout &gt; Factory Layout makes the log this tall"/>
                     <TextBlock Text="QSO rows in the log table" FontSize="16" VerticalAlignment="Center"/>
                 </DockPanel>
                 <!-- Same wording and the same RowLotwBg sample as the cluster's own checkbox, because
@@ -93,7 +93,7 @@
                           Checked="MarkLotwUsers_Changed" Unchecked="MarkLotwUsers_Changed">
                     <TextBlock VerticalAlignment="Center" FontSize="16"><Run Text="Mark LOTW User "/><Run Text="(yellow)" Background="{DynamicResource RowLotwBg}"/></TextBlock>
                 </CheckBox>
-                <TextBlock x:Name="MarkLotwNote" Text="Tints the callsign of a station that uploads to LoTW, in the log table and in the Search window."
+                <TextBlock x:Name="MarkLotwNote" Text="Tints the callsign of a station that uploads to LoTW, in the log table and in the Log Workshop."
                            FontSize="16" TextWrapping="Wrap" Margin="0,6,0,0"
                            Foreground="{DynamicResource MutedTextBrush}"/>
             </StackPanel>

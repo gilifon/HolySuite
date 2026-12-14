@@ -62,7 +62,7 @@ namespace HolyLogger
         private readonly Action<int, string> _setMsgText;
 
         // THE SETUP WIZARD'S TOUR of this window (MainWindow, the Macro Buttons step) lights these.
-        internal FrameworkElement WizFolders, WizKeyerTable, WizMsgTable, WizShortcuts, WizQrl, WizSave;
+        internal FrameworkElement WizFolders, WizKeyerTable, WizMsgTable, WizShortcuts, WizQrl, WizSave, WizStandard;
         internal FrameworkElement WizShortNumbers => _shortNumbers;
 
         internal CwMacroEditorWindow(Window owner, Func<int, string> getMsgText, Action<int, string> setMsgText)
@@ -1338,6 +1338,7 @@ namespace HolyLogger
             row3.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
             var standardBtn = (FrameworkElement)BuildStandardTextsButton();
+            WizStandard = standardBtn;
             standardBtn.HorizontalAlignment = HorizontalAlignment.Right;
             standardBtn.VerticalAlignment = VerticalAlignment.Bottom;
             var hang = new TranslateTransform();

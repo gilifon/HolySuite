@@ -297,7 +297,7 @@ namespace HolyLogger
         }
 
         // THE SETUP WIZARD'S TOUR of this window (MainWindow.TourCwDecoder) lights these.
-        internal FrameworkElement WizWaterfall, WizSpectrum, WizSave, WizClear, WizGear, WizAuto, WizPitch;
+        internal FrameworkElement WizWaterfall, WizSpectrum, WizSave, WizClear, WizGear, WizAuto, WizPitch, WizSay, WizOnTop;
         internal FrameworkElement WizWhich => _whichFrame as FrameworkElement;
         internal FrameworkElement[] WizLevel => new FrameworkElement[] { _lamp, _speedText };
         internal FrameworkElement[] WizTexts => new FrameworkElement[] { _mainFrame, _mixFrame, _networkFrame, _deepFrame, _timePlainFrame, _timeNetFrame };
@@ -774,7 +774,7 @@ namespace HolyLogger
             bar.Children.Add(autoPanel);
             bar.Children.Add(pitchBox);
             bar.Children.Add(_sayBtn);
-            WizGear = gearBtn; WizAuto = autoPanel; WizPitch = pitchBox;
+            WizGear = gearBtn; WizAuto = autoPanel; WizPitch = pitchBox; WizSay = _sayBtn; WizOnTop = keepOnTop;
 
             return new Border { Height = 32, Child = bar, Background = CwKeyBrush };
         }

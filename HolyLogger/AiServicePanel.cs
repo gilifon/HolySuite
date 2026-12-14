@@ -29,6 +29,10 @@ namespace HolyLogger
         internal FrameworkElement ServiceChooser => _providerBox?.Parent as FrameworkElement;
         internal FrameworkElement ServiceHelp => _serviceHelp;
         internal FrameworkElement KeyRow => _keyRow;
+        // One row, kept while the page is built anew, so the light stays on it after the service is changed.
+        private readonly DockPanel _modelRow = new DockPanel { LastChildFill = true };
+        internal FrameworkElement ModelRow => _modelRow;
+        internal bool StepsBehindButton => !string.IsNullOrEmpty(AiServices.Current.TopUpUrl);
 
         // Optional hooks for whoever is hosting this. A window with a status line shows the trouble
         // there; one without simply does not pass a Say, and nothing is lost.
@@ -407,7 +411,8 @@ namespace HolyLogger
             // true: the run dialog stores it when OK is pressed and the Options window stores it as it
             // closes. A button that only does what leaving the page already does is one more thing to
             // press and one more way to think you have lost your choice by not pressing it.
-            var row = new DockPanel { LastChildFill = true };
+            var row = _modelRow;
+            row.Children.Clear();
 
             // THE NAMES ARE OFFERED, NOT DEMANDED.
             //

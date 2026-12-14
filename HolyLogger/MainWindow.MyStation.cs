@@ -748,7 +748,7 @@ namespace HolyLogger
             new WizardSpotlight.Part("Green: ready.\nRed: must be set before you log.\nOrange: not ready yet.\n"
                 + "Gray: not in use.",
                 w.WizColumn(0)),
-            new WizardSpotlight.Part("Press Set beside a line to set it now.\n"
+            new WizardSpotlight.Part("Every line that is not green has a Set button. Press it to set it now.\n"
                 + "The right window opens and shows you what to do. Then you come back here.",
                 w.WizColumn(1)),
             new WizardSpotlight.Part("Check again looks at everything once more.",
@@ -1379,7 +1379,7 @@ namespace HolyLogger
                             new WizardSpotlight.Part("Choose where spots come from: the DX cluster, POTA, SOTA or WWFF.",
                                 GroupBoxOf(win.CBX_SourceTelnet)),
                             new WizardSpotlight.Part("Choose which spots play a sound: a new entity, a spot on your Alerts list, "
-                                + "or an entity not yet confirmed on LoTW.\nPress Test to hear each one.",
+                                + "or an entity not yet confirmed on LoTW.\nPress Test to hear each one. Spoken by: the voice that says them.",
                                 GroupBoxOf(win.CBX_NewCountrySound)),
                         }, () =>
                         {
@@ -1538,6 +1538,165 @@ namespace HolyLogger
             catch (Exception swallowed) { Log.Swallow(swallowed); lost?.Invoke(); }
         }
 
+        // THE BOXES A QSO IS ENTERED IN (his request, 2026-12-14): the frequency, the DX station's boxes, the
+        // buttons, the table under them and the two switches in the bottom line. KEEP IN STEP with the Subs of
+        // the wizard's "Entering a QSO" step. What is on the screen only at times (the Undo keys, Try Again) is
+        // told at the place it shows in.
+        internal void TourQsoEntry(Action done, Action lost = null)
+        {
+            try
+            {
+                if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+                Activate();
+                // The blue frame round the two halves of a switch in the bottom line and its name.
+                Func<RadioButton, FrameworkElement> frameOf = rb =>
+                    (((rb.Parent as FrameworkElement)?.Parent as FrameworkElement)?.Parent as FrameworkElement)?.Parent as FrameworkElement ?? rb;
+                bool contest = ContestRxPanel.IsVisible;
+                bool radioUndo = MainUndoIconGrid.IsVisible, undo = Btn_UndoMain.IsVisible, again = Btn_TryAgain.IsVisible;
+                WizardSpotlight.Show(this, new[]
+                {
+                    new WizardSpotlight.Part(() => FreqLedBezel.IsVisible
+                        ? "The frequency your radio is on.\nRoll the mouse wheel over it to tune the radio.\n"
+                          + "Right-click it to put the frequency on the Try Again list."
+                        : "The frequency. Type it here, for example 14.250, and press Enter.\n"
+                          + "Right-click it to put the frequency on the Try Again list.",
+                        FreqLedBezel, FreqNoCatBezel),
+                    new WizardSpotlight.Part("Band and Mode. The band follows the frequency.\n"
+                        + "The mode comes from the radio. Without a radio, choose it yourself.",
+                        TB_Band, CB_Band, CB_Mode),
+                    new WizardSpotlight.Part("Freq & Mode:\nCAT - the frequency and mode are read from the radio.\n"
+                        + "Manual - you type the frequency and choose the mode yourself.",
+                        frameOf(RB_CatMode)),
+                    new WizardSpotlight.Part("DX Callsign: type here the callsign of the station you work.\n"
+                        + "The boxes below fill in by themselves from QRZ.com.\n"
+                        + "Not sure of a letter? Type ? in its place.",
+                        TB_DXCallsign),
+                    new WizardSpotlight.Part("Suggest: ticked, a list of matching callsigns opens while you type.",
+                        CB_SuggestToggle, BtnSuggestToggle),
+                    new WizardSpotlight.Part("The QRZ.com icon: fills the boxes again and opens the station's page on QRZ.com.\n"
+                        + "A red ! on it: no connection to QRZ.com. Click it then to open the QRZ.com settings.",
+                        QRZBtn),
+                    new WizardSpotlight.Part("The date and time of the QSO, in UTC.", TP_Date, TP_Time),
+                    new WizardSpotlight.Part("Time:\nAuto - the date and time follow the clock.\n"
+                        + "Manual - they stay as you set them, so you can log a QSO that happened earlier.",
+                        frameOf(RB_TimeAuto)),
+                    new WizardSpotlight.Part("Exchange: what the other station sends you in a contest.\n"
+                        + (contest ? "The boxes here are the ones of your contest."
+                                   : "In a contest log, the boxes of that contest come here."),
+                        contest ? (FrameworkElement)ContestRxPanel : TB_Exchange),
+                    new WizardSpotlight.Part("RST: the reports. S - the one you send, R - the one you get.",
+                        contest ? new FrameworkElement[] { ContestRxPanel, ContestTxPanel }
+                                : new FrameworkElement[] { L_RstSLabel, TB_RSTSent, L_RstRLabel, TB_RSTRcvd }),
+                    new WizardSpotlight.Part("QTH: the town of the station.", L_QTHLabel, TB_QTH),
+                    new WizardSpotlight.Part("The station's name, its entity with the entity's number, and its state.\n"
+                        + "Wrong entity? Type its name or number here and choose it from the list.",
+                        TB_DX_Name, CB_DXCC, TB_DxccCode, TB_State),
+                    new WizardSpotlight.Part("The station's grid locator, and its ITU and CQ zones.",
+                        TB_DXLocator, TB_ITUZone, TB_CQZone),
+                    new WizardSpotlight.Part("Comment: your own words about the QSO.\n"
+                        + "The lock keeps the same comment for the next QSOs.",
+                        TB_Comment, LockComment_Btn),
+                    new WizardSpotlight.Part("Is the other station on an island, a summit or in a park?\n"
+                        + "Type its IOTA, SOTA, POTA or WWFF reference here.",
+                        TB_Iota, TB_SotaRef, TB_PotaRef, TB_WwffRef),
+                    new WizardSpotlight.Part("Activity: any other program, like castles or lighthouses, and its reference.\n"
+                        + "Are you in a WWFF park yourself? Choose WWFF, and the box beside it is for your own park.",
+                        CB_ActivitySig, TB_ActivitySigInfo),
+                    new WizardSpotlight.Part("Add: saves the QSO in your log.\nAlso F1, while the CW Keyer is closed.", AddBtn),
+                    new WizardSpotlight.Part("Clear: empties the boxes, and nothing is saved.\nAlso F9, while the CW Keyer is closed.", ClearBtn),
+                    new WizardSpotlight.Part("Spot: tells other hams about this station on the DX Cluster.\n"
+                        + "A small window opens first.", Btn_Spot),
+                    new WizardSpotlight.Part("Worked before: the bands you worked this station on, in SSB, CW and DIGI."
+                        + (MatrixC.IsVisible ? "" : "\nIt shows below these boxes when you tick it in Tools > Options > User Interface."),
+                        MatrixC.IsVisible ? (FrameworkElement)MatrixC : TB_DXCallsign),
+                    new WizardSpotlight.Part("The log table: your QSOs.\n"
+                        + "Double-click one to change it in the boxes above. Add becomes Update, and Clear becomes Exit.\n"
+                        + "Right-click one for more: its QRZ.com page, copy, export, delete.",
+                        QSODataGrid),
+                    new WizardSpotlight.Part("Undo: takes back your last change or delete of a QSO."
+                        + (undo ? "" : "\nThe button shows here when there is something to take back."),
+                        undo || !ActivityRow.IsVisible ? (FrameworkElement)Btn_UndoMain : ActivityRow),
+                    new WizardSpotlight.Part("Try Again: the stations you put aside to come back to later."
+                        + (again ? "" : "\nThe button shows here when there is one on the list."),
+                        again || !ActivityRow.IsVisible ? (FrameworkElement)Btn_TryAgain : ActivityRow),
+                    new WizardSpotlight.Part("The round arrow: after a click in the log or in the Cluster moved your radio, "
+                        + "it takes you back to where you were."
+                        + (radioUndo ? "" : "\nIt shows below this name when there is a place to go back to."),
+                        radioUndo ? (FrameworkElement)MainUndoIconGrid : L_ExchangeLabel),
+                }, done, lost);
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); lost?.Invoke(); }
+        }
+
+        // THE CLUSTER WINDOW ITSELF (his request, 2026-12-14). Hidden before the tour = hidden again after it;
+        // neither "Visible" in the options nor "was minimized" is changed by it. KEEP IN STEP with the Subs of the
+        // wizard's "Cluster Window" step.
+        internal void TourClusterWindow(Action done, Action lost = null)
+        {
+            bool wasMinimized = Properties.Settings.Default.ClusterWindowMinimized;
+            TourOwnWindow(() => clusterWindow, () =>
+            {
+                Properties.Settings.Default.ClusterWindowMinimized = false;   // a minimized one cannot be shown to him
+                GenerateNewClusterWindow();
+            }, () =>
+            {
+                clusterWindow?.Close();
+                Properties.Settings.Default.ClusterWindowMinimized = wasMinimized;
+                SettingsFlush.RequestSave();
+            }, w =>
+            {
+                var iconRow = clusterUndoButton?.Parent as Panel;
+                var gear = iconRow?.Children.OfType<Button>().FirstOrDefault(b => b != clusterUndoButton);
+                return new[]
+                {
+                    new WizardSpotlight.Part("The Cluster: stations other hams report now.\n"
+                        + "Double-click a spot: your radio goes to it, and its callsign goes into the DX Callsign box.\n"
+                        + "Click a callsign to open its page on QRZ.com.",
+                        clusterSpotsGrid),
+                    new WizardSpotlight.Part("Right-click a spot to put it on the Try Again list or on your Alerts list.\n"
+                        + "Click a column's title to sort by it.",
+                        clusterSpotsGrid),
+                    // Short parts: this window can be low, and a tall bubble would not fit in it.
+                    new WizardSpotlight.Part("What the colours mean. The two numbers: how many new and how many "
+                        + "unconfirmed entities are in the list now.\n"
+                        + "Green background: the spot is on your radio's frequency.",
+                        clusterLegendPanel),
+                    new WizardSpotlight.Part(CallsignLetters, clusterSpotsGrid),
+                    new WizardSpotlight.Part(CallsignMarksSaid, clusterSpotsGrid),
+                    new WizardSpotlight.Part("Tick the bands you want to see. The red number: how many spots the band has now.\n"
+                        + "Rest the mouse on a band to see only its spots for a moment.\n"
+                        + "Right-click a band to change its colour.",
+                        clusterBandSelectorPanel),
+                    new WizardSpotlight.Part("Tick the modes you want to see.", clusterModeSelectorPanel),
+                    new WizardSpotlight.Part("Selected - the bands you ticked.\nAll Bands - every band.\n"
+                        + "Active Band - only the band your radio is on.",
+                        clusterBandFilterPreSelectedBtn, clusterBandFilterAllBtn, clusterBandFilterActiveBtn),
+                    new WizardSpotlight.Part("Live Scale: the spots of your band, by frequency. "
+                        + "The line in the middle is your radio's frequency.\n"
+                        + "Roll the mouse wheel over the list, or drag the list, to tune the radio.\n"
+                        + "Click Live Scale again for the usual list.",
+                        clusterLiveScaleBtn),
+                    new WizardSpotlight.Part("Last: how old a spot may be, in minutes. Older ones leave the list.\n"
+                        + "The orange number: how many spots are in the list now.",
+                        clusterLastMinutesFilterPanel, clusterSpotCountBadge),
+                    new WizardSpotlight.Part("Latest: only the newest spot of each callsign on each band.", clusterLatestBtn),
+                    new WizardSpotlight.Part("The round arrow: takes your radio back to where it was before you went to a spot.\n"
+                        + "It is gray when there is nothing to take back.",
+                        clusterUndoButton),
+                    new WizardSpotlight.Part("The bell: the spots you want to be told about. The number: how many things you wait for.\n"
+                        + "Click it to open the Alerts window.",
+                        clusterAlertsBtn),
+                    new WizardSpotlight.Part("The sun and the radio waves, from NOAA, read once an hour.\n"
+                        + "A and K: lower is better. SFI: higher is better.",
+                        _propagationFrame),
+                    new WizardSpotlight.Part("The gear: the settings of the Cluster. The next step shows them.",
+                        gear ?? (FrameworkElement)clusterUndoButton),
+                    new WizardSpotlight.Part("The arrow keeps this window on top of the others. Click it again to stop that.",
+                        FindVisualChild<KeepOnTopButton>(w)),
+                };
+            }, done, lost);
+        }
+
         // THE MACRO BUTTONS (his request, 2026-12-10): the four Msg buttons, the CQ / ANS choice (CW only),
         // the macro set in the title, and the two windows they are written in - the Macros Editor (CW)
         // and Audio Messages (the SSB recordings). KEEP IN STEP with the step's Subs in the wizard.
@@ -1549,13 +1708,18 @@ namespace HolyLogger
                 Activate();
                 var parts = new List<WizardSpotlight.Part>
                 {
-                    new WizardSpotlight.Part("The four macro buttons, Msg1 to Msg4 - also on F5 to F8.\n"
+                    new WizardSpotlight.Part("The four macro buttons, Msg1 to Msg4 - also on F5 to F8 while the CW Keyer is closed.\n"
                         + "Click one to send it: in SSB your voice message, in CW its CW text, in RTTY its RTTY text.\n"
                         + "Right-click one to change it.",
                         PlayCommandsBorder),
                     new WizardSpotlight.Part("CQ or ANS (in CW): CQ - the four buttons call CQ. "
                         + "ANS - they answer somebody else's CQ.",
                         MsgSetToggle),
+                    // On the bar only at times (CwLiteKeyer), so its words say when, as Record QSO's do.
+                    new WizardSpotlight.Part(() => "The CW line: type here and your radio sends it as you type. Esc stops it."
+                        + (cwLiteKeyer != null && cwLiteKeyer.IsVisible ? ""
+                           : "\nIt shows above these buttons in CW, while the CW Keyer window is closed."),
+                        cwLiteKeyer != null && cwLiteKeyer.IsVisible ? (FrameworkElement)cwLiteKeyer : PlayCommandsBorder),
                     new WizardSpotlight.Part("The macro set the CW buttons send from.\n"
                         + "Click it to pick another set. Right-click it to edit the macros.",
                         TitleMacroSetTag),
@@ -1617,24 +1781,36 @@ namespace HolyLogger
             new WizardSpotlight.Part("Your microphone, how loud it is now, and its level.",
                 am.WizMic),
             new WizardSpotlight.Part("The four messages. Press Record, speak, then Stop. "
-                + "Play lets you hear it first.\nRename Button gives the button your own name.",
+                + "Play lets you hear it first.\nClear empties the button; the sound file stays on your disk. "
+                + "The folder button picks another sound file.\nRename Button gives the button your own name.",
                 am.WizRows),
             new WizardSpotlight.Part("Playing: the speakers you hear it on, the sound card to the radio and its level, "
                 + "and how the transmitter goes on - CAT, a COM port, or the radio's VOX.\n"
                 + "PLAY stays gray until the sound card to the radio is chosen here.",
                 am.WizOuts),
+            new WizardSpotlight.Part("The ? explains how the sound gets to your radio.",
+                am.WizWhat),
         };
 
         internal static WizardSpotlight.Part[] MacrosEditorParts(CwMacroEditorWindow ed) => new[]
         {
-            new WizardSpotlight.Part("This is the Macros Editor: every CW macro in one place.\n"
-                + "The macro sets, as folder tabs. Click a tab to see its set; + adds a set.",
+            new WizardSpotlight.Part("This is the Macros Editor, the CW Macros window: every CW macro in one place.\n"
+                + "The macro sets, as folder tabs. Click a tab to see its set; + adds a set.\n"
+                + "The keys send from the set with the check mark. Press Active to choose another one.",
                 ed.WizFolders),
-            new WizardSpotlight.Part("The CW Keyer's twelve keys, F1 to F12: the button text and the macro "
-                + "for everyday use, and for contests the Run and S&P macros.",
+            new WizardSpotlight.Part("The CW Keyer's keys, F1 to F12, and the ; and ' keys under them.\n"
+                + "General: the button text and the macro for everyday use. Contest: the Run and S&P macros.\n"
+                + "Drag a blue key up or down to move its row.",
                 ed.WizKeyerTable),
-            new WizardSpotlight.Part("The four Msg buttons of the main window.",
+            new WizardSpotlight.Part("Use the standard contest texts: ready texts for F1 to F12, to accept or change.",
+                ed.WizStandard),
+            new WizardSpotlight.Part("The four Msg buttons of the main window: one group for when you call CQ, "
+                + "one for when you answer a CQ.\nThe CQ / ANS button on the main window picks the group.",
                 ed.WizMsgTable),
+            // His request, 2026-12-03: a color for each key. The little square at the end of every macro box.
+            new WizardSpotlight.Part("The small square at the end of a macro box is the color of that key.\n"
+                + "Click it to set or paste a color. Right-click it to copy the color, or to go back to the standard one.",
+                ed.WizKeyerTable, ed.WizMsgTable),
             new WizardSpotlight.Part("The shortcuts, like your callsign or his.\n"
                 + "Click one to put it in the macro box you are in.",
                 ed.WizShortcuts),
@@ -1650,8 +1826,8 @@ namespace HolyLogger
             new WizardSpotlight.Part("Short numbers: 0 is sent as T and 9 as N, so 003 goes out as TT3.\n"
                 + "Your log keeps the full number.",
                 ed.WizShortNumbers),
-            new WizardSpotlight.Part("QRL?: what the CQ button sends first, to ask if the frequency is free.\n"
-                + "Use the standard contest texts: ready texts for F1 to F12, to accept or change.",
+            new WizardSpotlight.Part("Ask: ticked, the CQ button first sends this text, to ask if the frequency is free.\n"
+                + "It asks only after your radio has moved to another frequency.",
                 ed.WizQrl),
             new WizardSpotlight.Part("Nothing is kept until you press Save. Cancel throws the changes away.",
                 ed.WizSave),
@@ -1764,14 +1940,24 @@ namespace HolyLogger
                 {
                     new WizardSpotlight.Part("The CW Keyer. Type here and your radio sends it in CW.\n"
                         + "Ctrl+K opens and closes this window.", k.WizSendLine),
+                    new WizardSpotlight.Part("The arrow keeps this window on top of the others. Click it again to stop that.",
+                        k.WizOnTop),
+                    new WizardSpotlight.Part("Hold the mouse down on this key to send by hand, like a straight key.\n"
+                        + "It works only when CW via is a COM port.", k.WizHandKey),
                     new WizardSpotlight.Part("What has been sent, in blue.", k.WizHistory),
                     new WizardSpotlight.Part("Twelve macro buttons - also on F1 to F12.\n"
                         + "Click one to send its text. Right-click one to change it.", k.WizButtons),
                     new WizardSpotlight.Part("Gen, Run or S&P: which macros the buttons hold.\n"
                         + "Gen - your everyday macros. Run - you call CQ. S&P - you answer others.\n"
-                        + "In Run and S&P, Enter sends the next macro of the QSO.", k.WizEsm),
+                        + "In Run and S&P, Enter with nothing typed sends the next macro of the QSO.", k.WizEsm),
                     new WizardSpotlight.Part("Type - each letter goes out as you type it.\n"
                         + "Enter - the whole line goes out when you press Enter.", k.WizSendMode),
+                    // The button is there only once the radio has told its break-in; until then the light is on
+                    // the place beside it, and the words say so.
+                    new WizardSpotlight.Part("BK-IN: your radio's break-in. Click it for the next setting.\n"
+                        + "With break-in off, CW sent from here does not go on the air."
+                        + (k.WizBreakIn.IsVisible ? "" : "\nThe button shows to the left of the speed when your radio tells its break-in."),
+                        k.WizBreakIn.IsVisible ? k.WizBreakIn : k.WizSpeed),
                     new WizardSpotlight.Part("Your radio's keyer speed. Roll the mouse wheel over it to change it.", k.WizSpeed),
                     new WizardSpotlight.Part("The macro set the buttons send from: click it to pick another, "
                         + "right-click it to edit the macros.\nThe gear: the keyer's settings and its keys.", k.WizFolder, k.WizGear),
@@ -1815,10 +2001,14 @@ namespace HolyLogger
                     new WizardSpotlight.Part("The CW Decoder listens to your radio and reads the CW.\n"
                         + "The waterfall: the sound, with your pitch marked in red.\n"
                         + "Ctrl+D opens and closes this window.", d.WizWaterfall),
+                    new WizardSpotlight.Part("The arrow keeps this window on top of the others. Click it again to stop that.",
+                        d.WizOnTop),
                     new WizardSpotlight.Part("What the other station is sending.\n"
                         + "Double-click a callsign in it to put it in the DX Callsign box.\n"
-                        + "White on blue: it looks like a callsign, but QRZ.com has not confirmed it.\n"
                         + "A report, like 5NN, is purple: double-click it to put it in the RST-R box.", d.WizTexts),
+                    new WizardSpotlight.Part("Each letter shows at once. A few seconds later the AI decoder reads it too:\n"
+                        + "bold - confirmed or corrected by the AI decoder, grey - not confirmed.\n"
+                        + "White on blue: it looks like a callsign, but QRZ.com has not confirmed it. Right-click it to check it.", d.WizTexts),
                     new WizardSpotlight.Part("A callsign confirmed by QRZ.com looks as it does in the Cluster.\n"
                         + CallsignLetters, d.WizTexts),
                     new WizardSpotlight.Part(CallsignMarksSaid, d.WizTexts),
@@ -1826,11 +2016,14 @@ namespace HolyLogger
                         { Enter = () => QrzCallsignWindow.ShowSample(d), Leave = QrzCallsignWindow.CloseSample },
                     new WizardSpotlight.Part("Just what your radio's filter lets through.\n"
                         + "Click a station on it and the radio moves it onto your pitch.", d.WizSpectrum),
-                    new WizardSpotlight.Part("Auto: a station heard steadily near your pitch is moved onto it by itself.\n"
+                    new WizardSpotlight.Part("Auto tune: a station heard steadily near your pitch is moved onto it by itself.\n"
                         + "Your pitch: click it to change it.", d.WizAuto, d.WizPitch),
+                    new WizardSpotlight.Part("The loudspeaker: a callsign that QRZ.com confirms is said aloud.\n"
+                        + "Click it to turn that on or off.", d.WizSay),
                     new WizardSpotlight.Part("The lamp: grey - no sound, green - a good level, red - too loud.\n"
                         + "Beside it, the speed and the note being read.", d.WizLevel),
-                    new WizardSpotlight.Part("Save text: each row goes to a file, with its time. The folder button opens them.\n"
+                    new WizardSpotlight.Part("Save text: each row goes to a file, with its time. Press it again to stop.\n"
+                        + "The folder button opens the saved files.\n"
                         + "Clear empties the text.", d.WizSave, d.WizClear),
                     new WizardSpotlight.Part("The gear: the decoder's settings.", d.WizGear),
                 };
@@ -1856,15 +2049,16 @@ namespace HolyLogger
                 var says = new Dictionary<string, string>
                 {
                     { "File", "File: your logs. The Log Manager, export to ADIF, Cabrillo or CSV, Send Log to IARC, "
-                        + "backups and restore, Google Drive Sync, Profile Manager and Exit." },
+                        + "backups and restore, Google Drive Sync, Compact the Database, the reports folder, Profile Manager and Exit." },
                     { "View", "View: colors and window layout, and the other windows - Signboard, CW Keyer, "
                         + "CW and RTTY Decoders, Radio Control Panel, Timer, Matrix, Cluster, Who Spotted Me and Map." },
                     { "Tools", "Tools: Check My Settings (what is set and what is missing), this Setup Wizard, Open OmniRig (your radio and its COM port), Audio Messages, "
-                        + "the upload queues, Log Workshop, Statistics and Options.\n"
+                        + "Reset QSO Counter, Full-Log QRZ Service, Remove Duplicates, the upload queues, Log Workshop, Statistics and Options.\n"
                         + "Right-click an upload queue to view or clear it." },
-                    { "Links", "Links: your LoTW, eQSL, QRZ.com and Club Log pages, and other web pages, in your browser." },
+                    { "Links", "Links, in your browser: your LoTW, eQSL, QRZ.com and Club Log pages, the HolyLogger and Omni-Rig pages, "
+                        + "Grid / Square Map, HolyLogger On The Air and Sukkot uploaded logs." },
                     { "Help", "Help: the User Manual, updates, Support, What's New, which radios can send CW "
-                        + "or play a voice message, and About." },
+                        + "or play a voice message, the HolyLogger site and About." },
                 };
                 var parts = new List<WizardSpotlight.Part>();
                 foreach (var item in menu.Items.OfType<MenuItem>())
@@ -2017,7 +2211,7 @@ namespace HolyLogger
                     {
                                     new WizardSpotlight.Part("This is the Log Manager: all your logs.\n"
                                         + "Double-click a log to open it. Right-click a log to rename it, delete it "
-                                        + "or copy it into another log.",
+                                        + "or copy it into another log. A contest log's settings are there too.",
                                         win.LogsGrid),
                                     new WizardSpotlight.Part("Create a new, empty log: a regular log, or a contest log.",
                                         win.Btn_NewRegularLog, win.Btn_NewContestLog),
@@ -2124,31 +2318,42 @@ namespace HolyLogger
                 w =>
                 {
                     var win = (StatisticsWindow)w;
+                    // Opens a folder (only the page shown changes - nothing is downloaded). onlyOff: only to leave
+                    // the two certificate folders, whose pages are different from all the others.
+                    Action<string, bool> pick = (folder, onlyOff) =>
+                    {
+                        string now = (win.LB_Source.SelectedItem as ListBoxItem)?.Tag?.ToString();
+                        if (onlyOff && now != "Potential" && now != "Summary") return;
+                        for (int k = 0; k < win.LB_Source.Items.Count; k++)
+                            if ((win.LB_Source.Items[k] as ListBoxItem)?.Tag?.ToString() == folder)
+                                win.LB_Source.SelectedIndex = k;
+                    };
                     return new[]
                     {
                         new WizardSpotlight.Part("This is Statistics & Confirmations, for your active log.\n"
                             + "The folders: Worked, LoTW, QRZ, eQSL, Club Log, Paper QSL, ARRL Granted DXCC Award, "
                             + "Potential Certificates and Achievements Summary. Click one to see it.",
                             win.LB_Source),
+                        // These two are not on the last two folders' pages, so the window leaves those first.
                         new WizardSpotlight.Part("QSO: how many contacts, by band and mode.\n"
                             + "DXCC: how many DXCC entities, by band and mode, for the folder picked.",
-                            win.LB_LeftView, win.LeftPageBorder),
+                            win.LB_LeftView, win.LeftPageBorder) { Enter = () => pick("Worked", true) },
                         new WizardSpotlight.Part("The DXCC entities you have worked, confirmed, and still need, "
                             + "for the folder picked.",
-                            win.TilesRow),
+                            win.TilesRow) { Enter = () => pick("Worked", true) },
                         new WizardSpotlight.Part("On the LoTW folder: your LoTW confirmations, and which are new.\n"
+                            + "Check LoTW Updates downloads what is new. QRZ and eQSL have the same button.\n"
                             + "Get All LoTW Confirmations downloads your whole LoTW history. It is needed only once, "
                             + "for past years.",
-                            win.ConfirmSummaryPanel)
-                        {
-                            Enter = () =>
-                            {
-                                // The LoTW folder (only switches the page shown - nothing is downloaded).
-                                for (int k = 0; k < win.LB_Source.Items.Count; k++)
-                                    if ((win.LB_Source.Items[k] as ListBoxItem)?.Tag?.ToString() == "Lotw")
-                                        win.LB_Source.SelectedIndex = k;
-                            },
-                        },
+                            win.ConfirmSummaryPanel, win.BTN_CheckLotw) { Enter = () => pick("Lotw", false) },
+                        new WizardSpotlight.Part("Potential Certificates: the certificates of ARRL, eQSL and QRZ.com, "
+                            + "and how close you are to each one.\n"
+                            + "What to do next tells you what is missing. Alert me in the cluster: the spots you need "
+                            + "for it get a green frame.",
+                            win.PotentialPanel) { Enter = () => pick("Potential", false) },
+                        new WizardSpotlight.Part("Achievements Summary: what you have achieved, on one page - worked, confirmed, "
+                            + "the certificates you earned and the nearest ones.",
+                            win.SummaryPanel) { Enter = () => pick("Summary", false) },
                     };
                 },
                 w =>
@@ -2307,7 +2512,8 @@ namespace HolyLogger
         private void AddSupportParts(List<WizardSpotlight.Part> parts, MenuItem help)
         {
             parts.Add(new WizardSpotlight.Part("Help > Support: Send mail to the developers. Write to us about anything, "
-                + "in any language, and add pictures. The error log goes with it, to help us find a fault.", help)
+                + "in any language, and add pictures. The error log goes with it, to help us find a fault.\n"
+                + "You can also open the error log here, or the folder that holds it.", help)
             {
                 Enter = () =>
                 {
@@ -3488,7 +3694,7 @@ namespace HolyLogger
                                 + "when you pick View > Window Layout > Factory Layout.",
                                 u.CB_LogTableRows.Parent as FrameworkElement),
                             new WizardSpotlight.Part("Mark LOTW User: the callsign of a station that uploads to LoTW "
-                                + "is tinted yellow, in the log table and in the Search window.",
+                                + "is tinted yellow, in the log table and in the Log Workshop.",
                                 u.CBX_MarkLotwUsers, u.MarkLotwNote),
                             new WizardSpotlight.Part("What the picture box shows when the map is not pinned there: "
                                 + "nothing, a compass, the QRZ.com photo, or your own picture (Browse...).",
@@ -3536,6 +3742,22 @@ namespace HolyLogger
                         _main.TourStationBoxes(done, () => { if (!IsVisible) Show(); Activate(); });
                     }) }
                 },
+                // KEEP IN STEP with TourQsoEntry.
+                new Step
+                {
+                    Title = "Entering a QSO",
+                    Subs = new[] { "Frequency", "Band and Mode", "CAT or Manual", "DX Callsign", "Suggest", "QRZ.com icon",
+                                   "Date and time", "Time: Auto or Manual", "Exchange", "RST", "QTH", "Name, entity, state",
+                                   "Locator and zones", "Comment", "IOTA, SOTA, POTA, WWFF", "Activity", "Add", "Clear", "Spot",
+                                   "Worked before", "The log table", "Undo", "Try Again", "Back to the last frequency" },
+                    Text = "The boxes you fill in for each QSO, the buttons beside them, and the log table.",
+                    Buttons = new (string, Action)[] { ("Show the QSO Boxes", () =>
+                    {
+                        var done = Done();
+                        Hide();
+                        _main.TourQsoEntry(done, () => { if (!IsVisible) Show(); Activate(); });
+                    }) }
+                },
                 new Step
                 {
                     Title = "Main Window Menus",
@@ -3550,6 +3772,7 @@ namespace HolyLogger
                                    ">>*Search boxes", ">>*Confirmed on", ">>*Uploaded to", ">>*Dates and Search",
                                    ">>*Statistics and Log Fixer", ">>*The QSOs found",
                                    ">Statistics", ">>*The folders", ">>*QSO and DXCC", ">>*Entities", ">>*LoTW confirmations",
+                                   ">>*Potential Certificates", ">>*Achievements Summary",
                                    "Links", "My Favorite Channels", "Help", ">Help > Support", ">The mail window" },
                     Text = "What is in each menu at the top of the main window.",
                     Buttons = new (string, Action)[] { ("Show the Menus", () =>
@@ -3565,11 +3788,11 @@ namespace HolyLogger
                 new Step
                 {
                     Title = "Macro Buttons",
-                    Subs = new[] { "The Msg buttons", "CQ or ANS", "The macro set",
-                                   "Macros Editor", ">*Macro sets", ">*Keyer keys", ">*Msg buttons", ">*Shortcuts",
+                    Subs = new[] { "The Msg buttons", "CQ or ANS", "The CW line", "The macro set",
+                                   "Macros Editor", ">*Macro sets", ">*Keyer keys", ">*Standard contest texts", ">*Msg buttons", ">*Key colors", ">*Shortcuts",
                                    ">*AR, BT, SK, AS", ">*Faster and slower", ">*Joined letters", ">*Short numbers",
-                                   ">*QRL? and contest texts", ">*Save",
-                                   "Audio Messages", ">*Play from", ">*Microphone", ">*The four messages", ">*Playing",
+                                   ">*QRL?", ">*Save",
+                                   "Audio Messages", ">*Play from", ">*Microphone", ">*The four messages", ">*Playing", ">*The ? button",
                                    "Record QSO", "PLAY" },
                     Text = "The four macro buttons on the main window, where their CW texts and SSB recordings are made, "
                          + "and the Record QSO and PLAY buttons.",
@@ -3595,7 +3818,7 @@ namespace HolyLogger
                 new Step
                 {
                     Title = "CW Keyer",
-                    Subs = new[] { "Typing line", "Sent text", "Macro buttons", "Gen, Run, S&P", "Type or Enter", "Speed", "Macro set and settings" },
+                    Subs = new[] { "Typing line", "Keep on top", "The key", "Sent text", "Macro buttons", "Gen, Run, S&P", "Type or Enter", "Break-in", "Speed", "Macro set and settings" },
                     Text = "Type CW and your radio sends it.",
                     Buttons = new (string, Action)[] { ("Show the CW Keyer", () =>
                     {
@@ -3607,7 +3830,7 @@ namespace HolyLogger
                 new Step
                 {
                     Title = "CW Decoder",
-                    Subs = new[] { "Waterfall", "Decoded text", "Callsign colours", "Callsign marks", "Station window", "Filter waterfall", "Auto and pitch", "Level and speed", "Save and Clear", "Settings" },
+                    Subs = new[] { "Waterfall", "Keep on top", "Decoded text", "Bold, grey, white on blue", "Callsign colours", "Callsign marks", "Station window", "Filter waterfall", "Auto tune and pitch", "The loudspeaker", "Level and speed", "Save and Clear", "Settings" },
                     Text = "It listens to your radio and reads the CW.",
                     Buttons = new (string, Action)[] { ("Show the CW Decoder", () =>
                     {
@@ -3620,7 +3843,7 @@ namespace HolyLogger
                 new Step
                 {
                     Title = "QRZ.com",
-                    Subs = new[] { "Login", "QRZ Logbook", "On exit" },
+                    Subs = new[] { "Login", "QRZ Logbook", "Other callsigns", "On exit" },
                     Text = "Your QRZ.com login, for callsign lookups and the QRZ logbook.\n\nNo QRZ.com account? Click the next step in the list.",
                     Buttons = new (string, Action)[] { ("Open QRZ Settings", () => _main.OpenOptionsTour(o => o.QRZItem, o =>
                     {
@@ -3634,6 +3857,9 @@ namespace HolyLogger
                                 + "Then tick Automatically upload each QSO.",
                                 q.CBX_UseQrzLogbook.Parent as FrameworkElement, q.TB_ApiKey,
                                 q.GetKeyBtn.Parent as FrameworkElement, q.CB_AutoPush),
+                            new WizardSpotlight.Part("Did you log QSOs under another callsign too? Type that callsign and its QRZ logbook key here, "
+                                + "so its confirmations are downloaded as well.\nNo other callsign? Leave it empty.",
+                                q.DG_MoreKeys, q.RemoveKeyBtn),
                             new WizardSpotlight.Part("Choose what to do with QSOs not yet uploaded when you close HolyLogger.",
                                 q.CB_OnExit.Parent as FrameworkElement),
                         };
@@ -3762,7 +3988,8 @@ namespace HolyLogger
                                 + "An empty box uses the Regular one.",
                                 p.LB_Folder, p.FolderFrame) { Enter = () => p.LB_Folder.SelectedIndex = 2 },
                             new WizardSpotlight.Part("Split: how far up the Split button moves your other VFO, "
-                                + "for SSB and for CW, and the mouse wheel step.",
+                                + "for SSB and for CW, and the mouse wheel step.\n"
+                                + "Split ends if main moves more than: tune your main VFO farther than that, and split is turned off.",
                                 p.SplitSettings) { Enter = () => p.LB_Folder.SelectedIndex = 0 },
                             new WizardSpotlight.Part("Press Spectrum width manager and choose your radio scope's width for each mode.\n"
                                 + "Close it, then press OK.",
@@ -3773,7 +4000,7 @@ namespace HolyLogger
                 new Step
                 {
                     Title = "AI Service",
-                    Subs = new[] { "Choose the service", "Get an API key", "Save the API key" },
+                    Subs = new[] { "Choose the service", "Get an API key", "Save the API key", "Choose the AI model" },
                     Text = "An AI service that helps you check your QSOs.\n\nNot wanted? Click the next step in the list.",
                     Buttons = new (string, Action)[] { ("Open AI Service Settings", () => _main.OpenOptionsTour(o => o.AiItem, o =>
                     {
@@ -3783,18 +4010,37 @@ namespace HolyLogger
                         {
                             new WizardSpotlight.Part("Choose the AI service: Google Gemini is free, OpenRouter is paid.",
                                 a.ServiceChooser),
-                            new WizardSpotlight.Part("Follow these steps to get your API key.",
+                            new WizardSpotlight.Part(() => a.StepsBehindButton
+                                    ? "Press Show me how to set this up: it shows you how to get your API key."
+                                    : "Follow these steps to get your API key.",
                                 a.ServiceHelp),
                             new WizardSpotlight.Part("Paste your API key here and press Save API key.",
                                 a.KeyRow),
+                            new WizardSpotlight.Part("Which AI model to use: you can leave it as it is. The list offers the others.",
+                                a.ModelRow),
                         };
                     }, Done())) }
                 },
+                // KEEP IN STEP with TourClusterWindow.
                 new Step
                 {
-                    Title = "Cluster",
+                    Title = "Cluster Window",
+                    Subs = new[] { "The spots", "Right-click and sort", "The colour names", "Callsign colours", "Callsign marks", "Bands", "Modes",
+                                   "Selected, All, Active", "Live Scale", "Last minutes", "Latest", "Undo", "The bell",
+                                   "A, K and SFI", "The gear", "Keep on top" },
+                    Text = "The stations other hams report now, and how to choose which of them you see.",
+                    Buttons = new (string, Action)[] { ("Show the Cluster", () =>
+                    {
+                        var done = Done();
+                        Hide();
+                        _main.TourClusterWindow(done, () => { if (!IsVisible) Show(); Activate(); });
+                    }) }
+                },
+                new Step
+                {
+                    Title = "Cluster Settings",
                     Subs = new[] { "LoTW users", "Auto fill DX callsign", "Plot spots on map", "Spot source", "Sound alerts" },
-                    Text = "Which spots the cluster shows you: bands, modes and alerts.",
+                    Text = "How the Cluster shows its spots, where they come from, and the sound alerts.",
                     Buttons = new (string, Action)[] { ("Open Cluster Settings", () => _main.OpenClusterSettingsFromWizard(Done())) }
                 },
                 // KEEP IN STEP with ClusterAlertsParts.

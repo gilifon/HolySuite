@@ -3980,7 +3980,8 @@ namespace HolyLogger
         // Our own caption: the title, then the gear, then the X. The gear is the way in to anything
         // this window ever needs asking about - today the history rows, tomorrow whatever else.
         // THE SETUP WIZARD'S TOUR of this window (MainWindow.TourCwKeyer) lights these.
-        internal FrameworkElement WizSendLine, WizButtons, WizSpeed, WizFolder, WizGear;
+        internal FrameworkElement WizSendLine, WizButtons, WizSpeed, WizFolder, WizGear, WizHandKey, WizOnTop;
+        internal FrameworkElement WizBreakIn => _breakIn;
         internal FrameworkElement WizHistory => _history;
         internal FrameworkElement WizEsm => _esmOffBtn?.Parent as FrameworkElement;
         internal FrameworkElement WizSendMode => _sendNowBtn?.Parent as FrameworkElement;
@@ -4078,6 +4079,8 @@ namespace HolyLogger
                 Margin = new Thickness(4, 0, 2, 0)
             };
             DockPanel.SetDock(keepOnTop, Dock.Left);
+            WizHandKey = keyIcon;
+            WizOnTop = keepOnTop;
 
             var bar = new DockPanel { LastChildFill = false };
             bar.Children.Add(right);
