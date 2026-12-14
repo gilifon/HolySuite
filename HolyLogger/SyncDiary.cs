@@ -673,7 +673,17 @@ namespace HolyLogger
                 foreach (string w in waiting) take(w);
                 if (src.Size > offset)
                 {
-                    DiaryPieces.Fetch(drive, src, offset, part);
+                    // THE LINE WAS CUT: WHAT CAME IS KEPT (2026-12-14). His laptop started an 80 MB diary
+                    // from the beginning every minute and never got to its end. What arrived is the diary's
+                    // bytes in order from `offset`, so its whole lines are made here, the place is noted,
+                    // and the next minute goes on from there. Nothing arrived = the fault is told, as before.
+                    try { DiaryPieces.Fetch(drive, src, offset, part); }
+                    catch (Exception ex)
+                    {
+                        if (!File.Exists(part) || WholeLinesLength(part) == 0) throw;
+                        Log.Warn("Google Drive: the diary of " + Path.GetFileNameWithoutExtension(fileName) + " came in part ("
+                                 + new FileInfo(part).Length / 1024 + " KB of " + (src.Size - offset) / 1024 + " KB); the rest comes next time - " + ex.Message);
+                    }
                     // only whole lines: a line still being written is read next time
                     long whole = WholeLinesLength(part);
                     if (whole > 0)
@@ -1620,7 +1630,10 @@ namespace HolyLogger
 
             public void ReadTo(string fileId, long offset, string path, bool append)
             {
-                DownloadToFile(fileId, path, null, _until.HasValue ? Limit : TimeSpan.FromSeconds(120), offset, append);
+                // NO LIMIT ON THE WHOLE TIME, ONLY ON SILENCE (2026-12-14): an 80 MB diary got two minutes,
+                // and on his laptop's line that was never enough. Two minutes with nothing arriving = give up.
+                if (_until.HasValue) DownloadToFile(fileId, path, null, Limit, offset, append);
+                else DownloadToFile(fileId, path, null, TimeSpan.FromSeconds(120), offset, append, limitIsSilence: true);
             }
 
             public void Delete(string fileId)
@@ -1878,8 +1891,9 @@ namespace HolyLogger
         // how far it has got: (bytes so far, bytes in all - or -1 when Google did not say).
         // offset > 0: from that byte to the end (a diary read on from where it was left).
         public static void DownloadToFile(string fileId, string path, Action<long, long> progress, TimeSpan limit, long offset = 0,
-                                          bool append = false)
+                                          bool append = false, bool limitIsSilence = false)
         {
+            // limitIsSilence: the limit starts again with everything that arrives
             using (var cts = new CancellationTokenSource(limit))
             {
                 CancellationToken ct = cts.Token;
@@ -1901,6 +1915,7 @@ namespace HolyLogger
                         while ((n = s.Read(buf, 0, buf.Length)) > 0)
                         {
                             ct.ThrowIfCancellationRequested();
+                            if (limitIsSilence) cts.CancelAfter(limit);
                             int from = 0;
                             if (skip > 0) { from = (int)Math.Min(skip, n); skip -= from; }
                             if (n > from) f.Write(buf, from, n - from);
@@ -2238,7 +2253,9 @@ namespace HolyLogger
                     if (s.Parts.Count > 0) choices.Add(s);
                 }
                 if (choices.Count == 0) continue;
-                result.Add(choices.OrderByDescending(c => c.Gen, StringComparer.Ordinal).ThenByDescending(c => c.Size).First());
+                // both there with the same bytes: the pieces (2026-12-14) - a cut line costs one piece, not all
+                result.Add(choices.OrderByDescending(c => c.Gen, StringComparer.Ordinal).ThenByDescending(c => c.Size)
+                                  .ThenByDescending(c => c.InPieces).First());
             }
             return result;
         }

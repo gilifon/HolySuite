@@ -31,6 +31,11 @@ namespace HolyLogger.Tests
             public int Failures;
             readonly HashSet<string> _fresh = new HashSet<string>();
 
+            // A SLOW LINE: so many bytes come down, then it is cut (what came stays in the file). 0 = no cut.
+            public long CutAfter;
+            long _leftBeforeCut;
+            public void NewMinute() { _leftBeforeCut = CutAfter; }
+
             T Maybe<T>(Func<T> act)
             {
                 if (Chaos == null) return act();
@@ -84,8 +89,13 @@ namespace HolyLogger.Tests
                 {
                     byte[] d = Get(fileId).Data;
                     int from = (int)Math.Min(offset, d.Length);
+                    int count = d.Length - from;
+                    bool cut = CutAfter > 0 && count > _leftBeforeCut;
+                    if (cut) count = (int)_leftBeforeCut;
                     using (var fs = new FileStream(path, append ? FileMode.Append : FileMode.Create, FileAccess.Write))
-                        fs.Write(d, from, d.Length - from);
+                        fs.Write(d, from, count);
+                    _leftBeforeCut -= count;
+                    if (cut) throw new OperationCanceledException("The operation was canceled.");
                     return 0;
                 });
             }
@@ -362,6 +372,67 @@ namespace HolyLogger.Tests
             Console.WriteLine("      B had read " + readBefore + " bytes whole; now " + readAfter + " in pieces");
             Same(a, b);
             Check.True(readAfter > readBefore, "B went on from where it was");
+        }
+
+        // HIS LAPTOP, 2026-12-14: the other computer's diary was too big for the time one read got, so every
+        // minute started it from the beginning and it never arrived. Now each minute goes on from where the
+        // line was cut - with the diary in pieces and with one whole file alike.
+        [Test] public static void Pieces_a_diary_too_big_for_one_read_arrives_bit_by_bit()
+        {
+            foreach (bool whole in new[] { false, true })
+            {
+                DiaryPieces.PieceBytes = 20000;
+                Older.Clear();
+                var drive = new FakeDrive();
+                Pc a = NewPc("A", 1), b = NewPc("B", 2);
+                if (whole) Older.Add(a);   // an older computer: one whole file, no pieces
+                Settle(drive, a, b);
+                Add(a, a.Main, Enumerable.Range(0, 600).Select(i => Q("BIG" + i, "some words in the comment")));
+                Upload(drive, a);
+                long diary = new FileInfo(a.Diary).Length;
+                drive.CutAfter = diary / 7;
+                long last = -1;
+                int minutes = 0;
+                while (last < diary && minutes < 20)
+                {
+                    drive.NewMinute();
+                    Download(drive, b);
+                    minutes++;
+                    long now = long.Parse(b.Dal.GetDbState("sync_read_" + a.File));
+                    Check.True(now > last, "every minute gets further (" + last + " -> " + now + ")");
+                    last = now;
+                }
+                Console.WriteLine("      " + (whole ? "whole file" : "pieces") + ": " + diary / 1024 + " KB arrived in " + minutes + " reads");
+                Same(a, b);
+
+                // nothing at all arrives: the fault is told, not hidden
+                drive.CutAfter = 1;
+                Add(a, a.Main, new[] { Q("LAST1") });
+                Upload(drive, a);
+                drive.NewMinute();
+                bool told = false;
+                try { Download(drive, b); } catch (OperationCanceledException) { told = true; }
+                Check.True(told, "a read that brought nothing is reported");
+            }
+            DiaryPieces.PieceBytes = 1024L * 1024;
+        }
+
+        // The whole diary and its pieces are both on Drive with the same bytes (an older computer is in the
+        // folder, as his laptop's earlier name is): the pieces are read.
+        [Test] public static void Pieces_are_read_when_the_whole_diary_is_there_too()
+        {
+            DiaryPieces.PieceBytes = 509;
+            Older.Clear();
+            var drive = new FakeDrive();
+            Pc a = NewPc("A", 1), b = NewPc("B", 2), old = NewPc("C", 3);
+            Older.Add(old);
+            Settle(drive, a, b, old);
+            Add(a, a.Main, Enumerable.Range(0, 30).Select(i => Q("TIE" + i)));
+            Upload(drive, a);
+            Check.True(drive.HasWholeFresh(a), "the whole diary is on Drive too");
+            var src = DiaryPieces.Sources(drive.List(), b.Id).First(s => s.Computer == a.Id);
+            Check.True(src.InPieces, "the pieces are chosen");
+            DiaryPieces.PieceBytes = 1024L * 1024;
         }
 
         // BAD INTERNET: sends and reads fail at random (half of them after Drive did the work), and new
