@@ -1485,8 +1485,9 @@ namespace HolyLogger
             new WizardSpotlight.Part("The ? shows a sample spot of each kind of alert, and tells the reason and the sound.\n"
                 + "In the Cluster, point at the entity name of a spot to see why it is an alert.",
                 a.BTN_What),
-            new WizardSpotlight.Part("What the colours of a callsign mean, in the Cluster and in the decoders.\n" + CallsignColours,
+            new WizardSpotlight.Part("What the colours of a callsign mean, in the Cluster and in the decoders.\n" + CallsignLetters,
                 a.BTN_What),
+            new WizardSpotlight.Part(CallsignMarksSaid, a.BTN_What),
         };
 
         internal static FrameworkElement GroupBoxOf(FrameworkElement e)
@@ -1780,12 +1781,22 @@ namespace HolyLogger
 
         // What the look of a callsign says (CallsignLook), for the tours of the Cluster Alerts and of the CW
         // Decoder: the same look in both, so the same words (his request, 2026-12-14).
-        internal const string CallsignColours =
+        // In TWO short parts: in one, the bubble was taller than his decoder window and its buttons were cut off
+        // (his screenshot, the same day).
+        internal const string CallsignLetters =
               "Red: a new entity, never worked.\n"
             + "Orange: you worked this entity, but it is not confirmed on LoTW.\n"
-            + "Blue: you worked this station before. A red star: not on this band or not in this mode.\n"
-            + "Dark green: you worked this entity before, but not this station.\n"
-            + "Yellow background: the station uses LoTW.\n"
+            + "Blue: you worked this station before.\n"
+            + "Dark green: you worked this entity before, but not this station.";
+        // A part of its own: at the end of the colours nobody saw that a window opens (his report, the same day).
+        internal const string StationWindowSaid =
+              "Put the mouse on a callsign confirmed by QRZ.com, and a window opens with the station's info:\n"
+            + "why it has its colours, its name, photo, town and country, and the azimuth to it.\n"
+            + "It closes when the mouse leaves the callsign.\n"
+            + "An example is open now, with an invented station.";
+        internal const string CallsignMarksSaid =
+              "Yellow background: the station uses LoTW.\n"
+            + "Red star: worked before, but not on this band or not in this mode.\n"
             + "Frames: purple - on your Alerts list, green - needed for a certificate, yellow - a DXpedition.";
 
         // THE CW DECODER (his request, 2026-12-10). Closed again by the program, as the keyer is.
@@ -1809,8 +1820,10 @@ namespace HolyLogger
                         + "White on blue: it looks like a callsign, but QRZ.com has not confirmed it.\n"
                         + "A report, like 5NN, is purple: double-click it to put it in the RST-R box.", d.WizTexts),
                     new WizardSpotlight.Part("A callsign confirmed by QRZ.com looks as it does in the Cluster.\n"
-                        + CallsignColours
-                        + "\nPut the mouse on a callsign to see its QRZ card, the reason for its colours and the azimuth to it.", d.WizTexts),
+                        + CallsignLetters, d.WizTexts),
+                    new WizardSpotlight.Part(CallsignMarksSaid, d.WizTexts),
+                    new WizardSpotlight.Part(StationWindowSaid, d.WizTexts)
+                        { Enter = () => QrzCallsignWindow.ShowSample(d), Leave = QrzCallsignWindow.CloseSample },
                     new WizardSpotlight.Part("Just what your radio's filter lets through.\n"
                         + "Click a station on it and the radio moves it onto your pitch.", d.WizSpectrum),
                     new WizardSpotlight.Part("Auto: a station heard steadily near your pitch is moved onto it by itself.\n"
@@ -2497,6 +2510,8 @@ namespace HolyLogger
             public string Say;
             // Done to the page just before the part is lit - e.g. open the folder the part is about.
             public Action Enter;
+            // Done when the tour goes to another part, or ends: puts away what Enter opened.
+            public Action Leave;
             // Text that depends on how things stand NOW (e.g. the lock open or closed). Read each time
             // the part is shown, and again on Refresh().
             public Func<string> SayNow;
@@ -2716,6 +2731,7 @@ namespace HolyLogger
             var c = _current;
             if (c == null || c._parts == null || c._index >= c._parts.Length) return;
             c._text.Text = SayOf(c._parts[c._index]);
+            c._widthTriedFor = null;   // a text of another length
             c.InvalidateMeasure();
             c.InvalidateArrange();
         }
@@ -2755,7 +2771,10 @@ namespace HolyLogger
             _index = i;
             Diary("part " + (i + 1) + " of " + _parts.Length + " on " + _host?.GetType().Name + ": \"" + Short(SayOf(_parts[i])) + "\"");
             _text.MaxWidth = BubbleTextWidth;   // a part may have widened it to find room (ArrangeOverride)
+            _widthTriedFor = null;
             var part = _parts[i];
+            LeavePart();
+            _leave = part.Leave;
             try { part.Enter?.Invoke(); }
             catch (Exception swallowed) { Log.Swallow(swallowed); }
             _targets = (part.Targets ?? new FrameworkElement[0]).Where(t => t != null).ToArray();
@@ -2811,6 +2830,16 @@ namespace HolyLogger
                     }
                 }
             }), System.Windows.Threading.DispatcherPriority.Loaded);
+        }
+
+        private Action _leave;   // the shown part's Leave, until it is done
+
+        private void LeavePart()
+        {
+            var leave = _leave;
+            _leave = null;
+            try { leave?.Invoke(); }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
         }
 
         // To the part before. A part with nothing to show is passed over going back, too.
@@ -2908,6 +2937,7 @@ namespace HolyLogger
             var c = _current;
             _current = null;
             if (c == null) return;
+            c.LeavePart();
             try
             {
                 ((FrameworkElement)c.AdornedElement).LayoutUpdated -= c.Follow;
@@ -3085,6 +3115,32 @@ namespace HolyLogger
             Size area = AdornedElement.RenderSize;
             Size b = _bubble.DesiredSize;
             const double gap = 20, edge = 4;
+            // TALLER THAN THE WINDOW (his screenshot, 2026-12-14: a low CW Decoder window cut the bubble's last
+            // lines and its buttons off): wider, so fewer lines, until it fits. Usual width again on the next part.
+            // ONCE FOR EACH SITUATION. A width tried and put back asks WPF for another layout, which would try it
+            // again, and so on for ever: the program froze for 11 s while the example station window was open over
+            // the CW Decoder (his log, 2026-12-14).
+            var above = WindowsAbove();
+            string situation = _index + "|" + area + "|" + string.Join(" ", above);
+            bool mayWiden = situation != _widthTriedFor;
+            _widthTriedFor = situation;
+            foreach (double wide in new[] { 440.0, 520.0, 600.0, 700.0, 800.0, 900.0 })
+            {
+                if (!mayWiden) break;
+                if (b.Height <= area.Height - 2 * edge) break;
+                double was = _text.MaxWidth;
+                if (wide <= was) continue;
+                _text.MaxWidth = wide;
+                RemeasureBubble();
+                if (_bubble.DesiredSize.Width > area.Width - 2 * edge)
+                {
+                    _text.MaxWidth = was;
+                    RemeasureBubble();
+                    b = _bubble.DesiredSize;
+                    break;
+                }
+                b = _bubble.DesiredSize;
+            }
             var spots = new[]
             {
                 new Point(_hole.Right + gap, _hole.Top),
@@ -3094,7 +3150,6 @@ namespace HolyLogger
             };
             // Windows that sit ON TOP of this one (the map, owned by the main window) hide whatever is
             // drawn under them - his report, 2026-12-09: the bubble went behind the map. Keep clear of them.
-            var above = WindowsAbove();
             double x = area.Width - b.Width - edge, y = area.Height - b.Height - edge;
             bool found = false;
             foreach (var p in spots)
@@ -3140,7 +3195,8 @@ namespace HolyLogger
             // the left, the map the right, and below the map was 556 wide but only 256 high - the 387 x 285
             // bubble fitted nowhere). Its text is allowed wider, which makes it fewer lines, and the
             // search runs again. Back to the usual width on the next part (GoTo).
-            if (!found && above.Count > 0 && _text.MaxWidth < 480)
+            if (!found && above.Count > 0 && _text.MaxWidth >= 480) found = Search(above, 2);   // widened for this before
+            if (!found && mayWiden && above.Count > 0 && _text.MaxWidth < 480)
             {
                 double usual = _text.MaxWidth;
                 // Closer to the windows too: 2 more than their shadows (each obstacle is already 10 larger).
@@ -3256,6 +3312,7 @@ namespace HolyLogger
             _bubble.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
         }
 
+        private string _widthTriedFor;      // the part, window size and windows above the bubble's width was last tried for
         private int _loggedPlacement = -1;
         private const double BubbleTextWidth = 360;   // the bubble's usual text width   // the part whose hard placement was written to the log
 
@@ -3550,7 +3607,7 @@ namespace HolyLogger
                 new Step
                 {
                     Title = "CW Decoder",
-                    Subs = new[] { "Waterfall", "Decoded text", "Callsign colours", "Filter waterfall", "Auto and pitch", "Level and speed", "Save and Clear", "Settings" },
+                    Subs = new[] { "Waterfall", "Decoded text", "Callsign colours", "Callsign marks", "Station window", "Filter waterfall", "Auto and pitch", "Level and speed", "Save and Clear", "Settings" },
                     Text = "It listens to your radio and reads the CW.",
                     Buttons = new (string, Action)[] { ("Show the CW Decoder", () =>
                     {
@@ -3744,7 +3801,7 @@ namespace HolyLogger
                 new Step
                 {
                     Title = "Cluster Alerts",
-                    Subs = new[] { "DXpeditions", "Alert on Entity", "Alert on USA State", "Callsigns and Mode", "Modes and bands", "Remove", "The ? button", "Callsign colours" },
+                    Subs = new[] { "DXpeditions", "Alert on Entity", "Alert on USA State", "Callsigns and Mode", "Modes and bands", "Remove", "The ? button", "Callsign colours", "Callsign marks" },
                     Text = "Be told when a spot you are waiting for comes in.",
                     Buttons = new (string, Action)[] { ("Open Alerts", () =>
                     {

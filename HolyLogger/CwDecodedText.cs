@@ -1267,6 +1267,61 @@ namespace HolyLogger
             return new Point(fitsRight ? word.Right + Gap : Math.Max(screen.Left, word.Left - Gap - card.Width), top);
         }
 
+        // AN EXAMPLE CARD, for the Setup Wizard's step about it (his request, 2026-12-14): an invented station,
+        // nothing asked of QRZ.com. Its own window, so a callsign pointed at meanwhile does not change it, and it
+        // stands clear of the decoder window: the wizard's bubble is in there.
+        static QrzCallsignWindow _sample;
+
+        internal static void ShowSample(Window owner)
+        {
+            CloseSample();
+            var card = new QrzCallsignWindow { ShowActivated = false, WindowStartupLocation = WindowStartupLocation.Manual };
+            _sample = card;
+            card.Closing += (s, a) => { if (_sample == card) _sample = null; };
+            card.Owner = owner;
+            card.ReadScale(owner);
+            card._call = "DL7HOLY";
+            card.Title = "QRZ.com - example";
+            card._callText.Text = "DL7HOLY";
+            card._fullPage.Visibility = Visibility.Collapsed;   // there is no such page
+            card.FindEntity("DL7HOLY");
+            card.ShowWhy("Germany is not confirmed in CW," + Environment.NewLine + "needed for DXCC CW." + Environment.NewLine + "Uses LoTW.");
+            card.ShowRecord(new XElement("Callsign", new XElement("call", "DL7HOLY"), new XElement("fname", "Hans"),
+                new XElement("name", "Example"), new XElement("addr2", "Berlin"), new XElement("country", "Germany"), new XElement("grid", "JO62QM")));
+
+            Rect pixels = new Rect(owner.PointToScreen(new Point(0, 0)), owner.PointToScreen(new Point(owner.ActualWidth, owner.ActualHeight)));
+            var area = System.Windows.Forms.Screen.FromPoint(new System.Drawing.Point(
+                (int)(pixels.Left + pixels.Width / 2), (int)(pixels.Top + pixels.Height / 2))).WorkingArea;
+            Rect decoder = card.InUnits(pixels), screen = card.InUnits(new Rect(area.Left, area.Top, area.Width, area.Height));
+            Action<double> place = height =>
+            {
+                Point at = ClearOfWindow(new Size(card.Width, height), decoder, screen);
+                card.Left = at.X;
+                card.Top = at.Y;
+            };
+            place(480);
+            card.Loaded += (s, a) => place(card.ActualHeight);
+            card.Show();
+        }
+
+        internal static void CloseSample()
+        {
+            if (_sample != null) _sample.Close();
+        }
+
+        // Below the window, else above it, else on its right, else on its left; with no room anywhere, at the
+        // screen's left bottom corner: the bubble is at the window's right.
+        internal static Point ClearOfWindow(Size card, Rect window, Rect screen)
+        {
+            double left = Math.Max(screen.Left, Math.Min(window.Left, screen.Right - card.Width));
+            double top = Math.Max(screen.Top, Math.Min(window.Top, screen.Bottom - card.Height));
+            if (window.Bottom + card.Height <= screen.Bottom) return new Point(left, window.Bottom);
+            if (window.Top - card.Height >= screen.Top) return new Point(left, window.Top - card.Height);
+            if (window.Right + card.Width <= screen.Right) return new Point(window.Right, top);
+            if (window.Left - card.Width >= screen.Left) return new Point(window.Left - card.Width, top);
+            return new Point(screen.Left, Math.Max(screen.Top, screen.Bottom - card.Height));
+        }
+
         // HE TOOK THE CALLSIGN with a double-click: the card has done its work and goes at once (his request,
         // 2026-12-14), however it was opened. It does not come back while the mouse stays on that callsign -
         // CwCallsignHover opens it once per visit.
