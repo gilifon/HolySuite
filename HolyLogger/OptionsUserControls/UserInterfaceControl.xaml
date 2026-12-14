@@ -120,17 +120,13 @@
         <!-- NO FIXED HEIGHT: it hugs what it holds. The 178 was sized when this box also carried
              "Plot spots on map", which moved to the Cluster window's gear and left the empty band
              under the last radio button behind it. -->
-        <!-- Height 184 is not what this box needs (176) but what lines its bottom up with the box to its
+        <!-- Height 184 is not what this box needs (about 150) but what lines its bottom up with the box to its
              left, which ends at 434. The three rows of boxes across the two columns are set as pairs:
              same top, same height, and the height is the taller of the two so neither is cut off. -->
         <GroupBox Header="Map" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="370,250,0,0" Width="300" Height="184" FontSize="16">
             <StackPanel Margin="10">
-                <!-- THE ONLY WAY TO BE WITHOUT THE MAP FOR GOOD. Its window's X (and View > Map) hide
-                     it until the next start; this is the one place that keeps it away. Acts at once. -->
-                <CheckBox x:Name="CBX_ShowMapWindow" Content="Show the MAP" FontSize="16" Margin="0,2"
-                          ToolTip="Closing the map only hides it until the next start."
-                          IsChecked="{Binding Default.ShowMapWindow, Source={StaticResource Settings}, Mode=TwoWay}"
-                          Checked="ShowMapWindow_Changed" Unchecked="ShowMapWindow_Changed"/>
+                <!-- "Show the MAP" was here until 2026-12-14: View > Map is the one place for it now,
+                     and it is remembered (his ruling - too many places to set the same thing). -->
                 <!-- "Plot spots on map" moved to the Cluster window's gear (Cluster Settings), which is
                      now the single home for the cluster's display/behaviour settings. -->
                 <CheckBox x:Name="CBX_MapShowDayNight" Content="Show day/night overlay" FontSize="16" Margin="0,2" Checked="MapShowDayNight_Changed" Unchecked="MapShowDayNight_Changed"/>

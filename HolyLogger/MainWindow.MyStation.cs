@@ -3493,8 +3493,8 @@ namespace HolyLogger
                             new WizardSpotlight.Part("What the picture box shows when the map is not pinned there: "
                                 + "nothing, a compass, the QRZ.com photo, or your own picture (Browse...).",
                                 MainWindow.GroupBoxOf(u.RB_MapDisplay_None)),
-                            new WizardSpotlight.Part("The map: show it or not, the day/night overlay, colored or black & white.",
-                                MainWindow.GroupBoxOf(u.CBX_ShowMapWindow)),
+                            new WizardSpotlight.Part("The map: the day/night overlay, colored or black & white.\nView > Map shows or hides the map.",
+                                MainWindow.GroupBoxOf(u.CBX_MapShowDayNight)),
                             new WizardSpotlight.Part("Cluster: Active runs it, Visible shows its window.\n"
                                 + "Its other settings are in the Cluster window's gear.\n"
                                 + "In its list a blue callsign is one you worked before; "

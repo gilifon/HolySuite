@@ -32,17 +32,6 @@ namespace HolyLogger.OptionsUserControls
         /// goes away at once rather than when the Options window is closed.</summary>
         public event EventHandler ShowRadioControlPanelChanged;
 
-        /// <summary>Raised when "Show the map window" is ticked or unticked; the map comes or goes at once.</summary>
-        public event EventHandler ShowMapWindowChanged;
-
-        private void ShowMapWindow_Changed(object sender, RoutedEventArgs e)
-        {
-            if (!IsLoaded) return;
-            HasChanged = true;
-            // The two-way binding has already written the setting; the main window reads it from there.
-            ShowMapWindowChanged?.Invoke(this, EventArgs.Empty);
-        }
-
         public UserInterfaceControl()
         {
             InitializeComponent();

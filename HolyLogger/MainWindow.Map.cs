@@ -551,14 +551,13 @@ namespace HolyLogger
             map.SpotTuneRequested += OnMapSpotTuneRequested;
             map.SpotHovered += OnMapSpotHovered;
             map.SpotHoverEnded += OnMapSpotHoverEnded;
-            _mapWindow.ClosedByOperator += () => MapMenuItem.IsChecked = false;
+            _mapWindow.ClosedByOperator += () => RememberMapShown(false);
             _mapWindow.PlacementChanged += ApplyQrzPhotoPlacement;
             MapMenuItem.IsChecked = Properties.Settings.Default.ShowMapWindow;
 
-            // THE MAP COMES UP AT EVERY START unless Options > User Interface > "Show the map window"
-            // is unticked. Closing it (its X, or View > Map) is for this run only and is not
-            // remembered: an operator who closed it once, and then set the picture area to Empty,
-            // started the program with no map anywhere and no sign that one exists.
+            // THE MAP COMES BACK AS HE LEFT IT: View > Map and the window's own X are remembered
+            // (his ruling, 2026-12-14 - there were too many places to set it, and the tick in
+            // Options went away). A contest's window settings open and close it without changing this.
             EventHandler showMap = null;
             showMap = (s, e) =>
             {
@@ -598,19 +597,17 @@ namespace HolyLogger
             bool open = !_mapWindow.IsVisible;
             if (open) ShowMapWindow();
             else _mapWindow.HideMap();
-            MapMenuItem.IsChecked = open;
+            RememberMapShown(open);
         }
 
-        // "Show the map window" ticked or unticked in Options: the map appears or goes at once.
-        private void ApplyMapWindowSetting()
+        // The operator himself opened or closed the map: the menu's tick says so, and so does the next start.
+        private void RememberMapShown(bool shown)
         {
-            if (_mapWindow == null) return;
-            if (Properties.Settings.Default.ShowMapWindow) ShowMapWindow();
-            else
-            {
-                _mapWindow.HideMap();
-                MapMenuItem.IsChecked = false;
-            }
+            MapMenuItem.IsChecked = shown;
+            if (Properties.Settings.Default.ShowMapWindow == shown) return;
+            Properties.Settings.Default.ShowMapWindow = shown;
+            try { Properties.Settings.Default.Save(); }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
         }
     }
 
@@ -798,7 +795,7 @@ namespace HolyLogger
 
             // The X only hides it. The map inside is an old Internet Explorer control that is slow to
             // start and must be disposed of by hand, so there is one for the whole run.
-            // Not remembered: it is back at the next start unless Options says otherwise.
+            // Remembered, like View > Map: it stays away at the next start (RememberMapShown).
             e.Cancel = true;
             HideMap();
             ClosedByOperator?.Invoke();

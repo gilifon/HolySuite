@@ -633,8 +633,6 @@ namespace HolyLogger
             options.UserInterfaceControlInstance.GraphicsBoxModeChanged += UserInterfaceControl_GraphicsBoxModeChanged;
             // "Show Control Panel" acts at once, not when Options is closed.
             options.UserInterfaceControlInstance.ShowRadioControlPanelChanged += (s2, e2) => ApplyRadioControlPanelVisibility();
-            // "Show the map window" acts at once too.
-            options.UserInterfaceControlInstance.ShowMapWindowChanged += (s2, e2) => ApplyMapWindowSetting();
             // Refresh the QRZ icon as soon as the user tests the connection in QRZ Service options.
             options.QRZServicesControlInstance.ConnectionTested += QRZServiceControl_ConnectionTested;
             // Give the LoTW control access to the database so it can reset the upload queue.
