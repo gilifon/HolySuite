@@ -32,6 +32,17 @@ namespace HolyLogger.Tests
             Check.Equal(690 - 10 - 560.0, p.Top, "on the bottom, gap under it");
         }
 
+        [Test] public static void The_panel_in_the_corner_of_a_small_screen_is_a_saved_place()
+        {
+            // A friend's notebook: 1366 x 728, the log at 718 high.
+            var p = MainWindow.PlanWindowLayout(new Rect(0, 0, 1366, 728), 248, 1031, 391, 391, 560, 802.64);
+            Check.Equal(0.0, p.PanelLeft, "the left edge");
+            Check.Equal(0.0, p.Top, "the top edge");
+            Check.False(RadioControlPanelWindow.NeverPlaced(p.PanelLeft, p.Top), "0,0 is a place: opened there again");
+            Check.False(RadioControlPanelWindow.NeverPlaced(-1920, 0), "a screen to the left of the main one");
+            Check.True(RadioControlPanelWindow.NeverPlaced(-1, -1), "the setting's default: never placed");
+        }
+
         [Test] public static void The_rows_height_is_used_but_never_past_the_top_of_the_screen()
         {
             var p = MainWindow.PlanWindowLayout(new Rect(1920, 0, 1920, 1040), 248, 1031, 455, 391, 560, 700.4);

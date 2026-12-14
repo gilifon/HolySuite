@@ -995,7 +995,7 @@ namespace HolyLogger
 
                 const double panelW = 248;   // RadioControlPanelWindow.xaml
                 double panelLeft = Math.Min(wa.Left + mainW, wa.Right - panelW);
-                s.RadioPanelWindowLeft = Math.Max(panelLeft, wa.Left + 1);   // 0,0 would mean "never placed"
+                s.RadioPanelWindowLeft = Math.Max(panelLeft, wa.Left + 1);
                 s.RadioPanelWindowTop = wa.Top + 1;
 
                 double clW = Math.Min(s.ClusterWindowWidth > 0 ? s.ClusterWindowWidth : 700, wa.Width);

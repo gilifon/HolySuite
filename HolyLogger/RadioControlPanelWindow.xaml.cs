@@ -212,7 +212,7 @@ namespace HolyLogger
             double left = Properties.Settings.Default.RadioPanelWindowLeft;
             double top = Properties.Settings.Default.RadioPanelWindowTop;
 
-            if (double.IsNaN(left) || double.IsNaN(top) || (left <= 0 && top <= 0))
+            if (NeverPlaced(left, top))
             {
                 WindowStartupLocation = WindowStartupLocation.CenterOwner;
                 return;
@@ -230,6 +230,12 @@ namespace HolyLogger
             Left = left;
             Top = top;
         }
+
+        // -1,-1 is the setting's default: no place saved yet. 0,0 IS a place - Factory Layout puts the
+        // panel there on a small screen (1366 x 768), and taking it for "never placed" opened the panel
+        // in the middle of the log at the next start (2026-12-14). Below 0 is a screen to the left.
+        internal static bool NeverPlaced(double left, double top)
+            => double.IsNaN(left) || double.IsNaN(top) || (left == -1 && top == -1);
 
         internal static bool IsOnAScreen(double left, double top)
         {
