@@ -277,7 +277,7 @@ Four more marks are only information, and do not ring by themselves:
 
 ![One spot of each kind, in the same order, with invented callsigns](alert-samples.png)
 
-The CW and RTTY decoders use the same colours, frames and star, for every callsign that QRZ.com knows. Point at the callsign: the window that opens gives the reason. The decoders make no sound for an alert. A white callsign on blue only looks like a callsign: QRZ.com has not confirmed it.
+The CW and RTTY decoders use the same colours, frames and star, for every callsign that QRZ.com knows. Point at the callsign: the window that opens gives the reason. It also gives the azimuth from your locator to the station; "About" means QRZ.com has no grid for it, so it is to the middle of its entity. The decoders make no sound for an alert. A white callsign on blue only looks like a callsign: QRZ.com has not confirmed it.
 
 ## Why is this spot an alert?
 

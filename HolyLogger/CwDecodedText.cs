@@ -1494,6 +1494,7 @@ namespace HolyLogger
             if (country.Length == 0) country = _entity ?? string.Empty;
             AddRow("Country", country, _flagPicture);
             AddRow("Grid", field("grid").ToUpperInvariant());
+            AddRow("Azimuth", AzimuthText(HomeGrid(), field("grid"), _call, found));
 
             string image = field("image");
             if (image.StartsWith("http", StringComparison.OrdinalIgnoreCase))
@@ -1512,6 +1513,46 @@ namespace HolyLogger
                 }
                 catch (Exception swallowed) { Log.Swallow(swallowed); }
             }
+        }
+
+        // My Locator, as the main window shows it. Set by the main window.
+        internal static Func<string> HomeGrid = () => string.Empty;
+
+        // WHERE TO TURN THE ANTENNA (his request, 2026-12-14): from My Locator to the station's grid on QRZ.com,
+        // the main window's own calculation (SetAzimuth). With no usable grid, to the middle of its entity, and
+        // then it says "About". So too for a station abroad: the record found for 3B8/DL1ABC is DL1ABC's, and its
+        // grid is at home in Germany. Null when My Locator is not filled in.
+        internal static string AzimuthText(string home, string grid, string call, string found)
+        {
+            try
+            {
+                home = (home ?? string.Empty).Trim();
+                grid = (grid ?? string.Empty).Trim();
+                if (!IsPlace(home)) return null;
+
+                DXCCManager.DXCC entity = DXCCManager.CountryLookup.Shared.Resolve(call);
+                bool abroad = false;
+                if (!string.IsNullOrEmpty(found) && !string.Equals(found, call, StringComparison.OrdinalIgnoreCase))
+                {
+                    DXCCManager.DXCC homeEntity = DXCCManager.CountryLookup.Shared.Resolve(found);
+                    abroad = entity != null && homeEntity != null && entity.Name != homeEntity.Name;
+                }
+
+                bool about = abroad || !IsPlace(grid);
+                string to = about ? (entity == null ? null : entity.Locator) : grid;
+                if (!IsPlace(to) || string.Equals(to, home, StringComparison.OrdinalIgnoreCase)) return null;
+                int degrees = (int)Math.Round(HolyParser.MaidenheadLocator.Azimuth(home, to)) % 360;
+                return (about ? "About " : string.Empty) + degrees + "\u00B0";
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); return null; }
+        }
+
+        // AA00 is what programs write for "no locator": never a real place.
+        static bool IsPlace(string grid)
+        {
+            return !string.IsNullOrWhiteSpace(grid) && grid.Trim().Length >= 4
+                && !grid.Trim().StartsWith("AA00", StringComparison.OrdinalIgnoreCase)
+                && HolyParser.MaidenheadLocator.IsValidLocator(grid.Trim());
         }
 
         // The entity the callsign itself belongs to, and its flag - the same answer the cluster gives

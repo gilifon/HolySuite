@@ -343,6 +343,7 @@ namespace HolyLogger
             BuildColorSchemeMenu();
             ThemeManager.ThemeChanged += OnThemeChanged;
             CallsignLook.Ask = LookOfCallsign;
+            QrzCallsignWindow.HomeGrid = () => TB_MyLocator == null ? string.Empty : TB_MyLocator.Text;
             CallsignLook.BandNow = () => TB_Band == null ? string.Empty : (TB_Band.Text ?? string.Empty);
 
             // Overlay that shows the 3-decimal display while the box is not focused. Positioned to
