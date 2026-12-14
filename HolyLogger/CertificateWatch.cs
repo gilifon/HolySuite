@@ -131,6 +131,22 @@ namespace HolyLogger
         // came). For the Alerts window's "Alert on USA State".
         public static string StateOf(string callsign) => new Spot(callsign, null).State();
 
+        // The state to show after a spotted USA callsign in the cluster, "TX", or "" while it is not known
+        // (his request, 2026-12-14). As StateOf, but the entity is given - this is asked for every row at every
+        // refresh - and DC is shown as DC: counting it as Maryland is a rule of the awards only.
+        public static string StateToShow(string callsign, int entity)
+        {
+            if (entity == ArrlCertificates.AlaskaEntity) return "AK";
+            if (entity == ArrlCertificates.HawaiiEntity) return "HI";
+            if (entity != ArrlCertificates.UsaEntity) return "";
+            string call = (callsign ?? "").Trim();
+            if (call.Length == 0 || call.Contains("/")) return "";   // a stroke call may be away from home
+            SpotHome.Info home;
+            if (!SpotHome.TryGet(call, out home)) { SpotHome.Request(call); return ""; }
+            string state = (home?.State ?? "").Trim().ToUpperInvariant();
+            return ArrlCertificates.StateIndexOf(state) == 0 ? "" : state;
+        }
+
         // Does this need want this spot? (The band and mode are asked before.)
         private static bool Needs(Need n, string countryKey, int zone, Spot spot)
         {

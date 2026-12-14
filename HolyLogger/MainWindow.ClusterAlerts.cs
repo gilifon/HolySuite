@@ -922,7 +922,14 @@ namespace HolyLogger
                     text.SetBinding(TextBlock.FontWeightProperty, new System.Windows.Data.Binding("DXFontWeight"));
                     text.SetBinding(TextBlock.ForegroundProperty, new System.Windows.Data.Binding("DXForeground"));
                     text.SetBinding(TextBlock.BackgroundProperty, new System.Windows.Data.Binding("DXBackground"));
-                    break;
+                    // The USA state after it, as in the table.
+                    var state = new TextBlock { VerticalAlignment = VerticalAlignment.Center };
+                    state.SetBinding(TextBlock.TextProperty, new System.Windows.Data.Binding("UsaStateText"));
+                    state.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
+                    var callAndState = new StackPanel { Orientation = Orientation.Horizontal };
+                    callAndState.Children.Add(text);
+                    callAndState.Children.Add(state);
+                    return callAndState;
                 case "Freq":
                     text.SetBinding(TextBlock.TextProperty, new System.Windows.Data.Binding("FreqDisplayText"));
                     text.SetBinding(TextBlock.ForegroundProperty, new System.Windows.Data.Binding("FreqForeground"));

@@ -129,6 +129,24 @@ namespace HolyLogger
             public Visibility DXStarVisibility => IsInLog && IsNewBandOrMode ? Visibility.Visible : Visibility.Collapsed;
             public string SpotKey { get; set; }
 
+            // The USA state, "TX", written after the callsign as "K5ABC (TX)" (his request, 2026-12-14).
+            // Empty for any other entity, and until QRZ.com has answered. DXCallsign stays the bare callsign:
+            // the log, the radio and the sorting use it.
+            private string _usaState = string.Empty;
+            public string UsaState
+            {
+                get => _usaState;
+                set
+                {
+                    value = value ?? string.Empty;
+                    if (_usaState == value) return;
+                    _usaState = value;
+                    PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(UsaState)));
+                    PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(UsaStateText)));
+                }
+            }
+            public string UsaStateText => _usaState.Length == 0 ? string.Empty : " (" + _usaState + ")";
+
             public Brush ModeForeground
             {
                 get

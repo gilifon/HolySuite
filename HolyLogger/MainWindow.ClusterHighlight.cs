@@ -117,6 +117,7 @@ namespace HolyLogger
                     foreach (var spot in clusterAllSpots)
                     {
                         if (!string.Equals((spot.DXCallsign ?? "").Trim(), callsign, StringComparison.OrdinalIgnoreCase)) continue;
+                        spot.UsaState = CertificateWatch.StateToShow(spot.DXCallsign, spot.DxccCode);
                         bool before = spot.NeededFor != null;
                         spot.NeededFor = CertificateWatch.NeededFor(spot.DXCallsign, spot.BandText, spot.Mode);
                         if (!before && spot.NeededFor != null && ClusterSpotQualifiesForCertificateAlert(spot)) ring = true;

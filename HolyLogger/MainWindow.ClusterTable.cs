@@ -346,12 +346,18 @@ namespace HolyLogger
             dxRowFactory.SetValue(StackPanel.OrientationProperty, Orientation.Horizontal);
             dxRowFactory.AppendChild(dxTextBlockFactory);
             dxRowFactory.AppendChild(dxStarFactory);
+            // The USA state, plain text, not bold, so the callsign still stands out.
+            var dxStateFactory = new FrameworkElementFactory(typeof(TextBlock));
+            dxStateFactory.SetBinding(TextBlock.TextProperty, new System.Windows.Data.Binding("UsaStateText"));
+            dxStateFactory.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
+            dxStateFactory.SetValue(FrameworkElement.ToolTipProperty, "The state, from the station's QRZ page.");
+            dxRowFactory.AppendChild(dxStateFactory);
             dxFrameFactory.AppendChild(dxRowFactory);
             dxColumnTemplate.VisualTree = dxFrameFactory;
             var dxHeaderStyle = new Style(typeof(DataGridColumnHeader), clusterColumnHeaderStyle);
             dxHeaderStyle.Setters.Add(new Setter(Control.HorizontalContentAlignmentProperty, HorizontalAlignment.Center));
             dxHeaderStyle = HeaderStyleWithTip(dxHeaderStyle, "The station that was spotted.");
-            var dxColumn = new DataGridTemplateColumn { Header = "DX", HeaderStyle = dxHeaderStyle, CellTemplate = dxColumnTemplate, SortMemberPath = "DXCallsign", Width = new DataGridLength(83) };
+            var dxColumn = new DataGridTemplateColumn { Header = "DX", HeaderStyle = dxHeaderStyle, CellTemplate = dxColumnTemplate, SortMemberPath = "DXCallsign", Width = new DataGridLength(110) };
 
             // Spotter / Country columns
             var spotterColumn = new DataGridTextColumn { Header = "Spotter", HeaderStyle = HeaderStyleWithTip(clusterColumnHeaderStyle, "Who reported the spot."), Binding = new System.Windows.Data.Binding("SpotterCallsign"), Width = new DataGridLength(61) };

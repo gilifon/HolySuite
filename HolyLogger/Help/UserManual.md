@@ -300,12 +300,12 @@ A spot on the Alerts list goes to the top of the spots. If it is on a band or a 
 
 ## USA states
 
-A spot does not say which state the station is in. HolyLogger takes it from the station's QRZ page.
+The Cluster shows the state of a USA station after its callsign, for example K5AAA (TX). A spot does not say which state the station is in. HolyLogger takes it from the station's QRZ page, so the state can appear a moment after the spot.
 
 - You need a QRZ subscription, and your QRZ login in HolyLogger. Alaska and Hawaii work without it.
 - The alert can come a moment after the spot, when QRZ answers.
-- A callsign with a / such as K5AAA/P gives no state alert, because the station may be away from home.
-- A station in Washington DC counts as Maryland.
+- A callsign with a / such as K5AAA/P shows no state and gives no state alert, because the station may be away from home.
+- A station in Washington DC shows as (DC), and counts as Maryland for the alert.
 
 ## Certificates
 

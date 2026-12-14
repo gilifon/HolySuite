@@ -84,6 +84,9 @@ namespace HolyLogger
             double radioMhz = ClusterRadioFreqMhz();
             if (stripSpots != null && radioMhz > 0)
                 alertsInFrame = stripSpots.Where(s => IsClusterSpotOnFreq(s, radioMhz)).ToList();
+            if (stripSpots != null)
+                foreach (var s in stripSpots.Where(s => s.UsaState.Length == 0))
+                    s.UsaState = CertificateWatch.StateToShow(s.DXCallsign, s.DxccCode);
             _clusterAlertsInFrameSig = ClusterSpotKeysSig(alertsInFrame);
             clusterHiddenAlertSpots = stripSpots == null ? null : stripSpots.Except(alertsInFrame).ToList();
 
@@ -129,6 +132,9 @@ namespace HolyLogger
                 bool star = inLog && IsSpotNewBandOrMode(item.DXCallsign, item.BandText, item.Mode);
                 item.IsInLog = inLog;
                 item.IsNewBandOrMode = star;
+                // Only the spots on show: QRZ.com is asked once about each callsign, and no more than needed.
+                if (item.UsaState.Length == 0)
+                    item.UsaState = CertificateWatch.StateToShow(item.DXCallsign, item.DxccCode);
             }
 
             // New spots from the feed, or a QSO saved or deleted: keep the rows already shown and change
