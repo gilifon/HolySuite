@@ -298,7 +298,7 @@ namespace HolyLogger
         // 372 is the narrowest window that has room for one bar beside everything else; each further
         // bar wants its own width on top of that. Measured from the bars themselves rather than
         // guessed, so a change to their size or spacing carries through by itself.
-        private const double PropagationOneBarNeedsWidth = 372;
+        private const double PropagationOneBarNeedsWidth = 372 + ClusterFourMetersWidth;
 
         private void UpdatePropagationBarsVisibility()
         {

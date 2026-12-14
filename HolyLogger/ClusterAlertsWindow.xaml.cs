@@ -576,15 +576,19 @@ namespace HolyLogger
         // A tick is saved the moment it is made, like an edit in the callsign table.
         private void BuildModeBoxes()
         {
-            PNL_Modes.Columns = AlertModes.Length;
+            PNL_Modes.Columns = BoxColumns;
             BuildBoxes(PNL_Modes, AlertModes, _main == null ? null : _main.GetClusterAlertModes(), SaveModes);
         }
 
-        // The band boxes: the cluster window's own bands in its order, two rows of seven so each
-        // stands under a mode box.
+        // The band boxes stand in two rows, and both sections have the same number of columns, so each
+        // band stands under a mode box.
+        private static int BoxColumns
+            => Math.Max(AlertModes.Length, (MainWindow.ClusterBandOptions.Length + 1) / 2);
+
+        // The band boxes: the cluster window's own bands in its order.
         private void BuildBandBoxes()
         {
-            PNL_Bands.Columns = (MainWindow.ClusterBandOptions.Length + 1) / 2;
+            PNL_Bands.Columns = BoxColumns;
             BuildBoxes(PNL_Bands, MainWindow.ClusterBandOptions, _main == null ? null : _main.GetClusterAlertBands(), SaveBands);
         }
 

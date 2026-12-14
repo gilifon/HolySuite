@@ -240,9 +240,13 @@ namespace HolyLogger
         const double ClusterHeaderCanvasHeight = 92;
         const double ClusterAlertsBellGap = 11;  // gap between the "Latest" toggle and the Alerts bell below it
 
+        // What the 4 m box added to the band row (2026-12-14): one 19-pixel box and its 1 + 1 margin.
+        // Everything to the right of the row, and every width worked out from it, moved by this much.
+        const double ClusterFourMetersWidth = 21;
+
         // Where the A / K / SFI bars stand, measured from the header's left edge - which is the window's
         // corner plus its own inset. Two numbers, changed here and nowhere else.
-        const double ClusterPropagationBarsLeft = 346;   // settled by eye
+        const double ClusterPropagationBarsLeft = 346 + ClusterFourMetersWidth;   // 346 settled by eye, before 4 m joined the band row
         const double ClusterPropagationBarsTop = 26;
         const double ClusterTableTopGap = 10;
         const double ClusterShowBandsPanelWidth = 115;

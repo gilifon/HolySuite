@@ -435,8 +435,8 @@ namespace HolyLogger
             row.MouseLeave += (s, e) => EndClusterBandHoverPreview();
             clusterBandRowPanel = row;   // the watchdog polls this to detect a MISSED MouseLeave
 
-            // All bands in order from left to right: SHF, UHF, VHF, 6, 10, 12, 15, 17, 20, 30, 40, 60, 80, 160
-            string[] allBands = { "SHF", "UHF", "VHF", "6", "10", "12", "15", "17", "20", "30", "40", "60", "80", "160" };
+            // All bands in order from left to right: SHF, UHF, VHF, 4, 6, 10, 12, 15, 17, 20, 30, 40, 60, 80, 160
+            string[] allBands = { "SHF", "UHF", "VHF", "4", "6", "10", "12", "15", "17", "20", "30", "40", "60", "80", "160" };
 
             foreach (string band in allBands)
             {

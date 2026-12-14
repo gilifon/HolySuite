@@ -439,7 +439,7 @@ namespace HolyLogger
             _memoryNumbers[button] = number;
 
             // The band's own colour, same source as the Cluster's band checkboxes (MainWindow.
-            // GetBandBrush); 8m and 4m are not among the Cluster's own bands, so both are marked
+            // GetBandBrush); 8m is not among the Cluster's own bands, so it is marked
             // white instead of its shared fallback orange. No Binding and no attached property here -
             // both were tried, and neither one ever actually painted anything, for reasons that never
             // showed themselves even under an isolated reproduction of the same markup. Forcing the
@@ -470,7 +470,7 @@ namespace HolyLogger
         {
             var band = button.Tag as RadioBandPreset;
             if (band == null) return;
-            var fill = (band.Name == "8m" || band.Name == "4m")
+            var fill = band.Name == "8m"
                 ? System.Windows.Media.Brushes.White
                 : (System.Windows.Media.Brush)MainWindow.GetBandBrush(band.Name);
             var mark = button.Template == null ? null : button.Template.FindName("CornerMark", button) as System.Windows.Shapes.Path;

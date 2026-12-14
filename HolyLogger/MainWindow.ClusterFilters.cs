@@ -134,7 +134,7 @@ namespace HolyLogger
             }
         }
 
-        internal static readonly string[] ClusterBandOptions = new[] { "160", "80", "60", "40", "30", "20", "17", "15", "12", "10", "6", "VHF", "UHF", "SHF" };
+        internal static readonly string[] ClusterBandOptions = new[] { "160", "80", "60", "40", "30", "20", "17", "15", "12", "10", "6", "4", "VHF", "UHF", "SHF" };
         private static readonly string[] ClusterModeOptions = new[] { "CW", "DIGI", "SSB", "FM", "FT8", "RTTY", "AM" };
 
         private void RebuildClusterBandSelector()
@@ -286,13 +286,14 @@ namespace HolyLogger
             return enabled.Contains(normalized);
         }
 
-        // The HF/6m band edges the program already recognizes (MHz), for parking Live Scale at the band
+        // The HF/6m/4m band edges the program already recognizes (MHz), for parking Live Scale at the band
         // edge when the radio tunes just out of a band.
         private static readonly (double Lo, double Hi, string Band)[] ClusterBandLimits =
         {
             (1.8, 2.0, "160M"), (3.5, 4.0, "80M"), (5.0, 5.4, "60M"), (7.0, 7.3, "40M"),
             (10.0, 10.15, "30M"), (14.0, 14.35, "20M"), (18.0, 18.168, "17M"), (21.0, 21.45, "15M"),
-            (24.89, 24.99, "12M"), (28.0, 29.7, "10M"), (50.0, 54.0, "6M")
+            (24.89, 24.99, "12M"), (28.0, 29.7, "10M"), (50.0, 54.0, "6M"),
+            (70.0, 71.0, "4M")   // the edges HolyLogParser gives 4 m
         };
 
         // The current VFO in MHz (0 when unparseable).

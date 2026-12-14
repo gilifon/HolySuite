@@ -189,6 +189,7 @@ namespace HolyLogger
                 Child = clusterOuter
             };
 
+            MakeRoomForFourMeters();
             clusterWindow = new NoInsideAutomationWindow   // not described to accessibility programs - see that class
             {
                 Title = "Cluster",
@@ -204,7 +205,7 @@ namespace HolyLogger
                 // side, and no padding there. The left block, gear and all, is what gives way when the
                 // header runs out of room, so anything added on the RIGHT has to be added to this floor
                 // too or it is paid for by the gear.
-                MinWidth = 355 + 32 + 4,
+                MinWidth = 355 + 32 + 4 + ClusterFourMetersWidth,
                 MinHeight = 260,
                 Left = Properties.Settings.Default.ClusterWindowLeft,
                 Top = Properties.Settings.Default.ClusterWindowTop,
@@ -549,6 +550,37 @@ namespace HolyLogger
                 clusterWindow.Left = this.Left + 50;
                 clusterWindow.Top = this.Top + 50;
             }
+        }
+
+        // ONCE PER INSTALLATION: 4 m joined the band row (2026-12-14) and made it one box longer. A
+        // cluster left at its old width would pay for that with one of the A/K/SFI bars, so it is made
+        // that much wider - to the right only, and never past the edge of the desktop. An operator who
+        // had every band ticked gets 4 m ticked too; anyone who picked his bands keeps his choice.
+        private static void MakeRoomForFourMeters()
+        {
+            var s = Properties.Settings.Default;
+            if (s.ClusterFourMetersAdded) return;
+            s.ClusterFourMetersAdded = true;
+
+            if (s.ClusterWindowWidth > 0)
+            {
+                double room = SystemParameters.VirtualScreenLeft + SystemParameters.VirtualScreenWidth
+                              - (s.ClusterWindowLeft + s.ClusterWindowWidth);
+                s.ClusterWindowWidth += Math.Max(0, Math.Min(ClusterFourMetersWidth, room));
+            }
+
+            s.ClusterEnabledBands = AddFourMeters(s.ClusterEnabledBands);
+            SettingsFlush.RequestSave();
+        }
+
+        // The ticked bands with 4 m added when every other band is ticked; otherwise as they were.
+        internal static string AddFourMeters(string enabledBands)
+        {
+            var ticked = new HashSet<string>((enabledBands ?? string.Empty)
+                .Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries).Select(b => b.Trim()),
+                StringComparer.OrdinalIgnoreCase);
+            return ClusterBandOptions.All(b => b == "4" || ticked.Contains(b))
+                ? string.Join(",", ClusterBandOptions) : enabledBands;
         }
 
         private void ClusterWindow_SizeChanged(object sender, SizeChangedEventArgs e)

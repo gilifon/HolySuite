@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Text;
 
 namespace HolyLogger.Tests
@@ -156,6 +157,11 @@ namespace HolyLogger.Tests
             Check.Equal("160", ClusterBands.NormalizeClusterBandKey("160M"));
             Check.Equal("20", ClusterBands.NormalizeClusterBandKey("20"));
             Check.Equal("6", ClusterBands.NormalizeClusterBandKey("6M"));
+            Check.Equal("4", ClusterBands.NormalizeClusterBandKey("4M"));
+            Check.True(MainWindow.ClusterBandOptions.Contains("4"), "4 m is a cluster band");
+            Check.Equal("160,80,60,40,30,20,17,15,12,10,6,4,VHF,UHF,SHF",
+                MainWindow.AddFourMeters("160,80,60,40,30,20,17,15,12,10,6,VHF,UHF,SHF"), "all ticked: 4 m too");
+            Check.Equal("80,40,20", MainWindow.AddFourMeters("80,40,20"), "his own choice stays");
             Check.Equal("VHF", ClusterBands.NormalizeClusterBandKey("2M"));
             Check.Equal("VHF", ClusterBands.NormalizeClusterBandKey("vhf"));
             Check.Equal("UHF", ClusterBands.NormalizeClusterBandKey("70cm"));
