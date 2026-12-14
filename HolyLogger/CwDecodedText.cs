@@ -802,6 +802,7 @@ namespace HolyLogger
 
         void ColourAsCallsign(Run word, string call)
         {
+            word.ClearValue(TextElement.FontSizeProperty);   // the usual size until QRZ.com confirms it
             word.Foreground = CallsignInk;
             word.Background = CallsignPatch;
             word.FontWeight = FontWeights.Bold;
@@ -956,6 +957,7 @@ namespace HolyLogger
                 var handler = CallsignChosen;
                 if (handler == null) return;
 
+                QrzCallsignWindow.CloseNow();   // first: filling the DX Callsign box may take a moment
                 handler(run.Tag.ToString());
                 e.Handled = true;
             }
@@ -978,7 +980,7 @@ namespace HolyLogger
                 if (call.Length == 0) return;
 
                 e.Handled = true;
-                QrzCallsignWindow.Open(call, Window.GetWindow(_box), false, CallsignMarks.WhyOf(run));
+                QrzCallsignWindow.Open(call, Window.GetWindow(_box), false, CallsignMarks.WhyOf(run), CallsignMarks.OnScreen(_box, run));
             }
             catch (Exception swallowed) { Log.Swallow(swallowed); }
         }
@@ -1122,9 +1124,9 @@ namespace HolyLogger
         //
         // why: the reason for the callsign's colours, frames and star in the decoded text, a line each (his
         // request, 2026-12-14). Null: there is none, or QRZ.com has not confirmed it yet.
-        public static void Open(string call, Window owner, bool byHover = false, string why = null)
+        // word: where the callsign stands on the screen, in screen pixels: the card never covers it (Place).
+        public static void Open(string call, Window owner, bool byHover = false, string why = null, Rect word = default(Rect))
         {
-            if (_closeSoon != null) _closeSoon.Stop();
             if (!QrzLookup.HasLogin)
             {
                 if (!byHover) OpenWebPage(call);
@@ -1140,28 +1142,141 @@ namespace HolyLogger
                     _open.WindowStartupLocation = WindowStartupLocation.CenterOwner;
                 }
                 else _open.WindowStartupLocation = WindowStartupLocation.CenterScreen;
-                // Where he last left the card. It now opens by itself over the decoder, so he drags
-                // it clear of the text once and it stays there.
-                WindowBounds.Attach(_open, "QrzCallsignCard");
+                // Where he last left the card, unless that covers the callsign (Place).
+                _open.RestoreHome(owner);
                 _open.ShowActivated = !byHover;
                 _open._byHover = byHover;
-                _open.Closed += (s, a) => _open = null;
+                // Closing, not Closed: the mouse "leaves" the card while it goes, and a window that is being closed
+                // may not be closed again.
+                _open.Closing += (s, a) => _open = null;
+                _open._word = word;
                 _open.ShowWhy(why);
                 _open.Lookup(call);
+                _open.Place();
                 _open.Show();
             }
             else
             {
                 if (!byHover) _open._byHover = false;   // asked for by a click: it stays
                 if (byHover && string.Equals(_open._call, call, StringComparison.OrdinalIgnoreCase)) return;
+                _open._word = word;
                 _open.ShowWhy(why);
                 _open.Lookup(call);
+                _open.Place();
                 if (!byHover) _open.Activate();
             }
         }
 
+        // THE CARD NEVER COVERS THE CALLSIGN IT IS ABOUT (his request, 2026-12-14). Its home is where he last
+        // dragged it; only when the callsign lies under it there does it open just below the callsign's row, or
+        // just above it. Its home is not changed by that: the next callsign that is clear of it finds it there.
+        // (Not WindowBounds.Attach: that saves wherever the card happened to stand when it closed.)
+        const string HomeKey = "QrzCallsignCard";
+        Rect _home = Rect.Empty;    // in WPF units; empty until it is known
+        Rect _word;                 // in screen pixels; no size = not known
+        double _scaleX = 1, _scaleY = 1;
+
+        void RestoreHome(Window owner)
+        {
+            ReadScale(owner);
+            Rect saved;
+            if (WindowBounds.TryGetSaved(HomeKey, out saved))
+            {
+                _home = saved;
+                WindowStartupLocation = WindowStartupLocation.Manual;
+                Left = saved.Left;
+                Top = saved.Top;
+            }
+            Loaded += (s, a) =>
+            {
+                ReadScale(this);
+                if (_home.IsEmpty) _home = new Rect(Left, Top, ActualWidth, ActualHeight);
+                Place();
+                WindowBounds.KeepOnScreen(this);
+            };
+            SizeChanged += (s, a) => { if (IsLoaded) Place(); };    // the record came, and the card is taller
+            // Let go after a drag: this is its home from now on.
+            SourceInitialized += (s, a) =>
+            {
+                var source = PresentationSource.FromVisual(this) as System.Windows.Interop.HwndSource;
+                if (source != null) source.AddHook(OnMessage);
+            };
+        }
+
+        void ReadScale(Window window)
+        {
+            var source = window == null ? null : PresentationSource.FromVisual(window);
+            if (source == null || source.CompositionTarget == null) return;
+            _scaleX = source.CompositionTarget.TransformToDevice.M11;
+            _scaleY = source.CompositionTarget.TransformToDevice.M22;
+        }
+
+        IntPtr OnMessage(IntPtr window, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
+        {
+            const int ExitSizeMove = 0x0232;    // WM_EXITSIZEMOVE
+            if (message == ExitSizeMove)
+            {
+                _home = new Rect(Left, Top, ActualWidth, ActualHeight);
+                WindowBounds.SaveRect(HomeKey, _home);
+            }
+            return IntPtr.Zero;
+        }
+
+        void Place()
+        {
+            try
+            {
+                if (_home.IsEmpty) return;
+                double height = ActualHeight > 0 ? ActualHeight : _home.Height;
+                var card = new Rect(_home.Left, _home.Top, Width, height);
+                Point at = card.TopLeft;
+                if (_word.Width > 0)
+                {
+                    // The screen the callsign is on (he has two), never the primary one by default.
+                    var area = System.Windows.Forms.Screen.FromPoint(new System.Drawing.Point(
+                        (int)(_word.Left + _word.Width / 2), (int)(_word.Top + _word.Height / 2))).WorkingArea;
+                    at = ClearOf(card, InUnits(_word), InUnits(new Rect(area.Left, area.Top, area.Width, area.Height)));
+                }
+                if (Math.Abs(Left - at.X) > 0.5) Left = at.X;
+                if (Math.Abs(Top - at.Y) > 0.5) Top = at.Y;
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+        }
+
+        Rect InUnits(Rect pixels)
+        {
+            return new Rect(pixels.Left / _scaleX, pixels.Top / _scaleY, pixels.Width / _scaleX, pixels.Height / _scaleY);
+        }
+
+        // Where the card goes: its home if the callsign is clear of it there; else touching the callsign's row,
+        // below it or above it, whichever is nearer to home and has room; else beside the callsign. Touching, with
+        // no gap: the mouse can go from the callsign onto the card without the card closing on the way.
+        internal static Point ClearOf(Rect card, Rect word, Rect screen)
+        {
+            if (card.Right <= word.Left || card.Left >= word.Right || card.Bottom <= word.Top || card.Top >= word.Bottom)
+                return card.TopLeft;
+            double left = Math.Max(screen.Left, Math.Min(card.Left, screen.Right - card.Width));
+            double top = Math.Max(screen.Top, Math.Min(card.Top, screen.Bottom - card.Height));
+            double below = word.Bottom, above = word.Top - card.Height;
+            bool fitsBelow = below + card.Height <= screen.Bottom, fitsAbove = above >= screen.Top;
+            if (fitsBelow && (!fitsAbove || below - card.Top <= card.Top - above)) return new Point(left, below);
+            if (fitsAbove) return new Point(left, above);
+            if (word.Right + card.Width <= screen.Right) return new Point(word.Right, top);
+            if (word.Left - card.Width >= screen.Left) return new Point(word.Left - card.Width, top);
+            return card.TopLeft;
+        }
+
+        // HE TOOK THE CALLSIGN with a double-click: the card has done its work and goes at once (his request,
+        // 2026-12-14), however it was opened. It does not come back while the mouse stays on that callsign -
+        // CwCallsignHover opens it once per visit.
+        public static void CloseNow()
+        {
+            if (_open != null) _open.Close();
+        }
+
         // THE MOUSE LEFT THE CALLSIGN: a card the mouse opened goes away again (his request,
-        // 2026-12-11). A card opened by a right-click stays until he closes it.
+        // 2026-12-11), AT ONCE: it waited 0.1 second, and he had that taken out (2026-12-14). A card opened by a
+        // right-click stays until he closes it.
         //
         // Not while the mouse is on the card itself. The card may lie over the callsign it was opened
         // from; the mouse is then "off the text" the moment the card appears, and closing it would
@@ -1169,24 +1284,8 @@ namespace HolyLogger
         public static void CloseIfOpenedByMouse()
         {
             QrzCallsignWindow card = _open;
-            if (card == null || !card._byHover) return;
-            if (_closeSoon == null)
-            {
-                _closeSoon = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
-                _closeSoon.Tick += (s, a) =>
-                {
-                    _closeSoon.Stop();
-                    QrzCallsignWindow now = _open;
-                    if (now != null && now._byHover && !now.MouseIsOnCard()) now.Close();
-                };
-            }
-            _closeSoon.Stop();
-            _closeSoon.Start();
+            if (card != null && card._byHover && !card.MouseIsOnCard()) card.Close();
         }
-
-        // 0.1 second passes between the mouse leaving and the card closing; coming back onto a
-        // callsign (or a click on one) within that time keeps the card.
-        static System.Windows.Threading.DispatcherTimer _closeSoon;
 
         [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
         struct ScreenPoint { public int X, Y; }
@@ -1517,7 +1616,7 @@ namespace HolyLogger
                 if (call == _over) return;
 
                 _over = call;
-                if (call != null) QrzCallsignWindow.Open(call, Window.GetWindow(_box), true, CallsignMarks.WhyOf(run));
+                if (call != null) QrzCallsignWindow.Open(call, Window.GetWindow(_box), true, CallsignMarks.WhyOf(run), CallsignMarks.OnScreen(_box, run));
                 else QrzCallsignWindow.CloseIfOpenedByMouse();
             }
             catch (Exception swallowed) { Log.Swallow(swallowed); }
@@ -1637,11 +1736,17 @@ namespace HolyLogger
             _dirty = true;
         }
 
+        // A CONFIRMED CALLSIGN IS A LITTLE BIGGER than the text's 18 (his request, 2026-12-14): its colour alone did
+        // not stand out enough. It must still fit the row, CwStripes.LineHeight. In the decoded text only: every
+        // callsign in the cluster is one, so there it would mark nothing.
+        const double ConfirmedSize = 21;
+
         static void Paint(Mark mark)
         {
             for (int i = 0; i < mark.Runs.Length; i++)
             {
                 Run r = mark.Runs[i];
+                r.FontSize = ConfirmedSize;
                 if (mark.Look.Patch == null) r.ClearValue(TextElement.BackgroundProperty);
                 else r.Background = mark.Look.Patch;
                 r.Foreground = !mark.Doubted[i] ? mark.Look.Ink : mark.Look.Patch == null ? DoubtInk : DoubtOnPatch;
@@ -1662,6 +1767,43 @@ namespace HolyLogger
             var mark = run.GetValue(MarkProperty) as Mark;
             return mark != null && run.Tag.ToString() == mark.Call && ReferenceEquals(run.Background, mark.Look.Patch)
                    ? mark.Look : null;
+        }
+
+        /// <summary>Where the callsign this word is part of stands on the screen, in screen pixels and a whole
+        /// row high; no size when it cannot be told.</summary>
+        internal static Rect OnScreen(RichTextBox box, Run run)
+        {
+            try
+            {
+                Rect word = PlaceOf(run);
+                if (word.IsEmpty) return default(Rect);
+                // Plain prints a word as one Run, Hybrid each letter as its own.
+                string call = run.Tag == null ? null : run.Tag.ToString();
+                for (int way = 0; way < 2 && call != null; way++)
+                    for (Run r = (way == 0 ? run.PreviousInline : run.NextInline) as Run;
+                         r != null && r.Tag != null && r.Tag.ToString() == call;
+                         r = (way == 0 ? r.PreviousInline : r.NextInline) as Run)
+                    {
+                        Rect more = PlaceOf(r);
+                        if (more.IsEmpty) continue;
+                        if (Math.Abs(more.Top - word.Top) > 4) break;       // the rest of it is on another row
+                        word.Union(more);
+                    }
+                double middle = word.Top + word.Height / 2;
+                return new Rect(box.PointToScreen(new Point(word.Left, middle - CwStripes.LineHeight / 2)),
+                                box.PointToScreen(new Point(word.Right, middle + CwStripes.LineHeight / 2)));
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); return default(Rect); }
+        }
+
+        static Rect PlaceOf(Run run)
+        {
+            if (run == null || run.Text.Length == 0) return Rect.Empty;
+            Rect a = run.ContentStart.GetCharacterRect(LogicalDirection.Forward);
+            Rect b = run.ContentEnd.GetCharacterRect(LogicalDirection.Backward);
+            if (a.IsEmpty || b.IsEmpty) return Rect.Empty;
+            a.Union(b);
+            return a;
         }
 
         /// <summary>The reason for the look, for the card; null when there is none.</summary>

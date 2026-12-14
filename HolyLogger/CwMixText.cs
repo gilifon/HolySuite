@@ -616,6 +616,7 @@ namespace HolyLogger
                         r.FontWeight = fresh[j].Run.FontWeight;
                         r.ClearValue(TextElement.ForegroundProperty);
                         r.ClearValue(TextElement.BackgroundProperty);
+                        r.ClearValue(TextElement.FontSizeProperty);
                         r.ClearValue(FrameworkContentElement.CursorProperty);
                         r.ClearValue(FrameworkContentElement.ToolTipProperty);
                         r.Tag = null;
@@ -949,6 +950,7 @@ namespace HolyLogger
                 Entry e = _entries[k];
                 Run r = e.Run;
                 runs.Add(r);
+                r.ClearValue(TextElement.FontSizeProperty);   // bigger only once QRZ.com confirms it (CallsignMarks)
                 if (own)
                 {
                     r.Background = CwDecodedText.OwnCallPatch;
@@ -1047,6 +1049,7 @@ namespace HolyLogger
                 if (run == null || run.Tag == null) return;
                 var handler = CallsignChosen;
                 if (handler == null) return;
+                QrzCallsignWindow.CloseNow();   // first: filling the DX Callsign box may take a moment
                 handler(run.Tag.ToString());
                 e.Handled = true;
             }
@@ -1062,7 +1065,7 @@ namespace HolyLogger
                 string call = run.Tag.ToString().Trim().ToUpperInvariant();
                 if (call.Length == 0) return;
                 e.Handled = true;
-                QrzCallsignWindow.Open(call, Window.GetWindow(_box), false, CallsignMarks.WhyOf(run));
+                QrzCallsignWindow.Open(call, Window.GetWindow(_box), false, CallsignMarks.WhyOf(run), CallsignMarks.OnScreen(_box, run));
             }
             catch (Exception swallowed) { Log.Swallow(swallowed); }
         }
