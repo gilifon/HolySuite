@@ -1142,7 +1142,7 @@ namespace HolyLogger
                     _open.WindowStartupLocation = WindowStartupLocation.CenterOwner;
                 }
                 else _open.WindowStartupLocation = WindowStartupLocation.CenterScreen;
-                // Where he last left the card, unless that covers the callsign (Place).
+                // Where he last left the card, until Place puts it next to the callsign.
                 _open.RestoreHome(owner);
                 _open.ShowActivated = !byHover;
                 _open._byHover = byHover;
@@ -1167,9 +1167,9 @@ namespace HolyLogger
             }
         }
 
-        // THE CARD NEVER COVERS THE CALLSIGN IT IS ABOUT (his request, 2026-12-14). Its home is where he last
-        // dragged it; only when the callsign lies under it there does it open just below the callsign's row, or
-        // just above it. Its home is not changed by that: the next callsign that is clear of it finds it there.
+        // THE CARD OPENS NEXT TO THE CALLSIGN IT IS ABOUT, never over it (NextTo; his request, 2026-12-14). It first
+        // opened where he had last dragged it, and that was sometimes far away. That place (its home) is used now
+        // only when it is not known where the callsign stands.
         // (Not WindowBounds.Attach: that saves wherever the card happened to stand when it closed.)
         const string HomeKey = "QrzCallsignCard";
         Rect _home = Rect.Empty;    // in WPF units; empty until it is known
@@ -1195,7 +1195,7 @@ namespace HolyLogger
                 WindowBounds.KeepOnScreen(this);
             };
             SizeChanged += (s, a) => { if (IsLoaded) Place(); };    // the record came, and the card is taller
-            // Let go after a drag: this is its home from now on.
+            // Let go after a drag: this is its home from now on, and it stays there until the next callsign.
             SourceInitialized += (s, a) =>
             {
                 var source = PresentationSource.FromVisual(this) as System.Windows.Interop.HwndSource;
@@ -1217,6 +1217,7 @@ namespace HolyLogger
             if (message == ExitSizeMove)
             {
                 _home = new Rect(Left, Top, ActualWidth, ActualHeight);
+                _word = default(Rect);
                 WindowBounds.SaveRect(HomeKey, _home);
             }
             return IntPtr.Zero;
@@ -1235,7 +1236,7 @@ namespace HolyLogger
                     // The screen the callsign is on (he has two), never the primary one by default.
                     var area = System.Windows.Forms.Screen.FromPoint(new System.Drawing.Point(
                         (int)(_word.Left + _word.Width / 2), (int)(_word.Top + _word.Height / 2))).WorkingArea;
-                    at = ClearOf(card, InUnits(_word), InUnits(new Rect(area.Left, area.Top, area.Width, area.Height)));
+                    at = NextTo(card.Size, InUnits(_word), InUnits(new Rect(area.Left, area.Top, area.Width, area.Height)));
                 }
                 if (Math.Abs(Left - at.X) > 0.5) Left = at.X;
                 if (Math.Abs(Top - at.Y) > 0.5) Top = at.Y;
@@ -1248,22 +1249,22 @@ namespace HolyLogger
             return new Rect(pixels.Left / _scaleX, pixels.Top / _scaleY, pixels.Width / _scaleX, pixels.Height / _scaleY);
         }
 
-        // Where the card goes: its home if the callsign is clear of it there; else touching the callsign's row,
-        // below it or above it, whichever is nearer to home and has room; else beside the callsign. Touching, with
-        // no gap: the mouse can go from the callsign onto the card without the card closing on the way.
-        internal static Point ClearOf(Rect card, Rect word, Rect screen)
+        // The free space between the callsign and the card, in WPF units (about 4 mm).
+        const double Gap = 15;
+
+        // Where the card goes: slightly to the right of the callsign and slightly below it, always next to it
+        // (his request, 2026-12-14). No room on the right: it moves left, still below. No room below: above it.
+        // Neither: beside it. It never covers the callsign.
+        internal static Point NextTo(Size card, Rect word, Rect screen)
         {
-            if (card.Right <= word.Left || card.Left >= word.Right || card.Bottom <= word.Top || card.Top >= word.Bottom)
-                return card.TopLeft;
-            double left = Math.Max(screen.Left, Math.Min(card.Left, screen.Right - card.Width));
-            double top = Math.Max(screen.Top, Math.Min(card.Top, screen.Bottom - card.Height));
-            double below = word.Bottom, above = word.Top - card.Height;
-            bool fitsBelow = below + card.Height <= screen.Bottom, fitsAbove = above >= screen.Top;
-            if (fitsBelow && (!fitsAbove || below - card.Top <= card.Top - above)) return new Point(left, below);
-            if (fitsAbove) return new Point(left, above);
-            if (word.Right + card.Width <= screen.Right) return new Point(word.Right, top);
-            if (word.Left - card.Width >= screen.Left) return new Point(word.Left - card.Width, top);
-            return card.TopLeft;
+            double left = Math.Max(screen.Left, Math.Min(word.Right + Gap, screen.Right - card.Width));
+            double below = word.Bottom + Gap, above = word.Top - Gap - card.Height;
+            if (below + card.Height <= screen.Bottom) return new Point(left, below);
+            if (above >= screen.Top) return new Point(left, above);
+
+            double top = Math.Max(screen.Top, screen.Bottom - card.Height);
+            bool fitsRight = word.Right + Gap + card.Width <= screen.Right;
+            return new Point(fitsRight ? word.Right + Gap : Math.Max(screen.Left, word.Left - Gap - card.Width), top);
         }
 
         // HE TOOK THE CALLSIGN with a double-click: the card has done its work and goes at once (his request,

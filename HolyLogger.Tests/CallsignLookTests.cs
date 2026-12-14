@@ -81,19 +81,19 @@ namespace HolyLogger.Tests
             Check.True(CallsignLook.FrameOf(false, false) == null, "no frame");
         }
 
-        // The card that opens on a callsign must not cover it, on either screen (one above the other's zero here).
-        [Test] public static void The_card_never_covers_the_callsign()
+        // The card that opens on a callsign stands slightly right of it and below, on either screen (one above the
+        // other's zero here), and never covers it.
+        [Test] public static void The_card_opens_next_to_the_callsign()
         {
             var screen = new System.Windows.Rect(1920, -300, 1280, 1000);
             Func<double, double, System.Windows.Rect> word = (x, y) => new System.Windows.Rect(x, y, 80, 24);
-            var home = new System.Windows.Rect(2700, -40, 460, 440);
-            Check.Equal(home.TopLeft, QrzCallsignWindow.ClearOf(home, word(2000, 0), screen), "clear of it: it stays at home");
-            Check.Equal(new System.Windows.Point(2700, 24), QrzCallsignWindow.ClearOf(home, word(2750, 0), screen), "just below the row");
-            Check.Equal(new System.Windows.Point(2700, -60), QrzCallsignWindow.ClearOf(home, word(2750, 380), screen), "just above the row");
-            var low = new System.Windows.Rect(2700, 250, 460, 440);
-            Check.Equal(new System.Windows.Point(2700, -170), QrzCallsignWindow.ClearOf(low, word(2750, 270), screen), "no room below");
-            var tall = new System.Windows.Rect(2700, -300, 460, 900);
-            Check.Equal(new System.Windows.Point(2290, -300), QrzCallsignWindow.ClearOf(tall, word(2750, 200), screen), "beside it");
+            var card = new System.Windows.Size(460, 440);
+            Check.Equal(new System.Windows.Point(2095, 39), QrzCallsignWindow.NextTo(card, word(2000, 0), screen), "right of it and below");
+            Check.Equal(new System.Windows.Point(2740, 39), QrzCallsignWindow.NextTo(card, word(3000, 0), screen), "no room on the right: still below");
+            Check.Equal(new System.Windows.Point(2095, -55), QrzCallsignWindow.NextTo(card, word(2000, 400), screen), "no room below: above");
+            var tall = new System.Windows.Size(460, 900);
+            Check.Equal(new System.Windows.Point(2095, -200), QrzCallsignWindow.NextTo(tall, word(2000, 200), screen), "neither: on its right");
+            Check.Equal(new System.Windows.Point(2525, -200), QrzCallsignWindow.NextTo(tall, word(3000, 200), screen), "neither: on its left");
         }
 
         // It is the entity that is not confirmed, not the station: the words must say so.
