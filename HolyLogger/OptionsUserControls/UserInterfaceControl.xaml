@@ -120,10 +120,11 @@
         <!-- NO FIXED HEIGHT: it hugs what it holds. The 178 was sized when this box also carried
              "Plot spots on map", which moved to the Cluster window's gear and left the empty band
              under the last radio button behind it. -->
-        <!-- Height 184 is not what this box needs (about 150) but what lines its bottom up with the box to its
-             left, which ends at 434. The three rows of boxes across the two columns are set as pairs:
-             same top, same height, and the height is the taller of the two so neither is cut off. -->
-        <GroupBox Header="Map" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="370,250,0,0" Width="300" Height="184" FontSize="16">
+        <!-- Map and Cluster are each as tall as what they hold (his call 2026-12-15: the old fixed
+             heights 184 and 177, set to line up with the boxes on the left, left big empty space). -->
+        <!-- Cluster's top lines up with "When 'Enter' is pressed" (top 396, his call); Map sits 10 above
+             it. Map measured 151 tall, so it starts at 396 - 10 - 151 = 235. -->
+        <GroupBox Header="Map" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="370,235,0,0" Width="300" FontSize="16">
             <StackPanel Margin="10">
                 <!-- "Show the MAP" was here until 2026-12-14: View > Map is the one place for it now,
                      and it is remembered (his ruling - too many places to set the same thing). -->
@@ -139,7 +140,7 @@
              the cluster looks/behaves is in the Cluster window's gear (Cluster Settings). -->
         <!-- No fixed height: narrowed from 330 to 300 to match the boxes above, the note below the two
              ticks wraps onto another line, and a pinned 146 would have cut it off. -->
-        <GroupBox Header="Cluster" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="370,444,0,0" Width="300" Height="177" FontSize="16">
+        <GroupBox Header="Cluster" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="370,396,0,0" Width="300" FontSize="16">
             <StackPanel Margin="10">
                 <CheckBox x:Name="CBX_ClusterActive" Content="Active" FontSize="16" Margin="0,2" Checked="ClusterActive_Changed" Unchecked="ClusterActive_Changed"/>
                 <CheckBox x:Name="CBX_ClusterVisible" Content="Visible" FontSize="16" Margin="0,2" Checked="ClusterVisible_Changed" Unchecked="ClusterVisible_Changed"/>
