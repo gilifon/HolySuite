@@ -298,6 +298,8 @@ namespace DXCCManager
             }
             string russian = RussianPrefixFor(callsign, whenUtc);
             if (russian != null) callsign = russian;
+            string kg4 = Kg4PrefixFor(callsign, whenUtc);
+            if (kg4 != null) callsign = kg4;
 
             DXCC fromCty = cty.GetDXCC(callsign);
             if (fromCty != null) fromCty.ResolvedBy = "cty.dat";
@@ -404,6 +406,25 @@ namespace DXCCManager
                 return WithEntityNumber(fromCty);   // cty.dat's country, Club Log's number for it
 
             return Combine(cl, fromCty);
+        }
+
+        // OUR OWN RULES COME FIRST (his rule, 2026-12-15): a callsign one of our rules is about is answered
+        // by the rule, whatever the two lists say; the lists answer only the callsigns no rule is about.
+        // The KG4 rule (2026-12-11, see EntityResolver.IsKg4ButNotGuantanamo) lived inside the cty.dat
+        // lookup alone, so Club Log - which still gives every KG4 to Guantanamo Bay - overruled it, and the
+        // Log Fixer offered Guantanamo Bay for KG4NEP, KG4NXT, KG4TTQ and KG4OJT (his screenshot). Like the
+        // Russian rules, it now answers with an ordinary prefix both lists know: K4, the 4th district.
+        // A callsign either list names by itself is still left to that list.
+        private string Kg4PrefixFor(string callsign, DateTime whenUtc)
+        {
+            string call = (callsign ?? string.Empty).Trim().ToUpperInvariant();
+            string core = EntityResolver.OperatingPart(call);
+            if (core == null || !core.StartsWith("KG4", StringComparison.Ordinal)
+                || !EntityResolver.IsKg4ButNotGuantanamo("KG4", core)) return null;
+            foreach (string listed in new[] { call, core })
+                if (cty.ListsCallsign(listed) || (clubLog != null && clubLog.ListsCallsign(listed, whenUtc)))
+                    return null;
+            return "K4";
         }
 
         // UA0JL/6 AS cty.dat LISTS IT. cty.dat names some fifteen hundred Russian calls with their district
