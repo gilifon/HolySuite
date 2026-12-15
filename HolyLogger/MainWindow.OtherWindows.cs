@@ -964,8 +964,12 @@ namespace HolyLogger
                 s.ShowRadioControlPanel = true;
                 s.RadioPanelMinimized = false;
 
+                // The map shows too, pinned on the main window, so a new user sees it for sure
+                // (View > Map is ticked). His call, 2026-12-15.
+                s.ShowMapWindow = true;
+                s.MapWindowPinned = true;
+
                 // Everything else that would open by itself at the start stays shut until he asks for it.
-                s.ShowMapWindow = false;
                 s.MatrixWindowIsOpen = false;
                 s.SignBoardWindowIsOpen = false;
                 s.TimerWindowIsOpen = false;
