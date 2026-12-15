@@ -37,6 +37,79 @@ using System.Data.SQLite;
 
 namespace HolyLogger
 {
+    // IS SYNC WORKING RIGHT NOW (his wish, 2026-12-14: "like dropbox is doing"). His other computer took
+    // many minutes to get a big log, and all that time the cloud had its green tick. SyncDiary says here
+    // when it starts and ends sending or reading; the cloud turns meanwhile, and the tick means done.
+    internal static class SyncWork
+    {
+        private static readonly object Lock = new object();
+        private static int _sending, _receiving;
+        private static DateTime _since, _ended;
+        private static bool _moved;
+
+        // The line was cut in the middle of another computer's changes: the rest comes next minute, so
+        // it is not "done" in between.
+        public static volatile bool MoreToCome;
+
+        public static event Action Begun;
+
+        public static IDisposable Begin(bool receiving)
+        {
+            lock (Lock)
+            {
+                // one step straight after another is one piece of work
+                if (_sending + _receiving == 0 && DateTime.UtcNow - _ended > TimeSpan.FromSeconds(1.5))
+                { _since = DateTime.UtcNow; _moved = false; }
+                if (receiving) { _receiving++; MoreToCome = false; } else _sending++;
+            }
+            try { Begun?.Invoke(); } catch (Exception swallowed) { Log.Swallow(swallowed); }
+            return new Part { Receiving = receiving };
+        }
+
+        private sealed class Part : IDisposable
+        {
+            public bool Receiving;
+            private bool _done;
+            public void Dispose()
+            {
+                lock (Lock)
+                {
+                    if (_done) return;
+                    _done = true;
+                    if (Receiving) _receiving--; else _sending--;
+                    _ended = DateTime.UtcNow;
+                }
+            }
+        }
+
+        // Something really arrived from Google Drive: it is working again, whatever failed before.
+        public static void DataMoved() { _moved = true; }
+
+        // How long the work has gone on, TimeSpan.Zero when there is none.
+        public static TimeSpan Running(out bool receiving, out bool moved)
+        {
+            lock (Lock)
+            {
+                receiving = _receiving > 0 || MoreToCome;
+                moved = _moved;
+                bool on = _sending + _receiving > 0 || DateTime.UtcNow - _ended < TimeSpan.FromSeconds(1.5);
+                return on ? DateTime.UtcNow - _since : TimeSpan.Zero;
+            }
+        }
+
+        internal enum Look { NotSynced, Problem, Working, Done }
+
+        // The look at Google Drive every minute, with nothing new, takes a second or two and is not shown:
+        // the cloud would twitch all day.
+        internal static Look Decide(bool signedIn, bool problem, bool everReached, TimeSpan running, bool moved, bool moreToCome)
+        {
+            if (!signedIn) return Look.NotSynced;
+            bool working = running > TimeSpan.FromSeconds(3) || moreToCome;
+            if (problem) return working && moved ? Look.Working : Look.Problem;
+            return working || !everReached ? Look.Working : Look.Done;
+        }
+    }
+
     // Google Drive Sync: the cloud icon and the offers to save the log there.
     public partial class MainWindow
     {
@@ -57,6 +130,8 @@ namespace HolyLogger
         // signed in, but the last try to reach Google Drive failed - changes are kept here and go up when
         // it answers again. Green + tick: signed in and Google Drive answered last time (or nothing has
         // been tried yet since the start, which is ten seconds at most).
+        // Since 2026-12-14 the tick is only for "all done": while changes come or go, and until the first
+        // answer after the start, the cloud is blue and its arrows turn.
         private void RefreshSyncCloud()
         {
             try
@@ -64,15 +139,27 @@ namespace HolyLogger
                 const string Tick = "M10,14.5 L13.5,17.6 L19.5,11";
                 const string Cross = "M11.5,11.5 L17.5,17.5 M17.5,11.5 L11.5,17.5";
                 const string Bang = "M14.5,10 L14.5,14.8 M14.5,17.6 L14.5,17.8";
+                const string Arrows = "M10.74,11.63 A4,4 0 0 1 18.26,11.63 M18.8,8.9 L18.26,11.7 L15.5,11.2 "
+                                    + "M18.26,14.37 A4,4 0 0 1 10.74,14.37 M10.2,17.1 L10.74,14.3 L13.5,14.8";
                 string colour, mark, tip;
-                if (!GoogleDrive.Registered || !GoogleDrive.SignedIn)
+                TimeSpan running = SyncWork.Running(out bool receiving, out bool moved);
+                SyncWork.Look look = SyncWork.Decide(GoogleDrive.Registered && GoogleDrive.SignedIn, SyncDiary.LastProblem != null,
+                                                     SyncDiary.LastContactUtc.HasValue, running, moved, SyncWork.MoreToCome);
+                if (look == SyncWork.Look.NotSynced)
                 {
                     colour = "#C62828"; mark = Cross;
                     tip = GoogleDrive.Registered
                         ? "Database not synced.\nThe log is only on this computer. Click to sign in with Google."
                         : "Google Drive Sync is not available in this copy of HolyLogger.";
                 }
-                else if (SyncDiary.LastProblem != null)
+                else if (look == SyncWork.Look.Working)
+                {
+                    colour = "#1565C0"; mark = Arrows;
+                    tip = !SyncDiary.LastContactUtc.HasValue && running <= TimeSpan.FromSeconds(3) ? "Checking Google Drive..."
+                        : receiving ? "Syncing: getting the changes of your other computers.\nPlease leave HolyLogger open."
+                        : "Syncing: sending this computer's changes to Google Drive.";
+                }
+                else if (look == SyncWork.Look.Problem)
                 {
                     colour = "#EF6C00"; mark = Bang;
                     tip = "Database synced, but Google Drive cannot be reached now.\n"
@@ -82,14 +169,50 @@ namespace HolyLogger
                 {
                     colour = "#2E7D32"; mark = Tick;
                     DateTime? c = SyncDiary.LastContactUtc;
-                    tip = "Database synced with Google Drive (" + GoogleDrive.Email + ").\n"
-                        + (c.HasValue ? "Last contact: " + c.Value.ToLocalTime().ToString("HH:mm") + "." : "Checking Google Drive...");
+                    tip = "All done: database synced with Google Drive (" + GoogleDrive.Email + ").\n"
+                        + "Last contact: " + c.Value.ToLocalTime().ToString("HH:mm") + ".";
                 }
                 SyncCloudShape.Fill = (System.Windows.Media.Brush)new System.Windows.Media.BrushConverter().ConvertFromString(colour);
                 SyncCloudMark.Data = System.Windows.Media.Geometry.Parse(mark);
-                SyncCloud.ToolTip = new TextBlock { Text = tip, FontSize = 16 };
+                SyncCloudMark.StrokeThickness = mark == Arrows ? 1.7 : 2.2;   // thinner, so the arrows stay two arrows
+                if ((SyncCloud.ToolTip as TextBlock)?.Text != tip) SyncCloud.ToolTip = new TextBlock { Text = tip, FontSize = 16 };
+                TurnSyncCloud(look == SyncWork.Look.Working);
             }
             catch (Exception swallowed) { Log.Swallow(swallowed); }
+        }
+
+        private bool _syncCloudTurning;
+
+        private void TurnSyncCloud(bool turn)
+        {
+            if (turn == _syncCloudTurning) return;
+            _syncCloudTurning = turn;
+            System.Windows.Media.Animation.DoubleAnimation spin = null;
+            if (turn)
+            {
+                spin = new System.Windows.Media.Animation.DoubleAnimation(0, 360, new Duration(TimeSpan.FromSeconds(1.6)))
+                       { RepeatBehavior = System.Windows.Media.Animation.RepeatBehavior.Forever };
+                // 15 pictures a second are enough for so small a sign, and cost the window less than 60
+                System.Windows.Media.Animation.Timeline.SetDesiredFrameRate(spin, 15);
+            }
+            SyncCloudTurn.BeginAnimation(System.Windows.Media.RotateTransform.AngleProperty, spin);   // null = stop, upright
+        }
+
+        // Looks at the sync work every second while there is any, then stops by itself.
+        private DispatcherTimer _syncWorkTimer;
+
+        private void WatchSyncWork()
+        {
+            if (_syncWorkTimer == null)
+            {
+                _syncWorkTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+                _syncWorkTimer.Tick += (s, e) =>
+                {
+                    if (SyncWork.Running(out _, out _) == TimeSpan.Zero) _syncWorkTimer.Stop();
+                    RefreshSyncCloud();
+                };
+            }
+            if (!_syncWorkTimer.IsEnabled) _syncWorkTimer.Start();
         }
 
         // The one place both the File menu item and the Log Manager's sync button come to, so the two

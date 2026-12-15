@@ -901,6 +901,7 @@ namespace HolyLogger
                 catch (Exception ex) { Log.Warn("Google Drive: the log in Drive was not offered - " + ex.Message); }
             }));
             SyncDiary.StatusChanged += () => Dispatcher.BeginInvoke(new Action(RefreshSyncCloud));
+            SyncWork.Begun += () => Dispatcher.BeginInvoke(new Action(WatchSyncWork));
             SyncDiary.Start();
             RefreshSyncCloud();
 

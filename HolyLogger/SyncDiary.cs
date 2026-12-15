@@ -52,12 +52,21 @@ namespace HolyLogger
         private static int _ticks;
         private static int _pulling;
 
+        // CLOSING DOES NOT WAIT FOR THE SYNC WORK (2026-12-14): his close took 82 s - another computer's
+        // 11,000 QSOs were being read, and every 2,000 of them held the locks the close needs. Now Stop
+        // raises this first, and whatever holds a lock lets go at its next line. Nothing half-made is
+        // kept (the database undoes the batch), and the next start goes on.
+        private static volatile bool _stopping;
+        internal static bool Stopping() { return _stopping; }
+        private static void LeaveIfStopping() { if (_stopping) throw new OperationCanceledException("HolyLogger is closing; it goes on at the next start"); }
+
         // Every minute (the first time soon after start) this computer's changes go up and the other
         // computers' changes come down (step 4, Pull) - every five minutes until 2026-11-17, when he asked
         // why so slow: a read with nothing new is one folder listing, on this timer's thread, never the
         // window's. Whether a whole copy is due is still looked at every five minutes.
         public static void Start()
         {
+            _stopping = false;
             _timer = new Timer(_ =>
             {
                 // each named for the freeze lines while it runs (FreezeWatch in Log.cs)
@@ -90,6 +99,7 @@ namespace HolyLogger
 
         public static void Stop()
         {
+            _stopping = true;
             try { _timer?.Dispose(); } catch (Exception swallowed) { Log.Swallow(swallowed); }
             _timer = null;
             // Windows is shutting down: a program started now would be killed. Ten seconds at most, here.
@@ -175,12 +185,13 @@ namespace HolyLogger
             if (Interlocked.Exchange(ref _sending, 1) == 1) return;
             try
             {
+                using (SyncWork.Begin(false))
                 // Not ours = the hidden copy of the last close is still sending: the next minute will do.
                 OneSender(TimeSpan.Zero, () =>
                 {
                     if (!uploadLimit.HasValue)
                     {
-                        try { lock (Gate) MakeDiaryShortIfDue(); }
+                        try { lock (Gate) { LeaveIfStopping(); MakeDiaryShortIfDue(); } }
                         catch (Exception ex) { Log.Warn("Sync diary: could not be made short - " + ex.Message); }
                     }
                     SendDiary(DiaryPath(), ComputerId(), DiaryGen(), uploadLimit);
@@ -407,8 +418,11 @@ namespace HolyLogger
             if (Interlocked.Exchange(ref _pulling, 1) == 1) return;
             try
             {
-                if (Pull()) ReportContact(null);
+                using (SyncWork.Begin(true))
+                    if (Pull()) ReportContact(null);
             }
+            // the window is going: nothing to show it
+            catch (Exception ex) when (_stopping) { Log.Warn("Google Drive: reading the other computers stopped - " + ex.Message); }
             catch (Exception ex)
             {
                 Log.Warn("Google Drive: other computers' changes were not read - " + ex.Message);
@@ -441,7 +455,7 @@ namespace HolyLogger
         public static void DumpIfDueSafe()
         {
             if (Interlocked.Exchange(ref _dumping, 1) == 1) return;
-            try { DumpIfDue(); }
+            try { using (SyncWork.Begin(false)) DumpIfDue(); }
             catch (Exception ex) { Log.Warn("Google Drive: this computer's logs were not sent - " + ex.Message); }
             finally { Interlocked.Exchange(ref _dumping, 0); }
         }
@@ -492,6 +506,7 @@ namespace HolyLogger
                 Thread.CurrentThread.Priority = ThreadPriority.BelowNormal;   // the operator is working
                 lock (Gate)   // no diary line between: every change after this is newer than these lines
                 {
+                    LeaveIfStopping();
                     Flush();
                     using (var fs = File.Create(gz))
                     using (var z = new GZipStream(fs, CompressionLevel.Optimal))
@@ -503,6 +518,7 @@ namespace HolyLogger
                             long after = 0;
                             while (true)
                             {
+                                LeaveIfStopping();
                                 List<DataAccess.SyncNote> notes = dal.AllRowsAsNotes(table, after, 2000);
                                 if (notes.Count == 0) break;
                                 after = notes[notes.Count - 1].RowId;
@@ -567,8 +583,41 @@ namespace HolyLogger
             return line;
         }
 
+        // THE OPEN LOG ON THE SCREEN FOLLOWS WHAT CAME (2026-12-14). It was asked for only after EVERYTHING
+        // had been read: for many minutes of a first sync the Log Manager had the right number and the main
+        // window the old one - and when the line was cut on the way it was never asked for, as the next
+        // minute found nothing new. Now: while it comes, once every half minute, and at the end however it ends.
+        private static bool _openLogChanged;
+        private static DateTime _openLogShownUtc;
+
+        private static void OpenLogChanged()
+        {
+            _openLogChanged = true;
+            if (DateTime.UtcNow - _openLogShownUtc >= TimeSpan.FromSeconds(30)) ShowOpenLog();
+        }
+
+        private static void ShowOpenLog()
+        {
+            if (!_openLogChanged || _stopping) return;
+            _openLogChanged = false;
+            _openLogShownUtc = DateTime.UtcNow;
+            var app = System.Windows.Application.Current;
+            app?.Dispatcher.BeginInvoke(new Action(() =>
+            {
+                try { (app.MainWindow as MainWindow)?.ReloadActiveLogQsos(); }
+                catch (Exception swallowed) { Log.Swallow(swallowed); }
+            }));
+        }
+
         // true = Google Drive was reached and read
         private static bool Pull()
+        {
+            _openLogShownUtc = DateTime.UtcNow;   // the first half minute: the end of a short read does it
+            try { return PullNow(); }
+            finally { ShowOpenLog(); }
+        }
+
+        private static bool PullNow()
         {
             if (!GoogleDrive.Registered || !GoogleDrive.SignedIn) return false;
             var dal = DataAccess.GetInstance();
@@ -576,7 +625,6 @@ namespace HolyLogger
             // this computer's own rows must have their times before anything is joined with them
             if (dal.GetDbState("sync_times_set") != "1") return false;
             string mine = ComputerId() + ".diary";
-            bool touched = false;
 
             List<GoogleDrive.DriveFile> files = GoogleDrive.ListFolder(TimeSpan.FromSeconds(60));
             if (dal.CountAllQsos() == 0 && NewestOtherSnapshot(files) != null)
@@ -590,32 +638,24 @@ namespace HolyLogger
             {
                 if (!file.Name.EndsWith(".dump", StringComparison.OrdinalIgnoreCase) || file.Name == ComputerId() + ".dump") continue;
                 if (dal.GetDbState("sync_dump_read_" + file.Name) == "done") continue;
-                if (ReadDump(dal, file, mine)) touched = true;
+                ReadDump(dal, file, mine);
             }
 
             // each other computer's diary - whole, or in pieces (DiaryPieces) - read on from where this one stopped
             string part = Path.Combine(Folder, "read.diary.part");
             foreach (DiaryPieces.Source src in DiaryPieces.Sources(files, ComputerId()))
-                if (ReadSource(dal, GoogleDrive.Drive, src, mine, part,
+                ReadSource(dal, GoogleDrive.Drive, src, mine, part,
                         (batch, who, theyWin) =>
                         {
                             lock (Gate)
                             {
+                                LeaveIfStopping();
                                 Flush();   // this computer's own latest changes first, so their times are known
-                                return dal.ApplySyncLines(batch, who, theyWin);
+                                DataAccess.SyncApplyResult r = dal.ApplySyncLines(batch, who, theyWin, Stopping);
+                                if (r.ActiveLogTouched) OpenLogChanged();
+                                return r;
                             }
-                        }))
-                    touched = true;
-
-            if (touched)
-            {
-                var app = System.Windows.Application.Current;
-                app?.Dispatcher.BeginInvoke(new Action(() =>
-                {
-                    try { (app.MainWindow as MainWindow)?.ReloadActiveLogQsos(); }
-                    catch (Exception swallowed) { Log.Swallow(swallowed); }
-                }));
-            }
+                        });
             return true;
         }
 
@@ -649,11 +689,30 @@ namespace HolyLogger
             int applied = 0, older = 0, skipped = 0;
             var stillWaiting = new List<string>();
             var batch = new List<DataAccess.SyncLine>();
+            var pace = new BatchPace();
+            int sinceKept = 0;
+            // THE PLACE IS KEPT AFTER EVERY BATCH (2026-12-14), not only at the end: closed in the middle of
+            // a big diary, HolyLogger goes on from there at the next start. `taken` = the bytes of the lines
+            // taken from `part` so far, -1 until the waiting lines are behind us; kept only where a line
+            // really ends.
+            long taken = -1;
+            FileStream reading = null;
+            Action keepPlace = () =>
+            {
+                if (taken <= 0 || !EndsLine(reading, taken)) return;
+                sinceKept = 0;
+                dal.SetWaitingSyncLines(fileName, stillWaiting);
+                dal.SetDbState(readKey, (offset + taken).ToString());
+                dal.SetDbState(genKey, theirGen);
+            };
             Action apply = () =>
             {
                 if (batch.Count == 0) return;
                 string who = string.IsNullOrEmpty(machine) ? Path.GetFileNameWithoutExtension(fileName) : machine;
+                pace.Starting();
                 DataAccess.SyncApplyResult r = applyLines(batch, who, theyWin);
+                pace.Done();
+                sinceKept += batch.Count;
                 applied += r.Applied; older += r.Older; skipped += r.Skipped - r.NoLog.Count;
                 stillWaiting.AddRange(r.NoLog.Select(l => l.Raw));
                 if (r.ActiveLogTouched) touched = true;
@@ -665,7 +724,12 @@ namespace HolyLogger
                 if (raw.Length == 0) return;
                 DataAccess.SyncLine line = ParseLine(raw, fileName, ref machine, dal);
                 if (line != null) batch.Add(line);
-                if (batch.Count >= 2000) apply();
+                if (batch.Count >= pace.Size)
+                {
+                    apply();
+                    if (sinceKept >= 2000) keepPlace();   // the place is noted every 2,000 lines or so, as before
+                    BatchPace.Rest();
+                }
             };
             try
             {
@@ -681,6 +745,7 @@ namespace HolyLogger
                     catch (Exception ex)
                     {
                         if (!File.Exists(part) || WholeLinesLength(part) == 0) throw;
+                        SyncWork.MoreToCome = true;   // the cloud keeps turning until the rest is here
                         Log.Warn("Google Drive: the diary of " + Path.GetFileNameWithoutExtension(fileName) + " came in part ("
                                  + new FileInfo(part).Length / 1024 + " KB of " + (src.Size - offset) / 1024 + " KB); the rest comes next time - " + ex.Message);
                     }
@@ -692,8 +757,15 @@ namespace HolyLogger
                         using (var rd = new StreamReader(new LimitedStream(fs, whole), new UTF8Encoding(false)))
                         {
                             string raw;
-                            while ((raw = rd.ReadLine()) != null) take(raw);
+                            taken = 0;
+                            reading = fs;
+                            while ((raw = rd.ReadLine()) != null)
+                            {
+                                taken += Encoding.UTF8.GetByteCount(raw) + 1;
+                                take(raw);
+                            }
                         }
+                        taken = -1;
                         next = offset + whole;
                     }
                 }
@@ -715,6 +787,19 @@ namespace HolyLogger
             return touched;
         }
 
+        // Does a line end at this place of the file? (Its reader goes on where it was.)
+        private static bool EndsLine(FileStream f, long place)
+        {
+            long was = f.Position;
+            try
+            {
+                if (place > f.Length) return false;
+                f.Position = place - 1;
+                return f.ReadByte() == '\n';
+            }
+            finally { f.Position = was; }
+        }
+
         // A tie (the same time on both sides) goes to the computer whose diary name sorts first, on
         // both computers alike (DataAccess.ApplySyncLines).
         private static bool TheyWinTies(string theirDiary, string myDiary)
@@ -722,9 +807,34 @@ namespace HolyLogger
             return string.CompareOrdinal(theirDiary, myDiary) < 0;
         }
 
-        // Reads another computer's "everything once" file, 2,000 lines at a time, never all in memory.
-        // A QSO whose log is not here waits with that computer's diary lines. true = the open log changed.
-        private static bool ReadDump(DataAccess dal, GoogleDrive.DriveFile file, string mine)
+        // SMALL STEPS, SO THE WINDOW NEVER WAITS (2026-12-15). His laptop took about 18 s for each 2,000
+        // lines of another computer's 11,000 QSOs, and all that time the database was held: the window
+        // waited for it (opening Options, the setup check, the close) - 49, 75 and 90 s with no answer.
+        // Now the number of lines made at once follows how long the last batch took: about half a second
+        // a batch, never more than 2,000 (a fast computer works as before), never under 25. After each
+        // full batch the sync rests a moment outside every lock, so the window takes its turn (a lock in
+        // .NET is not given in order: without the rest the sync took it straight back). A sync smaller
+        // than one batch - every minute's usual few lines - is done exactly as before, in one go.
+        internal sealed class BatchPace
+        {
+            internal static int RestMs = 100;     // the tests set 0
+            internal static int MaxSize = 2000;   // the tests set it small, for many batches
+            public int Size = Math.Min(50, MaxSize);   // a slow computer is not held long even by the first batch
+            private readonly System.Diagnostics.Stopwatch _sw = new System.Diagnostics.Stopwatch();
+            public void Starting() { _sw.Restart(); }
+            public void Done()
+            {
+                double ms = _sw.Elapsed.TotalMilliseconds;
+                if (ms > 600 && Size > 25) Size = Math.Max(25, Size / 2);
+                else if (ms < 200 && Size < MaxSize) Size = Math.Min(MaxSize, Size * 2);
+                if (Size > MaxSize) Size = MaxSize;
+            }
+            public static void Rest() { if (RestMs > 0) Thread.Sleep(RestMs); }
+        }
+
+        // Reads another computer's "everything once" file, a batch at a time (BatchPace), never all in memory.
+        // A QSO whose log is not here waits with that computer's diary lines.
+        private static void ReadDump(DataAccess dal, GoogleDrive.DriveFile file, string mine)
         {
             string diary = Path.GetFileNameWithoutExtension(file.Name) + ".diary";
             string machine = !string.IsNullOrEmpty(file.Machine) ? file.Machine : dal.GetDbState("sync_machine_" + diary);
@@ -733,9 +843,9 @@ namespace HolyLogger
             string gz = Path.Combine(Folder, "read.dump.gz");
             Directory.CreateDirectory(Folder);
             int applied = 0, older = 0, skipped = 0;
-            bool touched = false;
             var waiting = dal.ReadWaitingSyncLines(diary);
             int waitingBefore = waiting.Count;
+            var pace = new BatchPace();
             try
             {
                 GoogleDrive.DownloadToFile(file.Id, gz, null, TimeSpan.FromHours(3));
@@ -744,14 +854,17 @@ namespace HolyLogger
                 {
                     if (batch.Count == 0) return;
                     DataAccess.SyncApplyResult r;
+                    pace.Starting();
                     lock (Gate)
                     {
+                        LeaveIfStopping();
                         Flush();
-                        r = dal.ApplySyncLines(batch, machine, theyWin);
+                        r = dal.ApplySyncLines(batch, machine, theyWin, Stopping);
                     }
+                    pace.Done();
                     applied += r.Applied; older += r.Older; skipped += r.Skipped - r.NoLog.Count;
                     waiting.AddRange(r.NoLog.Select(l => l.Raw));
-                    if (r.ActiveLogTouched) touched = true;
+                    if (r.ActiveLogTouched) OpenLogChanged();
                     batch.Clear();
                 };
                 using (var z = new GZipStream(File.OpenRead(gz), CompressionMode.Decompress))
@@ -764,7 +877,7 @@ namespace HolyLogger
                         if (raw.Length == 0) continue;
                         DataAccess.SyncLine line = ParseLine(raw, file.Name, ref m, dal);
                         if (line != null) batch.Add(line);
-                        if (batch.Count >= 2000) apply();
+                        if (batch.Count >= pace.Size) { apply(); BatchPace.Rest(); }
                     }
                 }
                 apply();
@@ -776,7 +889,6 @@ namespace HolyLogger
             Log.Warn("Sync: all logs and QSOs of " + machine + " read: " + applied + " change(s) made, " + older
                      + " already here, " + skipped + " skipped"
                      + (waiting.Count > waitingBefore ? ", " + (waiting.Count - waitingBefore) + " QSO(s) waiting for their log" : "") + ".");
-            return touched;
         }
 
         // ── STEP 5: THE WHOLE LOG IN DRIVE, FOR A NEW COMPUTER ───────────────────────────────────────
@@ -856,7 +968,7 @@ namespace HolyLogger
         public static void SnapshotIfDueSafe()
         {
             if (Interlocked.Exchange(ref _snapshotting, 1) == 1) return;
-            try { SnapshotIfDue(); }
+            try { using (SyncWork.Begin(false)) SnapshotIfDue(); }
             catch (Exception ex) { Log.Warn("Google Drive: the whole copy of the log was not sent - " + ex.Message); }
             finally { Interlocked.Exchange(ref _snapshotting, 0); }
         }
@@ -890,6 +1002,7 @@ namespace HolyLogger
                 string diaryGen;
                 lock (Gate)   // no diary line is written between the length and the copy
                 {
+                    LeaveIfStopping();
                     Flush();
                     string d = DiaryPath();
                     diaryLength = File.Exists(d) ? new FileInfo(d).Length : 0;
@@ -1209,6 +1322,7 @@ namespace HolyLogger
                 int n = 0;
                 while ((raw = rd.ReadLine()) != null)
                 {
+                    LeaveIfStopping();   // the diary is as it was until the short one takes its place
                     if (raw.Length > 0) each(raw, n);
                     n++;
                 }
@@ -1916,6 +2030,7 @@ namespace HolyLogger
                         {
                             ct.ThrowIfCancellationRequested();
                             if (limitIsSilence) cts.CancelAfter(limit);
+                            SyncWork.DataMoved();
                             int from = 0;
                             if (skip > 0) { from = (int)Math.Min(skip, n); skip -= from; }
                             if (n > from) f.Write(buf, from, n - from);

@@ -4313,7 +4313,10 @@ Environment.NewLine +
         // row was not changed since - is settled the same way on both computers, so they end up
         // identical: a field empty on one side takes the other's value, and where both have a value
         // the computer whose diary name sorts first wins (theyWinTies = the line's computer is that one).
-        public SyncApplyResult ApplySyncLines(IList<SyncLine> lines, string fromMachine, bool theyWinTies = false)
+        //
+        // stop = true while the lines are being made: HolyLogger is closing. The whole batch is undone and
+        // OperationCanceledException thrown; the same lines come again at the next start.
+        public SyncApplyResult ApplySyncLines(IList<SyncLine> lines, string fromMachine, bool theyWinTies = false, Func<bool> stop = null)
         {
             var r = new SyncApplyResult();
             if (lines == null || lines.Count == 0) return r;
@@ -4336,6 +4339,7 @@ Environment.NewLine +
 
                     foreach (SyncLine l in order)
                     {
+                        if (stop != null && stop()) throw new OperationCanceledException("HolyLogger is closing; it goes on at the next start");
                         try
                         {
                             if (string.IsNullOrEmpty(l.Id) || string.IsNullOrEmpty(l.At)) { r.Skipped++; continue; }

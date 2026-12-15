@@ -417,6 +417,171 @@ namespace HolyLogger.Tests
             DiaryPieces.PieceBytes = 1024L * 1024;
         }
 
+        // HIS CLOSE THAT TOOK 82 SECONDS, 2026-12-14: HolyLogger closed in the middle of reading another
+        // computer's big diary. The reading lets go at once, the half-made batch is undone, the batches
+        // before it are kept, the place is kept (every 2,000 lines or so), and the next start ends with
+        // the same log. Batches of at most 300 here (BatchPace, 2026-12-15).
+        [Test] public static void Closing_in_the_middle_of_reading_lets_go_at_once_and_goes_on_later()
+        {
+            DiaryPieces.PieceBytes = 50000;
+            SyncDiary.BatchPace.MaxSize = 300;
+            Older.Clear();
+            var drive = new FakeDrive();
+            Pc a = NewPc("A", 1), b = NewPc("B", 2);
+            Settle(drive, a, b);
+            Add(a, a.Main, Enumerable.Range(0, 5000).Select(i => Q("CL" + i, "\u05e9\u05dc\u05d5\u05dd \u00e9 comment")));   // letters of 2 bytes: the place is in bytes
+            Upload(drive, a);
+            long start = long.Parse(b.Dal.GetDbState("sync_read_" + a.File) ?? "0");
+            long before = b.Dal.CountAllQsos();
+
+            bool closing = false;
+            int batches = 0, asked = 0, madeWhole = 0, lastBatch = 0;
+            var since = new System.Diagnostics.Stopwatch();
+            bool left = false;
+            try
+            {
+                foreach (var src in DiaryPieces.Sources(drive.List(), b.Id))
+                    SyncDiary.ReadSource(b.Dal, drive, src, b.File, Part(b), (batch, who, theyWin) =>
+                    {
+                        Write(b);
+                        batches++;
+                        madeWhole += lastBatch;   // the batch before this one was made whole
+                        lastBatch = batch.Count;
+                        asked = 0;
+                        return b.Dal.ApplySyncLines(batch, who, theyWin, () =>
+                        {
+                            if (madeWhole >= 2000 && ++asked == batch.Count / 2 && !closing) { closing = true; since.Start(); }   // in the middle of the first batch after 2,000 lines
+                            return closing;
+                        });
+                    });
+            }
+            catch (OperationCanceledException) { left = true; }
+            b.Dal.CountAllQsos();   // what the close waits for: the database's lock
+            since.Stop();
+            long here = b.Dal.CountAllQsos() - before;
+            long place = long.Parse(b.Dal.GetDbState("sync_read_" + a.File) ?? "0");
+            Console.WriteLine("      let go after " + since.ElapsedMilliseconds + " ms; " + here + " QSOs kept of " + madeWhole + " in " + (batches - 1) + " whole batches; place " + start + " -> " + place + " of " + new FileInfo(a.Diary).Length);
+            Check.True(left, "the reading stopped");
+            Check.True(since.ElapsedMilliseconds < 1000, "the database is free at once");
+            Check.Equal((long)madeWhole, here, "the whole batches are kept, the half-made one not at all");
+            Check.True(place > start && place < new FileInfo(a.Diary).Length, "the place after 2,000 lines is kept");
+
+            Download(drive, b);   // the next start
+            Settle(drive, a, b);
+            Same(a, b);
+            DiaryPieces.PieceBytes = 1024L * 1024;
+            SyncDiary.BatchPace.MaxSize = 2000;
+        }
+
+        // HIS LAPTOP, 2026-12-15: while 11,000 QSOs of another computer came, the window waited for the
+        // database up to 90 s. Here each line costs 5 ms, as on his laptop (2,000 lines took 18 s there);
+        // while the lines are made on another thread, "the window" asks the database again and again. It
+        // must never wait long - and the log must still come whole.
+        [Test] public static void A_big_read_on_a_slow_computer_never_holds_the_window_long()
+        {
+            DiaryPieces.PieceBytes = 1024L * 1024;
+            Older.Clear();
+            var drive = new FakeDrive();
+            Pc a = NewPc("A", 1), b = NewPc("B", 2);
+            Settle(drive, a, b);
+            Add(a, a.Main, Enumerable.Range(0, 1500).Select(i => Q("SL" + i, "a slow computer")));
+            Upload(drive, a);
+
+            int batches = 0, biggest = 0;
+            Exception fault = null;
+            var reader = new Thread(() =>
+            {
+                try
+                {
+                    foreach (var src in DiaryPieces.Sources(drive.List(), b.Id))
+                        SyncDiary.ReadSource(b.Dal, drive, src, b.File, Part(b), (batch, who, theyWin) =>
+                        {
+                            Write(b);
+                            batches++;
+                            biggest = Math.Max(biggest, batch.Count);
+                            return b.Dal.ApplySyncLines(batch, who, theyWin, () =>
+                            {
+                                var w = System.Diagnostics.Stopwatch.StartNew();
+                                while (w.ElapsedTicks < System.Diagnostics.Stopwatch.Frequency / 200) { }   // 5 ms a line
+                                return false;
+                            });
+                        });
+                }
+                catch (Exception ex) { fault = ex; }
+            });
+            var all = System.Diagnostics.Stopwatch.StartNew();
+            reader.Start();
+            long longest = 0;
+            int asks = 0;
+            while (reader.IsAlive)
+            {
+                var w = System.Diagnostics.Stopwatch.StartNew();
+                b.Dal.CountAllQsos();   // the window asking the database, as GetLogName or GetEqslAccounts do
+                longest = Math.Max(longest, w.ElapsedMilliseconds);
+                asks++;
+                Thread.Sleep(20);
+            }
+            reader.Join();
+            Console.WriteLine("      1,500 lines in " + all.ElapsedMilliseconds / 1000.0 + " s, " + batches + " batches (largest " + biggest
+                              + "); the window asked " + asks + " times, longest wait " + longest + " ms (all at once would be about 7,500 ms)");
+            if (fault != null) throw fault;
+            Check.True(longest < 1000, "the window never waits more than a moment");
+            Same(a, b);
+        }
+
+        // THE ROUGH ROAD, 2026-12-15: a big read in small batches, with the line cut every minute, calls
+        // failing, and HolyLogger closed in the middle of a batch now and then - every way, at the end the
+        // two computers have the same logs and QSOs.
+        [Test] public static void A_big_read_in_small_steps_survives_lost_internet_and_closing()
+        {
+            foreach (int seed in new[] { 1, 2, 3, 4, 5 })
+            {
+                DiaryPieces.PieceBytes = seed % 2 == 0 ? 30000 : 1024L * 1024;
+                SyncDiary.BatchPace.MaxSize = 40 + seed * 17;
+                Older.Clear();
+                var rnd = new Random(seed);
+                var drive = new FakeDrive();
+                Pc a = NewPc("A", 1), b = NewPc("B", 2);
+                Settle(drive, a, b);
+                Add(a, a.Main, Enumerable.Range(0, 2500).Select(i => Q("RR" + i, "rough road " + i)));
+                long other = b.Dal.CreateLog("Second", "");   // b works too, meanwhile
+                Add(b, other, Enumerable.Range(0, 300).Select(i => Q("BB" + i)));
+                Upload(drive, a);
+                long diary = new FileInfo(a.Diary).Length;
+                drive.CutAfter = diary / 6;
+                drive.Chaos = new Random(seed * 7);
+                drive.FailChance = 0.2;
+                int minutes = 0, cuts = 0, closes = 0, failures = 0;
+                while (minutes < 80)
+                {
+                    minutes++;
+                    drive.NewMinute();
+                    int closeAt = rnd.Next(3) == 0 ? rnd.Next(1, 2500) : -1;   // a third of the minutes end with a close
+                    int seen = 0;
+                    try
+                    {
+                        Upload(drive, b);
+                        foreach (var src in DiaryPieces.Sources(drive.List(), b.Id))
+                            SyncDiary.ReadSource(b.Dal, drive, src, b.File, Part(b), (batch, who, theyWin) =>
+                            {
+                                Write(b);
+                                return b.Dal.ApplySyncLines(batch, who, theyWin, () => ++seen == closeAt);
+                            });
+                    }
+                    catch (OperationCanceledException ex) { if (ex.Message.Contains("closing")) closes++; else cuts++; }
+                    catch (IOException) { failures++; }
+                    if (b.Dal.GetDbState("sync_read_" + a.File) == diary.ToString()) break;   // all of a's diary is here
+                }
+                drive.Chaos = null; drive.CutAfter = 0;   // the line is good again
+                Settle(drive, a, b);
+                Console.WriteLine("      seed " + seed + " (batches of " + SyncDiary.BatchPace.MaxSize + " or less): " + minutes + " minutes, "
+                                  + closes + " closes, " + cuts + " cut lines, " + failures + " failed calls; " + State(a).Count + " rows");
+                Same(a, b);
+            }
+            DiaryPieces.PieceBytes = 1024L * 1024;
+            SyncDiary.BatchPace.MaxSize = 2000;
+        }
+
         // The whole diary and its pieces are both on Drive with the same bytes (an older computer is in the
         // folder, as his laptop's earlier name is): the pieces are read.
         [Test] public static void Pieces_are_read_when_the_whole_diary_is_there_too()
