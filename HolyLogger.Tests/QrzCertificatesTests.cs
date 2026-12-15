@@ -45,6 +45,19 @@ namespace HolyLogger.Tests
             Check.Equal("20260101", all.Single(r => r.Id == "QRZ-USA250").WindowStart, "the alert knows 2026");
         }
 
+        // 4 m has its own place in the statistics, between 6 m and 2 m, and not under "Other" (his wish, 2026-12-14).
+        [Test] public static void Four_metres_has_its_place_in_the_band_lists()
+        {
+            foreach (var (type, field) in new[] { (typeof(StatisticsWindow), "PivotBands"), (typeof(StatisticsWindow), "MapBandOrder"), (typeof(QrzCertificates), "CreditBands") })
+            {
+                var bands = (string[])type.GetField(field, System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static).GetValue(null);
+                int i = System.Array.IndexOf(bands, "4");
+                Check.True(i > 0 && bands[i - 1] == "6" && bands[i + 1] == "2", field);
+            }
+            var normalize = typeof(StatisticsWindow).GetMethod("NormalizeBand", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
+            Check.Equal("4", (string)normalize.Invoke(null, new object[] { "4M" }), "as the log writes it");
+        }
+
         [Test] public static void Only_QRZ_Logbook_confirmations_count()
         {
             Check.True(Get(Countries(100), "QRZ-DXWA").Qualifies, "100 countries");

@@ -114,7 +114,7 @@ namespace HolyLogger
         public const string ApplyNote = "To apply: QRZ Logbook, Awards, Apply Now. You must be a QRZ member (free).";
 
         // The bands a credit award gets a column for, and any other band its QSOs are on.
-        private static readonly string[] CreditBands = { "160", "80", "60", "40", "30", "20", "17", "15", "12", "10", "6", "2", "70cm" };
+        private static readonly string[] CreditBands = { "160", "80", "60", "40", "30", "20", "17", "15", "12", "10", "6", "4", "2", "70cm" };
 
         private static List<Spec> Specs()
         {

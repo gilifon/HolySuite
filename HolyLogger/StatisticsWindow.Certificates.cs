@@ -541,7 +541,7 @@ namespace HolyLogger
         private LatLng? _certHome;                       // the middle of the map
         private readonly Dictionary<int, LatLng?> _entityCentres = new Dictionary<int, LatLng?>();
         private static readonly string[] MapBandOrder =
-            { "160", "80", "60", "40", "30", "20", "17", "15", "12", "10", "6", "2", "1.25", "70cm", "23cm", "13cm", "3cm" };
+            { "160", "80", "60", "40", "30", "20", "17", "15", "12", "10", "6", "4", "2", "1.25", "70cm", "23cm", "13cm", "3cm" };
         private static readonly Pen MapRimPen = FrozenPen("#2A607A", 1.5);
         private static readonly Pen MapDotPen = FrozenPen("#202020", 0.6);
         private static readonly Pen MapHomePen = FrozenPen("#000000", 2);

@@ -24,7 +24,7 @@ namespace HolyLogger
 
         // Ordered band list (after stripping the "M" suffix)
         private static readonly string[] PivotBands =
-            { "160", "80", "60", "40", "30", "20", "17", "15", "12", "10", "6", "2", "70cm", "13cm" };
+            { "160", "80", "60", "40", "30", "20", "17", "15", "12", "10", "6", "4", "2", "70cm", "13cm" };
 
         // ── column widths (pixels) ────────────────────────────────────────
         // Band[m] | SSB | CW | DIGI | FM | Total-% | Total-Num. Bold 16 measures "Band [m]" 69 and
