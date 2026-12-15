@@ -67,14 +67,33 @@ def collate_c(batch):
     return x, y, lens, ft, torch.from_numpy(np.stack([b[3] for b in batch]))
 
 
+CUT_AFTER = 0.08      # seconds after a word's last letter ends (the stored time of a letter is its end): inside the word gap
+FADE = 16             # samples cross-faded at a join (5 ms), so no click marks the joins
+
+
+def _word_pieces(x, ev):
+    """A window as word pieces [(audio, from, to, letters with times from the piece's start)], cut in the word gaps."""
+    cuts = [0]
+    for k in range(len(ev) - 1):
+        if ev[k][1] != ' ' and ev[k + 1][1] == ' ' and ev[k][0] + CUT_AFTER < ev[k + 1][0] - 0.02:
+            c = int((ev[k][0] + CUT_AFTER) * RATE)
+            if cuts[-1] + RATE // 10 < c < len(x) - RATE // 10:
+                cuts.append(c)
+    cuts.append(len(x))
+    return [(x, a, b, [(t - a / RATE, c) for t, c in ev if a < t * RATE <= b]) for a, b in zip(cuts[:-1], cuts[1:])]
+
+
 class Cut:
     """Ready-cut windows: <prefix>.npy audio, <prefix>.json labels."""
+    keep_order = False    # --keep-own-order: never shuffle this cut
+    mate_s = None     # --mate-seconds: words are borrowed only from windows that start this near in the same recording
     def __init__(self, prefix, train, hold):
         self.prefix = prefix
         self.meta = json.load(open(prefix + '.json'))
         self.audio = None
         self.windows = {'train': [i for i, m in enumerate(self.meta) if train(m)],
                         'hold': [i for i, m in enumerate(self.meta) if hold(m)]}
+        self._mates = None
 
     def sample(self, i):
         if self.audio is None:
@@ -82,9 +101,76 @@ class Cut:
         m = self.meta[i]
         return np.asarray(self.audio[i], dtype=np.float32), m['label'], [(t, c) for t, c in m['events']]
 
+    def shuffled(self, i, rng):
+        """WORDS IN A NEW ORDER (2026-12-12). The scan of box 29 showed the net knows the practised TEXTS by heart: a
+        never-practised recording of a practised text is read almost as well as a practised one (6-10 dB: 12.8% letter
+        errors against 10.9%), a new text far worse (30.1%). So a real window is taken apart at its word gaps and put
+        together again in a random order, with words from two other windows of the same recording (same receiver,
+        same session / night, same note) mixed in: the sound, the fist and the noise stay real, the text is new every
+        time. The window's first piece stays in place (it may start inside a word); the joins are cross-faded."""
+        x, txt, ev = self.sample(i)
+        if self.keep_order:
+            # 2026-12-13: boxes 31 + 32 lost only WORD GAPS on uneven hands (false gaps 7.6 -> 10.9% on 'sloppy'), the
+            # letters stayed; the gain on weak W1AW was gaps too. So the machine-sent W1AW is shuffled, his hands are not.
+            return x, txt, ev
+        segs = _word_pieces(x, ev)
+        if len(segs) < 4:
+            return x, txt, ev
+        if self._mates is None:
+            self._mates = {}
+            for j in self.windows['train']:
+                self._mates.setdefault(self._key(j), []).append(j)
+        m = self.meta[i]
+        pool = segs[1:-1]
+        mates = self._mates.get(self._key(i), [])
+        if self.mate_s is not None:
+            # 2026-12-13: his sessions change the hand style every ~70 s inside one 5-minute recording, and half of the
+            # borrowed words came from more than 70 s away = another hand and speed in the middle of a window. Box 31
+            # lost bad fists round after round (45% -> 40%). So only near windows lend words.
+            mates = [j for j in mates if abs(self.meta[j]['start'] - m['start']) <= self.mate_s]
+        sd = float(x.std()) + 1e-9
+        for j in (rng.choice(mates, size=min(3, len(mates)), replace=False) if mates else []):
+            j = int(j)
+            if j != i and abs(self.meta[j]['note'] - m['note']) <= 15:
+                xj, _, evj = self.sample(j)
+                xj = xj * (sd / (float(xj.std()) + 1e-9))
+                pool = pool + _word_pieces(xj, evj)[1:-1]
+        out = np.zeros(N, np.float32)
+        src, a, b, evs = segs[0]
+        out[:b] = src[:b]
+        new_ev = list(evs)
+        pos = b
+        fin = np.sin(np.linspace(0.0, np.pi / 2, FADE)).astype(np.float32)
+        fout = np.cos(np.linspace(0.0, np.pi / 2, FADE)).astype(np.float32)
+        while pos < N:
+            for k in rng.permutation(len(pool)):
+                src, a, b, evs = pool[k]
+                n = min(b - a, N - pos)
+                out[pos:pos + n] = src[a:a + n]
+                if a >= FADE and pos >= FADE:
+                    out[pos - FADE:pos] = out[pos - FADE:pos] * fout + src[a - FADE:a] * fin
+                new_ev += [(t + pos / RATE, c) for t, c in evs if t + pos / RATE < SEC - 0.02]
+                pos += n
+                if pos >= N:
+                    break
+        ev2 = []
+        for t, c in new_ev:                       # no space at the start, none doubled, none at the end
+            if c == ' ' and (not ev2 or ev2[-1][1] == ' '):
+                continue
+            ev2.append((t, c))
+        while ev2 and ev2[-1][1] == ' ':
+            ev2.pop()
+        return out, ''.join(c for _, c in ev2), ev2
+
+    def _key(self, j):
+        m = self.meta[j]
+        return (m.get('session', m.get('night')), m.get('rx'), m.get('code'))
+
 
 class Mixed(torch.utils.data.IterableDataset):
-    def __init__(self, own, quiet, w1aw, own_share, w1aw_share, centred=False, ease=None, real=None, clean=None, clean_share=0.0):
+    def __init__(self, own, quiet, w1aw, own_share, w1aw_share, centred=False, ease=None, real=None, clean=None, clean_share=0.0, shuffle=0.0, hard=None, hard_share=0.0):
+        self.hard, self.hard_share = hard, (hard_share if hard else 0.0)   # --hard: [(cut, badly read window), ...]
+        self.shuffle = shuffle    # --shuffle: the share of real windows read with their words in a new order
         self.own, self.quiet, self.w1aw, self.own_share, self.w1aw_share = own, quiet, w1aw, own_share, w1aw_share
         self.clean, self.clean_share = clean, (clean_share if clean is not None else 0.0)
         self.centred = centred
@@ -102,14 +188,23 @@ class Mixed(torch.utils.data.IterableDataset):
             cen = None
             f = 1.0 if self.real is None else self.real.value
             ease = 0.0 if self.ease is None else self.ease.value
-            if self.clean_share and u < self.clean_share * f:
+            if self.hard_share and rng.random() < self.hard_share:
+                # BADLY READ real pieces (2026-12-13, his idea, box 30 redone as a MIX): pieces the last net read with
+                # many letter errors come back more often. They are weak already: no noise is laid on.
+                c, i = self.hard[rng.integers(len(self.hard))]
+                x, txt, ev = c.shuffled(i, rng) if rng.random() < self.shuffle else c.sample(i)
+                x = x / (x.std() + 1e-9)
+                if self.centred:
+                    cen = centres_for(c.meta[i]['note'], rng)
+                u = 2.0
+            elif self.clean_share and u < self.clean_share * f:
                 # STRONG CLEAN real copies (2026-11-22, his OK): W1AW heard loud in America, NO noise laid on -
                 # all other real practice is weak, and the net was forgetting how a loud clean signal looks
                 sizes = np.array([len(c.windows['train']) for c in self.clean], float)
                 c = self.clean[rng.choice(len(sizes), p=sizes / sizes.sum())]
                 wt = c.windows['train']
                 i = wt[rng.integers(len(wt))]
-                x, txt, ev = c.sample(i)
+                x, txt, ev = c.shuffled(i, rng) if rng.random() < self.shuffle else c.sample(i)
                 x = x / (x.std() + 1e-9)
                 if self.centred:
                     cen = centres_for(c.meta[i]['note'], rng)
@@ -121,7 +216,7 @@ class Mixed(torch.utils.data.IterableDataset):
             elif self.w1aw is not None and u < self.w1aw_share * f:
                 wt = self.w1aw.windows['train']
                 i = wt[rng.integers(len(wt))]
-                x, txt, ev = self.w1aw.sample(i)
+                x, txt, ev = self.w1aw.shuffled(i, rng) if rng.random() < self.shuffle else self.w1aw.sample(i)
                 if self.centred:
                     cen = centres_for(self.w1aw.meta[i]['note'], rng)
                 if rng.random() < 0.3:
@@ -136,7 +231,7 @@ class Mixed(torch.utils.data.IterableDataset):
                 else:
                     wt = self.own.windows['train']
                     i = wt[rng.integers(len(wt))]
-                    x, txt, ev = self.own.sample(i)
+                    x, txt, ev = self.own.shuffled(i, rng) if rng.random() < self.shuffle else self.own.sample(i)
                     if self.centred:
                         cen = centres_for(self.own.meta[i]['note'], rng)
                 x = x / (x.std() + 1e-9)
@@ -196,6 +291,11 @@ def main():
     ap.add_argument('--clean', default=None, help='comma-separated cut prefixes; their practice windows at --clean-db or more are ALSO read with no noise added')
     ap.add_argument('--clean-share', type=float, default=0.15)
     ap.add_argument('--clean-db', type=float, default=20.0)
+    ap.add_argument('--shuffle', type=float, default=0.0, help='share of the real windows read with their WORDS IN A NEW ORDER (Cut.shuffled)')
+    ap.add_argument('--keep-own-order', action='store_true', help='--shuffle only the W1AW pieces, never his sessions')
+    ap.add_argument('--mate-seconds', type=float, default=None, help='--shuffle: borrow words of HIS SESSIONS only from windows starting this near (same hand style)')
+    ap.add_argument('--hard', default=None, help='json {"own": [window numbers], "w1aw": [...]} of badly read practice windows')
+    ap.add_argument('--hard-share', type=float, default=0.25, help='share of every batch taken from --hard')
     ap.add_argument('--swa-from', type=int, default=None, help='average the weights from this step on (ckpt_swa.pt)')
     ap.add_argument('--swa-every', type=int, default=250)
     ap.add_argument('--swa-lr', type=float, default=5e-5)
@@ -216,6 +316,27 @@ def main():
     clean = [Cut(p, lambda m: m.get('kind', 'train') == 'train' and not m.get('drop') and m.get('code') not in hold
                  and m['db'] >= a.clean_db, lambda m: False) for p in a.clean.split(',')] if a.clean else None
 
+    if a.keep_own_order:
+        for c in [own] + [c for c in (clean or []) if c.prefix == a.own]:
+            c.keep_order = True
+        print('NEW ORDER only for W1AW, his sessions stay as sent', flush=True)
+    if a.mate_seconds is not None:
+        for c in [own] + [c for c in (clean or []) if c.prefix == a.own]:
+            c.mate_s = a.mate_seconds
+        tr_w = own.windows['train']
+        no = [i for i in tr_w if 'start' not in own.meta[i]]
+        assert not no, '--mate-seconds: %d of his windows have no start time' % len(no)
+        print('SAME HAND mixing: words borrowed only within %.0f s' % a.mate_seconds, flush=True)
+
+    hard = None
+    if a.hard:
+        h = json.load(open(a.hard))
+        hard = []
+        for c, k in ((own, 'own'), (w1, 'w1aw')):
+            if c is not None and h.get(k):
+                ok = set(c.windows['train'])      # never a held-out window, whatever the file says
+                assert all(i in ok for i in h[k]), 'the hard list has windows that are not practice windows'
+                hard += [(c, i) for i in h[k]]
     if a.scratch:
         size = a.scratch
         net = Net(**SIZES[size]).to(dev)
@@ -252,6 +373,8 @@ def main():
     if clean:
         say("STRONG CLEAN practice (%.0f dB or more): %s windows, %.0f%% of every batch, no noise added" % (
             a.clean_db, ' + '.join(str(len(c.windows['train'])) for c in clean), 100 * a.clean_share))
+    if hard:
+        say('BADLY READ practice: %d windows, %.0f%% of every batch, no noise added' % (len(hard), 100 * a.hard_share))
     say("device %s, params %d, his windows %d to teach / %d held out / %d empty band, W1AW %s, from step %d of %d" % (
         dev, n_params(net), len(own.windows['train']), len(own.windows['hold']), len(quiet.windows['train']),
         '-' if not w1 else '%d to teach / %d held out' % (len(w1.windows['train']), len(w1.windows['hold'])), step, a.steps))
@@ -264,7 +387,7 @@ def main():
     real = mp.Value('d', 0.0 if a.scratch else 1.0)
     loader = torch.utils.data.DataLoader(Mixed(own, quiet, w1, a.own_share, a.w1aw_share, a.centred,
                                                ease if a.scratch else None, real if a.scratch else None,
-                                               clean, a.clean_share), batch_size=a.batch,
+                                               clean, a.clean_share, a.shuffle, hard, a.hard_share), batch_size=a.batch,
                                          num_workers=a.workers, collate_fn=collate_c if a.centred else collate,
                                          **(dict(prefetch_factor=4, persistent_workers=True) if a.workers > 0 else {}))
                                          # --workers 0: everything in this process (a quick test on Windows, where
