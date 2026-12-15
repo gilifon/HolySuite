@@ -945,7 +945,14 @@ namespace HolyLogger
             // ── row 0: Band[m] │ "mode" (span 4) │ "Total" (span 2) ──────
             H("Band [m]", 0, 0);
             Put(tbl, 0, 1, 1, 4, VL(MkCell("mode",  headerBg, gridLine, bold: true)));
-            Put(tbl, 0, 5, 1, 2, VL(MkCell("Total", headerBg, gridLine, bold: true)));
+            // "(include deleted)" under Total, in small letters - his words and his choice of a smaller
+            // font (2026-12-15): the count takes in QSOs with a country that no longer exists.
+            var totalHeader = MkCell("", headerBg, gridLine, bold: true);
+            var totalText = (TextBlock)totalHeader.Child;
+            totalText.Inlines.Add(new System.Windows.Documents.Run("Total"));
+            totalText.Inlines.Add(new System.Windows.Documents.LineBreak());
+            totalText.Inlines.Add(new System.Windows.Documents.Run("(include deleted)") { FontSize = 14, FontWeight = FontWeights.Normal });
+            Put(tbl, 0, 5, 1, 2, VL(totalHeader));
 
             // ── row 1: sub-headers ────────────────────────────────────────
             H("",       1, 0);
@@ -955,7 +962,14 @@ namespace HolyLogger
             H("number", 1, 6);
 
             // ── band rows ─────────────────────────────────────────────────
-            string Pct(int n) => grand > 0 && n > 0 ? $"{100.0 * n / grand:F1}%" : "";
+            // "100%", never "100.0%": the bold "100.0%" is wider than a 50px mode column and was cut
+            // off when all the QSOs were on one mode (his screenshot, 2026-12-15).
+            string Pct(int n)
+            {
+                if (grand <= 0 || n <= 0) return "";
+                string t = (100.0 * n / grand).ToString("F1");
+                return (t == "100.0" ? "100" : t) + "%";
+            }
 
             for (int i = 0; i < numBands; i++)
             {
