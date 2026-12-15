@@ -15,6 +15,30 @@ namespace HolyLogger.Contests
         {
             [JsonProperty("personal")] public Dictionary<string, string> Personal { get; set; } = new Dictionary<string, string>();
             [JsonProperty("byContest")] public Dictionary<string, Dictionary<string, string>> ByContest { get; set; } = new Dictionary<string, Dictionary<string, string>>();
+            // The way the owner operated in the contest saved last (categories, operators, certificate).
+            [JsonProperty("lastUsed")] public Dictionary<string, string> LastUsed { get; set; } = new Dictionary<string, string>();
+        }
+
+        // LAST CONTEST'S CHOICES. A contest with nothing saved yet starts from how the owner operated in
+        // the contest saved last - he often works each contest the same way (single-op, low power, ...).
+        // Only the "how I operated" fields carry over. Not LOCATION (an ARRL section in one contest, an
+        // IOTA or RDA number in another), not CLAIMED-SCORE or SOAPBOX (belong to that one contest).
+        // A mode the new contest does not allow is dropped by FixMode in Load.
+        private static readonly string[] CarriedTags =
+        {
+            "CATEGORY-OPERATOR", "CATEGORY-ASSISTED", "CATEGORY-BAND", "CATEGORY-MODE", "CATEGORY-POWER",
+            "CATEGORY-TRANSMITTER", "CATEGORY-STATION", "CATEGORY-TIME", "CATEGORY-OVERLAY",
+            "OPERATORS", "CERTIFICATE",
+        };
+
+        // True when this contest has no "how I operated" value of its own yet (never saved, or saved
+        // with every such box empty - e.g. Skip before this feature existed).
+        private static bool HasNoOwnChoices(StoreModel model, string contestId)
+        {
+            if (!model.ByContest.TryGetValue(contestId, out var cvals)) return true;
+            foreach (var tag in CarriedTags)
+                if (cvals.TryGetValue(tag, out var v) && !string.IsNullOrWhiteSpace(v)) return false;
+            return true;
         }
 
         private static StoreModel ReadModel()
@@ -122,6 +146,12 @@ namespace HolyLogger.Contests
             if (!string.IsNullOrEmpty(contestId) && model.ByContest.TryGetValue(contestId, out var cvals))
                 foreach (var kv in cvals) result[kv.Key] = kv.Value;
 
+            // A contest with no choices of its own starts from the last contest's choices.
+            if (!string.IsNullOrEmpty(contestId) && HasNoOwnChoices(model, contestId))
+                foreach (var tag in CarriedTags)
+                    if (model.LastUsed.TryGetValue(tag, out var lv) && !string.IsNullOrWhiteSpace(lv))
+                        result[tag] = lv;
+
             // A mode saved earlier that this contest does not allow (SSB for CQ WW CW) never reaches
             // the windows, the export or the upload.
             if (!string.IsNullOrEmpty(contestId))
@@ -177,6 +207,16 @@ namespace HolyLogger.Contests
                     }
                     cvals[field.Tag] = v;
                 }
+            }
+
+            // Remember how he operated, for the next contest that has nothing saved yet. Only when at
+            // least one such box holds something, so an all-empty Skip does not wipe the last choices.
+            if (!string.IsNullOrEmpty(contestId) && !HasNoOwnChoices(model, contestId))
+            {
+                var own = model.ByContest[contestId];
+                model.LastUsed = new Dictionary<string, string>();
+                foreach (var tag in CarriedTags)
+                    model.LastUsed[tag] = own.TryGetValue(tag, out var ov) ? (ov ?? string.Empty) : string.Empty;
             }
 
             Properties.Settings.Default.CabrilloHeaderStore = JsonConvert.SerializeObject(model);
