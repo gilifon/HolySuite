@@ -22,9 +22,10 @@ The cloud at the top right of the main window, just left of the green share butt
 
 ![Where the cloud is: top right, next to the share button](sync-cloud-place.png)
 
-![The three colours of the cloud](sync-cloud.png)
+![The four colours of the cloud](sync-cloud.png)
 
-- **Green with a tick:** synced.
+- **Blue, turning round:** syncing now. The cloud turns while HolyLogger sends your new QSOs to Google Drive, or gets the QSOs of your other computers. It also turns when HolyLogger starts, until it first reaches Google Drive. The short check every minute does not make it turn. The first time, with a big log, this can take a long time. Leave HolyLogger open.
+- **Green with a tick:** all done, synced.
 - **Orange with "!":** signed in, but Google Drive cannot be reached right now. Your changes wait on this computer and are sent when Google Drive is back.
 - **Red with an X:** not synced. The log is only on this computer.
 
