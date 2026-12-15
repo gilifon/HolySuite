@@ -218,6 +218,8 @@ Everything the profile brought stays as it is: all the settings, the eQSL accoun
 
 In SSB, two buttons sit in one frame above the four Msg buttons. **Record QSO** records what you hear from the radio. **PLAY** sends a recording on the air, or plays it to you on the computer's speakers.
 
+![Record QSO and PLAY, at the top of the main window, above the four Msg buttons](qso-record-play.png)
+
 ## When the buttons work
 
 - Both buttons show in SSB. A button is gray when HolyLogger cannot find the sound device it needs. Point at it to see what is missing, and click on it to open the setting it needs, marked with a red frame.
