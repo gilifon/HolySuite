@@ -80,6 +80,10 @@ namespace HolyLogger
             public string Country { get; set; }
             // The ARRL entity number, 0 when the callsign belongs to no entity.
             public int DxccCode { get; set; }
+            // The zones HolyCluster sends with the spot ("dx_cq_zone", "dx_itu_zone"); 0 when it sent none.
+            // It sends them for about a third of the spots (measured 2026-12-15).
+            public int FeedCqZone { get; set; }
+            public int FeedItuZone { get; set; }
             // WHY THIS SPOT IS AN ALERT (user, 2026-12-13): one line per reason, as ClusterAlertReason
             // words them, and the certificates that need it. Null when it is no alert. Shown when the
             // entity name is pointed at.

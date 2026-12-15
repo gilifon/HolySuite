@@ -556,6 +556,26 @@ namespace DXCCManager
             };
         }
 
+        // ENTITIES IN MORE THAN ONE ITU ZONE, as cty.dat itself says: one of its prefixes carries an
+        // [itu] of its own (K0[7] in the USA). Such an entity's callsign does not say its ITU zone for
+        // sure - a station moves and keeps its call - so the Alerts window's ITU zone alert leaves it
+        // out (the CQ zone alert has the same rule, see CertificateWatch.ZoneForSure).
+        private HashSet<string> _manyItuZones;
+
+        public bool HasOneItuZone(string primaryPrefix)
+        {
+            if (string.IsNullOrEmpty(primaryPrefix)) return false;
+            var many = _manyItuZones;
+            if (many == null)
+            {
+                many = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (CtyMatch m in prefixMap.Values)
+                    if (m.Entity != null && m.Itu != m.Entity.ItuZone) many.Add(m.Entity.PrimaryPrefix);
+                _manyItuZones = many;
+            }
+            return !many.Contains(primaryPrefix);
+        }
+
         public DXCC GetDXCCbyEntityCode(string entityCode)
         {
             CtyEntity e = allEntities.FirstOrDefault(x =>

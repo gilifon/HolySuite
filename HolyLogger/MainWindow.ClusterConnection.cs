@@ -326,6 +326,15 @@ namespace HolyLogger
                                         && spotToken["is_dxpedition"].Type == JTokenType.Boolean
                                         && (bool)spotToken["is_dxpedition"];
                     string dxLocator = ExtractClusterSpotLocator(spotToken, comment);
+                    // Its zones, when it knows them (-1 when not).
+                    Func<string, int, int> zoneOf = (name, top) =>
+                    {
+                        var z = spotToken[name];
+                        int n;
+                        return z != null && int.TryParse(z.ToString(), System.Globalization.NumberStyles.Integer, CultureInfo.InvariantCulture, out n)
+                               && n >= 1 && n <= top ? n : 0;
+                    };
+                    int feedCq = zoneOf("dx_cq_zone", 40), feedItu = zoneOf("dx_itu_zone", 90);
 
                     double? dxLat = null;
                     double? dxLon = null;
@@ -409,6 +418,8 @@ namespace HolyLogger
                         DxccCode = dxccCode,
                         FlagPath = flagPath,
                         IsDxpedition = isDxpedition,
+                        FeedCqZone = feedCq,
+                        FeedItuZone = feedItu,
                         SpotKey = key
                     };
 
@@ -515,11 +526,16 @@ namespace HolyLogger
         {
             if (clusterWorkedCountries == null) clusterWorkedCountries = GetWorkedCountriesFromLog();
             var dxcc = CountryLookup.Shared.Resolve(call);
+            // The zones too come from a cluster spot of the same callsign, when there is one.
+            var spotted = clusterAllSpots == null ? null : clusterAllSpots.FirstOrDefault(s => (s.FeedCqZone > 0 || s.FeedItuZone > 0)
+                          && string.Equals((s.DXCallsign ?? string.Empty).Trim(), call, StringComparison.OrdinalIgnoreCase));
             var item = new ClusterSpotViewItem
             {
                 DXCallsign = call, BandText = band, Mode = mode,
                 Country = dxcc != null ? dxcc.Name : string.Empty,
                 DxccCode = ClusterEntityCodeOf(dxcc),
+                FeedCqZone = spotted != null ? spotted.FeedCqZone : 0,
+                FeedItuZone = spotted != null ? spotted.FeedItuZone : 0,
                 IsDxpedition = clusterAllSpots != null && clusterAllSpots.Any(s => s.IsDxpedition
                                && string.Equals((s.DXCallsign ?? string.Empty).Trim(), call, StringComparison.OrdinalIgnoreCase))
             };

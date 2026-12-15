@@ -104,6 +104,8 @@ namespace HolyLogger
                     Add(AlertCall.ForEntity(entity.Key, NameOfEntity(entity.Key), NameOfMode(entity.Value)));
                 foreach (var state in _main.GetClusterAlertStates())
                     Add(AlertCall.ForState(state.Key, NameOfMode(state.Value)));
+                foreach (var zone in _main.GetClusterAlertZones())
+                    Add(AlertCall.ForZone(zone.Key, NameOfMode(zone.Value)));
 
                 var modes = _main.GetClusterAlertCallModes();
                 foreach (string call in _main.GetClusterAlertCallsigns())
@@ -140,7 +142,7 @@ namespace HolyLogger
             => Dispatcher.BeginInvoke(new Action(LoadCertificateRows));
 
         // ── Alert on Entity, Alert on USA State: the lists to pick from ───
-        private PickBox _entityBox, _stateBox;
+        private PickBox _entityBox, _stateBox, _cqZoneBox, _ituZoneBox;
 
         private void SetUpPickBoxes()
         {
@@ -169,6 +171,17 @@ namespace HolyLogger
                     AddPicked(_calls.FirstOrDefault(r => r.StateCode == item.Code)
                               ?? AlertCall.ForState(item.Code, MainWindow.ClusterAlertAnyMode));
                 });
+
+            Action<object> zonePicked = o =>
+            {
+                var item = (AlertZones.Zone)o;
+                AddPicked(_calls.FirstOrDefault(r => r.ZoneKey == item.Key)
+                          ?? AlertCall.ForZone(item.Key, MainWindow.ClusterAlertAnyMode));
+            };
+            _cqZoneBox = new PickBox(PNL_CqZone, CB_CqZone, () => AlertZones.All(AlertZones.Cq),
+                (typed, o) => AlertZones.Rank(typed, ((AlertZones.Zone)o).Number), zonePicked);
+            _ituZoneBox = new PickBox(PNL_ItuZone, CB_ItuZone, () => AlertZones.All(AlertZones.Itu),
+                (typed, o) => AlertZones.Rank(typed, ((AlertZones.Zone)o).Number), zonePicked);
         }
 
         // What was picked becomes a line above the callsigns. One already there is only shown.
@@ -354,7 +367,7 @@ namespace HolyLogger
                 e.Handled = true;
                 return;
             }
-            MNU_Remove.Header = "Remove " + (_rightClicked.IsFixed ? _rightClicked.Country : (_rightClicked.Call ?? string.Empty).Trim());
+            MNU_Remove.Header = "Remove " + (_rightClicked.IsFixed && !_rightClicked.IsZone ? _rightClicked.Country : (_rightClicked.Call ?? string.Empty).Trim());
         }
 
         private static DataGridCell FindParentCell(DependencyObject from)
@@ -492,7 +505,7 @@ namespace HolyLogger
         private void BtnWhat_Click(object sender, RoutedEventArgs e) => BuildHelp(this).ShowDialog();
 
         // A SAMPLE SPOT UNDER EACH EXPLANATION (user, 2026-12-14): a colour is seen, not described.
-        internal static Window BuildHelp(Window owner)
+        internal static Window BuildHelp(Window owner, bool thisWindow = false)
         {
             var page = new StackPanel { Margin = new Thickness(20, 16, 20, 4) };
             Action<string, double> title = (text, above) => page.Children.Add(new TextBlock
@@ -512,14 +525,29 @@ namespace HolyLogger
             };
             Action<FrameworkElement> sample = row => { row.Margin = new Thickness(0, 5, 0, 0); page.Children.Add(row); };
 
-            title("THIS WINDOW", 0);
-            say("Type a callsign on the empty line at the bottom, or pick an entity or a USA state.", 0);
+            if (thisWindow)
+            {
+            say("Type a callsign on the empty line at the bottom, or pick an entity, a USA state or a zone.", 0);
             say("Leave Mode on Any, or pick one mode to be told about that line on that mode only.", 2);
             say("Green lines are certificates you turned on in Log Statistics.", 2);
             say("The state is taken from the station's QRZ page, so it needs a QRZ subscription.", 2);
-
-            title("WHY A SPOT IS AN ALERT", 16);
-            why("You chose here:", new[] { "its callsign", "its entity", "its USA state", "its mode", "its band", "DXpeditions" }, "Alerts list spot", 0);
+            say("A zone comes from HolyCluster when it sends one. If not, it counts only when the callsign tells it for sure: not for a call with a stroke, or from a big country with many zones, like the USA or Russia.", 2);
+            }
+            else
+            {
+            // HOW TO USE THE ALERTS WINDOW has a ? of its own, here beside the heading (user, 2026-12-15).
+            var use = new Button { Content = "?", Width = 34, Height = 34, FontSize = 16, FontWeight = FontWeights.Bold,
+                                   Cursor = Cursors.Hand, ToolTip = "How to use the Alerts window",
+                                   HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top };
+            use.SetResourceReference(StyleProperty, "OrangeActionButtonStyle");
+            use.Click += (s, e) => BuildHelp(Window.GetWindow(use), true).ShowDialog();
+            var head = new Grid();
+            head.Children.Add(new TextBlock { Text = "HOW AN ALERTED SPOT LOOKS", FontWeight = FontWeights.Bold,
+                                              VerticalAlignment = VerticalAlignment.Center });
+            head.Children.Add(use);
+            page.Children.Add(head);
+            say("Press the ? for how to use the Alerts window.", 0);
+            why("You chose here:", new[] { "its callsign", "its entity", "its USA state", "its CQ zone", "its ITU zone", "its mode", "its band", "DXpeditions" }, "Alerts list spot", 12);
             sample(MainWindow.SampleAlertSpot("K5HOLY", "14.025", "20", "CW", "18:42", alertTip: "State Alert: Texas is on your Alerts list."));
             why(null, new[] { "Needed for a certificate you turned on" }, "New-entity spot", 14);
             sample(MainWindow.SampleAlertSpot("DL7HOLY", "7.012", "40", "CW", "18:40", neededFor: "Fed. Rep. of Germany is not confirmed in CW,\nneeded for DXCC CW."));
@@ -531,7 +559,7 @@ namespace HolyLogger
             title("ONLY INFORMATION, NO SOUND", 18);
             why(null, new[] { "You worked this entity before, but not this station" }, null, 0);
             sample(MainWindow.SampleAlertSpot("SP5HOLY", "14.031", "20", "CW", "18:34"));
-            why(null, new[] { "You worked this station before" }, null, 14);
+            why(null, new[] { "You worked this station before, on this band and in this mode" }, null, 14);
             sample(MainWindow.SampleAlertSpot("G4HOLY", "10.118", "30", "CW", "18:33", inLog: true));
             why("You worked this station before, but:", new[] { "not on this band", "not in this mode" }, null, 14);
             sample(MainWindow.SampleAlertSpot("F5HOLY", "28.450", "10", "SSB", "18:31", inLog: true, newBandOrMode: true));
@@ -541,6 +569,7 @@ namespace HolyLogger
             say("A spot you chose here goes to the top of the spots. If it is on a band or mode you are not showing, it is pinned above the table.", 16);
             say("Point at the entity name of a purple or green spot to see why it is an alert. You can try it here. The callsigns are invented.", 4);
             say("Turn the sounds on or off with the gear in the Cluster window.", 4);
+            }
 
             var ok = new Button { Content = "OK", Width = 90, Height = 36, FontSize = 16, IsDefault = true, IsCancel = true,
                                   HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 12, 0, 14) };
@@ -553,7 +582,7 @@ namespace HolyLogger
 
             var win = new Window
             {
-                Title = "How the alerts work", Width = 780, SizeToContent = SizeToContent.Height, ResizeMode = ResizeMode.NoResize,
+                Title = thisWindow ? "How to use the Alerts window" : "How the alerts work", Width = thisWindow ? 640 : 780, SizeToContent = SizeToContent.Height, ResizeMode = ResizeMode.NoResize,
                 FontSize = 16, ShowInTaskbar = false, Owner = owner, Content = all,
                 MaxHeight = SystemParameters.WorkArea.Height,
                 WindowStartupLocation = WindowStartupLocation.CenterOwner
@@ -562,7 +591,7 @@ namespace HolyLogger
             win.SetResourceReference(BackgroundProperty, "WindowBg");
             win.SetResourceReference(ForegroundProperty, "TextBrush");
             ok.Click += (s, e) => win.Close();
-            WindowBounds.Attach(win, "AlertsHelp");
+            WindowBounds.Attach(win, thisWindow ? "AlertsUseHelp" : "AlertsHelp");
             return win;
         }
 
@@ -662,6 +691,8 @@ namespace HolyLogger
                 .Select(r => new KeyValuePair<int, string>(r.EntityCode, OneMode(r))));
             _main.SetClusterAlertStates(_calls.Where(r => r != null && r.IsState)
                 .Select(r => new KeyValuePair<string, string>(r.StateCode, OneMode(r))));
+            _main.SetClusterAlertZones(_calls.Where(r => r != null && r.IsZone)
+                .Select(r => new KeyValuePair<string, string>(r.ZoneKey, OneMode(r))));
         }
 
         // The one mode a line asks for, or null for any.
@@ -691,7 +722,11 @@ namespace HolyLogger
             public string StateCode { get; private set; }
             public bool IsState => StateCode != null;
 
-            public bool IsFixed => IsCertificate || IsEntity || IsState;   // picked, not typed
+            // A ZONE LINE: "CQ Zone 14" or "ITU Zone 39" where a callsign goes, and a mode.
+            public string ZoneKey { get; private set; }
+            public bool IsZone => ZoneKey != null;
+
+            public bool IsFixed => IsCertificate || IsEntity || IsState || IsZone;   // picked, not typed
 
             // Painted when picked: every line but the empty one and a new callsign being written.
             private bool _isBeingWritten;
@@ -721,6 +756,9 @@ namespace HolyLogger
                     _flagPath = MainWindow.FlagPathFromCountryName("United States"),
                     _mode = mode
                 };
+
+            public static AlertCall ForZone(string key, string mode)
+                => new AlertCall { ZoneKey = key, _call = AlertZones.NameOf(key), _mode = mode };
 
             // THE MODE THIS CALLSIGN IS WANTED ON. "Any" - how every line starts, and how the watch list
             // behaved before the column existed - alerts whatever it is spotted on. One mode alerts on
@@ -928,6 +966,84 @@ namespace HolyLogger
             if (string.Equals(t, code, StringComparison.OrdinalIgnoreCase) || t == code + "  " + name) return 0;
             if (name.StartsWith(t, StringComparison.OrdinalIgnoreCase)) return 1;
             return name.IndexOf(" " + t, StringComparison.OrdinalIgnoreCase) >= 0 ? 2 : -1;
+        }
+    }
+
+    // ALERT ON CQ ZONE, ITU ZONE (user, 2026-12-15): the zones on the Alerts list, stored like the
+    // states: "CQ14,ITU39=CW".
+    internal static class AlertZones
+    {
+        internal const string Cq = "CQ", Itu = "ITU";
+
+        // One zone as the list shows it: its number.
+        public sealed class Zone
+        {
+            public string Key { get; set; }
+            public int Number { get; set; }
+            public override string ToString() => Number.ToString(CultureInfo.InvariantCulture);
+        }
+
+        internal static IEnumerable<Zone> All(string kind)
+            => Enumerable.Range(1, kind == Cq ? 40 : 90).Select(n => new Zone { Key = kind + n, Number = n });
+
+        // "CQ14" -> "CQ Zone 14".
+        internal static string NameOf(string key)
+        {
+            string kind; int number;
+            return Split(key, out kind, out number) ? kind + " Zone " + number : key;
+        }
+
+        private static bool Split(string key, out string kind, out int number)
+        {
+            string k = (key ?? string.Empty).Trim().ToUpperInvariant();
+            kind = k.StartsWith(Itu) ? Itu : k.StartsWith(Cq) ? Cq : null;
+            number = 0;
+            if (kind == null || !int.TryParse(k.Substring(kind.Length), NumberStyles.None, CultureInfo.InvariantCulture, out number))
+                return false;
+            return number >= 1 && number <= (kind == Cq ? 40 : 90);
+        }
+
+        // Zone -> the mode it is wanted on, or null for any mode.
+        internal static Dictionary<string, string> Parse(string stored)
+        {
+            var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (string part in (stored ?? string.Empty).Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                int eq = part.IndexOf('=');
+                string kind; int number;
+                if (!Split(eq < 0 ? part : part.Substring(0, eq), out kind, out number)) continue;
+                string key = kind + number;
+                string mode = eq < 0 ? string.Empty : part.Substring(eq + 1).Trim().ToUpperInvariant();
+                if (map.ContainsKey(key)) continue;
+                map[key] = mode.Length == 0 ? null : mode;
+            }
+            return map;
+        }
+
+        internal static string Format(IEnumerable<KeyValuePair<string, string>> zones)
+            => AlertStates.Format(zones);
+
+        internal static bool IsAlert(IDictionary<string, string> zones, string key, string mode)
+            => AlertStates.IsAlert(zones, key, mode);
+
+        // The number typed first, then the numbers beginning with it ("1": 1, then 10 to 19).
+        internal static int Rank(string typed, int number)
+        {
+            string t = (typed ?? string.Empty).Trim();
+            if (t.Length == 0) return 0;
+            string n = number.ToString(CultureInfo.InvariantCulture);
+            return n == t ? 0 : n.StartsWith(t, StringComparison.Ordinal) ? 1 : -1;
+        }
+
+        // A SPOT'S ZONES (his choice, 2026-12-15: "use both"): the zone HolyCluster sent with the spot
+        // when it sent one (0 when not); else the zone the callsign says FOR SURE (his rule for zones,
+        // 2026-12-08: "do not fool him") - only a plain home call of an entity that lies in one zone.
+        internal static IEnumerable<string> ZonesOf(string callsign, int feedCq = 0, int feedItu = 0)
+        {
+            int cq = feedCq >= 1 && feedCq <= 40 ? feedCq : CertificateWatch.ZoneForSure(callsign);
+            if (cq > 0) yield return Cq + cq;
+            int itu = feedItu >= 1 && feedItu <= 90 ? feedItu : DXCCManager.CountryLookup.Shared.ItuZoneForSure(callsign);
+            if (itu > 0) yield return Itu + itu;
         }
     }
 

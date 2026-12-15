@@ -274,7 +274,7 @@ The Cluster can tell you when a spot you are waiting for comes in. It does this 
 Four more marks are only information, and do not ring by themselves:
 
 - **Dark green callsign:** you worked this entity before, but not this station.
-- **Blue callsign:** you worked this station before.
+- **Blue callsign:** you worked this station before, on this band and in this mode.
 - **Blue callsign with a small red star:** you worked this station before, but not on this band or not in this mode.
 - **Yellow frame round the callsign:** a DXpedition.
 
@@ -290,17 +290,18 @@ For a green frame it says what is not confirmed yet, for example "Lithuania is n
 
 ## The Alerts list
 
-Click the red bell in the Cluster window. The number on the bell is how many alerts you have. The **?** button in the Alerts window explains it in short.
+Click the red bell in the Cluster window. The number on the bell is how many alerts you have. The **?** in the Alerts window shows how an alerted spot looks. The **?** inside that window explains how to use the Alerts window.
 
 ![The Alerts window](cluster-alerts.png)
 
 - **A callsign:** type it on the empty line at the bottom of the table. 4Z5SL also finds 4Z5SL/M and 4Z5SL/P. You can also right-click a spot and choose **Copy to Alert**.
 - **An entity:** in **Alert on Entity**, type the entity number or its name, and press Enter or click it in the list. 336 finds Israel.
 - **A USA state:** in **Alert on USA State**, type the two letters or the name, and press Enter or click it in the list. TX finds Texas.
+- **A CQ zone or an ITU zone:** in **Alert on CQ Zone** or **ITU Zone**, type the zone number and press Enter. The zone comes from HolyCluster when it sends one with the spot. If it does not, the spot counts only when its callsign tells the zone for sure. So a call with a stroke does not count, and neither does a call from a big country with many zones, like the USA or Russia.
 - **DXpeditions:** tick **Alert on DXpedition spot**.
 - **Modes and bands:** tick a mode or a band, and every spot in it is an alert.
 
-Each callsign, entity and state has its own **Mode**. Leave it on **Any**, or choose one mode to be told about that mode only.
+Each callsign, entity, state and zone has its own **Mode**. Leave it on **Any**, or choose one mode to be told about that mode only.
 
 To take a line off the list, click it so that it turns blue, and press **Remove**.
 

@@ -1475,6 +1475,9 @@ namespace HolyLogger
             new WizardSpotlight.Part("Alert on USA State: type the state's two letters or its name, then press Enter.\n"
                 + "The state comes from the station's QRZ page, so it needs a QRZ subscription.",
                 a.PNL_State),
+            new WizardSpotlight.Part("Alert on CQ Zone and ITU Zone: type the zone number, then press Enter.\n"
+                + "The zone comes from HolyCluster, or from the callsign when it tells the zone for sure.",
+                a.PNL_Zone),
             new WizardSpotlight.Part("Your list. To add a callsign, type it on the empty line at the bottom.\n"
                 + "Mode: Any, or the one mode you want to be told about.",
                 a.GRD_Calls),
@@ -1483,6 +1486,7 @@ namespace HolyLogger
             new WizardSpotlight.Part("Remove: click a line so it turns blue, then press Remove.",
                 a.BTN_Remove),
             new WizardSpotlight.Part("The ? shows a sample spot of each kind of alert, and tells the reason and the sound.\n"
+                + "The ? inside it tells how to use this window.\n"
                 + "In the Cluster, point at the entity name of a spot to see why it is an alert.",
                 a.BTN_What),
             new WizardSpotlight.Part("What the colours of a callsign mean, in the Cluster and in the decoders.\n" + CallsignLetters,
@@ -1972,7 +1976,7 @@ namespace HolyLogger
         internal const string CallsignLetters =
               "Red: a new entity, never worked.\n"
             + "Orange: you worked this entity, but it is not confirmed on LoTW.\n"
-            + "Blue: you worked this station before.\n"
+            + "Blue: you worked this station before, on this band and in this mode.\n"
             + "Dark green: you worked this entity before, but not this station.";
         // A part of its own: at the end of the colours nobody saw that a window opens (his report, the same day).
         internal const string StationWindowSaid =
@@ -4047,7 +4051,7 @@ namespace HolyLogger
                 new Step
                 {
                     Title = "Cluster Alerts",
-                    Subs = new[] { "DXpeditions", "Alert on Entity", "Alert on USA State", "Callsigns and Mode", "Modes and bands", "Remove", "The ? button", "Callsign colours", "Callsign marks" },
+                    Subs = new[] { "DXpeditions", "Alert on Entity", "Alert on USA State", "CQ and ITU Zone", "Callsigns and Mode", "Modes and bands", "Remove", "The ? button", "Callsign colours", "Callsign marks" },
                     Text = "Be told when a spot you are waiting for comes in.",
                     Buttons = new (string, Action)[] { ("Open Alerts", () =>
                     {

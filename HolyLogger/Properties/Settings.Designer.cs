@@ -3110,6 +3110,18 @@ namespace HolyLogger.Properties {
                 this["ClusterAlertStates"] = value;
             }
         }
+        
+        [global::System.Configuration.UserScopedSettingAttribute()]
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
+        [global::System.Configuration.DefaultSettingValueAttribute("")]
+        public string ClusterAlertZones {
+            get {
+                return ((string)(this["ClusterAlertZones"]));
+            }
+            set {
+                this["ClusterAlertZones"] = value;
+            }
+        }
 
         [global::System.Configuration.UserScopedSettingAttribute()]
         [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]

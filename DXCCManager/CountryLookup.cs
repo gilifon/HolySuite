@@ -141,6 +141,18 @@ namespace DXCCManager
             catch (Exception) { return false; }
         }
 
+        // The ITU zone a callsign is in for sure, or 0: a plain home call (no stroke) of an entity that
+        // lies wholly in one ITU zone, and not a call Club Log lists in a zone of its own.
+        public int ItuZoneForSure(string callsign)
+        {
+            string call = (callsign ?? string.Empty).Trim();
+            if (call.Length == 0 || call.Contains("/")) return 0;
+            DXCC d = Resolve(call);
+            if (d == null || !d.IsDxccEntity || d.ItuZone < 1 || d.ItuZone > 90) return 0;
+            if (!cty.HasOneItuZone(d.Entity) || HasZoneException(call)) return 0;
+            return d.ItuZone;
+        }
+
         public DateTime ClubLogFileDateUtc => clubLog != null ? clubLog.FileDateUtc : DateTime.MinValue;
 
         // Entities Club Log has that we could not match to a cty.dat entity (diagnostic, for Options).

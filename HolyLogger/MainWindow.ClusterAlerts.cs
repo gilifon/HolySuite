@@ -146,6 +146,7 @@ namespace HolyLogger
                         + GetClusterAlertBands().Count
                         + GetClusterAlertEntities().Count
                         + GetClusterAlertStates().Count
+                        + GetClusterAlertZones().Count
                         + (ClusterAlertOnDxpeditions ? 1 : 0)
                         + CertificateWatch.Ticked(CertificateWatch.ActiveLogId()).Count;
             clusterAlertsCountText.Text = count.ToString(CultureInfo.InvariantCulture);
@@ -582,6 +583,50 @@ namespace HolyLogger
             UpdateClusterAlertsCount();
         }
 
+        // ── Alerts: the CQ and ITU zones ─────────────────────────────────────────────
+        // Picked under "Alert on CQ Zone" and "ITU Zone" (user, 2026-12-15), the same way as the states.
+        // A spot counts only when its callsign says its zone for sure (see AlertZones.ZonesOf).
+        private Dictionary<string, string> _clusterAlertZones;   // "CQ14", "ITU39" -> mode (null: any); built on demand
+
+        internal Dictionary<string, string> GetClusterAlertZones()
+        {
+            var map = _clusterAlertZones;
+            if (map == null)
+            {
+                map = AlertZones.Parse(Properties.Settings.Default.ClusterAlertZones);
+                _clusterAlertZones = map;
+            }
+            return map;
+        }
+
+        internal void SetClusterAlertZones(IEnumerable<KeyValuePair<string, string>> zones)
+        {
+            string line = AlertZones.Format(zones ?? Enumerable.Empty<KeyValuePair<string, string>>());
+            if (line == (Properties.Settings.Default.ClusterAlertZones ?? string.Empty)) return;
+            Properties.Settings.Default.ClusterAlertZones = line;
+            try { Properties.Settings.Default.Save(); } catch (System.Exception swallowed) { Log.Swallow(swallowed); }
+
+            _clusterAlertZones = null;   // rebuilt on the next match
+            RemarkClusterAlertSpots();
+            UpdateClusterAlertsCount();
+        }
+
+        // The picked zones this spot is in ("CQ14", "ITU39"), none when it is in none of them.
+        private List<string> ClusterAlertZonesOf(string callsign, string mode, int feedCq, int feedItu)
+        {
+            var zones = GetClusterAlertZones();
+            var found = new List<string>();
+            if (zones.Count == 0 || string.IsNullOrWhiteSpace(callsign)) return found;
+            if (!zones.Keys.Any(z => AlertZones.IsAlert(zones, z, mode))) return found;
+            try
+            {
+                foreach (string zone in AlertZones.ZonesOf(callsign, feedCq, feedItu))
+                    if (AlertZones.IsAlert(zones, zone, mode)) found.Add(zone);
+            }
+            catch (System.Exception swallowed) { Log.Swallow(swallowed); }
+            return found;
+        }
+
         // The picked state this spot is in ("TX"), or null. QRZ is asked about a station only when its
         // answer could matter: a USA station, on a mode one of the picked states is wanted on.
         private string ClusterAlertStateOf(string callsign, int dxccCode, string mode)
@@ -600,16 +645,27 @@ namespace HolyLogger
         }
 
         // What to say about where a spot is from: the entity alert, the state alert, both, or null.
-        private string ClusterPlaceAlertText(string entityName, int dxccCode, string callsign, string mode)
+        private string ClusterPlaceAlertText(string entityName, int dxccCode, string callsign, string mode, int feedCq, int feedItu)
         {
+            var lines = new List<string>();
             string entity = ClusterEntityAlertText(entityName, dxccCode, mode);
+            if (entity != null) lines.Add(entity);
             string state = ClusterAlertStateOf(callsign, dxccCode, mode);
-            if (state == null) return entity;
-            string wanted;
-            GetClusterAlertStates().TryGetValue(state, out wanted);
-            string text = CallsignLook.InRows("State Alert: " + AlertStates.NameOf(state), "is on your Alerts list"
-                          + (string.IsNullOrEmpty(wanted) ? "." : " for " + wanted + "."));
-            return entity == null ? text : entity + Environment.NewLine + text;
+            if (state != null)
+            {
+                string wanted;
+                GetClusterAlertStates().TryGetValue(state, out wanted);
+                lines.Add(CallsignLook.InRows("State Alert: " + AlertStates.NameOf(state), "is on your Alerts list"
+                          + (string.IsNullOrEmpty(wanted) ? "." : " for " + wanted + ".")));
+            }
+            foreach (string zone in ClusterAlertZonesOf(callsign, mode, feedCq, feedItu))
+            {
+                string wanted;
+                GetClusterAlertZones().TryGetValue(zone, out wanted);
+                lines.Add(CallsignLook.InRows("Zone Alert: " + AlertZones.NameOf(zone), "is on your Alerts list"
+                          + (string.IsNullOrEmpty(wanted) ? "." : " for " + wanted + ".")));
+            }
+            return lines.Count == 0 ? null : string.Join(Environment.NewLine, lines);
         }
 
         // What to say about a spot whose entity is on the list; null when it is not.
@@ -626,7 +682,8 @@ namespace HolyLogger
         //
         // A watched callsign asking for one mode counts on that mode only; on any other it is an
         // ordinary spot the table's own filters deal with, exactly as if it had never been watched.
-        private bool IsClusterAlertSpot(string callsign, string mode, bool isDxpedition, string bandText, int dxccCode)
+        private bool IsClusterAlertSpot(string callsign, string mode, bool isDxpedition, string bandText, int dxccCode,
+                                        int feedCq, int feedItu)
         {
             if (isDxpedition && ClusterAlertOnDxpeditions) return true;
 
@@ -640,7 +697,8 @@ namespace HolyLogger
 
             return IsClusterAlertMode(mode) || IsClusterAlertBand(bandText)
                    || AlertEntities.IsAlert(GetClusterAlertEntities(), dxccCode, mode)
-                   || ClusterAlertStateOf(callsign, dxccCode, mode) != null;
+                   || ClusterAlertStateOf(callsign, dxccCode, mode) != null
+                   || ClusterAlertZonesOf(callsign, mode, feedCq, feedItu).Count > 0;
         }
 
         // The reason a spot is an alert, in the words of the Alerts window - one line per reason, since
@@ -661,7 +719,7 @@ namespace HolyLogger
                 else if (string.Equals(wanted, mode, StringComparison.OrdinalIgnoreCase))
                     why.Add(CallsignLook.InRows("Alert: " + call, "is on your Alerts list for " + mode + "."));
             }
-            string placeAlert = ClusterPlaceAlertText(spot.Country, spot.DxccCode, call, mode);
+            string placeAlert = ClusterPlaceAlertText(spot.Country, spot.DxccCode, call, mode, spot.FeedCqZone, spot.FeedItuZone);
             if (placeAlert != null) why.Add(placeAlert);
             if (spot.IsDxpedition && ClusterAlertOnDxpeditions)
                 why.Add("Alert: it is a DXpedition.");
@@ -724,12 +782,14 @@ namespace HolyLogger
                    || GetClusterAlertBands().Count > 0
                    || GetClusterAlertEntities().Count > 0
                    || GetClusterAlertStates().Count > 0
+                   || GetClusterAlertZones().Count > 0
                    || ClusterAlertOnDxpeditions;
         }
 
         private void MarkClusterAlertSpot(ClusterSpotViewItem spot)
         {
-            spot.IsAlertCallsign = IsClusterAlertSpot(spot.DXCallsign, spot.Mode, spot.IsDxpedition, spot.BandText, spot.DxccCode);
+            spot.IsAlertCallsign = IsClusterAlertSpot(spot.DXCallsign, spot.Mode, spot.IsDxpedition, spot.BandText, spot.DxccCode,
+                                                      spot.FeedCqZone, spot.FeedItuZone);
             spot.EntityAlertTip = ClusterAlertReason(spot);
         }
 
