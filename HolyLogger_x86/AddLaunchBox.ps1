@@ -11,6 +11,7 @@
 #   - a step that starts the HolyLogger.exe that was just installed, without waiting for it;
 #   - the Close button runs that step first when the box is ticked, then closes the installer.
 # HolyLogger then starts as the user who ran the installer (the last page runs as that user).
+# It also tells Windows not to make a restore point for the install (MSIFASTINSTALL, see below).
 # Running the script twice changes nothing the second time.
 
 param([Parameter(Mandatory = $true)][string]$Msi)
@@ -38,6 +39,16 @@ function Invoke-Sql([string]$sql) {
     $view = Invoke-Com $db 'OpenView' 'InvokeMethod' @($sql)
     [void](Invoke-Com $view 'Execute' 'InvokeMethod' $null)
     [void](Invoke-Com $view 'Close' 'InvokeMethod' $null)
+}
+
+# NO WINDOWS RESTORE POINT (his OK, 2026-12-15). Windows made one before every HolyLogger install: 18 of
+# the 31 seconds after Install, with nothing moving on screen. HolyLogger installs only its own files and
+# the log has its own daily backup, so it protects nothing here. MSIFASTINSTALL=1 skips just that step;
+# Windows still makes restore points for its own updates and other programs.
+if ((Get-Rows "SELECT Property FROM Property WHERE Property='MSIFASTINSTALL'").Count -eq 0) {
+    Invoke-Sql "INSERT INTO Property (Property, Value) VALUES ('MSIFASTINSTALL', '1')"
+    [void](Invoke-Com $db 'Commit' 'InvokeMethod' $null)
+    "No restore point: set in $Msi."
 }
 
 $already = Get-Rows "SELECT Control FROM Control WHERE Dialog_='FinishedForm' AND Control='LaunchCheckBox'"
