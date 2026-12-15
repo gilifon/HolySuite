@@ -368,6 +368,7 @@ namespace HolyLogger
         private readonly TextBlock _mapNote;
 
         internal FrameworkElement WizWhat { get; private set; }
+        internal FrameworkElement WizRadio { get; private set; }   // the frequency, CW and CALL row
 
         private const string MapHelp =
             "You are the red cross in the middle of the map.\n\n" +
@@ -885,6 +886,7 @@ namespace HolyLogger
             Grid.SetRow(radioRow, 2);
             Grid.SetColumn(radioRow, 0);   // under the table only, so its middle is the table's middle
             root.Children.Add(radioRow);
+            WizRadio = radioRow;
 
             _radioTick = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(300) };
             _radioTick.Tick += (s, e) => UpdateRadio();

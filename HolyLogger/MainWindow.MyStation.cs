@@ -2393,12 +2393,17 @@ namespace HolyLogger
                         new WizardSpotlight.Part("Who heard you: the time, the station, its country, the frequency, "
                             + "the mode and your signal there.\n"
                             + "Call CQ on CW or FT8 and the skimmers usually report you within a minute. "
-                            + "PSK Reporter is asked every 5 minutes.",
+                            + "PSK Reporter is asked every 5 minutes.\n"
+                            + "Click Signal to put the strongest first, again for the weakest, a third time for the newest.",
                             win.WizTable),
-                        new WizardSpotlight.Part("The map: you in the middle, a dot for each station that heard you, "
-                            + "in its source's colour.\n"
-                            + "Point at a dot to see its callsign. Point at a row to see its dot.",
+                        new WizardSpotlight.Part("The map: you are the red cross, each dot is a station that heard you.\n"
+                            + "The ring shows the source; the inside and the number show how strong: blue weak, red strong.\n"
+                            + "Wheel to zoom, drag to move, the home button to go back. The ? explains it all.",
                             win.WizMap),
+                        new WizardSpotlight.Part("Your radio's frequency, a CW button and CALL.\n"
+                            + "CALL sends your CQ at 20 WPM so the skimmers hear you. It works on CW, in the CW part of the band.\n"
+                            + "Right-click CALL to change its text.",
+                            win.WizRadio),
                     };
                 });
         }
@@ -3772,7 +3777,7 @@ namespace HolyLogger
                                    ">>*Your logs", ">>*New log", ">>*Import", ">>*Activate & Open, Callsigns",
                                    ">>*Deleted Logs, Copy, Search, Log Fixer", ">>*Export", ">>*Database sync",
                                    "View", ">Window Layout", ">Who Spotted Me",
-                                   ">>*Sources and colours", ">>*Who heard you", ">>*The map", "Tools", ">Upload queues", ">Log Workshop",
+                                   ">>*Sources and colours", ">>*Who heard you", ">>*The map", ">>*Frequency, CW and CALL", "Tools", ">Upload queues", ">Log Workshop",
                                    ">>*Search boxes", ">>*Confirmed on", ">>*Uploaded to", ">>*Dates and Search",
                                    ">>*Statistics and Log Fixer", ">>*The QSOs found",
                                    ">Statistics", ">>*The folders", ">>*QSO and DXCC", ">>*Entities", ">>*LoTW confirmations",
