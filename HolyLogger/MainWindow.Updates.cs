@@ -158,6 +158,13 @@ namespace HolyLogger
                 if (System.Windows.Interop.ComponentDispatcher.IsThreadModal) return;
             }
 
+            // Already downloading: no second question. Asked from the menu, its window comes to the front.
+            if (_updateDownload != null)
+            {
+                if (!automatic) _updateDownload.Activate();
+                return;
+            }
+
             // One at a time: the hourly check and a click on the menu must not both be asking.
             if (_updateCheckRunning) return;
             _updateCheckRunning = true;
@@ -287,10 +294,12 @@ namespace HolyLogger
                                 _msiFallbackUri = uri;
                                 var releaseUri = new Uri("https://github.com/4Z1KD/HolyLogger/releases/download/v"
                                                          + responseFromServer.Trim() + "/HolyLogger_x86.msi");
+                                ShowUpdateDownload(newVersion);
                                 StartMsiDownload(releaseUri, filename);
                             }
                             catch (Exception ex)
                             {
+                                CloseUpdateDownload();
                                 HolyMessageBox.ShowError(ex.Message, "Download Error", this);
                             }
                         }
@@ -323,10 +332,29 @@ namespace HolyLogger
             string tempPath = Path.GetTempPath();
             string filename = tempPath + @"\HolyLogger_x86.msi";
 
+            (sender as WebClient)?.Dispose();
+            if (ReferenceEquals(sender, _updateClient)) _updateClient = null;
+
+            // He pressed Cancel, or HolyLogger was closed: nothing to install and nothing to say.
+            if (e.Cancelled || _updateDownload == null)
+            {
+                try { File.Delete(filename); } catch (Exception swallowed) { Log.Swallow(swallowed); }
+                return;
+            }
+
             if (e.Error == null)
             {
+                _updateDownload.ShowInstalling();
                 SyncDiary.NoHiddenSender = true;   // it would hold HolyLogger.exe while the installer replaces it
-                Process.Start(filename);
+                try { Process.Start(filename); }
+                catch (Exception ex)
+                {
+                    // Windows did not start it (he answered No to its question, for one): HolyLogger stays open.
+                    SyncDiary.NoHiddenSender = false;
+                    CloseUpdateDownload();
+                    HolyMessageBox.ShowError("The installation did not start.\n\n" + ex.Message, "HolyLogger Update", this);
+                    return;
+                }
                 Application.Current.Dispatcher.Invoke(() => Application.Current.Shutdown());
             }
             else if (_msiFallbackUri != null)
@@ -342,11 +370,13 @@ namespace HolyLogger
                 }
                 catch (Exception ex)
                 {
+                    CloseUpdateDownload();
                     HolyMessageBox.ShowError(ex.Message, "Download Error", this);
                 }
             }
             else
             {
+                CloseUpdateDownload();
                 HolyMessageBox.ShowError(
                     "The new version could not be downloaded.\n\n"
                     + "Nothing was installed — your HolyLogger is untouched.\n\n"
@@ -358,9 +388,35 @@ namespace HolyLogger
 
         private Uri _msiFallbackUri;   // the repository copy, tried when the Release download fails
 
+        // The window that shows the download, and the download itself. Both null when nothing is coming down.
+        private UpdateDownloadWindow _updateDownload;
+        private WebClient _updateClient;
+
+        private void ShowUpdateDownload(string version)
+        {
+            var window = new UpdateDownloadWindow(version) { Owner = this };
+            window.CancelAsked += () =>
+            {
+                _updateDownload = null;
+                _updateClient?.CancelAsync();
+            };
+            _updateDownload = window;
+            window.Show();
+        }
+
+        private void CloseUpdateDownload()
+        {
+            var window = _updateDownload;
+            _updateDownload = null;
+            window?.CloseQuietly();
+        }
+
         private void StartMsiDownload(Uri from, string filename)
         {
             WebClient wc = new WebClient();
+            _updateClient = wc;
+            _updateDownload?.Restart();
+            wc.DownloadProgressChanged += (s, e) => _updateDownload?.Report(e.BytesReceived, e.TotalBytesToReceive);
             wc.DownloadFileCompleted += new AsyncCompletedEventHandler(wc_DownloadFileCompleted);
             wc.DownloadFileAsync(from, filename);
         }

@@ -697,6 +697,7 @@
     </Compile>
     <Compile Include="PaperCardsWindow.cs" />
     <Compile Include="BusySpinner.cs" />
+    <Compile Include="UpdateDownloadWindow.cs" />
     <Compile Include="CertificateWatch.cs" />
     <Compile Include="MainWindow.QrzFile.cs">
       <DependentUpon>MainWindow.xaml</DependentUpon>
