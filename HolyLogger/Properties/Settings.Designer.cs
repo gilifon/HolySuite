@@ -4489,6 +4489,18 @@ namespace HolyLogger.Properties {
                 this["SpottedSourcesOff"] = value;
             }
         }
+
+        [global::System.Configuration.UserScopedSettingAttribute()]
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
+        [global::System.Configuration.DefaultSettingValueAttribute("CQ CQ {MYCALL} {MYCALL} {MYCALL} K")]
+        public string SpottedCallText {
+            get {
+                return ((string)(this["SpottedCallText"]));
+            }
+            set {
+                this["SpottedCallText"] = value;
+            }
+        }
         
         [global::System.Configuration.UserScopedSettingAttribute()]
         [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]

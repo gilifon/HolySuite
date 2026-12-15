@@ -1124,6 +1124,9 @@
     <Setting Name="SpottedSourcesOff" Type="System.String" Scope="User">
       <Value Profile="(Default)" />
     </Setting>
+    <Setting Name="SpottedCallText" Type="System.String" Scope="User">
+      <Value Profile="(Default)">CQ CQ {MYCALL} {MYCALL} {MYCALL} K</Value>
+    </Setting>
     <Setting Name="CwKeyerWindowWasOpen" Type="System.Boolean" Scope="User">
       <Value Profile="(Default)">True</Value>
     </Setting>

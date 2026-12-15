@@ -87,13 +87,116 @@ namespace HolyLogger
         {
             if (_spottedWindow == null)
             {
-                _spottedWindow = new SpottedWindow(_spottedReports, _spottedMyCall, SpottedHome) { Owner = this };
+                _spottedWindow = new SpottedWindow(_spottedReports, _spottedMyCall, SpottedHome, SpottedRadioBridge()) { Owner = this };
                 _spottedWindow.Closed += (s, e) => _spottedWindow = null;
                 _spottedWindow.Show();
                 return;
             }
             if (_spottedWindow.WindowState == WindowState.Minimized) _spottedWindow.WindowState = WindowState.Normal;
             _spottedWindow.Activate();
+        }
+
+        // THE RADIO UNDER THE SPOTTED WINDOW (his request, 2026-12-15): the frequency on an LED like the
+        // main window's, a CW button that puts the radio on CW, and a CALL button that sends his own
+        // text at 20 WPM - "CQ" and his callsign, which is what the RBN skimmers need to report him.
+        // The window only asks; everything is done here, the way the Msg buttons do it.
+        private const int SpottedCallNumber = 9;    // the Msg buttons are 1-4: 9 lights none of them
+
+        private SpottedRadio SpottedRadioBridge()
+        {
+            return new SpottedRadio
+            {
+                FreqHz = () => { try { return IsCatLive() ? RxFrequencyHz() : 0; } catch { return 0; } },
+                IsCw = () => { try { return IsCatLive() && GetNormalizedRigMode() == "CW"; } catch { return false; } },
+                CatLive = () => { try { return IsCatLive(); } catch { return false; } },
+                SetCw = () =>
+                {
+                    try
+                    {
+                        double khz = RxFrequencyHz() / 1000.0;
+                        if (khz > 0) TuneRadioToKhz(khz, "CW");
+                    }
+                    catch (Exception swallowed) { Log.Swallow(swallowed); }
+                },
+                Sending = () => activeVoiceMessageNumber == SpottedCallNumber || pendingVoiceMessageNumber == SpottedCallNumber,
+                SendCall = w => SendSpottedCall(w),
+            };
+        }
+
+        // AT 20 WPM (his request): the radio's keyer is put at 20 for the call, and back at his own
+        // speed once it has gone out. A radio that never said its speed has none to go back to; it is
+        // left at 20 and the log says so. From a COM port without CAT speed the port keys at 20 anyway.
+        private const int SpottedCallWpm = 20;
+        private int _spottedSpeedBack;                     // the speed to put back, 0 = none
+        private System.Windows.Threading.DispatcherTimer _spottedSpeedWatch;
+
+        private void SendSpottedCall(Window from)
+        {
+            try
+            {
+                // Pressed while it is going out: the Msg buttons' own way stops it.
+                bool sending = activeVoiceMessageNumber == SpottedCallNumber || pendingVoiceMessageNumber == SpottedCallNumber;
+                string text = Properties.Settings.Default.SpottedCallText ?? string.Empty;
+                if (!sending)
+                {
+                    if (string.IsNullOrWhiteSpace(text))
+                    {
+                        HolyMessageBox.ShowWarning("The CALL text is empty. Right-click CALL to write it.", "CALL", from);
+                        return;
+                    }
+                    string problem = DescribeCwMacroProblem(text);
+                    if (problem != null)
+                    {
+                        HolyMessageBox.ShowWarning("The CALL text cannot be sent: " + problem + ".", "CALL", from);
+                        return;
+                    }
+                    SpottedSpeedTo20();
+                }
+                TriggerCwTextMessage(SpottedCallNumber, text);
+                if (!sending && (activeVoiceMessageNumber == SpottedCallNumber || pendingVoiceMessageNumber == SpottedCallNumber))
+                    WatchSpottedSpeedBack();
+                else
+                    SpottedSpeedBack();   // nothing went out, or it was stopped
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+        }
+
+        private void SpottedSpeedTo20()
+        {
+            if (CwByPort && !PortFollowsRadio) return;              // the port keys at 20 already
+            if (cwSpeedOffset != 0) return;                         // a macro has the speed now: leave it
+            string rigType = NormalizeRigType(Rig != null ? Rig.RigType : null);
+            if (CwRadio.BuildCwSpeedCommand(rigType, SpottedCallWpm) == null) return;   // this radio's speed cannot be set
+            if (cwRadioWpm == SpottedCallWpm) return;
+            if (_spottedSpeedBack == 0) _spottedSpeedBack = cwRadioWpm;   // 0 when the radio never said
+            if (_spottedSpeedBack == 0) Log.Warn("CALL: the radio has not said its CW speed - it stays at 20 WPM after the call.");
+            SetRadioCwSpeed(rigType, SpottedCallWpm);
+        }
+
+        private void SpottedSpeedBack()
+        {
+            int back = _spottedSpeedBack;
+            _spottedSpeedBack = 0;
+            if (back <= 0 || back == SpottedCallWpm) return;
+            try { SetRadioCwSpeed(NormalizeRigType(Rig != null ? Rig.RigType : null), back); }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+        }
+
+        // The speed goes back once the call has gone out (the Msg buttons' end watch clears the number).
+        private void WatchSpottedSpeedBack()
+        {
+            if (_spottedSpeedBack == 0) return;
+            if (_spottedSpeedWatch == null)
+            {
+                _spottedSpeedWatch = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(300) };
+                _spottedSpeedWatch.Tick += (s, e) =>
+                {
+                    if (activeVoiceMessageNumber == SpottedCallNumber || pendingVoiceMessageNumber == SpottedCallNumber) return;
+                    _spottedSpeedWatch.Stop();
+                    SpottedSpeedBack();
+                };
+            }
+            if (!_spottedSpeedWatch.IsEnabled) _spottedSpeedWatch.Start();
         }
 
         // The middle of the Spotted map: My Locator, or else the centre of my callsign's country.
