@@ -195,7 +195,10 @@ namespace DXCCManager
                 string ctyEntity;
                 if (!ctyEntityByCode.TryGetValue(dxccCode, out ctyEntity)) return null;
                 DXCC found = cty.GetDXCCbyEntityCode(ctyEntity);
-                return found != null && found.Name != "Unknown" ? found : null;
+                if (found == null || found.Name == "Unknown") return null;
+                found.DxccCode = dxccCode;
+                ArrlDates.ApplyTable(found);
+                return found;
             }
             catch { return null; }
         }
@@ -287,6 +290,56 @@ namespace DXCCManager
         // The answer as it stood on a given date. Pass the QSO's own date when resolving logged or
         // imported QSOs; that is the whole reason Club Log is consulted.
         public DXCC Resolve(string callsign, DateTime whenUtc)
+        {
+            DXCC d = ResolveByLists(callsign, whenUtc);
+            d = ApplyArrl(callsign, whenUtc, d);
+            ArrlDates.ApplyTable(d);
+            return d;
+        }
+
+        // THE ARRL IS THE JUDGE (his decision, 2026-12-16) - see ArrlDates. Applied on top of whatever
+        // the two lists answered, so a new cty.dat or Club Log file cannot undo it. An operation Club
+        // Log marks as not counting is left alone: that is about the operation, not the country.
+        private DXCC ApplyArrl(string callsign, DateTime whenUtc, DXCC fromLists)
+        {
+            if (fromLists != null && fromLists.InvalidOperation) return fromLists;
+
+            // A callsign that belonged to another country for a while (Singapore, Palau, UK Bases).
+            int ruled = ArrlDates.PrefixRuleFor(callsign, whenUtc);
+            if (ruled > 0 && (fromLists == null || fromLists.DxccCode != ruled))
+            {
+                DXCC country = EntityDetails(ruled);
+                if (country != null)
+                {
+                    country.ResolvedBy = "ARRL";
+                    return country;
+                }
+            }
+
+            // A country the ARRL does not count yet on that date. Club Log keeps dates, so if it names
+            // ANOTHER country for that day (the one the call belonged to then), that one is used;
+            // otherwise the contact counts for no country.
+            if (fromLists == null || !ArrlDates.NotCounting(fromLists.DxccCode, whenUtc)) return fromLists;
+
+            if (clubLog != null)
+            {
+                ClubLogMatch cl;
+                try { cl = clubLog.Resolve(callsign, whenUtc); } catch { cl = null; }
+                if (cl != null && !cl.Invalid && cl.DxccCode > 0 && cl.DxccCode != fromLists.DxccCode
+                    && !ArrlDates.NotCounting(cl.DxccCode, whenUtc) && !EntityHadCeasedBy(cl.DxccCode, whenUtc))
+                {
+                    DXCC other = Combine(cl, cty.GetDXCC(callsign));
+                    if (other != null) { other.ResolvedBy = "ARRL"; return other; }
+                }
+            }
+            return new DXCC
+            {
+                Name = "Unknown", Entity = "0", Continent = fromLists.Continent, Prefixes = "", Locator = "",
+                CqZone = 0, ItuZone = 0, DxccCode = 0, ResolvedBy = "ARRL",
+            };
+        }
+
+        private DXCC ResolveByLists(string callsign, DateTime whenUtc)
         {
             // Russian calls neither file names properly are read as an ordinary Russian prefix.
             string listedStroke = RussianStrokeListedByCty(callsign, whenUtc);

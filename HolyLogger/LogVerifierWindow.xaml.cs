@@ -2121,6 +2121,22 @@ namespace HolyLogger
                         "Country"));
                 }
 
+                // A COUNTRY THE ARRL DID NOT COUNT YET on the QSO date (his rule, 2026-12-16: the ARRL
+                // is the judge). P5 in 1980, E3 in 1975: the resolver now answers "no country", so,
+                // like the dead-country case above, the log's own number is what gets reported.
+                if (loggedCode > 0 && ArrlDates.NotCounting(loggedCode, when))
+                {
+                    string named = (q.Country ?? string.Empty).Trim();
+                    if (named.Length == 0) named = "entity " + loggedCode;
+
+                    findings.Add(Fyi(q,
+                        "Entity did not count yet on QSO date",
+                        named + "  (entity " + loggedCode + ")",
+                        "check what was really worked",
+                        ArrlDates.RuleText(loggedCode),
+                        "Country"));
+                }
+
                 DXCC dated;
                 try { dated = lookup.Resolve(call, when); }
                 catch { continue; }

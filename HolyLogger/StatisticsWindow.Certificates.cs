@@ -283,7 +283,12 @@ namespace HolyLogger
         private static bool CountryEndedBefore(int code, string adifDate)
         {
             if (string.IsNullOrWhiteSpace(adifDate) || adifDate.Trim().Length < 8) return false;
-            try { return CountryLookup.Shared.EntityHadCeasedBy(code, CountryLookup.QsoDate(adifDate)); }
+            // ...or a country the ARRL did not count yet on that date (ArrlDates, his rule 2026-12-16).
+            try
+            {
+                DateTime when = CountryLookup.QsoDate(adifDate);
+                return CountryLookup.Shared.EntityHadCeasedBy(code, when) || ArrlDates.NotCounting(code, when);
+            }
             catch (Exception swallowed) { Log.Swallow(swallowed); return false; }
         }
 

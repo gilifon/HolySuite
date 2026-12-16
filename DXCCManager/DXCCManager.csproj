@@ -51,6 +51,7 @@
     <Compile Include="DeletedEntities.cs" />
     <Compile Include="EntityResolver.cs" />
     <Compile Include="RussianCalls.cs" />
+    <Compile Include="ArrlDates.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
   </ItemGroup>
   <ItemGroup>
