@@ -90,12 +90,16 @@ namespace HolyLogger
             Grid.SetColumn(_pendingCountLabel, 0);
             headerPanel.Children.Add(_pendingCountLabel);
 
+            // Wraps onto more lines when the window is narrow, so no callsign is hidden.
             _callsignLabel = new TextBlock
             {
                 FontSize = 18,
                 FontWeight = FontWeights.Bold,
                 HorizontalAlignment = HorizontalAlignment.Center,
-                VerticalAlignment = VerticalAlignment.Center
+                VerticalAlignment = VerticalAlignment.Center,
+                TextWrapping = TextWrapping.Wrap,
+                TextAlignment = TextAlignment.Center,
+                Margin = new Thickness(12, 0, 12, 0)
             };
             Grid.SetColumn(_callsignLabel, 1);
             headerPanel.Children.Add(_callsignLabel);
@@ -149,6 +153,28 @@ namespace HolyLogger
             _uploadButton.Click += UploadButton_Click;
             rightButtons.Children.Add(_uploadButton);
 
+            // Narrow window: the buttons did not fit beside the count and callsigns, so the Upload button
+            // was cut off and the callsigns vanished. When the row is too tight, move the buttons to a
+            // second line of their own (right-aligned); move them back when the window is wide again.
+            headerPanel.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            headerPanel.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            headerPanel.SizeChanged += (s, e) =>
+            {
+                double width = headerPanel.ActualWidth;
+                if (width <= 0) return;
+                _pendingCountLabel.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+                rightButtons.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+                var callMeasure = new TextBlock { Text = _callsignLabel.Text, FontSize = 18, FontWeight = FontWeights.Bold };
+                callMeasure.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+                double needed = _pendingCountLabel.DesiredSize.Width + rightButtons.DesiredSize.Width
+                              + Math.Min(callMeasure.DesiredSize.Width, 200) + 24;
+                bool twoLines = width < needed;
+                Grid.SetRow(rightButtons, twoLines ? 1 : 0);
+                Grid.SetColumn(rightButtons, twoLines ? 0 : 2);
+                Grid.SetColumnSpan(rightButtons, twoLines ? 3 : 1);
+                rightButtons.Margin = new Thickness(0, twoLines ? 6 : 0, 0, 0);
+            };
+
             Grid.SetRow(headerPanel, 0);
             root.Children.Add(headerPanel);
 
@@ -191,7 +217,8 @@ namespace HolyLogger
                     FontSize = 16,
                     FontWeight = FontWeights.Bold,
                     Foreground = new SolidColorBrush(Color.FromRgb(0xB0, 0x40, 0x40)),
-                    VerticalAlignment = VerticalAlignment.Center
+                    VerticalAlignment = VerticalAlignment.Center,
+                    TextWrapping = TextWrapping.Wrap      // narrow window: wrap, don't cut the message
                 };
                 Grid.SetColumn(_dismissedCountLabel, 0);
                 dismissedHeader.Children.Add(_dismissedCountLabel);
