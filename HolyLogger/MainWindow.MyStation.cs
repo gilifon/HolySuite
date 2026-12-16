@@ -1376,6 +1376,9 @@ namespace HolyLogger
                                 win.CBX_AutoFillDxCall),
                             new WizardSpotlight.Part("Plot spots on map: the spotted stations are shown on the map.",
                                 win.CBX_PlotMap),
+                            new WizardSpotlight.Part("QRZ card: a small card with the station's details shows "
+                                + "when the mouse is on a callsign.\nUntick it to stop the card.",
+                                win.CBX_QrzCard),
                             new WizardSpotlight.Part("Choose where spots come from: the DX cluster, POTA, SOTA or WWFF.",
                                 GroupBoxOf(win.CBX_SourceTelnet)),
                             new WizardSpotlight.Part("Choose which spots play a sound: a new entity, a spot on your Alerts list, "
@@ -1479,7 +1482,8 @@ namespace HolyLogger
                 + "The zone comes from HolyCluster, or from the callsign when it tells the zone for sure.",
                 a.PNL_Zone),
             new WizardSpotlight.Part("Your list. To add a callsign, type it on the empty line at the bottom.\n"
-                + "Mode: Any, or the one mode you want to be told about.",
+                + "Mode: Any, or the one mode you want to be told about.\n"
+                + "Click Callsign, Entity or Mode at the top to sort: A to Z, then Z to A, then back.",
                 a.GRD_Calls),
             new WizardSpotlight.Part("Tick a mode or a band, and every spot in it is an alert.",
                 GroupBoxOf(a.PNL_Modes), GroupBoxOf(a.PNL_Bands)),
@@ -1655,7 +1659,7 @@ namespace HolyLogger
                 {
                     new WizardSpotlight.Part("The Cluster: stations other hams report now.\n"
                         + "Double-click a spot: your radio goes to it, and its callsign goes into the DX Callsign box.\n"
-                        + "Click a callsign to open its page on QRZ.com.",
+                        + "Rest the mouse on a callsign to see its QRZ card. Click it to open its page on QRZ.com.",
                         clusterSpotsGrid),
                     new WizardSpotlight.Part("Right-click a spot to put it on the Try Again list or on your Alerts list.\n"
                         + "Click a column's title to sort by it.",

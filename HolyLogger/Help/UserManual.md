@@ -282,6 +282,10 @@ Four more marks are only information, and do not ring by themselves:
 
 The CW and RTTY decoders use the same colours, frames and star, for every callsign that QRZ.com knows. Point at the callsign: the window that opens gives the reason. It also gives the azimuth from your locator to the station; "About" means QRZ.com has no grid for it, so it is to the middle of its entity. The decoders make no sound for an alert. A white callsign on blue only looks like a callsign: QRZ.com has not confirmed it.
 
+## The QRZ card
+
+Rest the mouse on a callsign in the Cluster. A small card shows the station's flag, name, zones, grid and azimuth. A LoTW user's card is yellow. Click the callsign to open its page on QRZ.com. To stop the card, click the gear in the Cluster window and untick **Show the QRZ card when the mouse is on a callsign**.
+
 ## Why is this spot an alert?
 
 Point at the entity name of the spot. A small box gives the reason, for example "State Alert: Texas is on your Alerts list." If there is more than one reason, you see them all. This works for the purple and the green frames.
@@ -304,6 +308,8 @@ Click the red bell in the Cluster window. The number on the bell is how many ale
 Each callsign, entity, state and zone has its own **Mode**. Leave it on **Any**, or choose one mode to be told about that mode only.
 
 To take a line off the list, click it so that it turns blue, and press **Remove**.
+
+To sort the list, click **Callsign**, **Entity** or **Mode** at the top. The first click sorts A to Z, the second Z to A, the third puts the list back. The arrow next to the title shows the order. The certificate lines always stay on top.
 
 A spot on the Alerts list goes to the top of the spots. If it is on a band or a mode you are not showing, it is pinned above the table. In Live Scale the spots stay in the order of their frequency.
 
@@ -331,6 +337,14 @@ Click the gear in the Cluster window. Under **Sound alerts** you can turn each s
 The sounds play only while the Cluster window is open. The Alerts list rings for every band and mode. The other sounds ring only for the bands and modes you show in the Cluster.
 
 If several alerts come together, you hear one sound. The Alerts list comes first.
+
+# LoTW and a callsign with a /
+
+LoTW needs its own certificate for every callsign you used on the air. 4Z5SL/1 is not 4Z5SL for LoTW, because the other station logged 4Z5SL/1. Without that certificate, HolyLogger leaves those QSOs in the LoTW queue and the upload report says "no TQSL certificate".
+
+To fix it, open TQSL, choose **Callsign Certificate**, then **Request New Callsign Certificate**. Type the callsign with the /, and the date of its first QSO. Leave the last date empty. When the certificate comes by e-mail, open it to load it into TQSL, and make a Station Location for that callsign. The next upload sends those QSOs.
+
+The confirmations still count for your DXCC, when you worked from the same entity. If LoTW puts them in a separate DXCC account, merge it into your main one on the LoTW website.
 
 # Screen size
 
