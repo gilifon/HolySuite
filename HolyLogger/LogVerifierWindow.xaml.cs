@@ -281,6 +281,8 @@ namespace HolyLogger
                         return "**cty.dat** and **Club Log** {{g:agree}}. The country in the log is wrong — safe to accept HolyLogger's recommendation";
                     case CountryNeedsDecision:
                         return "**cty.dat** and **Club Log** {{r:do not agree}}. The country in the log may be wrong — press ? on a row before you tick it";
+                    case CountryOurRule:
+                        return "**Our own rule** {{g:decides}} (KG4, Russian calls or ARRL dates) — press ? on a row to see which rule";
                     case "Different entity":
                         return "The country code in the log is wrong, so the QSO counts as the wrong entity";
                     case "No country code":
@@ -943,7 +945,7 @@ namespace HolyLogger
                 return;   // no boundary held for this entity - stay silent rather than guess
 
             if (distanceKm > toleranceKm)
-                findings.Add(Fyi(q, "DX Locator does not match the entity", grid,
+                findings.Add(Fyi(q, LocatorMismatch, grid,
                                  "it is about " + Math.Round(distanceKm) + " km from " + country +
                                  " - the grid or the entity is wrong",
                                  "the log", "DX Locator"));
@@ -1419,7 +1421,7 @@ namespace HolyLogger
         {
             if (q == null || q.ReviewState == 0) return false;
             if (AnsweredByOperator(q)) return true;
-            return problem != CountryBothAgree && problem != CountryNeedsDecision && problem != WrongCountryCode;
+            return !IsCountryKind(problem) && problem != WrongCountryCode;
         }
 
         private async Task RunCheck()
@@ -1597,7 +1599,7 @@ namespace HolyLogger
                     // Only the two country kinds have them: nothing else in the report is an argument
                     // between two databases. Resolved ONCE here and kept, because each one costs two
                     // database lookups and the widths have to be measured before a single row is printed.
-                    bool explains = group.Key == CountryBothAgree || group.Key == CountryNeedsDecision;
+                    bool explains = IsCountryKind(group.Key);
 
                     var rows = group.Take(MaxFixerReportRows).ToList();
                     var why = new Dictionary<Finding, CountryLookup.Explanation>();
@@ -2206,6 +2208,8 @@ namespace HolyLogger
 
                     string kind = nameAlreadyRight
                         ? WrongCountryCode
+                        : why != null && (why.OurRule != null || why.RussianPrefix != null)
+                            ? CountryOurRule
                         : why != null && !why.Agree
                             ? CountryNeedsDecision
                             : CountryBothAgree;
@@ -2404,6 +2408,7 @@ namespace HolyLogger
             // and that put "agreed" above the pile he actually has to work through.
             if (problem == CountryNeedsDecision) return 2;
             if (problem == CountryBothAgree) return 3;
+            if (problem == CountryOurRule) return 3;
             if (problem == "Different entity") return 3;
             // Right beside the two above: the QSO counts for the wrong country just the same, it only
             // says the right name while doing it.
@@ -3888,7 +3893,7 @@ namespace HolyLogger
             // opened, at his expense, on an allowance of twenty a day. What is on the screen is what
             // the window is about.
             var onShow = RowsOnShow();
-            var ofThisKind = onShow.Where(r => r.Has(CountryNeedsDecision) || r.Has(CountryBothAgree))
+            var ofThisKind = onShow.Where(r => r.Has(CountryNeedsDecision) || r.Has(CountryBothAgree) || r.Has(CountryOurRule))
                                    .ToList();
             if (ofThisKind.Count == 0)
             {
@@ -4443,7 +4448,8 @@ namespace HolyLogger
             if (Btn_Ai == null) return;
 
             bool aiKind = string.Equals(_filterKind, CountryNeedsDecision, StringComparison.Ordinal)
-                       || string.Equals(_filterKind, CountryBothAgree, StringComparison.Ordinal);
+                       || string.Equals(_filterKind, CountryBothAgree, StringComparison.Ordinal)
+                       || string.Equals(_filterKind, CountryOurRule, StringComparison.Ordinal);
 
             // ONCE ONE AI HAS ANSWERED, THE BUTTON OFFERS THE NEXT ONE. The words matter: "Check with
             // AI" on a screen full of green ticks reads as "do it again", and he would expect the same
@@ -4725,12 +4731,40 @@ namespace HolyLogger
         // right, where there is room for it.
         internal const string CountryBothAgree = "Different entity — safe to accept";
         internal const string CountryNeedsDecision = "Different entity — needs a decision";
+        // A third half (his rule, 2026-12-16): one of OUR rules - Russian calls, KG4, the ARRL list -
+        // gave the answer, so what cty.dat and Club Log say is not the point and must not be the headline.
+        internal const string CountryOurRule = "Different entity — our rule decides";
+
+        internal static bool IsCountryKind(string problem)
+        {
+            return problem == CountryBothAgree || problem == CountryNeedsDecision || problem == CountryOurRule;
+        }
 
         // The country NAME in the log is already right and only its code is not, so the QSO counts for
         // a country it does not say. Named for what is wrong, like "Wrong country name" beside it.
         internal const string WrongCountryCode = "Wrong country code";
 
         private const string LocatorProblem = "DX Locator is wrong";
+        private const string LocatorMismatch = "DX Locator does not match the entity";
+
+        // A looked-up grid is only offered for a "does not match" row when it lies INSIDE the country the
+        // QSO counts for (his request, 2026-12-16). The lookup knows where the station lives today: for a
+        // portable call like EA6/DK5ON it may give the home grid in Germany, which would be as wrong as
+        // the one in the log. Null when it is inside; otherwise the reason, for the row.
+        private static string GridOutsideCountry(QSO q, string grid)
+        {
+            string country = (q.Country ?? string.Empty).Trim();
+            LatLng ll;
+            try { ll = MaidenheadLocator.LocatorToLatLng(grid); }
+            catch { return "the lookup gave " + grid + ", which is not a grid"; }
+            double distanceKm, toleranceKm;
+            if (country.Length == 0
+                || !CountryBoundaryService.TryCheck(country, ll.Lat, ll.Long, out distanceKm, out toleranceKm))
+                return "the lookup gave " + grid + ", and it cannot be checked against the country";
+            if (distanceKm > toleranceKm)
+                return "the lookup gave " + grid + ", which is also outside " + country;
+            return null;
+        }
 
         // Run as part of the scan, not from a button. A wrong locator is the one fault this machine
         // cannot answer on its own, and asking the operator to press something to find out what the
@@ -4753,7 +4787,8 @@ namespace HolyLogger
         private async Task FillLocatorsFromQrz(List<Finding> found)
         {
             List<Finding> rows = found
-                .Where(f => string.Equals(f.Problem, LocatorProblem, StringComparison.Ordinal)
+                .Where(f => (string.Equals(f.Problem, LocatorProblem, StringComparison.Ordinal)
+                             || string.Equals(f.Problem, LocatorMismatch, StringComparison.Ordinal))
                             && !f.Fixable && f.Qso != null && !string.IsNullOrWhiteSpace(f.Qso.DXCall))
                 .ToList();
             if (rows.Count == 0) return;
@@ -4787,6 +4822,15 @@ namespace HolyLogger
                     if (!_qrzGrid.TryGetValue(f.Qso.DXCall.Trim(), out grid)) grid = null;
                     asked++;
 
+                    // A "does not match" row keeps its own sentence (how far, from which country) and
+                    // only gains the reason no grid is offered - that distance is what he decides on.
+                    if (f.Problem == LocatorMismatch
+                        && (string.IsNullOrWhiteSpace(grid) || !IsLegalLocator(grid) || IsNoLocator(grid)))
+                    {
+                        f.Suggested += "; no grid found for this call";
+                        continue;
+                    }
+
                     if (string.IsNullOrWhiteSpace(grid) || !IsLegalLocator(grid))
                     {
                         // WHY there is nothing to offer, said on the row itself. "No suggestion" alone
@@ -4795,6 +4839,19 @@ namespace HolyLogger
                         f.Evidence = "no grid found";
                         f.Suggested = "Check by hand — no grid found for this call";
                         continue;
+                    }
+
+                    if (f.Problem == LocatorMismatch)
+                    {
+                        string logged = (f.Qso.DXLocator ?? string.Empty).Trim();
+                        string why = string.Equals(grid, logged, StringComparison.OrdinalIgnoreCase)
+                            ? "the lookup gives the same grid as the log"
+                            : GridOutsideCountry(f.Qso, grid);
+                        if (why != null)
+                        {
+                            f.Suggested += "; " + why;
+                            continue;
+                        }
                     }
                     f.Field = "DXLocator";
                     f.NewValue = grid;

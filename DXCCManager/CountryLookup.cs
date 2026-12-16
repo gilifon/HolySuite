@@ -669,7 +669,13 @@ namespace DXCCManager
             // what the two files say is not what is recommended, and "both agree" must not be printed.
             public string RussianPrefix;
 
-            public bool Agree { get { return RussianPrefix == null && CtyCode > 0 && ClubCode > 0 && CtyCode == ClubCode; } }
+            // OUR OWN RULE DECIDED (his rule, 2026-12-16): any answer that comes from one of our rules -
+            // Russian calls, KG4, the ARRL list - must say so. The Log Fixer said only "cty.dat and Club
+            // Log do not agree" over KG4PLT, where our KG4 rule had already settled it. Plain words, one
+            // sentence; null when the two lists answered on their own.
+            public string OurRule;
+
+            public bool Agree { get { return OurRule == null && RussianPrefix == null && CtyCode > 0 && ClubCode > 0 && CtyCode == ClubCode; } }
 
             // THE VERDICT, ON ITS OWN LINE. What each database matched belongs UNDER it, one per line,
             // not run together behind it: the reader is comparing two things and a paragraph makes him
@@ -681,6 +687,7 @@ namespace DXCCManager
                     if (RussianPrefix != null)
                         return "Neither file lists this callsign. By the Russian prefix rules it counts as "
                                + RussianPrefix + ".";
+                    if (OurRule != null) return OurRule;
                     if (ClubCode <= 0 && CtyCode <= 0) return "Neither cty.dat nor Club Log knows this callsign.";
                     if (ClubCode <= 0) return "Club Log has nothing for this callsign. cty.dat answered alone.";
                     if (CtyCode <= 0) return "cty.dat has nothing for this callsign. Club Log answered alone.";
@@ -798,6 +805,8 @@ namespace DXCCManager
             {
                 get
                 {
+                    if (OurRule != null || RussianPrefix != null)
+                        return "Our own rule decides, so this proposal is a safe one to accept.";
                     return Agree
                         ? "Both agree, so this proposal is a safe one to accept."
                         : "Please consider and decide.";
@@ -834,9 +843,7 @@ namespace DXCCManager
                 sb.AppendLine(Headline);
                 foreach (string line in ExtraNotes) sb.AppendLine(line);
                 sb.AppendLine();
-                sb.AppendLine(Agree
-                    ? "Both agree, so this proposal is a safe one to accept."
-                    : "Please consider and decide.");
+                sb.AppendLine(Closing);
                 return sb.ToString();
             }
 
@@ -913,7 +920,32 @@ namespace DXCCManager
             try { final = Resolve(e.Callsign, whenUtc); } catch (Exception) { final = null; }
             if (final != null) { e.FinalName = final.Name; e.FinalCode = final.DxccCode; }
 
+            if (e.RussianPrefix == null) e.OurRule = OurRuleFor(e.Callsign, whenUtc, final);
             return e;
+        }
+
+        // Which of our own rules gave the answer, in plain words - or null when the two lists did.
+        private string OurRuleFor(string callsign, DateTime whenUtc, DXCC final)
+        {
+            try
+            {
+                if (Kg4PrefixFor(callsign, whenUtc) != null)
+                    return "Our own KG4 rule decides: KG4 with two letters after the 4 is Guantanamo Bay, "
+                         + "any other KG4 call is United States.";
+
+                if (final == null || final.ResolvedBy != "ARRL") return null;
+
+                if (ArrlDates.PrefixRuleFor(callsign, whenUtc) > 0)
+                    return "Our ARRL rule decides: on this date the ARRL counts this call as "
+                         + final.Name + ".";
+
+                DXCC lists = ResolveByLists(callsign, whenUtc);
+                string rule = lists == null ? null : ArrlDates.RuleText(lists.DxccCode);
+                return "Our ARRL rule decides: the ARRL did not count "
+                     + (lists == null ? "that country" : lists.Name) + " yet on this date"
+                     + (rule == null ? "." : " (" + rule + ").");
+            }
+            catch (Exception) { return null; }
         }
 
         // Continent only, for callers that want nothing else.

@@ -22,7 +22,10 @@ namespace HolyLogger.Tests
                 + Entity(453, "REUNION ISLAND", "FR") + Entity(13, "ANTARCTICA", "CE9")
                 + Entity(199, "PETER 1 ISLAND", "3Y/P") + Entity(76, "GUATEMALA", "TG")
                 + Entity(37, "COCOS ISLAND", "TI9") + Entity(234, "SOUTH COOK ISLANDS", "E5/S")
+                + Entity(105, "GUANTANAMO BAY", "KG4") + Entity(291, "UNITED STATES OF AMERICA", "K")
                 + "</entities><exceptions></exceptions><prefixes>"
+                + Prefix("KG4", "GUANTANAMO BAY", 105, null, null)
+                + Prefix("K", "UNITED STATES OF AMERICA", 291, null, null)
                 + Prefix("XT", "BURKINA FASO", 480, "1960-08-05T00:00:00+00:00", null)
                 + Prefix("FR", "REUNION ISLAND", 453, null, null)
                 + Prefix("TG", "GUATEMALA", 76, null, null)
@@ -134,6 +137,31 @@ namespace HolyLogger.Tests
             var ctyOnly = new CountryLookup(new EntityResolver(), null);
             Check.Equal("12", ctyOnly.Resolve("TG9AB", D(2026, 1, 1)).ItuZone.ToString());
             Check.Equal("AN", ctyOnly.Resolve("KC4AAA", D(2026, 1, 1)).Continent);
+        }
+
+        // His rule (2026-12-16): an answer from one of OUR rules says so - never only "the lists disagree".
+        [Test] public static void The_explanation_names_our_own_rule_when_it_decided()
+        {
+            WithBothLists(l =>
+            {
+                var kg4 = l.Explain("KG4PLT", D(2016, 4, 16));
+                Check.Equal("291", kg4.FinalCode.ToString());
+                Check.True(kg4.OurRule != null && kg4.OurRule.Contains("KG4"), kg4.OurRule ?? "(none)");
+                Check.True(!kg4.Agree, "KG4PLT must not read as the lists agreeing");
+                Check.True(kg4.Headline.Contains("KG4"), kg4.Headline);
+
+                var palau = l.Explain("T88AB", D(1994, 6, 1));
+                Check.True(palau.OurRule != null && palau.OurRule.Contains("ARRL"), palau.OurRule ?? "(none)");
+
+                var early = l.Explain("P5RS7", D(1980, 6, 1));
+                Check.True(early.OurRule != null && early.OurRule.Contains("did not count"), early.OurRule ?? "(none)");
+
+                var plain = l.Explain("ZS6AB", D(2020, 6, 1));
+                Check.True(plain.OurRule == null, plain.OurRule ?? "(none)");
+
+                var guantanamo = l.Explain("KG4AB", D(2020, 6, 1));
+                Check.True(guantanamo.OurRule == null, guantanamo.OurRule ?? "(none)");
+            });
         }
 
         static string Entity(int code, string name, string prefix)
