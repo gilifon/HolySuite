@@ -320,6 +320,41 @@ namespace HolyLogger
         // these per notch and a message box per notch is worse than the fault it reports.
         private bool _cwSpeedRefusalReported;
 
+        // THE START SPEED GOES TO THE RADIO (his request, 2026-12-16: "set the radio speed at start").
+        // The first time in a run that CAT answers, the radio's keyer is set to the Start speed in
+        // Options > CW via. Once only: after that the knob, the wheel and the macros are his as before.
+        // Not marked done until a command could be built - the radio's type may not be known yet on
+        // the very first status change - so the next status or params change tries again.
+        private bool _cwStartSpeedSentToRadio;
+
+        private string _cwStartSpeedWaitLogged;
+
+        private void SendCwStartSpeedToRadioOnce()
+        {
+            if (_cwStartSpeedSentToRadio || _isShutdownCleanupDone) return;
+
+            string rigType = NormalizeRigType(Rig != null ? Rig.RigType : null);
+            int wpm = CwStartWpm();
+            string wait = !IsCatLive() ? "CAT not answering yet"
+                        : CwByPort && !PortFollowsRadio ? "the port keys at it itself (no speed to read from the radio)"
+                        : CwRadio.BuildCwSpeedCommand(rigType, wpm) == null ? "no speed command for radio '" + rigType + "'"
+                        : null;
+            if (wait != null)
+            {
+                // Each reason once, so the diary shows why the radio was not set - and not every poll.
+                if (wait != _cwStartSpeedWaitLogged) Log.Warn("CW start speed " + wpm + " WPM not sent yet: " + wait);
+                _cwStartSpeedWaitLogged = wait;
+                return;
+            }
+
+            _cwStartSpeedSentToRadio = true;
+            Log.Warn("CW start speed " + wpm + " WPM (Options) goes to the radio, once this run.");
+            SetRadioCwSpeed(rigType, wpm);
+            cwRadioWpm = wpm;
+            if (!cwWpmMeasured) cwLearnedWpm = wpm;
+            AskRadioCwSpeed();     // the radio's own answer then fills the readouts
+        }
+
         private void SetRadioCwSpeed(string rigType, int wpm)
         {
             // No CAT behind the port: the speed is a fixed 20 (CwPortWpm), so the wheel only redraws it.

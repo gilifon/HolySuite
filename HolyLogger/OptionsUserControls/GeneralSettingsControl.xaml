@@ -69,10 +69,13 @@
              the radio's own OmniRig .ini file. This box is the one case that file cannot know about:
              an Icom whose own menu has CW Normal Side changed from LSB to USB. -->
         <GroupBox Header="CW Mode" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="0,12,0,0" Width="580" FontSize="16">
-            <StackPanel Margin="4,4,4,4">
-                <CheckBox x:Name="CBX_SwapCwSideband" Content="Swap CW and CW-R" HorizontalAlignment="Left" IsChecked="{Binding Default.SwapCwSideband, Mode=TwoWay, Source={StaticResource Settings}}" FontSize="16"/>
-                <TextBlock TextWrapping="Wrap" Margin="0,6,0,0" FontSize="16" Foreground="Gray"
-                           Text="HolyLogger chooses CW or CW-R to suit your radio. If your radio still goes to the wrong one, tick this box."/>
+            <!-- One row (his request, 2026-12-16): the note sits beside the box, so the frame is lower.
+                 It was: "HolyLogger chooses CW or CW-R to suit your radio. If your radio still goes to
+                 the wrong one, tick this box." -->
+            <StackPanel Orientation="Horizontal" Margin="4,4,4,4">
+                <CheckBox x:Name="CBX_SwapCwSideband" Content="Swap CW and CW-R" HorizontalAlignment="Left" VerticalAlignment="Center" IsChecked="{Binding Default.SwapCwSideband, Mode=TwoWay, Source={StaticResource Settings}}" FontSize="16"/>
+                <TextBlock Margin="16,0,0,0" FontSize="16" Foreground="Gray" VerticalAlignment="Center"
+                           Text="Tick if your radio goes to the wrong one."/>
             </StackPanel>
         </GroupBox>
 
@@ -124,6 +127,17 @@
                         <ComboBoxItem Content="RTS"/>
                     </ComboBox>
                 </StackPanel>
+                <!-- START SPEED (his request, 2026-12-16): was a fixed 20 in the code. A list of 15 to 30 WPM,
+                     saved the moment it is picked. Used by a port with no CAT, and by the keyer until the
+                     radio tells its own speed - see MainWindow.CwStartWpm. -->
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" Margin="0,8,0,0">
+                    <TextBlock Text="Start speed:" VerticalAlignment="Center" FontSize="16"/>
+                    <ComboBox x:Name="CB_CwStartWpm" Width="70" Margin="10,0,0,0" FontSize="16" VerticalAlignment="Center"
+                              SelectionChanged="CB_CwStartWpm_SelectionChanged"
+                              ToolTip="With CAT, the radio is set to this speed when HolyLogger starts. With no CAT, the keyer always sends at this speed."/>
+                    <TextBlock Text="WPM, set on the radio when HolyLogger starts" VerticalAlignment="Center" FontSize="16"
+                               Foreground="Gray" Margin="8,0,0,0"/>
+                </StackPanel>
                 <TextBlock x:Name="CwViaNote" TextWrapping="Wrap" Margin="0,6,0,0" FontSize="16" Foreground="Gray"/>
             </StackPanel>
         </GroupBox>
@@ -153,7 +167,7 @@
                             ToolTip="Says your station callsign."/>
                 </StackPanel>
                 <TextBlock x:Name="CwPitchNote" TextWrapping="Wrap" Margin="0,6,0,0" FontSize="16" Foreground="Gray"
-                           Text="The note you like to hear CW on, 300 to 1000 Hz. It is marked on the decoder's waterfall."/>
+                           Text="The note you like to hear CW on, 300 to 1000 Hz, marked on the waterfall."/>
                 <CheckBox x:Name="CBX_MixHideUnconfirmed" Content="Hide letters the AI decoder did not confirm"
                           Margin="0,10,0,0" FontSize="16" Click="CBX_MixHideUnconfirmed_Click"/>
                 <!-- ON BAND SWITCH (his request, 2026-12-11): what the decoded text does when the radio

@@ -231,9 +231,33 @@ namespace HolyLogger
             }
         }
 
-        // The speed the port keys at: the radio's (see PortFollowsRadio), else a FIXED 20 WPM (his rule,
+        // The speed the port keys at: the radio's (see PortFollowsRadio), else a FIXED speed (his rule,
         // 2026-11-26) - with no CAT there is no radio speed to follow, and the wheel does not move it.
-        internal const int PortWpmWithoutCat = 20;
+        // Was always 20; since 2026-12-16 it is the Start speed he picks in Options > CW via (15-30).
+        internal static int PortWpmWithoutCat { get { return CwStartWpm(); } }
+
+        // THE START SPEED (his request, 2026-12-16): Options > CW via, a list of 15 to 30 WPM, default 20.
+        // The port's speed with no CAT, and the speed the keyer counts with until the radio tells its own.
+        internal const int CwStartWpmLowest = 15, CwStartWpmHighest = 30, CwStartWpmDefault = 20;
+
+        internal static int CwStartWpm()
+        {
+            int wpm = CwStartWpmDefault;
+            try { wpm = Properties.Settings.Default.CwStartWpm; }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+            return wpm < CwStartWpmLowest || wpm > CwStartWpmHighest ? CwStartWpmDefault : wpm;
+        }
+
+        /// <summary>
+        /// Options changed the start speed. Nothing measured from the radio yet: count with the new one.
+        /// A port with no CAT keys at it from the next letter, and the readouts show it at once.
+        /// </summary>
+        internal void OnCwStartWpmChanged()
+        {
+            if (!cwWpmMeasured) cwLearnedWpm = CwStartWpm();
+            try { if (CwByPort && !PortFollowsRadio) ShowCwPortSpeed(); }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+        }
 
         private int CwPortWpm
         {
@@ -355,7 +379,7 @@ namespace HolyLogger
             UpdateVoiceMessageButtonHighlight();
         }
 
-        // The readout shows the port's fixed 20 (no CAT): nothing to ask the radio.
+        // The readout shows the port's fixed Start speed (no CAT): nothing to ask the radio.
         private void ShowCwPortSpeed()
         {
             int wpm = CwPortWpm;

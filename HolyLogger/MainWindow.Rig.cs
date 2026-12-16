@@ -858,6 +858,14 @@ namespace HolyLogger
             LogRigModeChange();
             QueueShowRigParams();
             CwBandMayHaveChanged();   // the CW decoder's band bar - see MainWindow.CwDecode.cs
+
+            // Also here: a radio already online when HolyLogger hooked OmniRig may raise no StatusChange.
+            if (!_cwStartSpeedSentToRadio)
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    try { SendCwStartSpeedToRadioOnce(); }
+                    catch (Exception swallowed) { Log.Swallow(swallowed); }
+                }), DispatcherPriority.Background);
         }
 
         // The last raw mode value seen, so only CHANGES are logged - OmniRig raises ParamsChange for
@@ -907,6 +915,14 @@ namespace HolyLogger
             // The first time a radio actually answers is the moment to look at how often OmniRig is
             // asking it - see CheckOmniRigPollInterval. Once a session, and nothing is said at 500.
             if (IsCatLive()) CheckOmniRigPollInterval();
+
+            // The Start speed from Options goes to the radio's keyer, once a run - see SendCwStartSpeedToRadioOnce.
+            if (!_cwStartSpeedSentToRadio)
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    try { SendCwStartSpeedToRadioOnce(); }
+                    catch (Exception swallowed) { Log.Swallow(swallowed); }
+                }), DispatcherPriority.Background);
 
             // A radio that comes on CAT after the contest-radio-setup log was opened is set up now.
             QueueContestRadioSetup();
@@ -1000,6 +1016,12 @@ namespace HolyLogger
 
         private void ShowRigParams()
         {
+            // The Start speed from Options goes to the radio's keyer, once a run. Here too: on his
+            // IC-7610 (2026-12-16) the call from the two OmniRig events alone never sent it and the radio
+            // stayed at 20 - why is not known yet; the diary line in SendCwStartSpeedToRadioOnce will say.
+            try { SendCwStartSpeedToRadioOnce(); }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+
             ShowRigStatus();
             RadioChangedForSetupFlag();   // the "!" in the title bar
 

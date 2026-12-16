@@ -148,6 +148,7 @@ namespace HolyLogger.OptionsUserControls
             _loadingCwPitch = true;
             TB_CwPitch.Text = Properties.Settings.Default.CwPitchHz.ToString(System.Globalization.CultureInfo.InvariantCulture);
             _loadingCwPitch = false;
+            InitCwStartWpm();
             CBX_MixHideUnconfirmed.IsChecked = Properties.Settings.Default.HybridHideUnconfirmed;
             CBX_CwSayConfirmedCall.IsChecked = Properties.Settings.Default.CwSayConfirmedCall;
 
@@ -285,6 +286,32 @@ namespace HolyLogger.OptionsUserControls
             }
             catch (Exception swallowed) { Log.Swallow(swallowed); }
             CwDecodeWindow.RaisePitchChanged();
+        }
+
+        // ── START SPEED: 15 to 30 WPM, saved the moment it is picked ─────────────────────────────
+        bool _loadingCwStartWpm;
+
+        private void InitCwStartWpm()
+        {
+            _loadingCwStartWpm = true;
+            CB_CwStartWpm.Items.Clear();
+            for (int wpm = MainWindow.CwStartWpmLowest; wpm <= MainWindow.CwStartWpmHighest; wpm++)
+                CB_CwStartWpm.Items.Add(wpm);
+            CB_CwStartWpm.SelectedItem = MainWindow.CwStartWpm();
+            _loadingCwStartWpm = false;
+        }
+
+        private void CB_CwStartWpm_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (_loadingCwStartWpm || !(CB_CwStartWpm.SelectedItem is int)) return;
+            try
+            {
+                Properties.Settings.Default.CwStartWpm = (int)CB_CwStartWpm.SelectedItem;
+                Properties.Settings.Default.Save();
+                var main = Application.Current != null ? Application.Current.MainWindow as MainWindow : null;
+                if (main != null) main.OnCwStartWpmChanged();
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
         }
 
         // ── CW VIA: CAT commands, or a COM port HolyLogger keys itself ────────────────────────────
@@ -655,8 +682,9 @@ namespace HolyLogger.OptionsUserControls
             else if (fresh)
                 text = choice.Port + " just appeared - this is probably your keying cable. BK-IN must be on at the radio.";
             else
-                text = "HolyLogger keys the radio on " + choice.Port + ", at the speed set in the CW Keyer. "
-                     + "BK-IN must be on at the radio.";
+                // One row (his request, 2026-12-16). Was "..., at the speed set in the CW Keyer." - the
+                // speed now has its own Start speed row just above.
+                text = "HolyLogger keys the radio on " + choice.Port + ". BK-IN must be on at the radio.";
 
             CwViaNote.Text = text;
             CwViaNote.FontWeight = fresh ? FontWeights.Bold : FontWeights.Normal;

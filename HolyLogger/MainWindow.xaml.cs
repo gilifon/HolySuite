@@ -294,7 +294,7 @@ namespace HolyLogger
         private bool cwMonitorCursorStarted;
         private double cwMonitorTotalUnits;
         private DateTime cwMonitorStartUtc;
-        private double cwLearnedWpm = 20.0;
+        private double cwLearnedWpm = CwStartWpm();    // the Start speed in Options until measured
 
         // Has that number ever been MEASURED, or is it still the figure it started life with? The
         // pacing is happy either way - it has to work from the first message - but nothing should be
