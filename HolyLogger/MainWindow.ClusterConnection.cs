@@ -553,7 +553,8 @@ namespace HolyLogger
 
         // What the look says, in words, a line for each mark - for the card that opens when the mouse is on the
         // callsign (his request, 2026-12-14). The alert lines are the cluster's own (ClusterAlertReason).
-        private static string WhyThisLook(ClusterSpotViewItem item)
+        // withLotw false: no "Uses LoTW." line - the cluster's small card says it with its yellow paper instead.
+        private static string WhyThisLook(ClusterSpotViewItem item, bool withLotw = true)
         {
             var why = new List<string>();
             if (item.EntityAlertTip != null) why.Add(item.EntityAlertTip);
@@ -564,7 +565,7 @@ namespace HolyLogger
                                              : "You worked this station before.");
             if (item.IsDxpedition && (item.EntityAlertTip == null || item.EntityAlertTip.IndexOf("DXpedition", StringComparison.Ordinal) < 0))
                 why.Add("It is a DXpedition.");
-            if (item.IsLotwUser) why.Add("Uses LoTW.");
+            if (item.IsLotwUser && withLotw) why.Add("Uses LoTW.");
             return why.Count == 0 ? null : string.Join(Environment.NewLine, why);
         }
 

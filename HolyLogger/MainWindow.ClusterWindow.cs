@@ -76,7 +76,6 @@ namespace HolyLogger
             Log.Warn("STARTUP " + Log.SinceLaunch() + "  cluster window: building");
 
             clusterLiveScaleOn = false;   // engaged below (after the window is built) if it was remembered on
-            clusterHoverPopupEnabled = LoadClusterHoverPopupSetting();
             clusterLastMinutesFilterValue = LoadClusterLastMinutesFilterSetting();
 
             var undoButton = BuildClusterUndoButton();
@@ -514,8 +513,6 @@ namespace HolyLogger
                 clusterSingleClickOpenQrzTimer = null;
             }
             clusterPendingQrzCallsign = null;
-            clusterLastHoverToolTipColumn = null;
-            clusterHoverToolTip = null;
             // Keep the shared undo history when the cluster window closes — the main-GUI undo icon still
             // uses it. (Previously this stack was cluster-only and was cleared here.) Refresh the main
             // icon so it reflects the history now that the cluster button is going away.

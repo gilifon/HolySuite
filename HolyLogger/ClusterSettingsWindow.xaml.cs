@@ -37,6 +37,7 @@ namespace HolyLogger
                 CBX_LotwOnly.IsChecked   = s.ClusterLotwOnly;
                 CBX_PlotMap.IsChecked    = s.ClusterMapEnabled;
                 CBX_AutoFillDxCall.IsChecked = s.ClusterAutoFillDxCall;
+                CBX_QrzCard.IsChecked = s.ClusterQrzCardOn;
 
                 var sources = _main != null
                     ? _main.GetEnabledClusterSpotSources()
@@ -155,6 +156,11 @@ namespace HolyLogger
                 _main.SetClusterLotwOnly(CBX_LotwOnly.IsChecked == true);
                 if (CBX_LotwOnly.IsChecked == true && CBX_ShowLotw.IsChecked == true)
                     CBX_ShowLotw.IsChecked = false;
+            }
+            else if (sender == CBX_QrzCard)
+            {
+                s.ClusterQrzCardOn = CBX_QrzCard.IsChecked == true;
+                Save(s);
             }
             else if (sender == CBX_PlotMap)
             {

@@ -1116,6 +1116,8 @@ namespace HolyLogger
         string _call;
         string _entity;   // the entity the callsign belongs to (FindEntity), or null
         bool _byHover;    // opened because the mouse came onto a callsign: closes when it leaves
+        readonly bool _compact;   // the small card of the cluster (his request, 2026-12-16): see the constructor
+        Image _headerFlag;        // small card: the flag beside the callsign (his request, 2026-12-16)
         int _revision;
 
         // byHover: the mouse rested on a confirmed callsign - nobody clicked. The card then opens
@@ -1125,7 +1127,10 @@ namespace HolyLogger
         // why: the reason for the callsign's colours, frames and star in the decoded text, a line each (his
         // request, 2026-12-14). Null: there is none, or QRZ.com has not confirmed it yet.
         // word: where the callsign stands on the screen, in screen pixels: the card never covers it (Place).
-        public static void Open(string call, Window owner, bool byHover = false, string why = null, Rect word = default(Rect))
+        // compact: the small card, for the cluster list. paper: the card's colour, null = white (the small card of a
+        // LoTW user is LoTW yellow, like the callsign - his request, 2026-12-16).
+        public static void Open(string call, Window owner, bool byHover = false, string why = null, Rect word = default(Rect),
+                                bool compact = false, Brush paper = null, Brush whyColour = null)
         {
             if (!QrzLookup.HasLogin)
             {
@@ -1133,9 +1138,12 @@ namespace HolyLogger
                 return;
             }
 
+            // The other size is open (the decoder's card while the mouse comes onto the cluster): this one replaces it.
+            if (_open != null && _open._compact != compact) _open.Close();
+
             if (_open == null)
             {
-                _open = new QrzCallsignWindow();
+                _open = new QrzCallsignWindow(compact);
                 if (owner != null && owner.IsVisible)
                 {
                     _open.Owner = owner;
@@ -1150,7 +1158,8 @@ namespace HolyLogger
                 // may not be closed again.
                 _open.Closing += (s, a) => _open = null;
                 _open._word = word;
-                _open.ShowWhy(why);
+                _open.Background = paper ?? Brushes.White;
+                _open.ShowWhy(why, whyColour);
                 _open.Lookup(call);
                 _open.Place();
                 _open.Show();
@@ -1160,7 +1169,8 @@ namespace HolyLogger
                 if (!byHover) _open._byHover = false;   // asked for by a click: it stays
                 if (byHover && string.Equals(_open._call, call, StringComparison.OrdinalIgnoreCase)) return;
                 _open._word = word;
-                _open.ShowWhy(why);
+                _open.Background = paper ?? Brushes.White;
+                _open.ShowWhy(why, whyColour);
                 _open.Lookup(call);
                 _open.Place();
                 if (!byHover) _open.Activate();
@@ -1229,7 +1239,9 @@ namespace HolyLogger
             {
                 if (_home.IsEmpty) return;
                 double height = ActualHeight > 0 ? ActualHeight : _home.Height;
-                var card = new Rect(_home.Left, _home.Top, Width, height);
+                // The small card is as wide as its text (SizeToContent): its Width is not set, so the measured one.
+                double width = ActualWidth > 0 ? ActualWidth : double.IsNaN(Width) ? MaxWidth : Width;
+                var card = new Rect(_home.Left, _home.Top, width, height);
                 Point at = card.TopLeft;
                 if (_word.Width > 0)
                 {
@@ -1373,19 +1385,40 @@ namespace HolyLogger
             catch (Exception swallowed) { Log.Swallow(swallowed); }
         }
 
-        QrzCallsignWindow()
+        // THE SMALL CARD (compact; his request, 2026-12-16, for the cluster list): no title bar and no buttons - it
+        // opens and goes with the mouse, and a click on the callsign still opens the QRZ.com page - a smaller
+        // callsign, every fact on one line with its name in front, the photo small on the right. Nothing is
+        // smaller than 16.
+        QrzCallsignWindow(bool compact = false)
         {
+            _compact = compact;
             Title = "QRZ.com";
-            Width = 460;
-            SizeToContent = SizeToContent.Height;
+            // The small card is only as wide as what it says (his word, 2026-12-16: "too wide"), never wider than
+            // 340; a long name wraps there.
+            if (compact)
+            {
+                MaxWidth = 340;
+                SizeToContent = SizeToContent.WidthAndHeight;
+            }
+            else
+            {
+                Width = 460;
+                SizeToContent = SizeToContent.Height;
+            }
             ResizeMode = ResizeMode.NoResize;
             ShowInTaskbar = false;
             Background = Brushes.White;
             FontSize = 16;
+            if (compact)
+            {
+                WindowStyle = WindowStyle.None;
+                BorderBrush = HeaderPatch;
+                BorderThickness = new Thickness(1);
+            }
 
             _callText = new TextBlock
             {
-                FontSize = 28,
+                FontSize = compact ? 20 : 28,
                 FontWeight = FontWeights.Bold,
                 Foreground = Brushes.White,
                 FontFamily = new FontFamily("Consolas")
@@ -1393,35 +1426,68 @@ namespace HolyLogger
             var header = new Border
             {
                 Background = HeaderPatch,
-                Padding = new Thickness(16, 10, 16, 10),
+                Padding = compact ? new Thickness(10, 3, 10, 3) : new Thickness(16, 10, 16, 10),
                 Child = _callText
             };
+            if (compact)
+            {
+                // The flag pictures are 20 x 13: at one and a half times, with a thin white edge on the blue.
+                _headerFlag = new Image { Width = 30, Height = 20, Stretch = Stretch.Fill };
+                RenderOptions.SetBitmapScalingMode(_headerFlag, BitmapScalingMode.HighQuality);
+                var flagFrame = new Border
+                {
+                    BorderBrush = Brushes.White,
+                    BorderThickness = new Thickness(1),
+                    Margin = new Thickness(10, 0, 0, 0),
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Child = _headerFlag
+                };
+                flagFrame.SetBinding(UIElement.VisibilityProperty, new System.Windows.Data.Binding("Source")
+                {
+                    Source = _headerFlag,
+                    Converter = new FuncConverter(v => v == null ? Visibility.Collapsed : Visibility.Visible)
+                });
+                header.Child = null;   // the callsign moves into the line with the flag
+                // THE FLAG IN THE MIDDLE OF THE CARD (his request, 2026-12-16), the callsign on the left. Two equal
+                // columns on either side of the flag keep it in the middle, and the callsign never runs under it.
+                var line = new Grid();
+                line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                _callText.VerticalAlignment = VerticalAlignment.Center;
+                _callText.TextTrimming = TextTrimming.CharacterEllipsis;
+                flagFrame.Margin = new Thickness(8, 0, 8, 0);
+                Grid.SetColumn(flagFrame, 1);
+                line.Children.Add(_callText);
+                line.Children.Add(flagFrame);
+                header.Child = line;
+            }
 
             _status = new TextBlock
             {
-                FontSize = 18,
+                FontSize = compact ? 16 : 18,
                 FontWeight = FontWeights.SemiBold,
                 TextWrapping = TextWrapping.Wrap,
-                Margin = new Thickness(16, 12, 16, 4)
+                Margin = compact ? new Thickness(10, 6, 10, 2) : new Thickness(16, 12, 16, 4)
             };
 
             _why = new TextBlock { FontSize = 16, Foreground = ValueInk, TextWrapping = TextWrapping.Wrap };
             _whyFrame = new Border
             {
                 Background = WhyPatch,
-                Padding = new Thickness(10, 6, 10, 6),
-                Margin = new Thickness(16, 12, 16, 2),
+                Padding = compact ? new Thickness(8, 3, 8, 3) : new Thickness(10, 6, 10, 6),
+                Margin = compact ? new Thickness(10, 6, 10, 0) : new Thickness(16, 12, 16, 2),
                 Child = _why,
                 Visibility = Visibility.Collapsed
             };
 
-            _photo = new Image { Stretch = Stretch.Uniform, MaxWidth = 130, MaxHeight = 160 };
+            _photo = new Image { Stretch = Stretch.Uniform, MaxWidth = compact ? 72 : 130, MaxHeight = compact ? 90 : 160 };
             _photoFrame = new Border
             {
                 BorderBrush = PhotoFrame,
                 BorderThickness = new Thickness(1),
-                Padding = new Thickness(3),
-                Margin = new Thickness(0, 0, 14, 0),
+                Padding = new Thickness(compact ? 2 : 3),
+                Margin = compact ? new Thickness(8, 0, 0, 0) : new Thickness(0, 0, 14, 0),
                 VerticalAlignment = VerticalAlignment.Top,
                 Child = _photo,
                 Visibility = Visibility.Collapsed
@@ -1429,8 +1495,8 @@ namespace HolyLogger
 
             _details = new StackPanel();
 
-            var body = new DockPanel { Margin = new Thickness(16, 8, 16, 8) };
-            DockPanel.SetDock(_photoFrame, Dock.Left);
+            var body = new DockPanel { Margin = compact ? new Thickness(10, 6, 10, 8) : new Thickness(16, 8, 16, 8) };
+            DockPanel.SetDock(_photoFrame, compact ? Dock.Right : Dock.Left);
             body.Children.Add(_photoFrame);
             body.Children.Add(_details);
 
@@ -1460,18 +1526,32 @@ namespace HolyLogger
             page.Children.Add(_status);
             page.Children.Add(_whyFrame);
             page.Children.Add(body);
-            page.Children.Add(buttons);
+            if (!compact) page.Children.Add(buttons);
             Content = page;
+            if (compact) PreviewKeyDown += (s, a) => { if (a.Key == System.Windows.Input.Key.Escape) Close(); };
 
             // The mouse went from the callsign onto the card and now leaves it: gone, as if it had
             // left the callsign. (Onto the title bar is still on the card.)
             MouseLeave += (s, a) => CloseIfOpenedByMouse();
         }
 
-        void ShowWhy(string why)
+        // colour: the colour of the spot's mark, so the reason is seen at a glance (his request, 2026-12-16: the grey
+        // box "can not be caught fast by the eye"). A mark that is a FRAME round the callsign in the list (purple
+        // Alerts, green certificate, yellow DXpedition) is the same kind of frame round the reason (his word,
+        // 2026-12-16: "the same kind of green frame"); a mark that is the callsign's colour (red new entity, amber
+        // not confirmed) colours the reason's letters. Bold either way. Null: the quiet grey box.
+        void ShowWhy(string why, Brush colour = null)
         {
             _why.Text = why ?? string.Empty;
             _whyFrame.Visibility = string.IsNullOrEmpty(why) ? Visibility.Collapsed : Visibility.Visible;
+            bool frame = ReferenceEquals(colour, CallsignLook.AlertFrame) || ReferenceEquals(colour, CallsignLook.CertificateFrame)
+                         || ReferenceEquals(colour, CallsignLook.DxpeditionFrame);
+            _whyFrame.Background = frame ? Brushes.White : WhyPatch;
+            _whyFrame.BorderBrush = frame ? colour : null;
+            _whyFrame.BorderThickness = new Thickness(frame ? 2 * CallsignLook.FrameWidth : 0);
+            _whyFrame.CornerRadius = new CornerRadius(frame ? CallsignLook.FrameCorner : 0);
+            _why.Foreground = colour == null || frame ? ValueInk : colour;
+            _why.FontWeight = colour == null ? FontWeights.Normal : FontWeights.SemiBold;
         }
 
         async void Lookup(string call)
@@ -1488,6 +1568,7 @@ namespace HolyLogger
             _photoFrame.Visibility = Visibility.Collapsed;
             _fullPage.Visibility = Visibility.Visible;
             FindEntity(call);
+            if (_headerFlag != null) _headerFlag.Source = _flagPicture;
 
             try
             {
@@ -1539,17 +1620,36 @@ namespace HolyLogger
                 name += " \"" + nickname + "\"";
 
             AddRow("Name", name);
-            AddRow("Town", field("addr2"));
-            AddRow("State", field("state"));
+            if (_compact)
+            {
+                string town = field("addr2"), state = field("state");
+                AddRow("Town", town.Length > 0 && state.Length > 0 ? town + ", " + state : town + state);
+            }
+            else
+            {
+                AddRow("Town", field("addr2"));
+                AddRow("State", field("state"));
+            }
             // QRZ's "country" is the postal address and is often empty (SM1IUX: a town, no country).
             // Then QRZ's own entity name ("land"), and last the entity the callsign itself belongs to -
             // the one the flag was taken from - so the card always names the country.
             string country = field("country");
             if (country.Length == 0) country = field("land");
             if (country.Length == 0) country = _entity ?? string.Empty;
-            AddRow("Country", country, _flagPicture);
-            AddRow("Grid", field("grid").ToUpperInvariant());
-            AddRow("Azimuth", AzimuthText(HomeGrid(), field("grid"), _call, found));
+            AddRow("Country", country, _compact ? null : _flagPicture);
+            if (_compact) AddRow("Zones", ZonesText(field("cqzone"), field("ituzone")));
+            string azimuth = AzimuthText(HomeGrid(), field("grid"), _call, found);
+            if (_compact)
+            {
+                string grid = field("grid").ToUpperInvariant();
+                AddRow("Grid", grid.Length > 0 && azimuth != null ? grid + "   Azimuth " + azimuth
+                             : azimuth != null ? "Azimuth " + azimuth : grid);
+            }
+            else
+            {
+                AddRow("Grid", field("grid").ToUpperInvariant());
+                AddRow("Azimuth", azimuth);
+            }
 
             string image = field("image");
             if (image.StartsWith("http", StringComparison.OrdinalIgnoreCase))
@@ -1559,7 +1659,7 @@ namespace HolyLogger
                     var bitmap = new System.Windows.Media.Imaging.BitmapImage();
                     bitmap.BeginInit();
                     bitmap.UriSource = new Uri(image);
-                    bitmap.DecodePixelWidth = 260;
+                    bitmap.DecodePixelWidth = _compact ? 144 : 260;
                     bitmap.CacheOption = System.Windows.Media.Imaging.BitmapCacheOption.OnLoad;
                     bitmap.EndInit();
                     bitmap.DownloadFailed += (s, a) => _photoFrame.Visibility = Visibility.Collapsed;
@@ -1568,6 +1668,30 @@ namespace HolyLogger
                 }
                 catch (Exception swallowed) { Log.Swallow(swallowed); }
             }
+        }
+
+        // CQ AND ITU ZONE on the small card (his request, 2026-12-16): the ones on the station's QRZ page, which
+        // know where it lives; if QRZ gives none, the ones of its callsign's entity, as the log would take them.
+        string ZonesText(string qrzCq, string qrzItu)
+        {
+            int cq, itu;
+            if (!int.TryParse(qrzCq, out cq)) cq = 0;
+            if (!int.TryParse(qrzItu, out itu)) itu = 0;
+            if (cq <= 0 || itu <= 0)
+            {
+                try
+                {
+                    DXCCManager.DXCC entity = DXCCManager.CountryLookup.Shared.Resolve(_call);
+                    if (entity != null)
+                    {
+                        if (cq <= 0) cq = entity.CqZone;
+                        if (itu <= 0) itu = entity.ItuZone;
+                    }
+                }
+                catch (Exception swallowed) { Log.Swallow(swallowed); }
+            }
+            string text = (cq > 0 ? "CQ " + cq : "") + (cq > 0 && itu > 0 ? "   " : "") + (itu > 0 ? "ITU " + itu : "");
+            return text.Length == 0 ? null : text;
         }
 
         // My Locator, as the main window shows it. Set by the main window.
@@ -1632,13 +1756,21 @@ namespace HolyLogger
         {
             if (string.IsNullOrWhiteSpace(value)) return;
 
-            var row = new StackPanel { Margin = new Thickness(0, 0, 0, 6) };
-            row.Children.Add(new TextBlock { Text = label, Foreground = LabelInk, FontSize = 16 });
+            // Compact: the name in front of the fact, on one line.
+            Panel row = _compact ? (Panel)new DockPanel { Margin = new Thickness(0, 0, 0, 2) }
+                                 : new StackPanel { Margin = new Thickness(0, 0, 0, 6) };
+            var name = new TextBlock { Text = label, Foreground = LabelInk, FontSize = 16 };
+            if (_compact)
+            {
+                name.Width = 64;
+                DockPanel.SetDock(name, Dock.Left);
+            }
+            row.Children.Add(name);
             var text = new TextBlock
             {
                 Text = value,
                 Foreground = ValueInk,
-                FontSize = 18,
+                FontSize = _compact ? 16 : 18,
                 FontWeight = FontWeights.SemiBold,
                 TextWrapping = TextWrapping.Wrap,
                 VerticalAlignment = VerticalAlignment.Center
@@ -1649,13 +1781,14 @@ namespace HolyLogger
             {
                 // The flag pictures are 20 x 13: shown at exactly twice that, so they stay sharp. A
                 // thin grey edge keeps a white flag off the white card.
-                var picture = new Image { Width = 40, Height = 26, Stretch = Stretch.Fill, Source = flag };
+                var picture = _compact ? new Image { Width = 30, Height = 20, Stretch = Stretch.Fill, Source = flag }
+                                       : new Image { Width = 40, Height = 26, Stretch = Stretch.Fill, Source = flag };
                 RenderOptions.SetBitmapScalingMode(picture, BitmapScalingMode.HighQuality);
                 var frame = new Border
                 {
                     BorderBrush = PhotoFrame,
                     BorderThickness = new Thickness(1),
-                    Margin = new Thickness(12, 0, 0, 0),
+                    Margin = new Thickness(_compact ? 8 : 12, 0, 0, 0),
                     VerticalAlignment = VerticalAlignment.Center,
                     Child = picture
                 };
@@ -2246,5 +2379,14 @@ namespace HolyLogger
 
             return new QrzResult { Answer = QrzAnswer.CouldNotAsk };
         }
+    }
+
+    // A one-line value converter, for a binding that only needs a small rule (the small QRZ card's flag frame).
+    internal sealed class FuncConverter : System.Windows.Data.IValueConverter
+    {
+        readonly Func<object, object> _f;
+        public FuncConverter(Func<object, object> f) { _f = f; }
+        public object Convert(object value, Type targetType, object parameter, System.Globalization.CultureInfo culture) => _f(value);
+        public object ConvertBack(object value, Type targetType, object parameter, System.Globalization.CultureInfo culture) => throw new NotSupportedException();
     }
 }

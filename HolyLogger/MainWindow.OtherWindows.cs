@@ -907,7 +907,7 @@ namespace HolyLogger
             "UseQrzLogbook",
             "ClusterEnabledModes", "ClusterEnabledBands", "ClusterLatestPerCallsign", "ClusterLiveScaleOn",
             "ClusterUseActiveBand", "ClusterBandFilterMode", "ClusterPreferredBandMode", "ClusterBandColors",
-            "ClusterLastMinutesFilter", "ClusterAutoFillDxCall", "ClusterHoverPopupEnabled",
+            "ClusterLastMinutesFilter", "ClusterAutoFillDxCall", "ClusterHoverPopupEnabled", "ClusterQrzCardOn",
             "ClusterNewCountrySoundOn", "ClusterNewCountrySound", "ClusterAlertCallSoundOn",
             "ClusterAlertCallSound", "ClusterUnconfirmedSoundOn", "ClusterUnconfirmedSound",
         };

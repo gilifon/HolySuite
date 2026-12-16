@@ -34,8 +34,10 @@
                 </CheckBox>
                 <CheckBox x:Name="CBX_PlotMap" Content="Plot spots on map" FontSize="16" Margin="0,4"
                           Checked="Setting_Changed" Unchecked="Setting_Changed"/>
-                <!-- "Turn On PopUps while mouse hover" was here until 2026-12-09 - removed (his ruling); the
-                     pop-ups are now always off (MainWindow.ClusterSettings.cs). -->
+                <!-- "Turn On PopUps while mouse hover" was here until 2026-12-09 - removed (his ruling). In its
+                     place since 2026-12-16: the QRZ card on a spotted callsign, which he can switch off. -->
+                <CheckBox x:Name="CBX_QrzCard" Content="Show the QRZ card when the mouse is on a callsign" FontSize="16" Margin="0,4"
+                          Checked="Setting_Changed" Unchecked="Setting_Changed"/>
             </StackPanel>
         </GroupBox>
 

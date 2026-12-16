@@ -186,18 +186,6 @@ namespace HolyLogger
 
             ToolTipService.SetShowDuration(spotsGrid, 3000);
 
-            clusterHoverToolTip = new ToolTip
-            {
-                Background = new SolidColorBrush(Color.FromRgb(0xB7, 0xE1, 0xB0)),
-                Foreground = Brushes.DarkRed,
-                FontWeight = FontWeights.Bold,
-                BorderBrush = Brushes.IndianRed,
-                BorderThickness = new Thickness(1),
-                Padding = new Thickness(6, 2, 6, 2),
-                Placement = PlacementMode.RelativePoint,
-                StaysOpen = true
-            };
-
             var hiddenRowHeaderStyle = new Style(typeof(DataGridRowHeader));
             hiddenRowHeaderStyle.Setters.Add(new Setter(UIElement.VisibilityProperty, Visibility.Collapsed));
             spotsGrid.RowHeaderStyle = hiddenRowHeaderStyle;
@@ -324,6 +312,13 @@ namespace HolyLogger
             dxFrameFactory.SetBinding(Border.BorderBrushProperty, new System.Windows.Data.Binding("DxpeditionBrush"));
             dxFrameFactory.SetBinding(Border.BorderThicknessProperty, new System.Windows.Data.Binding("DxpeditionThickness"));
             dxFrameFactory.SetBinding(FrameworkElement.ToolTipProperty, new System.Windows.Data.Binding("NeededForTip"));
+            // While the QRZ card opens on the callsign it says all of this, so the small tips on the callsign (the
+            // frame's, the star's, the state's) stay shut - two boxes saying the same looked like a bug (his
+            // screen, 2026-12-16). They come back when the card is unticked or there is no QRZ login.
+            dxFrameFactory.AddHandler(FrameworkElement.ToolTipOpeningEvent, new ToolTipEventHandler((s, e) =>
+            {
+                if (Properties.Settings.Default.ClusterQrzCardOn && QrzLookup.HasLogin) e.Handled = true;
+            }));
             dxFrameFactory.SetValue(Border.CornerRadiusProperty, new CornerRadius(2));
             dxFrameFactory.SetValue(Border.PaddingProperty, new Thickness(2, 0, 2, 0));
             dxFrameFactory.SetValue(Border.HorizontalAlignmentProperty, HorizontalAlignment.Left);

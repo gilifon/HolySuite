@@ -46,16 +46,9 @@ namespace HolyLogger
         // These settings used to live in loose .txt files under AppData. They now live in
         // Properties.Settings like everything else, so a profile (which snapshots Properties.Settings)
         // captures them too. MigrateLegacyFileSettings imports any old file once.
-        // ALWAYS OFF SINCE 2026-12-09: the "Turn On PopUps while mouse hover" tick was removed from Cluster
-        // Settings (his ruling), so the saved ClusterHoverPopupEnabled is no longer read. Off was the
-        // default and his own setting.
-        private bool LoadClusterHoverPopupSetting() => false;
-
-        private void SaveClusterHoverPopupSetting(bool enabled)
-        {
-            Properties.Settings.Default.ClusterHoverPopupEnabled = enabled;
-            try { Properties.Settings.Default.Save(); } catch (System.Exception swallowed) { Log.Swallow(swallowed); }
-        }
+        // The hover pop-ups ("Turn On PopUps while mouse hover") were switched off for good 2026-12-09 and their code
+        // deleted 2026-12-16 (his ruling). The saved ClusterHoverPopupEnabled setting is kept only so old profiles
+        // and settings files still load; nothing reads it.
 
         private int LoadClusterLastMinutesFilterSetting()
         {
@@ -146,24 +139,5 @@ namespace HolyLogger
             catch (System.Exception swallowed) { Log.Swallow(swallowed); }
         }
 
-        public bool GetClusterHoverPopupEnabled()
-        {
-            return clusterHoverPopupEnabled;
-        }
-
-        public void SetClusterHoverPopupEnabled(bool enabled)
-        {
-            clusterHoverPopupEnabled = enabled;
-            SaveClusterHoverPopupSetting(enabled);
-            if (!enabled)
-            {
-                if (clusterHoverToolTip != null)
-                {
-                    clusterHoverToolTip.IsOpen = false;
-                }
-                SetClusterListCursor(ClusterIdleCursor());
-                clusterLastHoverToolTipColumn = null;
-            }
-        }
     }
 }

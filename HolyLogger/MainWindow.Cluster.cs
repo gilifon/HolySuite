@@ -217,9 +217,6 @@ namespace HolyLogger
         int clusterLastMinutesFilterValue = 60;
         DispatcherTimer clusterSingleClickOpenQrzTimer = null;
         string clusterPendingQrzCallsign = null;
-        DataGridColumn clusterLastHoverToolTipColumn = null;
-        ToolTip clusterHoverToolTip = null;
-        bool clusterHoverPopupEnabled = true;
         // DX callsign of the cluster-list row currently hovered, whose map dot is enlarged.
         string _lastHoveredSpotCall = null;
         Button clusterUndoButton = null;

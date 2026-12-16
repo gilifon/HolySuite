@@ -165,8 +165,7 @@ namespace HolyLogger
                         // This press is a drag, so it is not the click that opens QRZ.
                         if (clusterSingleClickOpenQrzTimer != null) clusterSingleClickOpenQrzTimer.Stop();
                         clusterPendingQrzCallsign = null;
-                        if (clusterHoverToolTip != null) clusterHoverToolTip.IsOpen = false;
-                        clusterLastHoverToolTipColumn = null;
+                        CloseClusterCallsignCard();
                     }
 
                     if (_clusterDragging)
@@ -178,27 +177,23 @@ namespace HolyLogger
                 }
             }
 
-            if (!clusterHoverPopupEnabled)
-            {
-                if (clusterHoverToolTip != null)
-                {
-                    clusterHoverToolTip.IsOpen = false;
-                }
-                clusterLastHoverToolTipColumn = null;
-            }
-
-            Point mousePoint = e.GetPosition(dataGrid);
+            // THE MOUSE DID NOT MOVE, THE LIST DID (his report, 2026-12-16): a new spot pushes the rows down, and
+            // WPF then reports a "move" over whatever row now lies under the still mouse - the card jumped to that
+            // callsign before he could read the first. While a card is open, a move is only a move when the mouse
+            // itself went somewhere. (Live Scale sliding the list as the radio is tuned is the same case.)
+            Point mouseOnScreen;
+            try { mouseOnScreen = dataGrid.PointToScreen(e.GetPosition(dataGrid)); }
+            catch (System.Exception swallowed) { Log.Swallow(swallowed); mouseOnScreen = new Point(double.NaN, double.NaN); }
+            bool mouseStill = _clusterCardCall != null && mouseOnScreen == _clusterMouseOnScreen;
+            _clusterMouseOnScreen = mouseOnScreen;
+            if (mouseStill) return;
 
             DataGridCell cell = FindVisualParent<DataGridCell>(e.OriginalSource as DependencyObject);
             if (cell == null)
             {
                 SetClusterListCursor(ClusterIdleCursor());
-                if (clusterHoverToolTip != null)
-                {
-                    clusterHoverToolTip.IsOpen = false;
-                }
-                clusterLastHoverToolTipColumn = null;
                 ClearClusterMapHover();
+                CloseClusterCallsignCard();
                 return;
             }
 
@@ -236,37 +231,70 @@ namespace HolyLogger
             bool isInteractiveColumn = cell.Column == clusterDxColumn && !ClusterDragCanStart();
             SetClusterListCursor(isInteractiveColumn ? Cursors.Hand : ClusterIdleCursor());
 
-            if (cell.Column == clusterDxColumn || cell.Column == clusterSpotterColumn)
-            {
-                UpdateClusterHoverToolTip(dataGrid, cell.Column, "QRZ", mousePoint);
-            }
-            else if (cell.Column == clusterFreqColumn)
-            {
-                UpdateClusterHoverToolTip(dataGrid, cell.Column, "Set Radio", mousePoint);
-            }
-            else
-            {
-                if (clusterHoverToolTip != null)
-                {
-                    clusterHoverToolTip.IsOpen = false;
-                }
-                clusterLastHoverToolTipColumn = null;
-            }
+            // The small green "QRZ" / "Set Radio" pop-up that followed the mouse was deleted 2026-12-16 (his
+            // ruling: it did not help; it had been switched off since 2026-12-09). The QRZ card replaces it.
+            if (cell.Column == clusterDxColumn && OpenClusterCallsignCard(cell)) return;
+            CloseClusterCallsignCard();
         }
 
         private void ClusterSpotsGrid_MouseLeave(object sender, MouseEventArgs e)
         {
-            var dataGrid = sender as DataGrid;
-            if (dataGrid != null)
-            {
+            if (sender is DataGrid)
                 SetClusterListCursor(ClusterIdleCursor());
-                if (clusterHoverToolTip != null)
-                {
-                    clusterHoverToolTip.IsOpen = false;
-                }
-                clusterLastHoverToolTipColumn = null;
-            }
             ClearClusterMapHover();
+            CloseClusterCallsignCard();
+        }
+
+        // THE QRZ CARD OF A SPOTTED CALLSIGN (his request, 2026-12-16): the mouse on the DX callsign opens the
+        // same card as on a callsign in the decoded text - photo, name, place, and the reason for its colours -
+        // next to the callsign, and it goes when the mouse leaves it. Not while the list is being dragged, not
+        // without a QRZ login (the card needs one), and not when he unticked it in Cluster Settings (ClusterQrzCardOn).
+        private string _clusterCardCall;
+        private Point _clusterMouseOnScreen = new Point(double.NaN, double.NaN);   // where the last move left the mouse
+
+        private bool OpenClusterCallsignCard(DataGridCell cell)
+        {
+            try
+            {
+                if (_clusterDragging || !QrzLookup.HasLogin || !Properties.Settings.Default.ClusterQrzCardOn) return false;
+                var spot = cell.DataContext as ClusterSpotViewItem;
+                string call = (spot?.DXCallsign ?? string.Empty).Trim().ToUpperInvariant();
+                if (call.Length == 0) return false;
+                if (call == _clusterCardCall) return true;
+                _clusterCardCall = call;
+
+                // Where the callsign stands, in screen pixels, so the card never covers it.
+                Point a = cell.PointToScreen(new Point(0, 0));
+                Point b = cell.PointToScreen(new Point(cell.ActualWidth, cell.ActualHeight));
+                // A LoTW user's card is the same yellow as his callsign (his request, 2026-12-16), and then it needs no
+                // "Uses LoTW." line. The yellow of the light scheme: the card is always white paper. Only when the
+                // cluster marks LoTW users at all (Cluster Settings), as the callsign itself.
+                Brush paper = CallsignLook.PatchOf(false, spot.IsLotwUser, true);
+                QrzCallsignWindow.Open(call, clusterWindow, true, WhyThisLook(spot, paper == null), new Rect(a, b),
+                                       compact: true, paper: paper, whyColour: WhyColourOf(spot));
+                return true;
+            }
+            catch (System.Exception swallowed) { Log.Swallow(swallowed); return false; }
+        }
+
+        // The colour of the spot's strongest mark, for the reason's box on the card - the same order the marks win
+        // in the list: Alerts list (purple frame), certificate (green frame), new entity (red), not confirmed
+        // (amber), DXpedition (yellow frame). Null for a spot with none of them: the quiet grey box.
+        private static Brush WhyColourOf(ClusterSpotViewItem spot)
+        {
+            if (spot.IsAlertCallsign) return CallsignLook.AlertFrame;
+            if (spot.NeededFor != null) return CallsignLook.CertificateFrame;
+            if (spot.IsNeededCountry) return CallsignLook.InkOf(false, true, false, false, true);
+            if (spot.IsUnconfirmedCountry) return CallsignLook.InkOf(false, false, true, false, true);
+            if (spot.IsDxpedition) return CallsignLook.DxpeditionFrame;
+            return null;
+        }
+
+        private void CloseClusterCallsignCard()
+        {
+            if (_clusterCardCall == null) return;
+            _clusterCardCall = null;
+            QrzCallsignWindow.CloseIfOpenedByMouse();
         }
 
         // Restores all map spot dots to normal size once the hover leaves a row / the cluster grid.
@@ -276,35 +304,6 @@ namespace HolyLogger
             {
                 _lastHoveredSpotCall = null;
                 try { MapControl?.ClearSpotHighlight(); } catch (System.Exception swallowed) { Log.Swallow(swallowed); }
-            }
-        }
-
-        private void UpdateClusterHoverToolTip(DataGrid dataGrid, DataGridColumn column, string text, Point mousePoint)
-        {
-            if (dataGrid == null || !clusterHoverPopupEnabled)
-            {
-                if (clusterHoverToolTip != null)
-                {
-                    clusterHoverToolTip.IsOpen = false;
-                }
-                return;
-            }
-
-            if (clusterLastHoverToolTipColumn != column)
-            {
-                clusterLastHoverToolTipColumn = column;
-            }
-
-            if (clusterHoverToolTip != null)
-            {
-                clusterHoverToolTip.Content = text;
-                clusterHoverToolTip.PlacementTarget = dataGrid;
-                clusterHoverToolTip.HorizontalOffset = mousePoint.X + 12;
-                clusterHoverToolTip.VerticalOffset = mousePoint.Y + 12;
-                if (!clusterHoverToolTip.IsOpen)
-                {
-                    clusterHoverToolTip.IsOpen = true;
-                }
             }
         }
 
