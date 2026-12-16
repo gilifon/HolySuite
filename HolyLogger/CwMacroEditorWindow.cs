@@ -405,7 +405,9 @@ namespace HolyLogger
         // these boxes shows without scrolling, and it is past what any radio takes in one go anyway -
         // an Icom's CW command holds thirty characters, a Kenwood's twenty-four - so a message longer
         // than this is one the keyer has to break up regardless.
-        private const int MacroLength = 50;
+        // Raised from 50 to 100 (his request, 2026-12-16): his answer macro was 65 long, so the full box
+        // refused every key, > included. The keyer already sends a long macro in pieces.
+        private const int MacroLength = 100;
 
         private static TextBox Cell(string text, int column, int row, int maxLength = 0)
         {
