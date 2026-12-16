@@ -37,6 +37,8 @@ namespace HolyLogger
         //   IC-7300    Full Manual A7292-4EX-5: 1A 05 0066 "MOD input connector during DATA OFF"
         //              (00=MIC, 01=ACC, 02=MIC/ACC, 03=USB); MENU > SET > Connectors > DATA OFF MOD, p. 12-8,
         //              default MIC,ACC. No MIC+USB choice: on USB the microphone does not work in SSB.
+        //              Newer firmware adds 04=MIC/USB (Full Manual IC-7300_ENG_FM_12b, p. 12-10 and the CI-V table
+        //              "00 66 00 to 04") - his radio answered 04 on 2026-12-16.
         //   IC-7300MK2 CI-V Reference Guide p. 9: 1A 05 00 84 DATA OFF MOD
         //              (00=MIC, 01=USB, 02=ACC, 03=MIC,USB, 04=MIC,ACC, 05=LAN) - its own order, not the IC-7300's.
         //   IC-7610    CI-V Reference Guide p. 6: 1A 05 00 91 Connectors > MOD Input > DATA OFF MOD, in Set mode
@@ -165,7 +167,7 @@ namespace HolyLogger
                 Note = "On the IC-7300 the microphone does not work in SSB while this is USB.",
                 Items = new[] { new TxAudioItem {
                 Path = "MENU > SET > Connectors > DATA OFF MOD", Ask = "00 66",
-                Values = new[] { "MIC", "ACC", "MIC,ACC", "USB" }, Good = new[] { 3 }, SetTo = "USB", UsbOnly = 3 } } },
+                Values = new[] { "MIC", "ACC", "MIC,ACC", "USB", "MIC,USB" }, Good = new[] { 3, 4 }, SetTo = "USB", UsbOnly = 3 } } },
             new TxAudioRadio { Key = "IC7610", Name = "IC-7610", Icom = true, Tested = true /* his, 2026-11-27 */, Items = new[] { new TxAudioItem {
                 Path = "MENU > SET > Connectors > MOD Input > DATA OFF MOD", Ask = "00 91",
                 Values = IcomModInputs, Good = new[] { 3, 4 }, SetTo = "MIC,USB (or USB)", UsbOnly = 3 } } },
@@ -282,8 +284,8 @@ namespace HolyLogger
         }
 
         // Asked by a Msg press (and Play) before the transmitter goes on. False only when the radio did
-        // not take the change - then he has been told, and nothing is sent. Anything else (no CAT, a radio
-        // not in the list, another sound card, no answer) lets the press send as before.
+        // not take the change or did not answer - then he has been told, and nothing is sent. Anything else (no CAT, a radio
+        // not in the list, another sound card) lets the press send as before.
         async System.Threading.Tasks.Task<bool> SetRadioInputForPcSound()
         {
             if (_txAudioChecking) return false;
@@ -333,7 +335,18 @@ namespace HolyLogger
                 {
                     int v = await ReadTxAudioItem(radio, item, address, echo);
                     Log.Warn(VoiceMsgTag + "radio input: " + radio.Name + " " + item.Path + " = " + (v < 0 ? "(no answer)" : TxAudioValueName(item, v)));
-                    if (v < 0) return true;              // no answer: send as before, touch nothing more
+                    if (v < 0)
+                    {
+                        // NO ANSWER: the radio could not be set to USB, so he is told and nothing is sent
+                        // (his rule, 2026-12-16: "if the radio does not report back that it changed its
+                        // setting for USB, a message will pop up"). Was: sent anyway, without a word.
+                        _txAudioGate.Release();
+                        gated = false;
+                        await PutBackRadioInput(false);
+                        HolyMessageBox.ShowWarning("Your " + radio.Name + " did not answer, so HolyLogger could not set:\n" + item.Path
+                            + "\n    to: " + TxAudioValueName(item, item.UsbOnly) + "\n\nNothing was sent.", "Voice Message", this, fitLongestLine: true);
+                        return false;
+                    }
                     if (v == item.UsbOnly) continue;      // already USB alone
 
                     // Written down BEFORE the radio is changed (see PendingRadioRestore).

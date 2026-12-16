@@ -864,8 +864,14 @@ namespace HolyLogger
             _stack.Children.Insert(1, grid);
 
             // What the radio has now - read before anything is sent, so he sees what will change.
+            // Each in the log too (his request, 2026-12-16): after this button his IC-7300 sent PC messages it had
+            // not sent before, and the log could not say what the button had found on the radio.
             for (int r = 0; r < _plan.Count; r++)
+            {
                 _now[r].Text = Shown(_plan[r], await _main.ReadPcSoundSetting(_plan[r]));
+                Log.Warn("SET RADIO FOR CW DECODING  " + made.Radio + " " + _plan[r].Name + ": now " + _now[r].Text
+                         + ", to be set to " + _plan[r].Values[_plan[r].Wanted]);
+            }
             _ok.IsEnabled = true;
         }
 
@@ -911,6 +917,8 @@ namespace HolyLogger
                 if (ok) taken++;
                 _now[r].Text = Shown(_plan[r], value);
                 _result[r].Text = ok ? "✓ taken" : "✗ not taken";
+                Log.Warn("SET RADIO FOR CW DECODING  " + _plan[r].Name + " set to " + _plan[r].Values[_plan[r].Wanted]
+                         + " - the radio now reads " + Shown(_plan[r], value) + (ok ? "" : " - NOT TAKEN"));
                 _result[r].Foreground = ok ? new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x2E, 0x9E, 0x44))
                                            : System.Windows.Media.Brushes.Firebrick;
             }

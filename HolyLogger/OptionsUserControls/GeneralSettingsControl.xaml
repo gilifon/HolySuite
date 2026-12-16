@@ -265,7 +265,7 @@
                         <Button.ToolTip>
                             <ToolTip>
                                 <TextBlock MaxWidth="330" TextWrapping="Wrap" FontSize="16"
-                                           Text="Shows what will be set on the radio for the sound it sends the computer, sends it after you press OK, and checks the radio took it. The level is not changed."/>
+                                           Text="Press it once, before you first use the CW decoder. It sets the radio's menu for the sound it sends to the computer: sound type AF (not IF), squelch always open, and the radio's beeps sent too. It is not done by itself because it changes the radio's own menu, which other programs use too. It shows what the radio has now, and nothing changes until you press OK. It does not touch the sound you transmit."/>
                             </ToolTip>
                         </Button.ToolTip>
                     </Button>
