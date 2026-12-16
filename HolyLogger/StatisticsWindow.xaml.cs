@@ -1108,7 +1108,16 @@ namespace HolyLogger
             // Row 0: Band [m] | "mode" over the four mode columns | "Total"
             Put(tbl, 0, 0, 1, 1, MkCell("Band [m]", headerBg, gridLine, bold: true));
             Put(tbl, 0, 1, 1, 4, VL(MkCell("mode", headerBg, gridLine, bold: true)));
-            Put(tbl, 0, 5, 1, 1, VL(MkCell("Total", headerBg, gridLine, bold: true)));
+            // "(include deleted)" under Total here too (his wish, 2026-12-16): the entity count takes in
+            // deleted entities (see BuildCountryBreakdown). The column is 69 wide, so the small words
+            // wrap onto two lines rather than widen the table.
+            var totalHeader = MkCell("", headerBg, gridLine, bold: true);
+            var totalText = (TextBlock)totalHeader.Child;
+            totalText.TextWrapping = TextWrapping.Wrap;
+            totalText.Inlines.Add(new System.Windows.Documents.Run("Total"));
+            totalText.Inlines.Add(new System.Windows.Documents.LineBreak());
+            totalText.Inlines.Add(new System.Windows.Documents.Run("(include deleted)") { FontSize = 14, FontWeight = FontWeights.Normal });
+            Put(tbl, 0, 5, 1, 1, VL(totalHeader));
 
             // Row 1: sub-headers
             Put(tbl, 1, 0, 1, 1, MkCell("", headerBg, gridLine, bold: true));

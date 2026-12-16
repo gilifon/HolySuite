@@ -339,6 +339,7 @@
     <Compile Include="SplitSettingsWindow.cs" />
     <Compile Include="BandStackMemory.cs" />
     <Compile Include="RightClickHint.cs" />
+    <Compile Include="SortHint.cs" />
     <Compile Include="OptionsUserControls\RadioControlPanelControl.xaml.cs">
       <DependentUpon>RadioControlPanelControl.xaml</DependentUpon>
       <SubType>Code</SubType>

@@ -43,6 +43,7 @@ namespace HolyLogger
             finally { _loading = false; }
 
             GRD_Calls.ItemsSource = _calls;
+            SetUpSorting();
             SetUpPickBoxes();
             BuildModeBoxes();
             BuildBandBoxes();
@@ -693,6 +694,92 @@ namespace HolyLogger
                 .Select(r => new KeyValuePair<string, string>(r.StateCode, OneMode(r))));
             _main.SetClusterAlertZones(_calls.Where(r => r != null && r.IsZone)
                 .Select(r => new KeyValuePair<string, string>(r.ZoneKey, OneMode(r))));
+        }
+
+        // SORT BY CALLSIGN, ENTITY OR MODE (his request, 2026-12-16): click a heading for A to Z, again
+        // for Z to A, a third time for the list's own order. A triangle beside the word, in a space of
+        // its own, shows which. The certificate lines are never sorted and always stay on top; the
+        // empty line for typing a new callsign stays at the bottom. Only what is SHOWN is sorted: the
+        // saved list keeps its own order.
+        private readonly Dictionary<DataGridColumn, TextBlock> _sortMarks = new Dictionary<DataGridColumn, TextBlock>();
+        private DataGridColumn _sortedBy;
+        private System.ComponentModel.ListSortDirection _sortDir;
+
+        private void SetUpSorting()
+        {
+            try
+            {
+                GRD_Calls.CanUserSortColumns = true;
+                var sortable = new[] { GRD_Calls.Columns[0], GRD_Calls.Columns[2], GRD_Calls.Columns[3] };
+                foreach (var col in GRD_Calls.Columns) col.CanUserSort = sortable.Contains(col);
+                foreach (var col in sortable)
+                {
+                    var word = col.Header as TextBlock;
+                    if (word == null) continue;
+                    var mark = new TextBlock { Width = 18, FontSize = 14, TextAlignment = TextAlignment.Center,
+                                               VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(4, 0, 0, 0) };
+                    col.Header = null;   // the word moves into the panel
+                    // THE HINT THAT IT SORTS (his request, 2026-12-16): a black up-down arrow while not
+                    // sorted, a hand pointer and "Click to sort" on the heading.
+                    var head = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
+                    head.ToolTip = word.ToolTip != null ? word.ToolTip + "\nClick to sort." : "Click to sort.";
+                    word.ToolTip = null;
+                    SortHint.SetMark(mark, null);
+                    col.HeaderStyle = SortHint.HandHeader(GRD_Calls, col.HeaderStyle);
+                    head.Children.Add(word);
+                    head.Children.Add(mark);
+                    col.Header = head;
+                    _sortMarks[col] = mark;
+                }
+                GRD_Calls.Sorting += (s, e) =>
+                {
+                    e.Handled = true;
+                    if (!_sortMarks.ContainsKey(e.Column)) return;
+                    // A line still being typed is finished first: a list cannot be re-sorted mid-edit.
+                    GRD_Calls.CommitEdit(DataGridEditingUnit.Row, true);
+                    if (_sortedBy != e.Column) { _sortedBy = e.Column; _sortDir = System.ComponentModel.ListSortDirection.Ascending; }
+                    else if (_sortDir == System.ComponentModel.ListSortDirection.Ascending) _sortDir = System.ComponentModel.ListSortDirection.Descending;
+                    else _sortedBy = null;
+                    foreach (var pair in _sortMarks)
+                        SortHint.SetMark(pair.Value, pair.Key != _sortedBy ? (bool?)null
+                                        : _sortDir == System.ComponentModel.ListSortDirection.Ascending);
+                    var view = (System.Windows.Data.ListCollectionView)System.Windows.Data.CollectionViewSource.GetDefaultView(_calls);
+                    view.CustomSort = _sortedBy == null ? null
+                        : new AlertOrder(_calls, SortKeyOf(_sortedBy), _sortDir == System.ComponentModel.ListSortDirection.Descending);
+                };
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+        }
+
+        private Func<AlertCall, string> SortKeyOf(DataGridColumn col)
+        {
+            if (col == GRD_Calls.Columns[2]) return r => r.Country ?? string.Empty;
+            if (col == GRD_Calls.Columns[3]) return r => r.Mode ?? string.Empty;
+            return r => (r.Call ?? string.Empty).Trim();
+        }
+
+        private sealed class AlertOrder : System.Collections.IComparer
+        {
+            private readonly IList<AlertCall> _list;
+            private readonly Func<AlertCall, string> _key;
+            private readonly bool _down;
+            public AlertOrder(IList<AlertCall> list, Func<AlertCall, string> key, bool down) { _list = list; _key = key; _down = down; }
+
+            // 0 = certificate (top, own order), 1 = the rest (sorted), 2 = the empty typing line (bottom).
+            private static int Group(AlertCall r) => r.IsCertificate ? 0 : IsBlank(r) ? 2 : 1;
+
+            public int Compare(object x, object y)
+            {
+                var a = (AlertCall)x; var b = (AlertCall)y;
+                int ga = Group(a), gb = Group(b);
+                if (ga != gb) return ga.CompareTo(gb);
+                if (ga == 1)
+                {
+                    int c = string.Compare(_key(a), _key(b), StringComparison.OrdinalIgnoreCase);
+                    if (c != 0) return _down ? -c : c;
+                }
+                return _list.IndexOf(a).CompareTo(_list.IndexOf(b));
+            }
         }
 
         // The one mode a line asks for, or null for any.

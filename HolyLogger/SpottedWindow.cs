@@ -574,11 +574,14 @@ namespace HolyLogger
             // The UTC column wears the triangle while the list is in arrival order, newest on top
             // (his request, 2026-12-15). Clicking it brings that order back.
             var utcCol = Col("UTC", nameof(SpottedReport.TimeText), 80);
-            var utcMark = new TextBlock { Width = 18, FontSize = 14, Text = "▼", TextAlignment = TextAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(4, 0, 0, 0) };
+            var utcMark = new TextBlock { Width = 18, FontSize = 14, TextAlignment = TextAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(4, 0, 0, 0) };
             var utcHead = new StackPanel { Orientation = Orientation.Horizontal };
             utcHead.Children.Add(new TextBlock { Text = "UTC", VerticalAlignment = VerticalAlignment.Center });
             utcHead.Children.Add(utcMark);
             utcCol.Header = utcHead;
+            utcHead.ToolTip = "Click for the newest on top.";
+            SortHint.SetMark(utcMark, false);   // newest on top: down
+            utcCol.HeaderStyle = SortHint.HandHeader(this, utcCol.HeaderStyle);
             utcCol.CanUserSort = true;
             grid.Columns.Add(utcCol);
             // A thick bar in the source's colour down the left of every row.
@@ -629,6 +632,9 @@ namespace HolyLogger
             signalHead.Children.Add(new TextBlock { Text = "Signal", VerticalAlignment = VerticalAlignment.Center });
             signalHead.Children.Add(sortMark);
             signalCol.Header = signalHead;
+            signalHead.ToolTip = "Click to sort by strength.";
+            SortHint.SetMark(sortMark, null);   // the black up-down arrow: it sorts
+            signalCol.HeaderStyle = SortHint.HandHeader(this, signalCol.HeaderStyle);
             signalCol.SortMemberPath = nameof(SpottedReport.Signal);
             grid.Columns.Add(signalCol);
             grid.Sorting += (s, e) =>
@@ -640,9 +646,8 @@ namespace HolyLogger
                          : signalCol.SortDirection == System.ComponentModel.ListSortDirection.Descending ? System.ComponentModel.ListSortDirection.Ascending
                          : (System.ComponentModel.ListSortDirection?)null;
                 signalCol.SortDirection = next;
-                sortMark.Text = next == System.ComponentModel.ListSortDirection.Descending ? "▼"
-                              : next == System.ComponentModel.ListSortDirection.Ascending ? "▲" : string.Empty;
-                utcMark.Text = next == null ? "▼" : string.Empty;
+                SortHint.SetMark(sortMark, next == null ? (bool?)null : next == System.ComponentModel.ListSortDirection.Ascending);
+                SortHint.SetMark(utcMark, next == null ? (bool?)false : null);
                 _view.CustomSort = next == null ? null : new SignalOrder(next == System.ComponentModel.ListSortDirection.Descending);
             };
             grid.Columns.Add(new DataGridTextColumn

@@ -1171,6 +1171,31 @@ namespace HolyLogger
 
         // The value your station sends for a given exchange field: the operator's override for the
         // current contest if set, otherwise the auto value (cty.dat zone / serial counter / my square).
+        // THE OPERATOR'S OWN ENTITY AND ZONES, by the same rules as every other callsign in the program -
+        // our own rules first (KG4, Russian calls), then the two country files. This used to ask cty.dat
+        // alone, so an RA9 station signing /4 sent the zone of its home call.
+        //
+        // Club Log carries no ITU zone, so where the answer has none and cty.dat names the SAME entity,
+        // cty.dat's zone is used; a zone from another entity would be worse than none.
+        internal DXCC MyStationEntity(string myCall)
+        {
+            string call = (myCall ?? string.Empty).Trim();
+            if (call.Length == 0) return null;
+            DXCC d = null;
+            try { d = CountryLookup.Shared.Resolve(call); }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+            DXCC raw = null;
+            try { raw = rem != null ? rem.GetDXCC(call) : null; }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+            if (d == null) return raw;
+            if (raw != null && string.Equals(raw.Entity, d.Entity, StringComparison.OrdinalIgnoreCase))
+            {
+                if (d.CqZone <= 0) d.CqZone = raw.CqZone;
+                if (d.ItuZone <= 0) d.ItuZone = raw.ItuZone;
+            }
+            return d;
+        }
+
         private string GetSendFieldValue(string field, string myCall)
         {
             string zoneOverride = (Properties.Settings.Default.ContestMyZoneOverride ?? string.Empty).Trim();
@@ -1179,13 +1204,13 @@ namespace HolyLogger
                 case "CQ_ZONE":
                 {
                     if (zoneOverride.Length > 0) return zoneOverride;
-                    var d = rem != null ? rem.GetDXCC((myCall ?? string.Empty).Trim()) : null;
+                    var d = MyStationEntity(myCall);
                     return d != null && d.CqZone > 0 ? d.CqZone.ToString() : string.Empty;
                 }
                 case "ITU_ZONE":
                 {
                     if (zoneOverride.Length > 0) return zoneOverride;
-                    var d = rem != null ? rem.GetDXCC((myCall ?? string.Empty).Trim()) : null;
+                    var d = MyStationEntity(myCall);
                     return d != null && d.ItuZone > 0 ? d.ItuZone.ToString() : string.Empty;
                 }
                 case "SERIAL":

@@ -340,7 +340,7 @@ namespace HolyLogger
         // not - so 5NN {ZONE} keys correctly with no contest selected, which {EXCH} cannot do.
         //
         // The number the operator typed over the contest bar's zone cell wins, exactly as it does for
-        // the exchange itself; otherwise it comes from the country file, by the Station Callsign.
+        // the exchange itself; otherwise it comes from the country rules, by the Station Callsign.
         private string MyZoneForMacro()
         {
             string typed = (Properties.Settings.Default.ContestMyZoneOverride ?? string.Empty).Trim();
@@ -348,7 +348,7 @@ namespace HolyLogger
 
             try
             {
-                var d = rem != null ? rem.GetDXCC(MyCallForMacro()) : null;
+                var d = MyStationEntity(MyCallForMacro());
                 if (d != null && d.CqZone > 0) return d.CqZone.ToString(CultureInfo.InvariantCulture);
             }
             catch (Exception swallowed) { Log.Swallow(swallowed); }
