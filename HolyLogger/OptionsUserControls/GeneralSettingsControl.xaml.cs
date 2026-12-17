@@ -310,9 +310,25 @@ namespace HolyLogger.OptionsUserControls
                 Properties.Settings.Default.Save();
                 var main = Application.Current != null ? Application.Current.MainWindow as MainWindow : null;
                 if (main != null) main.OnCwStartWpmChanged();
+
+                // THE RADIO GETS THE NEW SPEED WHEN OPTIONS CLOSES (his bug report, 2026-12-17: changed
+                // while running, the keyer stayed at the old speed). On close, not on every pick, so
+                // scrolling the list does not send the radio a string of speeds.
+                var win = Window.GetWindow(this);
+                if (main != null && win != null && !_cwStartWpmCloseHooked)
+                {
+                    _cwStartWpmCloseHooked = true;
+                    win.Closed += (s2, e2) =>
+                    {
+                        try { main.SendCwStartSpeedToRadioNow(); }
+                        catch (Exception swallowed) { Log.Swallow(swallowed); }
+                    };
+                }
             }
             catch (Exception swallowed) { Log.Swallow(swallowed); }
         }
+
+        bool _cwStartWpmCloseHooked;
 
         // ── CW VIA: CAT commands, or a COM port HolyLogger keys itself ────────────────────────────
         //

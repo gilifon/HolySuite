@@ -329,6 +329,16 @@ namespace HolyLogger
 
         private string _cwStartSpeedWaitLogged;
 
+        // Options changed the Start speed while running and was closed: send it to the radio now, by
+        // the same road as at start (it writes the same diary lines if it cannot).
+        internal void SendCwStartSpeedToRadioNow()
+        {
+            if (_isShutdownCleanupDone) return;
+            _cwStartSpeedSentToRadio = false;
+            _cwStartSpeedWaitLogged = null;
+            SendCwStartSpeedToRadioOnce();
+        }
+
         private void SendCwStartSpeedToRadioOnce()
         {
             if (_cwStartSpeedSentToRadio || _isShutdownCleanupDone) return;
