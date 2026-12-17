@@ -698,7 +698,6 @@
     </Compile>
     <Compile Include="DateTimeSort.cs" />
     <Compile Include="PaperCardsWindow.cs" />
-    <Compile Include="GroupEditWindow.cs" />
     <Compile Include="BusySpinner.cs" />
     <Compile Include="UpdateDownloadWindow.cs" />
     <Compile Include="CertificateWatch.cs" />
