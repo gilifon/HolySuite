@@ -108,6 +108,35 @@ namespace HolyLogger
             // Surface the most common configuration problems with a clear message.
             if (tqslOutput.IndexOf("Certificate Expired", StringComparison.OrdinalIgnoreCase) >= 0)
                 throw new Exception("Your LoTW certificate has expired. Please renew it in TQSL.");
+            // The QSO says one thing and the TQSL station location another - TQSL refuses to sign it.
+            // TQSL prints: "Station Location does not match QSO details" and then
+            // "The Station Location 'Gridsquare' has value 'km72or' while QSO has 'KM72SU' on line 2".
+            // Seen 2026-12-17: a QSO logged while My Locator was already set for a field day. Must be
+            // tested BEFORE the "station location" check below, which used to swallow it and blame
+            // the location's NAME.
+            var mismatch = System.Text.RegularExpressions.Regex.Match(tqslOutput,
+                @"Station Location '([^']+)' has value '([^']*)' while QSO has '([^']*)'",
+                System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            if (mismatch.Success)
+            {
+                string field = mismatch.Groups[1].Value;
+                string inLocation = mismatch.Groups[2].Value.ToUpperInvariant();
+                string inQso = mismatch.Groups[3].Value.ToUpperInvariant();
+                bool grid = field.IndexOf("grid", StringComparison.OrdinalIgnoreCase) >= 0;
+                string what = grid ? "locator" : field;
+                throw new Exception(
+                    $"The QSO has {what} {inQso}, but the TQSL location \"{stationLocation}\" has {inLocation}. "
+                    + "TQSL does not sign it.\n"
+                    + (grid
+                        ? $"Most likely: My Locator was wrong when you logged it. Fix it in Log Workshop "
+                          + $"(right-click the QSO), or, if you really were in {inQso}, make a TQSL location for it."
+                        : $"Most likely: the QSO was logged with the wrong {what}. Fix it in Log Workshop "
+                          + "(right-click the QSO), or make a TQSL location that matches it."));
+            }
+            if (tqslOutput.IndexOf("Station Location does not match", StringComparison.OrdinalIgnoreCase) >= 0)
+                throw new Exception($"A QSO does not match the TQSL location \"{stationLocation}\" (locator, zone or callsign). "
+                    + "Most likely: My Locator was wrong when you logged it. Fix it in Log Workshop (right-click the QSO).");
+
             if (tqslOutput.IndexOf("Unknown Station Location", StringComparison.OrdinalIgnoreCase) >= 0 ||
                 tqslOutput.IndexOf("station location", StringComparison.OrdinalIgnoreCase) >= 0 && exitCode != 0 && exitCode != 9)
                 throw new Exception($"Unknown station location \"{stationLocation}\". Check the name in TQSL.");

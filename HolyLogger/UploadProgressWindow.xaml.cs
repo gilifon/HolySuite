@@ -110,7 +110,9 @@ namespace HolyLogger
         // successfully". The ok flag still decides the tick/cross on the row itself.
         public void ReportBatchResult(string text, bool ok, int succeeded, int failed)
         {
-            var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(6, 2, 0, 2) };
+            // A DockPanel, not a horizontal StackPanel: a StackPanel gives the text endless width, so
+            // a long line never wrapped and ran off the right edge (seen 2026-12-17, "...left i").
+            var row = new DockPanel { LastChildFill = true, Margin = new Thickness(6, 2, 0, 2) };
             var okColor = ok ? Color.FromRgb(0x1E, 0x7E, 0x34) : Color.FromRgb(0xCC, 0x00, 0x00);
 
             row.Children.Add(new TextBlock
