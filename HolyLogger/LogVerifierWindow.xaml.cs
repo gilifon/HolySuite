@@ -265,6 +265,10 @@ namespace HolyLogger
                     // the worked station's grid
                     case "DX Locator is wrong":
                         return "The grid is not a grid: " + MaidenheadLocator.ShortFormatHint;
+                    case LocatorDiffers:
+                        return "The callsign lookup gives another locator. It says where the station is today";
+                    case LocatorEmpty:
+                        return "The QSO has no locator, and the callsign lookup has one";
 
                     // the comment
                     case "Reference sitting in the comment":
@@ -1399,6 +1403,9 @@ namespace HolyLogger
                 TB_Intro.Inlines.Add(new Run(". Anything you leave unticked stays exactly as it is."));
             }
 
+            // Nothing here was scanned, so there are no locators of the log to check.
+            if (Btn_Locators != null) Btn_Locators.Visibility = Visibility.Collapsed;
+
             List<Finding> found = _prepared;
             foreach (Finding f in found) _findings.Add(f);
 
@@ -1472,10 +1479,11 @@ namespace HolyLogger
             int settled = hidden.Count;
             found = kept;
 
-            // Before anything is drawn: the locators this machine cannot answer are asked of QRZ, so
-            // the table appears with those suggestions already in it rather than with a button to go
-            // and fetch them.
-            await FillLocatorsFromQrz(found);
+            // THE LOCATOR ANSWERS ALREADY FETCHED, put back on the rows. The asking itself is no longer
+            // done here: since the "does not match" rows were added (2026-12-16) it meant 590 calls to
+            // QRZ before the table could appear, so it moved to the Check locators button (his
+            // decision, 2026-12-17). The scan runs again after every Fix, and the answers survive it.
+            ApplyLocatorAnswers(found);
 
             foreach (Finding f in found) _findings.Add(f);
 
@@ -2679,6 +2687,7 @@ namespace HolyLogger
             if (TB_Intro != null) TB_Intro.Inlines.Clear();
             if (Btn_Fix != null) { Btn_Fix.Visibility = Visibility.Collapsed; }
             if (Btn_Ai != null) Btn_Ai.Visibility = Visibility.Collapsed;
+            if (Btn_Locators != null) Btn_Locators.Visibility = Visibility.Collapsed;
             if (Btn_ShowAll != null) Btn_ShowAll.Visibility = Visibility.Collapsed;
             if (Btn_Revert != null)
                 Btn_Revert.Visibility = recorded > 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -4768,61 +4777,183 @@ namespace HolyLogger
             return null;
         }
 
-        // Run as part of the scan, not from a button. A wrong locator is the one fault this machine
-        // cannot answer on its own, and asking the operator to press something to find out what the
-        // answer might be is asking them to do the program's work. So the moment the scan knows which
-        // locators are wrong, it goes and looks - and whatever QRZ says arrives in the green half like
-        // any other suggestion, to be ticked or ignored.
+        // ── CHECK LOCATORS: A BUTTON, NOT PART OF THE SCAN ─────────────────────────────────────────
         //
-        // Quiet when there is nothing to ask about, no subscription, or no network: QrzGridFor returns
-        // null for all of those and the rows simply stay by-hand, which is what they were anyway.
+        // A wrong locator is the one fault this machine cannot answer on its own, so the lookup is
+        // asked. Until 2026-12-17 that happened by itself inside every scan; once the "does not match"
+        // rows joined in it was 590 callsigns, minutes of waiting before the table could appear. So
+        // it is a button now (his decision, 2026-12-17), and before it starts it says how long it will
+        // take and lets him choose: only the broken locators, or every QSO in the log.
+        //
         // ASKED ONCE PER CALLSIGN, for as long as this window is open. The scan runs again after every
-        // Fix - that is how the list shrinks to what is still wrong - and the lookup sat inside it, so
-        // every fix sent the same callsigns back to QRZ. The ones QRZ has no grid for are exactly the
-        // ones that never leave the list, so those were re-asked every single time.
-        //
-        // A miss is remembered as well as a hit: "QRZ has nothing for this call" is an answer, and
-        // asking again in the same sitting will not change it.
+        // Fix and ApplyLocatorAnswers puts the answers back from here, without asking again. A miss is
+        // remembered as well as a hit: "no grid for this call" is an answer.
         private readonly Dictionary<string, string> _qrzGrid =
             new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
-        private async Task FillLocatorsFromQrz(List<Finding> found)
+        private enum LocatorCheck { None, Broken, Full }
+        private LocatorCheck _locatorCheck = LocatorCheck.None;
+
+        // The two kinds only the full check finds: the log's locator looks fine, but the lookup
+        // disagrees with it, or the log has none at all.
+        internal const string LocatorDiffers = "DX Locator differs from the callsign lookup";
+        internal const string LocatorEmpty = "No DX Locator";
+
+        // Measured 2026-12-17 from his PC: 41 ms a callsign with 8 asked at once.
+        private const double SecondsPerCall = 0.045;
+
+        private static string HowLong(int calls)
         {
-            List<Finding> rows = found
-                .Where(f => (string.Equals(f.Problem, LocatorProblem, StringComparison.Ordinal)
-                             || string.Equals(f.Problem, LocatorMismatch, StringComparison.Ordinal))
-                            && !f.Fixable && f.Qso != null && !string.IsNullOrWhiteSpace(f.Qso.DXCall))
-                .ToList();
-            if (rows.Count == 0) return;
+            double s = calls * SecondsPerCall;
+            if (s < 60) return "under a minute";
+            int m = (int)Math.Ceiling(s / 60);
+            return "about " + m + " minute" + (m == 1 ? "" : "s");
+        }
 
-            List<string> toAsk = rows.Select(f => f.Qso.DXCall.Trim())
-                                     .Where(c => !_qrzGrid.ContainsKey(c))
-                                     .Distinct(StringComparer.OrdinalIgnoreCase)
-                                     .ToList();
+        private List<string> CallsToAsk(IEnumerable<string> calls)
+        {
+            return calls.Where(c => !string.IsNullOrWhiteSpace(c))
+                        .Select(c => c.Trim())
+                        .Where(c => !_qrzGrid.ContainsKey(c))
+                        .Distinct(StringComparer.OrdinalIgnoreCase)
+                        .ToList();
+        }
 
-            if (toAsk.Count > 0)
+        private static int BareCount(List<string> calls)
+        {
+            return calls.Select(c => Services.getBareCallsign(c).Trim())
+                        .Distinct(StringComparer.OrdinalIgnoreCase).Count();
+        }
+
+        private List<string> BrokenLocatorCalls()
+        {
+            return CallsToAsk(_findings.Where(f => f.Problem == LocatorProblem && f.Qso != null)
+                                       .Select(f => f.Qso.DXCall));
+        }
+
+        private List<string> EveryCall()
+        {
+            return CallsToAsk(_qsos.Select(q => q.DXCall));
+        }
+
+        private async void Btn_Locators_Click(object sender, RoutedEventArgs e)
+        {
+            List<string> broken = BrokenLocatorCalls();
+            List<string> every = EveryCall();
+            int nBroken = BareCount(broken), nEvery = BareCount(every);
+
+            int answer = HolyMessageBox.ShowChoice(
+                "This looks up each callsign on the internet and offers its locator. You then tick the ones to fix.\n\n"
+                + "Every QSO: " + nEvery.ToString("N0") + " callsigns, " + HowLong(nEvery) + ".\n"
+                + "Only broken locators: " + nBroken.ToString("N0") + " callsigns, " + HowLong(nBroken) + ".",
+                "Check locators", HolyMsgType.Info, this,
+                "Every QSO", "Only broken locators", "Cancel", width: 560);
+            if (answer == 0) return;
+
+            LocatorCheck mode = answer == 1 ? LocatorCheck.Full : LocatorCheck.Broken;
+            Btn_Locators.IsEnabled = false;
+            try
             {
-                ShowFixOverlay(toAsk.Count, "Looking up the locators…", "callsigns");
-                int done = 0;
-                foreach (string call in toAsk)
+                List<string> toAsk = mode == LocatorCheck.Full ? every : broken;
+                int hits = await LookUpLocators(toAsk);
+
+                // NOTHING CAME BACK AT ALL: the lookup is not working, not "no grid for any of them".
+                if (toAsk.Count > 0 && hits == 0)
                 {
-                    string g = null;
-                    try { g = await MainWindow.QrzGridFor(call); }
-                    catch (Exception swallowed) { Log.Swallow(swallowed); }
-                    _qrzGrid[call] = g;                 // null is remembered too
-                    UpdateFixOverlay(++done, toAsk.Count);
+                    foreach (string c in toAsk) _qrzGrid.Remove(c);   // ask again next time
+                    HolyMessageBox.ShowWarning(
+                        "No locators came back.\n\nMost likely you are not logged in to QRZ. "
+                        + "Open Options > QRZ Services, check your QRZ login, and press Check locators again.",
+                        "Check locators", this);
+                    return;
                 }
-                HideFixOverlay();
+
+                if (_locatorCheck != LocatorCheck.Full) _locatorCheck = mode;
+                TB_Header.Text = "Checking " + _qsos.Count.ToString("N0") + " QSOs…";
+                await RunCheck();
+            }
+            finally
+            {
+                Btn_Locators.IsEnabled = true;
+            }
+        }
+
+        // Asks the lookup about these callsigns, 8 at a time. Returns how many gave a grid.
+        private async Task<int> LookUpLocators(List<string> toAsk)
+        {
+            if (toAsk.Count == 0) return 0;
+
+            // ONE QUESTION PER BARE CALLSIGN. The lookup sends only the bare call (EA6/DK5ON and
+            // DK5ON/P both go out as DK5ON), so every variant of one call gets the same answer.
+            var byBare = toAsk.GroupBy(c => Services.getBareCallsign(c).Trim(), StringComparer.OrdinalIgnoreCase)
+                              .ToList();
+
+            ShowFixOverlay(byBare.Count, "Looking up the locators…", "callsigns");
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            int done = 0, hits = 0;
+
+            async Task AskOne(IGrouping<string, string> g)
+            {
+                string grid = null;
+                try { grid = await MainWindow.QrzGridFor(g.First()); }
+                catch (Exception swallowed) { Log.Swallow(swallowed); }
+                if (grid != null) hits++;
+                foreach (string call in g) _qrzGrid[call] = grid;   // null is remembered too
+                UpdateFixOverlay(++done, byBare.Count);
             }
 
-            int asked = 0;
+            // SEVERAL AT ONCE. Each answer is a third of a second of waiting on the network; one after
+            // another, 590 of them took minutes. The first is asked alone so that, if the session has
+            // ended, it logs in again once instead of eight times over. The awaits come back on this
+            // window's thread, so the dictionary and the counters are only ever touched from here.
+            const int AtOnce = 8;
+            try
+            {
+                await AskOne(byBare[0]);
+                using (var gate = new SemaphoreSlim(AtOnce))
+                {
+                    await Task.WhenAll(byBare.Skip(1).Select(async g =>
+                    {
+                        await gate.WaitAsync();
+                        try { await AskOne(g); }
+                        finally { gate.Release(); }
+                    }));
+                }
+            }
+            finally
+            {
+                Log.Warn("Log Fixer: looking up the locators of " + byBare.Count + " callsign(s) took "
+                         + clock.ElapsedMilliseconds + " ms, " + hits + " gave a grid");
+                HideFixOverlay();
+            }
+            return hits;
+        }
+
+        private string CachedGrid(QSO q)
+        {
+            string grid;
+            if (q == null || string.IsNullOrWhiteSpace(q.DXCall)
+                || !_qrzGrid.TryGetValue(q.DXCall.Trim(), out grid)) return null;
+            return grid;
+        }
+
+        // Puts the answers already fetched onto the rows. Asks nothing: no answer, no change.
+        private void ApplyLocatorAnswers(List<Finding> found)
+        {
+            if (_locatorCheck == LocatorCheck.None) return;
+            bool full = _locatorCheck == LocatorCheck.Full;
+
+            List<Finding> rows = found
+                .Where(f => (f.Problem == LocatorProblem || (full && f.Problem == LocatorMismatch))
+                            && !f.Fixable && f.Qso != null && !string.IsNullOrWhiteSpace(f.Qso.DXCall))
+                .ToList();
+
             try
             {
                 foreach (Finding f in rows)
                 {
-                    string grid;
-                    if (!_qrzGrid.TryGetValue(f.Qso.DXCall.Trim(), out grid)) grid = null;
-                    asked++;
+                    if (!_qrzGrid.ContainsKey(f.Qso.DXCall.Trim())) continue;   // not asked
+                    string grid = CachedGrid(f.Qso);
 
                     // A "does not match" row keeps its own sentence (how far, from which country) and
                     // only gains the reason no grid is offered - that distance is what he decides on.
@@ -4835,9 +4966,8 @@ namespace HolyLogger
 
                     if (string.IsNullOrWhiteSpace(grid) || !IsLegalLocator(grid))
                     {
-                        // WHY there is nothing to offer, said on the row itself. "No suggestion" alone
-                        // leaves an operator wondering whether the program failed or simply cannot
-                        // know - and here it is the second: we asked, and QRZ had nothing.
+                        // WHY there is nothing to offer, said on the row itself: we asked, and the
+                        // lookup had nothing.
                         f.Evidence = "no grid found";
                         f.Suggested = "Check by hand — no grid found for this call";
                         continue;
@@ -4858,11 +4988,45 @@ namespace HolyLogger
                     f.Field = "DXLocator";
                     f.NewValue = grid;
                     f.Suggested = grid;
-                    // Named, because QRZ knows where a station is TODAY and not necessarily where it
-                    // was during an old QSO. The operator seeing "QRZ" against a 2003 contact knows
-                    // exactly how much weight to give it.
+                    // "callsign lookup", because it knows where a station is TODAY and not
+                    // necessarily where it was during an old QSO.
                     f.Evidence = "callsign lookup";
                     f.Fixable = true;
+                }
+
+                if (!full) return;
+
+                // EVERY OTHER QSO: the log's locator looked fine, or there was none. A row only when
+                // the lookup gives a different place - a shorter grid that starts the same is the same
+                // place - and only when that place is inside the QSO's country (his rule, 2026-12-16:
+                // for EA6/DK5ON the lookup gives the home grid in Germany).
+                var already = new HashSet<QSO>(found.Where(f => f.Problem == LocatorProblem
+                                                             || f.Problem == LocatorMismatch)
+                                                    .Select(f => f.Qso));
+                foreach (QSO q in _qsos)
+                {
+                    if (q == null || already.Contains(q)) continue;
+                    string grid = CachedGrid(q);
+                    if (string.IsNullOrWhiteSpace(grid) || !IsLegalLocator(grid) || IsNoLocator(grid)) continue;
+
+                    string logged = (q.DXLocator ?? string.Empty).Trim();
+                    if (IsNoLocator(logged)) logged = string.Empty;
+                    if (logged.Length > 0)
+                    {
+                        if (HolylandSquare.IsMatch(logged) || !IsLegalLocator(logged)) continue;
+                        int n = Math.Min(logged.Length, grid.Length);
+                        if (string.Compare(logged, 0, grid, 0, n, StringComparison.OrdinalIgnoreCase) == 0) continue;
+                    }
+                    if (GridOutsideCountry(q, grid) != null) continue;
+
+                    Finding f = New(q, logged.Length == 0 ? LocatorEmpty : LocatorDiffers,
+                                    logged.Length == 0 ? "(empty)" : logged, grid, "callsign lookup");
+                    f.Field = "DXLocator";
+                    f.NewValue = grid;
+                    f.Where = "DX Locator";
+                    f.Fixable = true;
+                    found.Add(f);
+                    _withFindings.Add(q);
                 }
             }
             catch (Exception ex)

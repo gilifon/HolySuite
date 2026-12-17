@@ -133,6 +133,12 @@
                     <Button x:Name="Btn_ShowAll" DockPanel.Dock="Right" Height="38" MinWidth="150"
                             Margin="0,0,10,0" FontSize="16" Visibility="Collapsed" Click="Btn_ShowAll_Click"
                             Content="Show all kinds"/>
+                    <!-- CHECK LOCATORS (2026-12-17): the lookup of every callsign used to run inside the
+                         scan and kept him waiting minutes. Now he presses this, is told how long it
+                         takes, and chooses every QSO or only the broken locators. -->
+                    <Button x:Name="Btn_Locators" DockPanel.Dock="Right" Height="38" MinWidth="170"
+                            Margin="0,0,10,0" FontSize="16" Padding="14,0" Click="Btn_Locators_Click"
+                            Content="Check locators"/>
                     <!-- THE SPINNER FROM THE SPLASH SCREEN, seconds and all.
                          A sliding bar says only "something is happening"; this says how long it has
                          been happening, which is the thing an operator actually wants while an AI
