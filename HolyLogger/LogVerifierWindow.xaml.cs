@@ -1012,6 +1012,7 @@ namespace HolyLogger
         {
             InitializeComponent();
             RightClickHint.MarkRows(FindingsGrid);   // the menu pointer on the rows: they have a right-click menu
+            DateTimeSort.Attach(FindingsGrid, "DateText", "Time");   // date + time sort together
             _qsos = (qsos ?? Enumerable.Empty<QSO>()).Where(q => q != null).ToList();
             _hideAlreadySettled = hideAlreadySettled;
             _logName = string.IsNullOrWhiteSpace(logName) ? "" : logName.Trim();
@@ -1044,6 +1045,7 @@ namespace HolyLogger
         {
             InitializeComponent();
             RightClickHint.MarkRows(FindingsGrid);   // the menu pointer on the rows: they have a right-click menu
+            DateTimeSort.Attach(FindingsGrid, "DateText", "Time");   // date + time sort together
             _qsos = new List<QSO>();
             _logName = "";
             Title = title;

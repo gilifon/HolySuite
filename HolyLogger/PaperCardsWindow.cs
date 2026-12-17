@@ -119,6 +119,7 @@ namespace HolyLogger
             Col("Date", "Date", 120);
             Col("UTC", "Time", 70);
             Col("Call", "Call", 140, bold: true);
+            DateTimeSort.Attach(grid, "Date", "Time");   // date + time sort together
             root.Children.Add(grid);
 
             Content = root;

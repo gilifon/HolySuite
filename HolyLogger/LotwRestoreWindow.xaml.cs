@@ -96,6 +96,7 @@ namespace HolyLogger
         {
             InitializeComponent();
             _source = source;
+            DateTimeSort.Attach(Grid_Missing, "DateText", "TimeText");   // date + time sort together
             _missing = (missing ?? Enumerable.Empty<DataAccess.LotwConfirmation>())
                        .Where(c => c != null && !string.IsNullOrWhiteSpace(c.Call))
                        .OrderBy(c => c.QsoDate ?? "", StringComparer.Ordinal)

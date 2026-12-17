@@ -337,6 +337,7 @@ namespace HolyLogger
             Log.Step("ctor: country files + entity resolver");
             InitializeComponent();
             Log.Step("ctor: XAML built");
+            DateTimeSort.Attach(QSODataGrid, "Date", "Time");   // date + time sort together
 
             // Build the View > Color Scheme submenu from the palette's scheme registry, and
             // re-paint code-colored areas (QSO rows) whenever the theme changes.

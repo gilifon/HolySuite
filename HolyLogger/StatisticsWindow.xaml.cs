@@ -3755,6 +3755,10 @@ namespace HolyLogger
                         Width = DataGridLength.Auto
                     });
                 grid.ItemsSource = rows;
+                // Date + time sort together, by the ADIF QSO_DATE / TIME_ON columns.
+                string dateCol = columns.FirstOrDefault(c => string.Equals(c, "QSO_DATE", StringComparison.OrdinalIgnoreCase));
+                string timeCol = columns.FirstOrDefault(c => string.Equals(c, "TIME_ON", StringComparison.OrdinalIgnoreCase));
+                if (dateCol != null) DateTimeSort.Attach(grid, "[" + dateCol + "]", timeCol == null ? null : "[" + timeCol + "]");
             }
             else
             {
@@ -3766,6 +3770,7 @@ namespace HolyLogger
                 grid.Columns.Add(new DataGridTextColumn { Header = "Band", Binding = new System.Windows.Data.Binding("Band"), Width = 70 });
                 grid.Columns.Add(new DataGridTextColumn { Header = "Mode", Binding = new System.Windows.Data.Binding("Mode"), Width = 70 });
                 grid.ItemsSource = list;
+                DateTimeSort.Attach(grid, "DateStr", "TimeStr");   // date + time sort together
             }
 
             var win = new Window

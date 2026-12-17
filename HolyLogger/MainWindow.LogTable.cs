@@ -58,12 +58,13 @@ namespace HolyLogger
                 }
             }
 
-            // Mark the Date column as the active descending sort (the primary key), then paint the arrows.
+            // Mark the Date AND Time columns as the active descending sort (they sort as one, so both
+            // show the arrow), then paint the arrows.
             if (QSODataGrid != null)
             {
                 foreach (var col in QSODataGrid.Columns)
                 {
-                    if (col.SortMemberPath == "Date")
+                    if (col.SortMemberPath == "Date" || col.SortMemberPath == "Time")
                         col.SortDirection = System.ComponentModel.ListSortDirection.Descending;
                     else
                         col.SortDirection = null;

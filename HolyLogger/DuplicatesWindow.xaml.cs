@@ -174,6 +174,8 @@ namespace HolyLogger
         {
             InitializeComponent();
             WindowBounds.Attach(this, "Duplicates");   // remember position + size
+            DateTimeSort.Attach(DupsGrid, "Date", "Time");   // date + time sort together
+            DateTimeSort.Attach(CommentsGrid, "Date", "Time");
             MaxWidth = SystemParameters.WorkArea.Width;
             DupsGrid.ColumnHeaderStyle = MainWindow.BuildLogTableHeaderStyle();
 
@@ -299,6 +301,8 @@ namespace HolyLogger
         {
             InitializeComponent();
             WindowBounds.Attach(this, "DuplicateComments");
+            DateTimeSort.Attach(DupsGrid, "Date", "Time");   // date + time sort together
+            DateTimeSort.Attach(CommentsGrid, "Date", "Time");
             MaxWidth = SystemParameters.WorkArea.Width;
             Title = fromImport ? "Import — which comment to keep" : "Remove Duplicates — which comment to keep";
             if (fromImport)
