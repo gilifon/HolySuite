@@ -1567,13 +1567,16 @@ namespace HolyLogger
                         ? "The frequency your radio is on.\nRoll the mouse wheel over it to tune the radio.\n"
                           + "Right-click it to put the frequency on the Try Again list."
                         : "The frequency. Type it here, for example 14.250, and press Enter.\n"
+                          + "Light red means you type it yourself.\n"
                           + "Right-click it to put the frequency on the Try Again list.",
                         FreqLedBezel, FreqNoCatBezel),
                     new WizardSpotlight.Part("Band and Mode. The band follows the frequency.\n"
-                        + "The mode comes from the radio. Without a radio, choose it yourself.",
+                        + "Mode light blue: the radio sets it.\n"
+                        + "Mode light red: choose it yourself.",
                         TB_Band, CB_Band, CB_Mode),
                     new WizardSpotlight.Part("Freq & Mode:\nCAT - the frequency and mode are read from the radio.\n"
-                        + "Manual - you type the frequency and choose the mode yourself.",
+                        + "Manual - you type the frequency and choose the mode yourself.\n"
+                        + "Manual turns light red, like the boxes you type in.",
                         frameOf(RB_CatMode)),
                     new WizardSpotlight.Part("DX Callsign: type here the callsign of the station you work.\n"
                         + "The boxes below fill in by themselves from QRZ.com.\n"
@@ -1584,9 +1587,14 @@ namespace HolyLogger
                     new WizardSpotlight.Part("The QRZ.com icon: fills the boxes again and opens the station's page on QRZ.com.\n"
                         + "A red ! on it: no connection to QRZ.com. Click it then to open the QRZ.com settings.",
                         QRZBtn),
-                    new WizardSpotlight.Part("The date and time of the QSO, in UTC.", TP_Date, TP_Time),
+                    new WizardSpotlight.Part("The date and time of the QSO, in UTC.\n"
+                        + "Lock on light blue - Auto: they follow the UTC clock.\n"
+                        + "Pencil on light red - Manual: you set them.\n"
+                        + "Click the lock or the pencil to switch.",
+                        L_Date, IC_DateLock, TP_Date, L_Time, IC_TimeLock, TP_Time),
                     new WizardSpotlight.Part("Time:\nAuto - the date and time follow the clock.\n"
-                        + "Manual - they stay as you set them, so you can log a QSO that happened earlier.",
+                        + "Manual - they stay as you set them, so you can log a QSO that happened earlier.\n"
+                        + "Manual turns light red. Back to Auto, they jump to the time now.",
                         frameOf(RB_TimeAuto)),
                     new WizardSpotlight.Part("Exchange: what the other station sends you in a contest.\n"
                         + (contest ? "The boxes here are the ones of your contest."

@@ -349,3 +349,33 @@ The confirmations still count for your DXCC, when you worked from the same entit
 # Screen size
 
 To have the main window, Radio Control, the Cluster and the CW Decoder all open side by side, you need a screen of at least **1920 x 1080**, with the Windows display scale at **100%**.
+
+# Date, Time and Frequency: Auto or Manual
+
+HolyLogger can fill in the date, the time, the frequency and the mode for you, or you can type them yourself. The colour of each box tells you which:
+
+- **Light blue:** HolyLogger fills it in. You cannot change it.
+- **Light red:** you fill it in.
+- **Yellow:** you are changing a QSO that is already in the log.
+
+## Date and Time
+
+Under the words **Date** and **Time** there is a small picture:
+
+- **A lock on light blue (Auto):** the date and time follow the UTC clock, every second. This is the normal way to log a QSO you are making now.
+- **A pencil on light red (Manual):** the date and time stay as you set them. Use this to log a QSO you made earlier, for example from a paper log.
+
+![The two pictures under Date and Time: the lock in Auto, the pencil in Manual](time-lock-pencil.png)
+
+Click the lock or the pencil to switch between Auto and Manual. You can also use **Auto** and **Manual** next to **Time** in the bar at the bottom of the window. When **Manual** is chosen there, it is light red too.
+
+When you switch back to Auto, the date and time jump to the UTC time now.
+
+## Frequency and Mode
+
+Next to **Freq** in the bar at the bottom of the window you choose where the frequency comes from:
+
+- **CAT:** HolyLogger reads the frequency and the mode from your radio. The frequency shows in the black display at the top. While the radio sets the mode, the **Mode** box is light blue.
+- **Manual:** you type the frequency in the light red box at the top, and you choose the mode in the light red **Mode** box. **Manual** is light red in the bottom bar too.
+
+When you switch the frequency from Manual back to CAT, the date and time go back to Auto as well.

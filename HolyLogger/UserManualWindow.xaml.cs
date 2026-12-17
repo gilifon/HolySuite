@@ -295,17 +295,28 @@ namespace HolyLogger
                     else show = Has(s, words) || (s.Level == 1 && _subjects.Exists(p => p.Level == 2 && p.Parent == i && Has(p, words)));
                     if (!show) continue;
 
-                    string mark = s.Level == 1 && words.Length == 0 ? (i == _open ? "▾ " : "▸ ") : string.Empty;
+                    string mark = s.Level == 1 && words.Length == 0 ? (i == _open ? "▾" : "▸") : string.Empty;
                     var text = new TextBlock
                     {
-                        Text = mark + s.Title,
+                        Text = s.Title,
                         FontSize = 16,
                         FontWeight = s.Level == 1 ? FontWeights.Bold : FontWeights.Normal,
-                        Margin = new Thickness(s.Level == 1 ? 2 : 20, s.Level == 1 ? 6 : 2, 4, 2),
                         TextWrapping = TextWrapping.Wrap
                     };
                     text.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
-                    LB_Subjects.Items.Add(new ListBoxItem { Content = text, Tag = i, Cursor = System.Windows.Input.Cursors.Hand });
+
+                    // The arrow stands in a column of its own, so a long title that wraps starts its second
+                    // line under the first word, not under the arrow (his wish, 2026-12-17).
+                    var row = new DockPanel { Margin = new Thickness(s.Level == 1 ? 2 : 20, s.Level == 1 ? 6 : 2, 4, 2) };
+                    if (mark.Length > 0)
+                    {
+                        var arrow = new TextBlock { Text = mark, FontSize = 16, FontWeight = FontWeights.Bold, Width = 16 };
+                        arrow.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
+                        DockPanel.SetDock(arrow, Dock.Left);
+                        row.Children.Add(arrow);
+                    }
+                    row.Children.Add(text);
+                    LB_Subjects.Items.Add(new ListBoxItem { Content = row, Tag = i, Cursor = System.Windows.Input.Cursors.Hand });
                 }
 
                 if (words.Length > 0 && LB_Subjects.Items.Count == 0)
