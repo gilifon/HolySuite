@@ -1,3 +1,8 @@
+== 10.0.17 ==
+
+Fixed
+- Date and Time: when locked (Auto) they cannot be changed; click the lock to set them yourself.
+
 == 10.0.16 ==
 
 New

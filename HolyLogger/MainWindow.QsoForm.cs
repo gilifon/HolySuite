@@ -1201,8 +1201,13 @@ namespace HolyLogger
             Brush bg = editing
                 ? ThemeManager.Brush("EditFieldBg")
                 : (Properties.Settings.Default.isTimeManual ? TimeManualBg : TimeAutoBg);
+            // LOCKED MEANS LOCKED (his rule, 2026-12-17): in Auto the clock owns the date and time, so
+            // the boxes take no typing, no arrows and no wheel. Manual, or editing a saved QSO, opens them.
+            bool locked = !editing && !Properties.Settings.Default.isTimeManual;
             foreach (var box in new[] { TP_Date, TP_Time })
             {
+                box.IsReadOnly = locked;
+                box.AllowSpin = !locked;
                 box.Background = bg;
                 if (editing) box.SetResourceReference(Control.ForegroundProperty, "TextBrush");   // follows the theme
                 else box.Foreground = Brushes.Black;
