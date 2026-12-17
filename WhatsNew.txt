@@ -1,3 +1,8 @@
+== 10.0.16 ==
+
+New
+- Spot button: fills in the callsign from the DX Callsign box; if the box is empty, the last QSO from the last 2 minutes.
+
 == 10.0.15 ==
 
 New
