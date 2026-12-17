@@ -251,7 +251,7 @@ namespace HolyLogger
                             int answer = HolyMessageBox.ShowChoice(
                                 ask, "New version available", HolyMsgType.Info, this,
                                 "Install", "Show me what is new", "Remind me later",
-                                extra2Text: automatic ? "Do not show again" : null);
+                                extra2Text: automatic ? "Do not show again" : null, topmost: true);
 
                             if (answer == 3) ReleaseNotes.SilenceUpdateQuestion();
                             if (answer != 2) { upgrade = answer == 1; break; }
@@ -394,7 +394,8 @@ namespace HolyLogger
 
         private void ShowUpdateDownload(string version)
         {
-            var window = new UpdateDownloadWindow(version) { Owner = this };
+            // On top: the decoder's Keep on top must not hide the download's progress or its Cancel.
+            var window = new UpdateDownloadWindow(version) { Owner = this, Topmost = true };
             window.CancelAsked += () =>
             {
                 _updateDownload = null;

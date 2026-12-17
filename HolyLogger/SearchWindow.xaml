@@ -280,7 +280,8 @@
                                TextChanged="SearchField_TextChanged" KeyDown="SearchField_KeyDown"/>
                     </StackPanel>
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                      <TextBlock Text="My square:" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,6,0"
+                      <TextBlock Text="My Holyland&#10;square:" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,6,0"
+                                 LineStackingStrategy="BlockLineHeight" LineHeight="18"
                                  ToolTip="Your sent Holyland square"/>
                       <TextBox x:Name="TB_MySquare" Width="90" FontSize="16" VerticalAlignment="Center" CharacterCasing="Upper"
                                TextChanged="SearchField_TextChanged" KeyDown="SearchField_KeyDown"/>

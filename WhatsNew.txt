@@ -1,3 +1,9 @@
+== 10.0.18 ==
+
+Fixed
+- New version question: it now stays on top, so the CW decoder window cannot hide it.
+- Log Workshop: the label reads My Holyland square.
+
 == 10.0.17 ==
 
 Fixed

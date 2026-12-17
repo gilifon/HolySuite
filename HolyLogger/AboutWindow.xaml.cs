@@ -689,6 +689,8 @@ namespace HolyLogger
             if (string.IsNullOrWhiteSpace(notes)) return false;
 
             var news = new WhatsNewWindow(version, notes, owner);
+            // On top: it blocks the program, so a window kept on top (the CW decoder) must not hide it.
+            news.Topmost = true;
             news.ShowDialog();
 
             if (news._wizardAsked && owner != null)

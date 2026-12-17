@@ -573,9 +573,12 @@ namespace HolyLogger
             string yesText, string extraText, string noText,
             string yesBackground = null, string yesForeground = null, string yesBorder = null,
             string extraBackground = null, string extraForeground = null, string extraBorder = null,
-            double width = 0, string extra2Text = null)
+            double width = 0, string extra2Text = null, bool topmost = false)
         {
             var dlg = new HolyMessageBox(message, title, type, owner, confirm: true, width);
+            // topmost: a question that blocks the program must not hide under a window kept on top
+            // (the CW decoder's Keep on top arrow) - he was left stuck with nothing to click (2026-12-17).
+            if (topmost) dlg.Topmost = true;
 
             if (!string.IsNullOrWhiteSpace(yesText)) dlg.YesBtn.Content = yesText;
             if (!string.IsNullOrWhiteSpace(noText)) dlg.NoBtn.Content = noText;
