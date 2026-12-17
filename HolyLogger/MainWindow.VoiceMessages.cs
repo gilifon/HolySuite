@@ -344,16 +344,24 @@ namespace HolyLogger
             return string.Equals(GetNormalizedRigMode(), "SSB", StringComparison.OrdinalIgnoreCase);
         }
 
-        // The band/mode matrix has three columns - SSB, CW, DIGI. RTTY is a digital mode, so it lights
-        // DIGI; parsing "RTTY" as the enum failed and left the default (SSB). Other names that are not
-        // in the enum (FM, AM) still fall to the default exactly as before.
+        // The band/mode matrix has three columns - SSB (phone), CW, DIGI. Parsing the log's mode as the
+        // enum used to leave every name it did not know (FT8, FT4, RTTY, PSK31 ...) on the default, SSB,
+        // so a digital QSO lit the phone row. Now: CW is CW, the voice modes are SSB, everything else
+        // that is named is digital. An empty mode keeps the old default, SSB.
         private static HolyLogger.Mode MatrixModeOf(string mode)
         {
-            if (string.Equals((mode ?? "").Trim(), "RTTY", StringComparison.OrdinalIgnoreCase))
-                return HolyLogger.Mode.DIGI;
-            HolyLogger.Mode parsed;
-            Enum.TryParse(mode, out parsed);
-            return parsed;
+            string m = (mode ?? "").Trim().ToUpperInvariant();
+            switch (m)
+            {
+                case "":
+                case "SSB": case "USB": case "LSB": case "AM": case "FM":
+                case "PH": case "PHONE": case "DIGITALVOICE":
+                    return HolyLogger.Mode.SSB;
+                case "CW":
+                    return HolyLogger.Mode.CW;
+                default:
+                    return HolyLogger.Mode.DIGI;
+            }
         }
 
         private string GetNormalizedRigMode()
