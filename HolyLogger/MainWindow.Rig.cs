@@ -1304,6 +1304,24 @@ namespace HolyLogger
                     + "OmniRig will lose the radio until they are started again."
                     + tail;
 
+            // Installed, but Windows could not start it, and nothing more could be seen (OmniRig not
+            // running now, or its rights could not be read). This is what a friend's screen showed
+            // (2026-12-17) under the old catch-all text, which told him to install a program he had.
+            // The most likely cause is still OmniRig set to run as administrator, or a stuck copy
+            // left behind; the steps cover both.
+            if (hr == ServerExecFailure)
+                return head
+                    + "OmniRig is installed, but Windows could not start it.\n\n"
+                    + "Most likely OmniRig is set to run as administrator, or an old copy is stuck. "
+                    + "To put it right:\n"
+                    + "1. Find OmniRig.exe - usually in C:\\Program Files (x86)\\Afreet\\OmniRig\n"
+                    + "2. Right-click it and choose Properties, then the Compatibility tab.\n"
+                    + "3. Untick \"Run this program as an administrator\", also under "
+                    + "\"Change settings for all users\" if that button is there.\n"
+                    + "4. Do the same for HolyLogger, so neither runs as administrator.\n"
+                    + "5. Restart the computer, then start HolyLogger."
+                    + tail;
+
             if (hr == ClassNotRegistered)
                 return head
                     + "Windows cannot find OmniRig on this computer.\n\n"
@@ -1314,8 +1332,9 @@ namespace HolyLogger
 
             return head
                 + "Reason: " + e.Message + "\n\n"
-                + "OmniRig is a separate free program that HolyLogger uses to talk to the radio. If it "
-                + "is not installed, install it and start HolyLogger again."
+                + "OmniRig is a separate free program that HolyLogger uses to talk to the radio. "
+                + "Most likely fix: restart the computer, then start HolyLogger. If it still says "
+                + "this, install OmniRig version 1 again over the old one."
                 + tail;
         }
 

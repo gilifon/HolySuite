@@ -57,7 +57,9 @@ namespace HolyLogger.Tests
             Check.True(!OmniRigStart.CanOfferToClose(e, Seen(false, null), false), "not running");
             Check.True(!OmniRigStart.CanOfferToClose(new Exception("x"), Seen(true, false), false), "another fault");
             string text = OmniRigStart.ProblemText(e, Seen(false, null), false);
-            Check.True(text.Contains("Reason: Server execution failed"), text);
+            Check.True(text.Contains("OmniRig is installed, but Windows could not start it"), text);
+            Check.True(text.Contains("Most likely"), "a most likely fix is given");
+            Check.True(!text.Contains("If it is not installed"), "never tells him to install what he has");
         }
 
         [Test] public static void Not_installed_says_so()
