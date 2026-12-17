@@ -1,6 +1,10 @@
 == 10.0.18 ==
 
+New
+- Log Fixer: a Check locators button looks up locators, for every QSO or only the broken ones.
+
 Fixed
+- Log Fixer: opens fast again.
 - New version question: it now stays on top, so the CW decoder window cannot hide it.
 - Log Workshop: the label reads My Holyland square.
 
