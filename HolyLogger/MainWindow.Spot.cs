@@ -82,21 +82,15 @@ namespace HolyLogger
             myCallsignTextBox.IsTabStop = false;
             myCallsignTextBox.Focusable = false;
 
-            // WHAT IS THIS WINDOW ABOUT? Three situations, and the window has to be right about which:
-            //   * the last contact is stale (older than SpotFreshnessMinutes) - it is no longer evidence
-            //     that anybody is on any frequency, so it is not offered at all. Whatever is in the DX
-            //     box, on the radio's frequency.
-            //   * the last contact is recent and the DX box is empty or holds that same station - one
-            //     obvious answer, filled in with that contact's own frequency.
-            //   * the last contact is recent AND the DX box holds someone ELSE - two honest answers and
-            //     no way to tell which the operator means. The window asks, and sends nothing until it
-            //     is told (see the two buttons below).
+            // WHO IS SPOTTED (his rule, 2026-12-17):
+            //   * the DX Callsign box has a callsign - that one, on the radio's frequency. The box wins.
+            //   * the box is empty - the last contact, at its own frequency, but only when it was
+            //     logged within the last SpotButtonLastQsoMinutes minutes.
+            //   * neither - empty, the operator types it.
             QSO lastQso = LastQSO;
-            bool lastIsFresh = !hasPreset && QsoText.IsFreshEnoughToSpot(lastQso);
             string dxBoxCall = (TB_DXCallsign != null ? (TB_DXCallsign.Text ?? string.Empty) : string.Empty).Trim();
-            bool mustChoose = lastIsFresh
-                              && dxBoxCall.Length > 0
-                              && !CallsignIdentity.Same(dxBoxCall, lastQso.DXCall);
+            double? lastAge = QsoText.MinutesSinceQso(lastQso);
+            bool lastIsFresh = lastAge.HasValue && lastAge.Value <= QsoText.SpotButtonLastQsoMinutes;
 
             string defaultSpottedCallsign;
             string defaultFrequencyValue;
@@ -105,21 +99,19 @@ namespace HolyLogger
                 defaultSpottedCallsign = presetCallsign;
                 defaultFrequencyValue = presetFrequency ?? string.Empty;
             }
-            else if (mustChoose)
+            else if (dxBoxCall.Length > 0)
             {
-                defaultSpottedCallsign = string.Empty;   // filled by whichever button is pressed
-                defaultFrequencyValue = string.Empty;
+                defaultSpottedCallsign = dxBoxCall;
+                defaultFrequencyValue = TB_Frequency.Text;
             }
             else if (lastIsFresh)
             {
-                // The station just worked, at the frequency it was worked on.
                 defaultSpottedCallsign = lastQso.DXCall ?? string.Empty;
                 defaultFrequencyValue = lastQso.Freq ?? string.Empty;
             }
             else
             {
-                // Nothing recent to offer: whatever is being typed, where the radio actually is.
-                defaultSpottedCallsign = dxBoxCall;
+                defaultSpottedCallsign = string.Empty;
                 defaultFrequencyValue = TB_Frequency.Text;
             }
 
@@ -132,50 +124,6 @@ namespace HolyLogger
             AddSpotDialogLabel(grid, "Comment", 3, new Thickness(0, 8, 0, 0), VerticalAlignment.Top);
             TextBox commentTextBox = AddSpotDialogTextBox(grid, string.Empty, 3, false, new Thickness(0, 8, 0, 0));
             commentTextBox.MaxLength = 60;
-
-            // WHICH STATION? Only when there are genuinely two answers. Each button says the callsign it
-            // will spot rather than "Last Saved" / "New", because the operator is choosing between two
-            // stations, not between two words. Until one is pressed the boxes stay empty and Send is
-            // dead - there is no default here that would not sometimes be the wrong station.
-            Button chooseLastButton = null;
-            Button chooseDxBoxButton = null;
-            if (mustChoose)
-            {
-                dialog.Height = 335;
-                dialog.MinHeight = 335;
-                dialog.MaxHeight = 335;
-
-                var choosePanel = new StackPanel
-                {
-                    Orientation = Orientation.Horizontal,
-                    HorizontalAlignment = HorizontalAlignment.Center,
-                    VerticalAlignment = VerticalAlignment.Center,
-                    Margin = new Thickness(0, 10, 0, 0)
-                };
-
-                chooseLastButton = new Button
-                {
-                    Content = (lastQso.DXCall ?? string.Empty) + "  —  just worked",
-                    Height = 32,
-                    Padding = new Thickness(10, 0, 10, 0),
-                    FontSize = 16,
-                    Margin = new Thickness(0, 0, 10, 0)
-                };
-                chooseDxBoxButton = new Button
-                {
-                    Content = dxBoxCall + "  —  in the DX box",
-                    Height = 32,
-                    Padding = new Thickness(10, 0, 10, 0),
-                    FontSize = 16
-                };
-
-                choosePanel.Children.Add(chooseLastButton);
-                choosePanel.Children.Add(chooseDxBoxButton);
-                Grid.SetRow(choosePanel, 4);
-                Grid.SetColumn(choosePanel, 0);
-                Grid.SetColumnSpan(choosePanel, 2);
-                grid.Children.Add(choosePanel);
-            }
 
             // Centred, and green once it will actually do something - the same green as Add (F1), so a
             // live Send looks the same everywhere in the program.
@@ -194,7 +142,6 @@ namespace HolyLogger
             };
 
             bool isSendingSpot = false;
-            bool choiceMade = !mustChoose;      // nothing to choose = already chosen
             Action updateSendButtonState = () =>
             {
                 // A HALF-TYPED CALLSIGN IS NOT A CALLSIGN. "Not empty" was the only test, so a spot for
@@ -212,11 +159,10 @@ namespace HolyLogger
                                       System.Globalization.CultureInfo.InvariantCulture, out freqMhz)
                                   && freqMhz > 0;
 
-                sendButton.IsEnabled = !isSendingSpot && choiceMade && callIsReal && freqIsReal;
+                sendButton.IsEnabled = !isSendingSpot && callIsReal && freqIsReal;
 
                 sendButton.ToolTip =
-                      !choiceMade ? "Choose which station you are spotting"
-                    : !callIsReal ? (spotted.Length == 0 ? "Type the callsign you are spotting"
+                      !callIsReal ? (spotted.Length == 0 ? "Type the callsign you are spotting"
                                                          : "\"" + spotted + "\" is not a whole callsign")
                     : !freqIsReal ? "The frequency has to be a number in MHz"
                     : null;
@@ -234,24 +180,6 @@ namespace HolyLogger
                     sendButton.ClearValue(Control.BorderBrushProperty);
                 }
             };
-
-            if (mustChoose)
-            {
-                chooseLastButton.Click += (s, args) =>
-                {
-                    spottedCallsignTextBox.Text = lastQso.DXCall ?? string.Empty;
-                    frequencyTextBox.Text = lastQso.Freq ?? string.Empty;   // where that contact was made
-                    choiceMade = true;
-                    updateSendButtonState();
-                };
-                chooseDxBoxButton.Click += (s, args) =>
-                {
-                    spottedCallsignTextBox.Text = dxBoxCall;
-                    frequencyTextBox.Text = TB_Frequency.Text;              // a station heard now, here
-                    choiceMade = true;
-                    updateSendButtonState();
-                };
-            }
 
             spottedCallsignTextBox.TextChanged += (s, args) => updateSendButtonState();
             frequencyTextBox.TextChanged += (s, args) => updateSendButtonState();

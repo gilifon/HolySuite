@@ -127,8 +127,12 @@ namespace HolyLogger
 
         // HOW RECENT A CONTACT HAS TO BE BEFORE IT CAN BE SPOTTED. A spot is a claim about the present
         // tense - "this station is on this frequency" - so a contact from an hour ago is not evidence of
-        // anything. One number, used by both ways in: the log row's Spot menu and the F3 window.
+        // anything. Used by the log row's Spot menu.
         internal const int SpotFreshnessMinutes = 5;
+
+        // The Spot button (F3) with an empty DX Callsign box offers the last contact only when it is
+        // this fresh. His rule, 2026-12-17.
+        internal const int SpotButtonLastQsoMinutes = 2;
 
         // Minutes since the contact was logged, or null when the stored date/time cannot be read.
         // The log keeps them as yyyyMMdd and HHmmss in UTC, which is what the clock at the top shows.
