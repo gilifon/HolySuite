@@ -939,13 +939,13 @@ namespace HolyLogger
             // wears the edit-mode colour too - and is as editable in edit mode as it is when logging.
             CB_ActivitySig.Background = backgroundColor;
             TB_ActivitySigInfo.Background = backgroundColor;
-            CB_Mode.Background = backgroundColor;
+            PaintModeCombo();   // yellow while editing, else red (typed) / blue (the radio sets it)
             TB_ITUZone.Background = backgroundColor;
             TB_CQZone.Background = backgroundColor;
 
-            // Date and time. Editable, loaded from the QSO and saved back with it.
-            TP_Date.Background = backgroundColor;
-            TP_Time.Background = backgroundColor;
+            // Date and time. Editable, loaded from the QSO and saved back with it. Yellow while
+            // editing; otherwise the Auto/Manual colour of the icon under their labels.
+            PaintDateTimeBoxes();
 
             // The activity boxes take the same yellow, but they also paint themselves pale red while
             // what is in them is not a valid reference. Remember which colour "not complaining" means
@@ -1102,7 +1102,18 @@ namespace HolyLogger
         {
             if (_settingTimeModeRadios) return;
 
-            bool wantManual = sender == RB_TimeManual;
+            SetTimeManual(sender == RB_TimeManual);
+        }
+
+        // The lock / pencil icon under the Date and Time labels: a click flips Auto <-> Manual.
+        private void TimeLockIcon_Click(object sender, System.Windows.Input.MouseButtonEventArgs e)
+        {
+            SetTimeManual(!Properties.Settings.Default.isTimeManual);
+            e.Handled = true;
+        }
+
+        private void SetTimeManual(bool wantManual)
+        {
             if (wantManual == Properties.Settings.Default.isTimeManual)
             {
                 // Already in that state; the click may still have moved the fill, so put it back.
@@ -1155,6 +1166,47 @@ namespace HolyLogger
                 RB_TimeManual.FontWeight = manual ? FontWeights.Bold : FontWeights.Normal;
             }
             finally { _settingTimeModeRadios = false; }
+
+            // The icon under the Date and Time labels, made like the menu-bar lock (his wish,
+            // 2026-12-17): closed lock on light blue while the clock holds them (Auto), a pencil on
+            // light red while the operator sets them (Manual). Same colours as setLockBtnState.
+            string tip = manual
+                ? "Manual: you set the date and time.\nClick to follow the UTC clock again."
+                : "Auto: the date and time follow the UTC clock.\nClick to set them yourself.";
+            var bg = manual ? TimeManualBg : TimeAutoBg;
+            foreach (var set in new[] { (IC_DateLock, IC_DateLockImg, IC_DatePencil), (IC_TimeLock, IC_TimeLockImg, IC_TimePencil) })
+            {
+                if (set.Item1 == null || set.Item2 == null || set.Item3 == null) continue;
+                set.Item2.Visibility = manual ? Visibility.Collapsed : Visibility.Visible;
+                set.Item3.Visibility = manual ? Visibility.Visible : Visibility.Collapsed;
+                set.Item1.Background = bg;
+                set.Item1.ToolTip = tip;
+            }
+            PaintDateTimeBoxes();
+        }
+
+        // Light red = Manual (you can type), light blue = Auto (held to the UTC clock): the menu-bar
+        // lock's own two colours.
+        private static readonly SolidColorBrush TimeManualBg = new SolidColorBrush(Color.FromRgb(0xFF, 0xB0, 0xB0));
+        private static readonly SolidColorBrush TimeAutoBg = new SolidColorBrush(Color.FromRgb(0x64, 0xB5, 0xF6));
+
+        // The Date and Time boxes wear the same colour as the icon under their labels (his wish,
+        // 2026-12-17) - except while a QSO is being edited, when they are part of the edit and take
+        // the edit-mode yellow like every other box of it. Black text on the light red/blue so it reads
+        // in the dark themes too; the theme's own text colour otherwise.
+        private void PaintDateTimeBoxes()
+        {
+            if (TP_Date == null || TP_Time == null) return;
+            bool editing = state == State.Edit;
+            Brush bg = editing
+                ? ThemeManager.Brush("EditFieldBg")
+                : (Properties.Settings.Default.isTimeManual ? TimeManualBg : TimeAutoBg);
+            foreach (var box in new[] { TP_Date, TP_Time })
+            {
+                box.Background = bg;
+                if (editing) box.SetResourceReference(Control.ForegroundProperty, "TextBrush");   // follows the theme
+                else box.Foreground = Brushes.Black;
+            }
         }
 
         // The cty.dat continent ("NA","AS",…) for a callsign, used to pick asymmetric exchange variants.

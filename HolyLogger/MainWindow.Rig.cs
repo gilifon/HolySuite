@@ -967,6 +967,24 @@ namespace HolyLogger
                                  && state != State.Edit;
 
             CB_Mode.IsHitTestVisible = !rigDrivesMode;
+            PaintModeCombo();
+        }
+
+        // The Mode drop-down's background says who sets it (his wish, 2026-12-17): light blue while the
+        // radio drives it (the box is frozen, see UpdateModeComboLock), light red while the operator
+        // picks it - the same pair as the Date/Time boxes and the menu-bar lock. Edit-mode yellow wins:
+        // the mode is part of the QSO being edited.
+        private void PaintModeCombo()
+        {
+            if (CB_Mode == null) return;
+            if (state == State.Edit)
+            {
+                CB_Mode.Background = ThemeManager.Brush("EditFieldBg");
+                CB_Mode.SetResourceReference(Control.ForegroundProperty, "TextBrush");
+                return;
+            }
+            CB_Mode.Background = CB_Mode.IsHitTestVisible ? TimeManualBg : TimeAutoBg;
+            CB_Mode.Foreground = Brushes.Black;
         }
 
         // ── "The panel shows the radio, the main window does not" ────────────────────────────────────

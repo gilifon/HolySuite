@@ -424,6 +424,40 @@
                 </Setter.Value>
             </Setter>
         </Style>
+        <!-- The status bar's Time AND Freq "Manual" segments: FreqSegRight, but when chosen they wear
+             the light red of every box the operator types in that state - the pencil icon and the Date
+             and Time boxes, the typed frequency box, the Mode drop-down (his wish, 2026-12-17). -->
+        <Style x:Key="TimeSegManual" TargetType="RadioButton">
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="Seg" CornerRadius="0,3,3,0" Background="Transparent"
+                                Padding="6,3" SnapsToDevicePixels="True">
+                            <!-- See FreqSegLeft: the hidden bold twin reserves the width so bolding the
+                                 label cannot resize the segment. -->
+                            <Grid>
+                                <TextBlock Text="{Binding Content, RelativeSource={RelativeSource TemplatedParent}}"
+                                           FontWeight="Bold" Visibility="Hidden"/>
+                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                  TextElement.Foreground="{Binding Foreground, RelativeSource={RelativeSource TemplatedParent}}"/>
+                            </Grid>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Seg" Property="Background" Value="{DynamicResource GridHeaderBg}"/>
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Seg" Property="Background" Value="#FFB0B0"/>
+                                <Setter Property="Foreground" Value="Black"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
     </Window.Resources>
 
     <!-- White frame around the whole window (title bar included). Wrapping Content in a Border is
@@ -1564,7 +1598,7 @@
                                          when neither is being hovered. -->
                                     <Rectangle Width="1" Fill="{DynamicResource ThemeBorderBrush}"/>
                                     <RadioButton x:Name="RB_ManualMode" GroupName="FreqMode" Content="Manual"
-                                                 Style="{StaticResource FreqSegRight}" Click="FreqMode_Click"
+                                                 Style="{StaticResource TimeSegManual}" Click="FreqMode_Click"
                                                  ToolTip="You type the frequency and pick the mode yourself."/>
                                 </StackPanel>
                             </Border>
@@ -1593,7 +1627,7 @@
                                                  ToolTip="The QSO's date and time follow the UTC clock."/>
                                     <Rectangle Width="1" Fill="{DynamicResource ThemeBorderBrush}"/>
                                     <RadioButton x:Name="RB_TimeManual" GroupName="TimeMode" Content="Manual"
-                                                 Style="{StaticResource FreqSegRight}" Click="TimeMode_Click"
+                                                 Style="{StaticResource TimeSegManual}" Click="TimeMode_Click"
                                                  ToolTip="The QSO's date and time stay exactly as you set them, so you can log a contact that happened earlier."/>
                                 </StackPanel>
                             </Border>
@@ -1733,7 +1767,7 @@
                     </Grid>
                 </Border>
                 <Border x:Name="FreqNoCatBezel" local:RightClickHint.Marked="True" Margin="0,1,2,1"
-                        Background="White" CornerRadius="4" BorderBrush="#D32F2F" BorderThickness="2"
+                        Background="#FFB0B0" CornerRadius="4" BorderBrush="#D32F2F" BorderThickness="2"
                         Visibility="Hidden" HorizontalAlignment="Stretch"
                         PreviewMouseRightButtonUp="FreqBox_PreviewMouseRightButtonUp">
                     <!-- Same three layers as the control panel's box: the band underneath, the text
@@ -2207,9 +2241,36 @@
              owns this strip - see ApplyContestExchangeUI. -->
         <Label x:Name="L_QTHLabel" Content="QTH" HorizontalAlignment="Left" Margin="369,121,0,0" VerticalAlignment="Top" Grid.Row="1" FontSize="16" ToolTip="The DX station's town (from QRZ.com)"/>
         <TextBox x:Name="TB_QTH" HorizontalAlignment="Left" Height="28" Margin="411,125,0,0" TextWrapping="NoWrap" VerticalAlignment="Top" Width="149" Grid.Row="1" FontSize="16" MaxLength="40" TabIndex="12" ToolTip="The DX station's town (from QRZ.com)"/>
-        <Label x:Name="L_Date" Content="Date" HorizontalAlignment="Left" Margin="288,83,0,0" VerticalAlignment="Top" Grid.Row="1" FontSize="16" ToolTip="The QSO's date"/>
+        <!-- Date and Time labels sit a little higher than the other labels to make room for the lock /
+             pencil icon under each (his wish, 2026-12-17: operators did not see that Auto holds these
+             two boxes to the UTC clock). Same look as the menu-bar lock: closed lock on light blue = Auto,
+             pencil on light red = Manual, and the Date and Time boxes take the same colour; a click on either icon switches,
+             same as the status bar's Time toggle. See UpdateTimeModeRadios. -->
+        <Label x:Name="L_Date" Content="Date" HorizontalAlignment="Left" Margin="288,76,0,0" Padding="5,3,5,0" VerticalAlignment="Top" Grid.Row="1" FontSize="16" ToolTip="The QSO's date"/>
+        <Border x:Name="IC_DateLock" CornerRadius="3" Padding="2,1" HorizontalAlignment="Left" Margin="300,98,0,0" VerticalAlignment="Top" Grid.Row="1" Background="#64B5F6" Cursor="Hand" MouseLeftButtonUp="TimeLockIcon_Click">
+            <Grid Height="18" Width="16">
+                <Rectangle x:Name="IC_DateLockImg" Fill="Black">
+                    <Rectangle.OpacityMask>
+                        <ImageBrush ImageSource="Images/lock.png" Stretch="Uniform"/>
+                    </Rectangle.OpacityMask>
+                </Rectangle>
+                <TextBlock x:Name="IC_DatePencil" Text="&#xE70F;" FontFamily="Segoe MDL2 Assets" FontSize="16" Foreground="Black"
+                           HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed"/>
+            </Grid>
+        </Border>
         <xctk:DateTimeUpDown x:Name="TP_Date" Format="Custom" FormatString="dd-MM-yyyy" HorizontalAlignment="Left" TextAlignment="Left" Margin="333,86,0,0" Grid.Row="1" VerticalAlignment="Top" Width="112" FontSize="16" Height="28" IsTabStop="False" Background="{DynamicResource ControlBg}" Foreground="{DynamicResource TextBrush}" BorderBrush="#ABADB3" BorderThickness="1" />
-        <Label Content="Time" HorizontalAlignment="Left" Margin="451,83,0,0" VerticalAlignment="Top" Grid.Row="1" FontSize="16" ToolTip="The QSO's time"/>
+        <Label x:Name="L_Time" Content="Time" HorizontalAlignment="Left" Margin="451,76,0,0" Padding="5,3,5,0" VerticalAlignment="Top" Grid.Row="1" FontSize="16" ToolTip="The QSO's time"/>
+        <Border x:Name="IC_TimeLock" CornerRadius="3" Padding="2,1" HorizontalAlignment="Left" Margin="463,98,0,0" VerticalAlignment="Top" Grid.Row="1" Background="#64B5F6" Cursor="Hand" MouseLeftButtonUp="TimeLockIcon_Click">
+            <Grid Height="18" Width="16">
+                <Rectangle x:Name="IC_TimeLockImg" Fill="Black">
+                    <Rectangle.OpacityMask>
+                        <ImageBrush ImageSource="Images/lock.png" Stretch="Uniform"/>
+                    </Rectangle.OpacityMask>
+                </Rectangle>
+                <TextBlock x:Name="IC_TimePencil" Text="&#xE70F;" FontFamily="Segoe MDL2 Assets" FontSize="16" Foreground="Black"
+                           HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed"/>
+            </Grid>
+        </Border>
         <xctk:DateTimeUpDown x:Name="TP_Time" Format="Custom" FormatString="HH:mm" HorizontalAlignment="Left" TextAlignment="Left" Margin="496,86,0,0" Grid.Row="1" VerticalAlignment="Top" Width="64" FontSize="16" Height="28" IsTabStop="False" Background="{DynamicResource ControlBg}" Foreground="{DynamicResource TextBrush}" BorderBrush="#ABADB3" BorderThickness="1" />
 
 
