@@ -1580,6 +1580,20 @@ Environment.NewLine +
             }
         }
 
+        // GROUP EDIT (Log Workshop, 2026-12-17): writes many already-changed QSOs back in ONE
+        // transaction - all of them or none. Update throws on a failed write, which rolls the whole
+        // group back, so the caller can put its in-memory values back and nothing is half-changed.
+        public void UpdateMany(IList<QSO> qsos)
+        {
+            if (qsos == null || qsos.Count == 0) return;
+            lock (_dbLock)
+            {
+                if (con == null || con.State != System.Data.ConnectionState.Open)
+                    throw new InvalidOperationException("The database is not open.");
+                RunInTransaction(() => { foreach (var q in qsos) Update(q); });
+            }
+        }
+
         public void Update(QSO qso)
         {
             BumpContentVersion();   // this write can change who is in the log or what they are called

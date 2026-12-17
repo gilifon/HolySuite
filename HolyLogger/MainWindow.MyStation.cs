@@ -557,7 +557,7 @@ namespace HolyLogger
             StringComparer.OrdinalIgnoreCase);
 
         // Is this stored value a real Holyland square? Blank is not one - it is simply no square.
-        private static bool IsHolylandSquare(string value)
+        internal static bool IsHolylandSquare(string value)
         {
             if (string.IsNullOrWhiteSpace(value)) return false;
             return _validHolylandSquares.Contains(

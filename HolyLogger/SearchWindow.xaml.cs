@@ -638,6 +638,12 @@ namespace HolyLogger
             }), System.Windows.Threading.DispatcherPriority.Background);
             menu.Items.Add(copyToLog);
 
+            // GROUP EDIT (his request, 2026-12-17): only the fields that are the same for a whole group.
+            var groupEdit = new MenuItem { Header = $"Edit these {n:N0} QSOs…", Style = itemStyle, Icon = MakeMenuGlyph("", blue) };
+            groupEdit.Click += (s, e) => Dispatcher.BeginInvoke(new Action(() => GroupEdit(picked)),
+                                                                System.Windows.Threading.DispatcherPriority.Background);
+            menu.Items.Add(groupEdit);
+
             var clear = new MenuItem { Header = "Clear selection", Style = itemStyle, Icon = MakeMenuGlyph("", blue) };
             clear.Click += (s, e) => { ClearPicks(); UpdatePickState(); };
             menu.Items.Add(clear);
@@ -860,6 +866,149 @@ namespace HolyLogger
                 + HolyMessageBox.WhatToDo(ex.Message, null),
                 "Delete QSOs", this); }
             finally { _hlKeep = false; ClearHighlight(); }
+        }
+
+        // GROUP EDIT (his request, 2026-12-17): one value written into the same field of every selected
+        // QSO, for the few fields that are normally the same for a whole group (GroupEditWindow says
+        // which). One confirmation, one write (all or none), and ONE undo step - like a group delete.
+        private void GroupEdit(List<QSO> qsos)
+        {
+            if (qsos == null || qsos.Count == 0) return;
+            try
+            {
+                var dlg = new GroupEditWindow(qsos) { Owner = this };
+                if (dlg.ShowDialog() != true || dlg.Result == null) return;
+                var chosen = dlg.Result;
+
+                // Only the QSOs where something really changes are touched (and counted).
+                var props = chosen.Keys.ToDictionary(k => k, k => typeof(QSO).GetProperty(k));
+                var touched = new List<QSO>();
+                var befores = new List<Dictionary<string, string>>();
+                foreach (var q in qsos)
+                {
+                    var before = new Dictionary<string, string>(StringComparer.Ordinal);
+                    foreach (var pair in chosen)
+                    {
+                        string was = props[pair.Key].GetValue(q) as string;
+                        if (!string.Equals((was ?? string.Empty).Trim(), pair.Value, StringComparison.Ordinal))
+                            before[pair.Key] = was;
+                    }
+                    if (before.Count == 0) continue;
+                    touched.Add(q);
+                    befores.Add(before);
+                }
+
+                if (touched.Count == 0)
+                {
+                    HolyMessageBox.Show("Nothing to change: the selected QSOs already have these values.",
+                                        "Edit QSOs", HolyMsgType.Info, this);
+                    return;
+                }
+
+                var text = new StringBuilder();
+                text.AppendLine($"Change {touched.Count:N0} QSOs:");
+                text.AppendLine();
+                foreach (var pair in chosen)
+                    text.AppendLine("    " + GroupEditWindow.LabelOf(pair.Key) + "  →  "
+                                    + (pair.Value.Length == 0 ? "(empty)" : pair.Value));
+
+                // A station callsign this log has never held becomes one of its callsigns.
+                var dal = DataAccess.GetInstance();
+                if (dal == null) return;
+                if (chosen.TryGetValue("MyCall", out string newCall))
+                {
+                    long logId = dal.GetQsoLogId(touched[0].id);
+                    if (logId > 0 && !dal.LogAcceptsCallsign(logId, newCall))
+                    {
+                        text.AppendLine();
+                        text.AppendLine(newCall + " is new in this log. It will be added to the log's station callsigns.");
+                    }
+                }
+                text.AppendLine();
+                text.Append("You can undo it afterwards with the Undo button.");
+
+                if (!HolyMessageBox.ShowConfirm(text.ToString(), "Edit QSOs", HolyMsgType.Warning, this))
+                    return;
+
+                // Change in memory, then write all of them in one go. If the write fails nothing is
+                // saved, so the memory copies are put back too.
+                foreach (var q in touched)
+                    foreach (var pair in chosen)
+                        props[pair.Key].SetValue(q, pair.Value);
+                try
+                {
+                    dal.UpdateMany(touched);
+                }
+                catch
+                {
+                    for (int i = 0; i < touched.Count; i++)
+                        foreach (var pair in befores[i])
+                            props[pair.Key].SetValue(touched[i], pair.Value);
+                    throw;
+                }
+
+                try { ResultsGrid.Items.Refresh(); } catch (Exception swallowed) { Log.Swallow(swallowed); }
+
+                string fieldNames = string.Join(", ", chosen.Keys.Select(GroupEditWindow.LabelOf));
+                _undo.Push(new EditStep
+                {
+                    BatchEditQsos = touched,
+                    BatchEditBefore = befores,
+                    Label = $"edited {touched.Count:N0} QSOs ({fieldNames})"
+                });
+                UpdateUndoButton();
+                TB_Status.Text = $"Changed {touched.Count:N0} QSOs.  Press Undo to put them back.";
+                Log.Step($"GROUP EDIT: {touched.Count} QSOs, " + string.Join(", ", chosen.Select(p => p.Key + "=" + p.Value)));
+
+                OfferGroupReupload(touched);
+            }
+            catch (Exception ex)
+            {
+                HolyMessageBox.ShowError(
+                    "The QSOs could not be changed.\n\n"
+                    + ex.Message + "\n\n"
+                    + "Nothing in your log was changed.\n"
+                    + HolyMessageBox.WhatToDo(ex.Message, null),
+                    "Edit QSOs", this);
+            }
+        }
+
+        // Same offer as after a single correction (OfferReupload), asked once for the whole group.
+        private void OfferGroupReupload(List<QSO> qsos)
+        {
+            var s = Properties.Settings.Default;
+            var names = new List<string>();
+            if (s.UseLotwService)    names.Add("LoTW");
+            if (s.UseEqslService)    names.Add("eQSL");
+            if (s.UseQrzLogbook)     names.Add("QRZ Logbook");
+            if (s.UseClublogService) names.Add("Club Log");
+            if (names.Count == 0) return;
+
+            bool anySent = qsos.Any(q => q.LotwStatus == 1 || q.EqslStatus == 1 || q.QrzStatus == 1 || q.ClublogStatus == 1);
+            string msg = $"Send the {qsos.Count:N0} changed QSOs to {string.Join(", ", names)}?"
+                       + (anySent ? "\n\nSome were already uploaded. A service may ignore a repeat upload." : "")
+                       + "\n\nPut them back in the upload queue?";
+            if (!HolyMessageBox.ShowConfirm(msg, "Upload the changed QSOs?", HolyMsgType.Info, this)) return;
+
+            try
+            {
+                var dal = DataAccess.GetInstance();
+                if (dal == null) return;
+                foreach (var q in qsos)
+                {
+                    if (s.UseLotwService)    { dal.SetLotwStatus(q.id, 0);    q.LotwStatus = 0; }
+                    if (s.UseEqslService)    { dal.SetEqslStatus(q.id, 0);    q.EqslStatus = 0; }
+                    if (s.UseQrzLogbook)     { dal.SetQrzStatus(q.id, 0);     q.QrzStatus = 0; }
+                    if (s.UseClublogService) { dal.SetClublogStatus(q.id, 0); q.ClublogStatus = 0; }
+                }
+                try { ResultsGrid.Items.Refresh(); } catch (Exception swallowed) { Log.Swallow(swallowed); }
+                TB_Status.Text = $"{qsos.Count:N0} QSOs queued for upload to {string.Join(", ", names)}.";
+            }
+            catch (Exception ex)
+            {
+                Log.Swallow(ex);
+                TB_Status.Text = "Could not queue the QSOs for upload: " + ex.Message;
+            }
         }
 
         // Writes just the selected QSOs to an ADIF file, through the same generator the File menu's export
@@ -2725,6 +2874,11 @@ namespace HolyLogger
             // press of Undo puts all of them back. Null for every other kind of step.
             public List<QSO> BatchQsos;
             public List<long> BatchLogIds;               // the log each of them came from, same order
+
+            // A group edit (GroupEdit): the QSOs it changed and, for each, the old value of every
+            // field it changed. One press of Undo puts all of them back.
+            public List<QSO> BatchEditQsos;
+            public List<Dictionary<string, string>> BatchEditBefore;
         }
 
         private readonly Stack<EditStep> _undo = new Stack<EditStep>();
@@ -3026,6 +3180,48 @@ namespace HolyLogger
             EditStep step = _undo.Pop();
             try
             {
+                if (step.BatchEditQsos != null)
+                {
+                    // A group edit: old values back in memory, then all written in one go. If the
+                    // write fails, the new values go back and the step stays for another try.
+                    var qs = step.BatchEditQsos;
+                    var nowValues = new List<Dictionary<string, string>>();
+                    for (int i = 0; i < qs.Count; i++)
+                    {
+                        var now = new Dictionary<string, string>(StringComparer.Ordinal);
+                        foreach (var pair in step.BatchEditBefore[i])
+                        {
+                            var p = typeof(QSO).GetProperty(pair.Key);
+                            now[pair.Key] = p.GetValue(qs[i]) as string;
+                            p.SetValue(qs[i], pair.Value);
+                        }
+                        nowValues.Add(now);
+                    }
+                    try
+                    {
+                        var dalEdit = DataAccess.GetInstance();
+                        if (dalEdit == null) throw new InvalidOperationException("The database is not open.");
+                        dalEdit.UpdateMany(qs);
+                    }
+                    catch (Exception ex)
+                    {
+                        for (int i = 0; i < qs.Count; i++)
+                            foreach (var pair in nowValues[i])
+                                typeof(QSO).GetProperty(pair.Key).SetValue(qs[i], pair.Value);
+                        Log.Warn("Undoing a group edit failed, nothing was changed: " + ex.Message);
+                        _undo.Push(step);
+                        TB_Status.Text = "Could not undo the change. Nothing was changed: " + ex.Message;
+                        UpdateUndoButton();
+                        return;
+                    }
+                    try { ResultsGrid.Items.Refresh(); } catch (Exception swallowed) { Log.Swallow(swallowed); }
+                    TB_Status.Text = $"Undone: {step.Label}."
+                                   + (_undo.Count > 0 ? $"  {_undo.Count} more can be undone." : "  Nothing left to undo.")
+                                   + "  (Any upload already queued is not withdrawn.)";
+                    UpdateUndoButton();
+                    return;
+                }
+
                 if (step.IsDelete && step.BatchQsos != null)
                 {
                     // A selection delete: every QSO goes back into the log it came from, in one go.

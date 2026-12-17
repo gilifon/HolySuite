@@ -2,6 +2,7 @@
 
 New
 - Spot button: fills in the callsign from the DX Callsign box; if the box is empty, the last QSO from the last 2 minutes.
+- Log Workshop: Group Edit changes many QSOs at once: my callsign, operator, grid, Holyland square, WWFF park, contest, frequency, band, comment, notes.
 
 == 10.0.15 ==
 
