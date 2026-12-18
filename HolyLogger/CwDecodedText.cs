@@ -1167,7 +1167,13 @@ namespace HolyLogger
             else
             {
                 if (!byHover) _open._byHover = false;   // asked for by a click: it stays
-                if (byHover && string.Equals(_open._call, call, StringComparison.OrdinalIgnoreCase)) return;
+                // The same callsign again, maybe another copy of it on another row: the card is not filled in again,
+                // but it moves next to this one, so it cannot be left lying over it.
+                if (byHover && string.Equals(_open._call, call, StringComparison.OrdinalIgnoreCase))
+                {
+                    if (word.Width > 0) { _open._word = word; _open.Place(); }
+                    return;
+                }
                 _open._word = word;
                 _open.Background = paper ?? Brushes.White;
                 _open.ShowWhy(why, whyColour);
@@ -2006,7 +2012,10 @@ namespace HolyLogger
             try
             {
                 Rect word = PlaceOf(run);
-                if (word.IsEmpty) return default(Rect);
+                // NOT READABLE WHILE LETTERS ARE BEING WRITTEN: the box's layout is being redone, and the card used
+                // to fall back on where he last dragged it - once that was right over the callsign (his report,
+                // 2026-12-18). The mouse is on the callsign, so its row is where the callsign stands.
+                if (word.IsEmpty) return AtMouse(box);
                 // Plain prints a word as one Run, Hybrid each letter as its own.
                 string call = run.Tag == null ? null : run.Tag.ToString();
                 for (int way = 0; way < 2 && call != null; way++)
@@ -2022,6 +2031,18 @@ namespace HolyLogger
                 double middle = word.Top + word.Height / 2;
                 return new Rect(box.PointToScreen(new Point(word.Left, middle - CwStripes.LineHeight / 2)),
                                 box.PointToScreen(new Point(word.Right, middle + CwStripes.LineHeight / 2)));
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); return AtMouse(box); }
+        }
+
+        // A row high, a point wide, where the mouse is on the box, in screen pixels; no size when it cannot be told.
+        static Rect AtMouse(RichTextBox box)
+        {
+            try
+            {
+                Point mouse = System.Windows.Input.Mouse.GetPosition(box);
+                return new Rect(box.PointToScreen(new Point(mouse.X, mouse.Y - CwStripes.LineHeight / 2)),
+                                box.PointToScreen(new Point(mouse.X + 1, mouse.Y + CwStripes.LineHeight / 2)));
             }
             catch (Exception swallowed) { Log.Swallow(swallowed); return default(Rect); }
         }
