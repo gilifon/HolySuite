@@ -251,6 +251,13 @@ namespace HolyLogger
         // call for the first line) and a second Enter was needed to log (his report, 2026-12-07).
         private bool _suggestionPickedByUser;
 
+        private bool SelectedSuggestionIsAlreadyTyped()
+        {
+            string selected = (LB_DXCallsignSuggestions.SelectedItem as CallsignSuggestionItem)?.FullCallsign;
+            return string.Equals((selected ?? string.Empty).Trim(), (TB_DXCallsign.Text ?? string.Empty).Trim(),
+                                 StringComparison.OrdinalIgnoreCase);
+        }
+
         private void ApplySelectedCallsignSuggestion()
         {
             string selected = (LB_DXCallsignSuggestions.SelectedItem as CallsignSuggestionItem)?.FullCallsign;
@@ -281,20 +288,24 @@ namespace HolyLogger
             // (e.g. the list re-populates after deleting '?', or the keyboard scrolls the list).
             // Only let the mouse take control when the cursor physically moved.
             Point pos = e.GetPosition(LB_DXCallsignSuggestions);
-            if (lastCallsignSuggestionMousePos.HasValue && lastCallsignSuggestionMousePos.Value == pos)
-                return;
+            // The first event only notes where the mouse is: a list that opens under a resting mouse
+            // raises one too, and that is not him choosing a line.
+            bool moved = lastCallsignSuggestionMousePos.HasValue && lastCallsignSuggestionMousePos.Value != pos;
             lastCallsignSuggestionMousePos = pos;
+            if (!moved) return;
 
             var source = e.OriginalSource as DependencyObject;
             var item = ItemsControl.ContainerFromElement(LB_DXCallsignSuggestions, source) as ListBoxItem;
             if (item?.DataContext is CallsignSuggestionItem hovered)
             {
+                // Mouse hover only highlights; do not auto-fill the textbox
                 if (!Equals(LB_DXCallsignSuggestions.SelectedItem, hovered))
-                {
                     LB_DXCallsignSuggestions.SelectedItem = hovered;
-                    _suggestionPickedByUser = true;
-                    // Mouse hover only highlights; do not auto-fill the textbox
-                }
+
+                // Outside the test above: the first line is already lit when the list opens, so the
+                // mouse on it changes nothing - and Enter then logged the text as typed, '?' and all
+                // (his report, 2026-12-19).
+                _suggestionPickedByUser = true;
             }
         }
 

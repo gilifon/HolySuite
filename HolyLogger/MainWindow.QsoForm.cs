@@ -194,6 +194,7 @@ namespace HolyLogger
             // Soft callsign guard: warn when what is in the callsign box is not shaped like a callsign,
             // and let him log it anyway. Runs before the frequency question so the most basic thing
             // about the contact is settled first.
+            if (!CallsignHasNoQuestionMark()) return;
             if (!ConfirmCallsignBeforeSave()) return;
             if (!ConfirmContestExchangeBeforeSave()) return;   // an empty contest exchange box
             // Optional HAM-frequency check (Options > General). Applies in Manual AND CAT: if the
@@ -1415,6 +1416,26 @@ namespace HolyLogger
             if (baseTop < 185) return 49;                   // Name / Country / State row down
             if (baseTop < 230) return 47;                   // DX Locator / ITU / CQ / Comment row down
             return 0;                                       // activity row, X icons + log table — fixed
+        }
+
+        // A '?' IS A SEARCH, NOT A CALLSIGN, so a new QSO is never logged with one (his decision,
+        // 2026-12-19). QRZ has not been asked about the station either while the '?' is there. Every
+        // road to Add passes here. An old QSO being edited is let through to the softer question below:
+        // a paper log may really hold a call nobody could read, and its other fields must stay editable.
+        private bool CallsignHasNoQuestionMark()
+        {
+            if (state != State.New) return true;
+            int at = (TB_DXCallsign.Text ?? string.Empty).IndexOf('?');
+            if (at < 0) return true;
+
+            HolyMessageBox.ShowWarning("The DX callsign still has a ? in it." + Environment.NewLine + Environment.NewLine
+                + "Put the full callsign in, then log the QSO.", "Add QSO", this);
+
+            // The '?' itself is selected, so the missing letter can be typed straight over it.
+            TB_DXCallsign.Focus();
+            at = (TB_DXCallsign.Text ?? string.Empty).IndexOf('?');
+            if (at >= 0) TB_DXCallsign.Select(at, 1);
+            return false;
         }
 
         // Soft callsign guard on Add (F1). Returns true to let the save proceed, false to stop it.

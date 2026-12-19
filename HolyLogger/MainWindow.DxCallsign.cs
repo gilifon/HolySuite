@@ -60,8 +60,10 @@ namespace HolyLogger
             }
             else if (e.Key == Key.Enter)
             {
-                // A line he moved to himself: Enter takes it into the box, and that is all.
-                if (CallsignSuggestionsPopup.IsOpen && _suggestionPickedByUser)
+                // A line he moved to himself: Enter takes it into the box, and that is all - QRZ can
+                // then answer for the real callsign before a second Enter logs it. When the box
+                // already holds that very callsign there is nothing to take, so one Enter logs.
+                if (CallsignSuggestionsPopup.IsOpen && _suggestionPickedByUser && !SelectedSuggestionIsAlreadyTyped())
                 {
                     ApplySelectedCallsignSuggestion();
                     e.Handled = true;
