@@ -207,8 +207,8 @@ namespace HolyLogger
             // read-out of the frequency the moment CAT is chosen.
             UpdateBandPickAvailability();
 
-            // Nothing to do about the date and time here: they are the Time toggle's business now (see
-            // TimeMode_Click), and this switch no longer touches them.
+            // Nothing to do about the date and time here: they are the Date/Time lock's business now (see
+            // TimeLockIcon_Click), and this switch no longer touches them.
         }
 
         private void TB_Frequency_TextChanged(object sender, TextChangedEventArgs e)

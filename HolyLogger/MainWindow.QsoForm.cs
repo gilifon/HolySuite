@@ -1092,21 +1092,10 @@ namespace HolyLogger
 
         // ---- Time: Manual / Auto -----------------------------------------------------------------
 
-        // Guard, like _settingFreqModeRadios: ignore the clicks we raise ourselves.
-        private bool _settingTimeModeRadios = false;
-
-        // Clicking "Manual" or "Auto" in the status bar's Time box. Manual holds the QSO's date and time
-        // exactly where the operator put them, so a contact that happened earlier can be logged with its
-        // real time; Auto lets them follow the UTC clock. The frequency is not this switch's business -
-        // that is the box next door.
-        private void TimeMode_Click(object sender, RoutedEventArgs e)
-        {
-            if (_settingTimeModeRadios) return;
-
-            SetTimeManual(sender == RB_TimeManual);
-        }
-
-        // The lock / pencil icon under the Date and Time labels: a click flips Auto <-> Manual.
+        // The lock / pencil icon under the Date and Time labels: a click flips Auto <-> Manual. Manual
+        // holds the QSO's date and time exactly where the operator put them, so a contact that happened
+        // earlier can be logged with its real time; Auto lets them follow the UTC clock. The frequency is
+        // not this switch's business - that is the Freq & Mode box of the status bar.
         private void TimeLockIcon_Click(object sender, System.Windows.Input.MouseButtonEventArgs e)
         {
             SetTimeManual(!Properties.Settings.Default.isTimeManual);
@@ -1115,15 +1104,10 @@ namespace HolyLogger
 
         private void SetTimeManual(bool wantManual)
         {
-            if (wantManual == Properties.Settings.Default.isTimeManual)
-            {
-                // Already in that state; the click may still have moved the fill, so put it back.
-                UpdateTimeModeRadios();
-                return;
-            }
+            if (wantManual == Properties.Settings.Default.isTimeManual) return;
 
             Properties.Settings.Default.isTimeManual = wantManual;
-            UpdateTimeModeRadios();
+            UpdateTimeLockIcons();
 
             // Back to Auto: catch the clock up at once rather than waiting for the next tick, so the
             // click is visibly doing something. Never over a QSO being edited - its own time stands.
@@ -1134,14 +1118,14 @@ namespace HolyLogger
             }
         }
 
-        // Puts the Time toggle back to Auto and catches the clock up. Called when CAT takes the frequency
+        // Puts the date and time back to Auto and catches the clock up. Called when CAT takes the frequency
         // back over; does nothing if the clock is already running, so it costs nothing to call.
         private void ForceTimeAuto()
         {
             if (!Properties.Settings.Default.isTimeManual) return;
 
             Properties.Settings.Default.isTimeManual = false;
-            UpdateTimeModeRadios();
+            UpdateTimeLockIcons();
 
             // Never over a QSO being edited - its own date and time stand.
             if (state == State.New)
@@ -1151,22 +1135,11 @@ namespace HolyLogger
             }
         }
 
-        // Shows which half of the Time toggle is live, driven from the setting so it follows the state
-        // however it was changed. Bold on Manual for the same reason the frequency pill bolds its Manual:
-        // the half that is holding something still is the one worth spotting.
-        private void UpdateTimeModeRadios()
+        // Shows whether the date and time are Auto or Manual, driven from the setting so it follows the
+        // state however it was changed.
+        private void UpdateTimeLockIcons()
         {
-            if (RB_TimeManual == null || RB_TimeAuto == null) return;
-
             bool manual = Properties.Settings.Default.isTimeManual;
-            _settingTimeModeRadios = true;
-            try
-            {
-                RB_TimeManual.IsChecked = manual;
-                RB_TimeAuto.IsChecked = !manual;
-                RB_TimeManual.FontWeight = manual ? FontWeights.Bold : FontWeights.Normal;
-            }
-            finally { _settingTimeModeRadios = false; }
 
             // The icon under the Date and Time labels, made like the menu-bar lock (his wish,
             // 2026-12-17): closed lock on light blue while the clock holds them (Auto), a pencil on

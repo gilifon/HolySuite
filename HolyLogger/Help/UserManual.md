@@ -367,7 +367,7 @@ Under the words **Date** and **Time** there is a small picture:
 
 ![The two pictures under Date and Time: the lock in Auto, the pencil in Manual](time-lock-pencil.png)
 
-Click the lock or the pencil to switch between Auto and Manual. You can also use **Auto** and **Manual** next to **Time** in the bar at the bottom of the window. When **Manual** is chosen there, it is light red too.
+Click the lock or the pencil to switch between Auto and Manual.
 
 When you switch back to Auto, the date and time jump to the UTC time now.
 

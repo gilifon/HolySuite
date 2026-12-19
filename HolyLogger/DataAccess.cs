@@ -2633,6 +2633,50 @@ Environment.NewLine +
                 using (var cmd = new SQLiteCommand("SELECT count(Id) FROM qso WHERE log_id = ?", con))
                 { cmd.Parameters.Add(new SQLiteParameter(null, logId)); return Convert.ToInt32(cmd.ExecuteScalar()); }
         }
+        // How many QSOs of a log were made after "from" and not later than "to" (both UTC). By the QSO's
+        // own date and time, so an old log that was just imported does not count as fresh work. A time
+        // may be stored as HHmm or HHmmss. The date range has an index, so only the last day or two is read.
+        public int GetQsoCountBetween(long logId, DateTime from, DateTime to)
+        {
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            lock (_dbLock)
+                using (var cmd = new SQLiteCommand(
+                    "SELECT count(*) FROM qso WHERE log_id = @log AND date >= @d1 AND date <= @d2 "
+                    + "AND date || substr(time || '000000', 1, 6) > @t1 AND date || substr(time || '000000', 1, 6) <= @t2", con))
+                {
+                    cmd.Parameters.Add(new SQLiteParameter("@log", logId));
+                    cmd.Parameters.Add(new SQLiteParameter("@d1", from.ToString("yyyyMMdd", inv)));
+                    cmd.Parameters.Add(new SQLiteParameter("@d2", to.ToString("yyyyMMdd", inv)));
+                    cmd.Parameters.Add(new SQLiteParameter("@t1", from.ToString("yyyyMMddHHmmss", inv)));
+                    cmd.Parameters.Add(new SQLiteParameter("@t2", to.ToString("yyyyMMddHHmmss", inv)));
+                    return Convert.ToInt32(cmd.ExecuteScalar());
+                }
+        }
+        // When those QSOs were made (UTC), for the Qso/Hour graph. Same rules as the count above; a QSO
+        // whose date or time cannot be read is left out.
+        public List<DateTime> GetQsoTimesBetween(long logId, DateTime from, DateTime to)
+        {
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            var times = new List<DateTime>();
+            lock (_dbLock)
+                using (var cmd = new SQLiteCommand(
+                    "SELECT date || substr(time || '000000', 1, 6) FROM qso WHERE log_id = @log AND date >= @d1 AND date <= @d2", con))
+                {
+                    cmd.Parameters.Add(new SQLiteParameter("@log", logId));
+                    cmd.Parameters.Add(new SQLiteParameter("@d1", from.ToString("yyyyMMdd", inv)));
+                    cmd.Parameters.Add(new SQLiteParameter("@d2", to.ToString("yyyyMMdd", inv)));
+                    using (var rdr = cmd.ExecuteReader())
+                        while (rdr.Read())
+                        {
+                            DateTime t;
+                            if (DateTime.TryParseExact(Convert.ToString(rdr.GetValue(0), inv), "yyyyMMddHHmmss", inv,
+                                                       System.Globalization.DateTimeStyles.None, out t)
+                                && t > from && t <= to)
+                                times.Add(DateTime.SpecifyKind(t, DateTimeKind.Utc));
+                        }
+                }
+            return times;
+        }
         public int GetGridCountForLog(long logId)
         {
             lock (_dbLock)

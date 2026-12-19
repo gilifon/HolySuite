@@ -34,6 +34,44 @@ namespace HolyLogger.Tests
             return dal;
         }
 
+        // QSO/Hour on the status bar: the last 60 minutes, over midnight, by the QSO's own time.
+        [Test] public static void Qso_per_hour_counts_the_last_60_minutes_only()
+        {
+            long logId;
+            DataAccess dal = NewLog(out logId);
+            var now = new DateTime(2026, 12, 4, 0, 20, 0, DateTimeKind.Utc);
+            Func<int> rate = () => dal.GetQsoCountBetween(logId, now.AddMinutes(-60), now);
+            Check.Equal(0, rate(), "an empty log");
+
+            InsertAll(dal, new[]
+            {
+                Q("K1OLD", "232000", "20261203"),    // exactly 60 minutes ago: out
+                Q("K1IN", "232001", "20261203"),     // just inside, before midnight
+                Q("K1SHORT", "0010", "20261204"),    // a time without seconds
+                Q("K1NOW", "002000", "20261204"),    // this second
+                Q("K1AHEAD", "002100", "20261204"),  // not made yet
+                Q("K1YEAR", "001000", "20251204"),   // same hour, a year ago
+            });
+            Check.Equal(3, rate(), "the last 60 minutes");
+
+            // The graph: read from the log, and its right end is that same number.
+            var times = dal.GetQsoTimesBetween(logId, now.AddHours(-25), now);
+            Check.Equal(4, times.Count, "the four of today and yesterday, not the one ahead");
+            int[] rates = QsoRateGraph.Rates(times, now);
+            Check.Equal(QsoRateGraph.Minutes + 1, rates.Length, "a point for every minute");
+            Check.Equal(3, rates[QsoRateGraph.Minutes], "the graph ends at the number on the status bar");
+            Check.Equal(3, rates[QsoRateGraph.Minutes - 1], "a minute ago: K1OLD still in, K1NOW not yet");
+            Check.Equal(0, rates[0], "nothing 24 hours ago");
+            Check.Equal(100, QsoRateGraph.TopOfScale(rates), "the scale stands at 100");
+            Check.Equal(130, QsoRateGraph.TopOfScale(QsoRateGraph.Rates(Enumerable.Repeat(now, 130), now)), "and follows a better hour");
+
+            dal.Delete(dal.GetQSOsForLog(logId).First(q => q.DXCall == "K1NOW").id);
+            Check.Equal(2, rate(), "after a QSO is deleted");
+
+            now = now.AddMinutes(60);
+            Check.Equal(1, rate(), "an hour later only the one that was ahead is left");
+        }
+
         // The same loop Tools > Remove Duplicates runs (MainWindow.xaml.cs): blocks of 500, each block
         // one transaction. Kept the same shape on purpose, so this checks what the button does.
         static int DeleteInBlocks(DataAccess dal, List<QSO> toDelete, int block = 500)

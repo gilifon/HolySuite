@@ -886,6 +886,7 @@
     <Compile Include="MacroPrograms.cs" />
     <Compile Include="ActivityReference.cs" />
     <Compile Include="TypingRules.cs" />
+    <Compile Include="QsoRateWindow.cs" />
     <Compile Include="QsoText.cs" />
     <Compile Include="EqslUpload.cs" />
     <Compile Include="UdpMessages.cs" />

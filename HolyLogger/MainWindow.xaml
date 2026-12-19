@@ -426,7 +426,7 @@
         </Style>
         <!-- The status bar's Time AND Freq "Manual" segments: FreqSegRight, but when chosen they wear
              the light red of every box the operator types in that state - the pencil icon and the Date
-             and Time boxes, the typed frequency box, the Mode drop-down (his wish, 2026-12-17). -->
+             and Time boxes, the typed frequency box, the Mode drop-down (his wish, 2026-12-17). -->
         <Style x:Key="TimeSegManual" TargetType="RadioButton">
             <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
             <Setter Property="FontSize" Value="12"/>
@@ -1605,31 +1605,48 @@
                         </StackPanel>
                     </Border>
                 </StatusBarItem>
-                <!-- The QSO's date and time: do they follow the UTC clock, or stand where you set them?
-                     Built like the frequency group beside it - same framed label + two-segment toggle - so
-                     the two read as the same kind of choice, down to the same blue accent frame.
-
-                     This is the switch that used to be part of Manual Mode. It is its own now: where the
-                     frequency comes from and whether the clock runs are two unrelated questions, and
-                     answering one by answering the other surprised people. -->
+                <!-- QSO/Hour: how many contacts of the active log were made in the last 60 minutes. It stands
+                     where the Time Auto / Manual toggle was (his wish, 2026-12-19): the lock / pencil under
+                     Date and Time does the same job, so the toggle was there twice. See UpdateQsoRate. -->
                 <StatusBarItem>
-                    <Border CornerRadius="5" BorderThickness="1" BorderBrush="{DynamicResource AccentBrush}"
-                            Margin="4,0,0,0" Padding="4,3" VerticalAlignment="Center" SnapsToDevicePixels="True">
+                    <!-- The same blue frame as Freq & Mode beside it, and the same height (32). -->
+                    <Border x:Name="QsoRateFrame" CornerRadius="5" BorderThickness="1" BorderBrush="{DynamicResource AccentBrush}" Background="Transparent"
+                            Margin="4,0,0,0" Padding="1,0,4,0" VerticalAlignment="Center" SnapsToDevicePixels="True"
+                            ToolTip="QSOs made in the last 60 minutes">
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                            <TextBlock Text="Time" FontSize="16" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                            <Border CornerRadius="4" BorderThickness="1" BorderBrush="{DynamicResource ThemeBorderBrush}"
-                                    VerticalAlignment="Center" SnapsToDevicePixels="True">
-                                <StackPanel Orientation="Horizontal">
-                                    <!-- Auto on the left, Manual on the right - the same order as
-                                         CAT / Manual in the frequency group beside it. -->
-                                    <RadioButton x:Name="RB_TimeAuto" GroupName="TimeMode" Content="Auto"
-                                                 Style="{StaticResource FreqSegLeft}" Click="TimeMode_Click"
-                                                 ToolTip="The QSO's date and time follow the UTC clock."/>
-                                    <Rectangle Width="1" Fill="{DynamicResource ThemeBorderBrush}"/>
-                                    <RadioButton x:Name="RB_TimeManual" GroupName="TimeMode" Content="Manual"
-                                                 Style="{StaticResource TimeSegManual}" Click="TimeMode_Click"
-                                                 ToolTip="The QSO's date and time stay exactly as you set them, so you can log a contact that happened earlier."/>
-                                </StackPanel>
+                            <!-- Written as a fraction: Qso above, Hour below and to the right, and one slash
+                                 between them at 30 degrees (his wish, 2026-12-19). A drawn line,
+                                 because no "/" letter reaches over two rows. -->
+                            <!-- A button: it opens the graph of the last 24 hours (his wish, 2026-12-19). -->
+                            <Button x:Name="QsoRateBtn" Click="QsoRateBtn_Click" Height="30" Cursor="Hand" Focusable="False" VerticalAlignment="Center"
+                                    ToolTip="Show a graph of the last 24 hours">
+                                <Button.Template>
+                                    <ControlTemplate TargetType="Button">
+                                        <Border x:Name="Face" CornerRadius="4" BorderThickness="1" Padding="4,0" SnapsToDevicePixels="True"
+                                                Background="{DynamicResource GridHeaderBg}" BorderBrush="{DynamicResource ThemeBorderBrush}">
+                                            <ContentPresenter VerticalAlignment="Center"/>
+                                        </Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="Face" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                                            </Trigger>
+                                            <Trigger Property="IsPressed" Value="True">
+                                                <Setter TargetName="Face" Property="Background" Value="Transparent"/>
+                                            </Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </Button.Template>
+                            <Grid Height="31" Margin="0,-2" VerticalAlignment="Center">
+                                <TextBlock FontSize="14" LineHeight="15" LineStackingStrategy="BlockLineHeight" HorizontalAlignment="Left" VerticalAlignment="Top"><Run Text="Q" FontWeight="Bold"/><Run Text="so"/></TextBlock>
+                                <Line X1="34" Y1="9.4" X2="13" Y2="21.6" Stroke="{DynamicResource TextBrush}" StrokeThickness="1.3"/>
+                                <TextBlock FontSize="14" LineHeight="15" LineStackingStrategy="BlockLineHeight" Margin="20,16,0,0" HorizontalAlignment="Left" VerticalAlignment="Top"><Run Text="H" FontWeight="Bold"/><Run Text="our"/></TextBlock>
+                            </Grid>
+                            </Button>
+                            <!-- The number: a white box of a fixed width that holds 3 digits, so the bar does not move
+                                 when 9 becomes 10 or 99 becomes 100. White in every theme, so the text is black. -->
+                            <Border Width="40" Height="24" Margin="6,0,0,0" Background="White" BorderBrush="#ABADB3" BorderThickness="1"
+                                    CornerRadius="3" VerticalAlignment="Center" SnapsToDevicePixels="True">
+                                <TextBlock x:Name="L_QsoRate" Text="{Binding QsoRate, RelativeSource={RelativeSource AncestorType={x:Type Window}, Mode=FindAncestor}}" Foreground="Black" FontSize="16" HorizontalAlignment="Right" Margin="0,0,5,0" VerticalAlignment="Center"/>
                             </Border>
                         </StackPanel>
                     </Border>
@@ -2245,7 +2262,7 @@
              pencil icon under each (his wish, 2026-12-17: operators did not see that Auto holds these
              two boxes to the UTC clock). Same look as the menu-bar lock: closed lock on light blue = Auto,
              pencil on light red = Manual, and the Date and Time boxes take the same colour; a click on either icon switches,
-             same as the status bar's Time toggle. See UpdateTimeModeRadios. -->
+             and it is the only switch for it. See UpdateTimeLockIcons. -->
         <Label x:Name="L_Date" Content="Date" HorizontalAlignment="Left" Margin="288,76,0,0" Padding="5,3,5,0" VerticalAlignment="Top" Grid.Row="1" FontSize="16" ToolTip="The QSO's date"/>
         <Border x:Name="IC_DateLock" CornerRadius="3" Padding="2,1" HorizontalAlignment="Left" Margin="300,98,0,0" VerticalAlignment="Top" Grid.Row="1" Background="#64B5F6" Cursor="Hand" MouseLeftButtonUp="TimeLockIcon_Click">
             <Grid Height="18" Width="16">

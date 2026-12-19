@@ -1547,7 +1547,7 @@ namespace HolyLogger
         }
 
         // THE BOXES A QSO IS ENTERED IN (his request, 2026-12-14): the frequency, the DX station's boxes, the
-        // buttons, the table under them and the two switches in the bottom line. KEEP IN STEP with the Subs of
+        // buttons, the table under them, and the switch and Qso/Hour in the bottom line. KEEP IN STEP with the Subs of
         // the wizard's "Entering a QSO" step. What is on the screen only at times (the Undo keys, Try Again) is
         // told at the place it shows in.
         internal void TourQsoEntry(Action done, Action lost = null)
@@ -1592,10 +1592,6 @@ namespace HolyLogger
                         + "Pencil on light red - Manual: you set them.\n"
                         + "Click the lock or the pencil to switch.",
                         L_Date, IC_DateLock, TP_Date, L_Time, IC_TimeLock, TP_Time),
-                    new WizardSpotlight.Part("Time:\nAuto - the date and time follow the clock.\n"
-                        + "Manual - they stay as you set them, so you can log a QSO that happened earlier.\n"
-                        + "Manual turns light red. Back to Auto, they jump to the time now.",
-                        frameOf(RB_TimeAuto)),
                     new WizardSpotlight.Part("Exchange: what the other station sends you in a contest.\n"
                         + (contest ? "The boxes here are the ones of your contest."
                                    : "In a contest log, the boxes of that contest come here."),
@@ -1629,6 +1625,10 @@ namespace HolyLogger
                         + "Double-click one to change it in the boxes above. Add becomes Update, and Clear becomes Exit.\n"
                         + "Right-click one for more: its QRZ.com page, copy, export, delete.",
                         QSODataGrid),
+                    new WizardSpotlight.Part("Qso/Hour: how many QSOs you made in the last 60 minutes.\n"
+                        + "It changes when you save or delete a QSO, and by itself every minute.\n"
+                        + "Press the words Qso/Hour to see a graph of the last 24 hours.",
+                        QsoRateFrame),
                     new WizardSpotlight.Part("Undo: takes back your last change or delete of a QSO."
                         + (undo ? "" : "\nThe button shows here when there is something to take back."),
                         undo || !ActivityRow.IsVisible ? (FrameworkElement)Btn_UndoMain : ActivityRow),
@@ -3768,9 +3768,9 @@ namespace HolyLogger
                 {
                     Title = "Entering a QSO",
                     Subs = new[] { "Frequency", "Band and Mode", "CAT or Manual", "DX Callsign", "Suggest", "QRZ.com icon",
-                                   "Date and time", "Time: Auto or Manual", "Exchange", "RST", "QTH", "Name, entity, state",
+                                   "Date and time", "Exchange", "RST", "QTH", "Name, entity, state",
                                    "Locator and zones", "Comment", "IOTA, SOTA, POTA, WWFF", "Activity", "Add", "Clear", "Spot",
-                                   "Worked before", "The log table", "Undo", "Try Again", "Back to the last frequency" },
+                                   "Worked before", "The log table", "Qso/Hour", "Undo", "Try Again", "Back to the last frequency" },
                     Text = "The boxes you fill in for each QSO, the buttons beside them, and the log table.",
                     Buttons = new (string, Action)[] { ("Show the QSO Boxes", () =>
                     {

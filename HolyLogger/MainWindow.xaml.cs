@@ -99,6 +99,18 @@ namespace HolyLogger
             }
         }
 
+        // Contacts of the active log made in the last 60 minutes (the status bar's QSO/Hour).
+        private string _QsoRate = "0";
+        public string QsoRate
+        {
+            get { return _QsoRate; }
+            set
+            {
+                _QsoRate = value;
+                OnPropertyChanged("QsoRate");
+            }
+        }
+
         private string _NumOfGrids;
         public string NumOfGrids
         {
@@ -575,7 +587,7 @@ namespace HolyLogger
                 Properties.Settings.Default.PropertyChanged += Settings_PropertyChanged;
 
             UpdateFreqModeRadios();
-            UpdateTimeModeRadios();
+            UpdateTimeLockIcons();
             RefreshEsmHint();
 
             AdifHandlerWorker = new BackgroundWorker();
@@ -1329,9 +1341,11 @@ namespace HolyLogger
                 PaintCqMessageButton();
                 // Radio status out to any broadcast line asking for it - only when the radio moved.
                 BroadcastRadioStatusIfChanged();
+                // QSO/Hour goes down by itself as contacts pass 60 minutes: count again every minute.
+                if (DateTime.UtcNow.Minute != _qsoRateMinute) UpdateQsoRate();
                 // Keep the QSO Date/Time pickers ticking with UTC. Two things stop them: a QSO being
-                // edited (state != New), which must not have the clock typed over it, and the status
-                // bar's Time toggle set to Manual.
+                // edited (state != New), which must not have the clock typed over it, and the Date/Time
+                // lock set to Manual.
                 //
                 // The FREQUENCY toggle (CAT/Manual) deliberately has no say here any more: where the
                 // frequency comes from and whether the clock runs are unrelated questions, and answering
@@ -1483,8 +1497,54 @@ namespace HolyLogger
         // Dictionary and CountryLookup is not written for two threads. So it is DEFERRED instead -
         // skipped while the program is coming up, and worked out a few seconds later when the operator
         // already has his log. Until then the box shows a dash rather than a wrong number.
+        private int _qsoRateMinute = -1;   // the clock minute QSO/Hour was last counted in
+        private int _qsoRateAsk;           // only the newest count may be shown
+
+        // Counts QSO/Hour again. Called every minute (UTCTimer_Elapsed) and, through UpdateNumOfQSOs,
+        // after every QSO saved, changed, deleted or undone and when another log is opened.
+        // Counted off the UI thread: a long import holds the database, and a once-a-minute count must
+        // not make the window wait for it.
+        private async void UpdateQsoRate()
+        {
+            DateTime now = DateTime.UtcNow;
+            _qsoRateMinute = now.Minute;
+            int ask = ++_qsoRateAsk;
+            try
+            {
+                long logId = dal.ActiveLogId;
+                int count = await Task.Run(() => dal.GetQsoCountBetween(logId, now.AddMinutes(-60), now));
+                if (ask != _qsoRateAsk) return;
+                QsoRate = count.ToString();
+
+                // The graph, while it is open. 25 hours: its first point counts the hour before it.
+                if (qsoRateWindow == null) return;
+                var times = await Task.Run(() => dal.GetQsoTimesBetween(logId, now.AddHours(-25), now));
+                if (ask == _qsoRateAsk) qsoRateWindow?.ShowTimes(times, now);
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+        }
+
+        private QsoRateWindow qsoRateWindow = null;
+
+        // The Qso/Hour words on the status bar: the graph of the last 24 hours. One window; pressing
+        // again brings it forward.
+        private void QsoRateBtn_Click(object sender, RoutedEventArgs e)
+        {
+            if (qsoRateWindow != null)
+            {
+                if (qsoRateWindow.WindowState == WindowState.Minimized) qsoRateWindow.WindowState = WindowState.Normal;
+                qsoRateWindow.Activate();
+                return;
+            }
+            qsoRateWindow = new QsoRateWindow { Owner = this };
+            qsoRateWindow.Closed += (s, _) => qsoRateWindow = null;
+            qsoRateWindow.Show();
+            UpdateQsoRate();
+        }
+
         private void UpdateNumOfQSOs(bool withCountryCount = true)
         {
+            UpdateQsoRate();
             //parseAdif();
             NumOfQSOs = dal.GetQsoCountForLog(dal.ActiveLogId).ToString();
             NumOfGrids = dal.GetGridCountForLog(dal.ActiveLogId).ToString();
@@ -1797,6 +1857,8 @@ namespace HolyLogger
 
         private void StatusBar_MouseDoubleClick(object sender, MouseButtonEventArgs e)
         {
+            // Two quick presses on the Qso/Hour button are meant for the button: this one can stop CAT.
+            if (QsoRateBtn.IsMouseOver) return;
             if (Rig != null && Rig.Status != OmniRig.RigStatusX.ST_ONLINE)
             {
                 Properties.Settings.Default.EnableOmniRigCAT = false;
