@@ -247,8 +247,7 @@ namespace HolyLogger
 
         // Has he moved to a line of the list himself (arrow keys, the mouse)? Only then does Enter take
         // that line. The first line is lit on its own as the list fills, and Enter used to take it
-        // too: after a whole callsign was typed the first Enter only closed the list (or swapped the
-        // call for the first line) and a second Enter was needed to log (his report, 2026-12-07).
+        // too, swapping the callsign he typed for the first line (his report, 2026-12-07).
         private bool _suggestionPickedByUser;
 
         private bool SelectedSuggestionIsAlreadyTyped()

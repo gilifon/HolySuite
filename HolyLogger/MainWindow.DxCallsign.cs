@@ -61,17 +61,29 @@ namespace HolyLogger
             else if (e.Key == Key.Enter)
             {
                 // A line he moved to himself: Enter takes it into the box, and that is all - QRZ can
-                // then answer for the real callsign before a second Enter logs it. When the box
-                // already holds that very callsign there is nothing to take, so one Enter logs.
+                // then answer for the real callsign before a second Enter logs it.
                 if (CallsignSuggestionsPopup.IsOpen && _suggestionPickedByUser && !SelectedSuggestionIsAlreadyTyped())
                 {
                     ApplySelectedCallsignSuggestion();
                     e.Handled = true;
                     return;
                 }
-                // Otherwise the list just closes and Enter goes on to do its normal work below - the
-                // callsign he typed stays as he typed it.
-                if (CallsignSuggestionsPopup.IsOpen) CallsignSuggestionsPopup.IsOpen = false;
+                // Otherwise the callsign stays as he typed it and the list closes. While the list still
+                // offers something else, that is ALL this Enter does, and the next one logs (his wish,
+                // 2026-12-19; on 2026-12-07 he had asked for one Enter here). When its only line is the
+                // very callsign in the box, Enter goes on to log.
+                // ESM is let through: its Enter sends the next message, and a contester cannot spare
+                // an extra press for that.
+                if (CallsignSuggestionsPopup.IsOpen)
+                {
+                    bool nothingElseOffered = LB_DXCallsignSuggestions.Items.Count == 1 && SelectedSuggestionIsAlreadyTyped();
+                    CallsignSuggestionsPopup.IsOpen = false;
+                    if (!nothingElseOffered && EsmNextMessage() == 0)
+                    {
+                        e.Handled = true;
+                        return;
+                    }
+                }
 
                 // ESM IS ASKED HERE TOO, not only in Window_KeyDown. This box handles Enter itself
                 // and marks the key handled, so the window's handler never sees it - and this box is
