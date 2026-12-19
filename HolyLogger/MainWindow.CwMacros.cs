@@ -179,6 +179,9 @@ namespace HolyLogger
         // must be the last word on where the cursor is.
         internal void PutCursorInDxCallsign()
         {
+            // Not for a message repeating by itself: nobody pressed anything, and the cursor would jump out
+            // of the box he is typing in every few seconds - see MainWindow.MsgRepeat.
+            if (MsgSentAgainByItself) return;
             try
             {
                 Dispatcher.BeginInvoke(new Action(() =>

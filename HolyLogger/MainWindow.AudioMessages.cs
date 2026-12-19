@@ -479,6 +479,7 @@ namespace HolyLogger
         /// <summary>Stops a PC message going out, if one is. True when something was stopped.</summary>
         bool StopPcMessage()
         {
+            StopMsgRepeat("stopped");
             var p = _pcMsgPlayer;
             bool was = p != null || _pcMsgKeyed;
             if (was) Log.Warn(VoiceMsgTag + (_pcMsgNumber == QsoPlayNumber ? "PLAY" : "Msg " + _pcMsgNumber) + " stopped by hand");

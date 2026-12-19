@@ -42,6 +42,8 @@ namespace HolyLogger
     {
         private void MessageButton_Click(object sender, RoutedEventArgs e)
         {
+            if (TakeClickAfterHold()) return;   // a long press, already repeating - see MainWindow.MsgRepeat
+
             if (sender is Button button && int.TryParse(button.Tag?.ToString(), out int messageNumber))
             {
                 TriggerVoiceMessage(messageNumber);
@@ -57,7 +59,8 @@ namespace HolyLogger
             // BUT IT IS NOT SWALLOWED IN SILENCE ANY MORE. Taking the press here stops Click, and
             // stopping Click stopped TriggerVoiceMessage, which is where the reason is said - so the
             // whole point of pressing the button went nowhere. The answer is given here instead.
-            if (_messageSendAvailable) return;
+            _msgHoldTookClick = false;
+            if (_messageSendAvailable) { StartMsgHold(sender as Button); return; }
             if (!IsCwModeActive() && IsRttyModeActive()) return;   // RTTY says its own reasons when pressed
 
             e.Handled = true;

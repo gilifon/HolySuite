@@ -372,6 +372,9 @@
     <Compile Include="AudioMessages.cs" />
     <Compile Include="AudioMessageManagerWindow.cs" />
     <Compile Include="WindowsMicLevel.cs" />
+    <Compile Include="MainWindow.MsgRepeat.cs">
+      <DependentUpon>MainWindow.xaml</DependentUpon>
+    </Compile>
     <Compile Include="MainWindow.AudioMessages.cs">
       <DependentUpon>MainWindow.xaml</DependentUpon>
     </Compile>

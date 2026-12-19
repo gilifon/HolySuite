@@ -47,6 +47,8 @@ namespace HolyLogger
                 return;
             }
 
+            if (MsgRepeatTakesPress(messageNumber)) return;
+
             Log.Warn(VoiceMsgTag + "Msg " + messageNumber + " pressed | " + VoiceMsgState());
 
             // RTTY sends its own text by its own road (FSK or AFSK) - see MainWindow.Rtty.
@@ -219,6 +221,9 @@ namespace HolyLogger
 
         private bool StopActiveMessageTransmission()
         {
+            // A repeating message: in the silence between two sends there is nothing else to stop.
+            bool wasRepeating = StopMsgRepeat("Esc");
+
             // Esc stops RTTY going out too, whichever way it was started.
             if (rttyKeyer != null && rttyKeyer.Busy)
             {
@@ -242,7 +247,7 @@ namespace HolyLogger
             bool keyerSending = cwKeyboard != null && cwKeyboard.IsSending;
             bool liteSending = cwLiteKeyer != null && cwLiteKeyer.IsSending;   // the small keyer on the bar
             if (!current.HasValue && !portBusy && !keyerSending && !liteSending)
-                return false;
+                return wasRepeating;
 
             if (keyerSending) cwKeyboard.StopSendingNow();   // its typing row emptied and its own stop sent
             if (liteSending) cwLiteKeyer.StopSendingNow();   // its box emptied at once, not when the radio is back
@@ -521,6 +526,7 @@ namespace HolyLogger
 
         private void ClearVoiceMessageState()
         {
+            StopMsgRepeat("stopped");
             // The radio gone or the row no longer usable: a recording from this PC stops too, and the
             // transmitter is let go.
             if (_pcMsgNumber != 0 && _pcMsgKeyedVia == AudioMessages.PttCat) StopPcMessage();
@@ -593,14 +599,14 @@ namespace HolyLogger
             else if (isCw)
             {
                 PlayCommandsBorder.ToolTip = isAvailable
-                    ? "Send CW text to radio (F5-F8) — right-click to edit"
+                    ? "Send CW text to radio (F5-F8) — hold the button to repeat, right-click to edit"
                     : "Radio off — sending is disabled. Right-click a button to edit its CW text.";
             }
             else
             {
                 PlayCommandsBorder.ToolTip = !isVoiceAvailable ? errorMessage
-                    : AudioMessages.UsePc ? "Play my recordings from this PC (F5-F8) - right-click for Audio Messages"
-                    : "Play radio voice messages (F5-F8) - right-click for Audio Messages";
+                    : AudioMessages.UsePc ? "Play my recordings from this PC (F5-F8) - hold the button to repeat, right-click for Audio Messages"
+                    : "Play radio voice messages (F5-F8) - hold the button to repeat, right-click for Audio Messages";
             }
 
             if (!isAvailable)
@@ -725,7 +731,8 @@ namespace HolyLogger
                 return;
             }
 
-            bool isActive = activeVoiceMessageNumber == messageNumber;
+            // A repeating one stays orange through its silences: it is about to go out again.
+            bool isActive = activeVoiceMessageNumber == messageNumber || _repeatMsg == messageNumber;
 
             // Going out beats about to go out: while a message is being keyed, that is the thing worth
             // showing, and the green one is a second away anyway.

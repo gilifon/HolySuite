@@ -1371,14 +1371,24 @@ namespace HolyLogger
             var keyerTitle = SectionTitle("The CW keyer's twelve buttons",
                 // Two lines, not three (2026-12-01): the folder tabs above took the room.
                 "F1 to F12 and the ; and ' keys, while the keyer is open.\nGeneral operation: the bar on Gen. "
-                + "Contest: Run and S&P, sharing one set of names. An empty name shows the macro.",
+                + "Contest: Run and S&P, sharing one set of names.",
                 new Thickness(0, 0, 0, 10),
                 // ; and ', F1, F12 and Gen bold too (his requests, 2026-12-01) - each the only one in this note.
                 // F12 BEFORE F1: at the same place the first in the list wins, so "F12" is not cut to "F1".
                 // "Gen." with its dot, so the "Gen" at the start of "General operation" stays plain.
                 "Run", "S&P", ";", "'", "Gen.", "F12", "F1");
             keys.SizeChanged += (s, e) => keyerTitle.Margin = new Thickness(keys.ActualWidth + 6, 0, 0, 10);
-            holder.Children.Add(keyerTitle);
+            // THE REPEAT'S SECONDS ON THE UPPER LINE, at the right edge (his request, 2026-12-20): laid over the
+            // heading, whose first line ends well before it. Up 3, so its words - centred on the taller
+            // box - stand level with the line's own.
+            var repeat = (FrameworkElement)BuildRepeatRow();
+            repeat.HorizontalAlignment = HorizontalAlignment.Right;
+            repeat.VerticalAlignment = VerticalAlignment.Top;
+            repeat.Margin = new Thickness(0, -3, 0, 0);
+            var heading = new Grid();
+            heading.Children.Add(keyerTitle);
+            heading.Children.Add(repeat);
+            holder.Children.Add(heading);
             holder.Children.Add(row3);
 
             return holder;
@@ -1848,6 +1858,39 @@ namespace HolyLogger
             return block;
         }
 
+        // THE REPEAT'S WAIT (his request, 2026-12-19). On the keyer heading's upper line. One number for voice
+        // and CW, whatever macro set is active - see MainWindow.MsgRepeat.
+        private TextBox _repeatSeconds;
+
+        private UIElement BuildRepeatRow()
+        {
+            _repeatSeconds = new TextBox
+            {
+                Text = MainWindow.MsgRepeatSeconds.ToString(CultureInfo.InvariantCulture),
+                FontSize = 16,
+                Width = 36,
+                MaxLength = 2,
+                Padding = new Thickness(4, 2, 4, 2),
+                VerticalContentAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(8, 0, 8, 0)
+            };
+            var row = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                Background = Brushes.Transparent,
+                ToolTip = "Hold one of the 4 Macro buttons on the main window and it sends again and again,\n"
+                        + "waiting this long between. Voice and CW.\n"
+                        + "PTT, Esc or another press of the button stops it."
+            };
+            // "Hold" and "Macro" bold (his request, 2026-12-20).
+            var words = Words(string.Empty);
+            AddNoteWithBoldWords(words, "Hold 1 second a Macro to repeat every", new[] { "Hold", "Macro" });
+            row.Children.Add(words);
+            row.Children.Add(_repeatSeconds);
+            row.Children.Add(Words("seconds"));
+            return row;
+        }
+
         private static TextBlock Words(string text)
         {
             var block = new TextBlock
@@ -2225,6 +2268,16 @@ namespace HolyLogger
         {
             if (!FolderNamesOk()) return false;
 
+            if (!int.TryParse((_repeatSeconds.Text ?? string.Empty).Trim(), out int repeatSeconds)
+                || repeatSeconds < 1 || repeatSeconds > 60)
+            {
+                HolyMessageBox.ShowWarning("Type the seconds between repeats: a whole number from 1 to 60.",
+                                           "CW Macros", this);
+                _repeatSeconds.Focus();
+                _repeatSeconds.SelectAll();
+                return false;
+            }
+
             StashShown();
             if (MacroSignCheck.TellMisplaced(MacroSignCheck.Misplaced(_book), this)) return false;
             CarryRenamesIntoMacros();
@@ -2233,6 +2286,7 @@ namespace HolyLogger
             MacroFolders.Apply(active.Values);
             _book.Active = active.Name;
             Properties.Settings.Default.CwShortNumbers = _shortNumbers.IsChecked == true;
+            Properties.Settings.Default.MsgRepeatSeconds = repeatSeconds;
             MacroFolders.Save(_book);       // the folders, and the active one's macros, to disk
 
             // The main window's four faces redrawn from the folder that is now active.

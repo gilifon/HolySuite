@@ -190,6 +190,7 @@ namespace HolyLogger
 
         private void StopCwOnRadio()
         {
+            StopMsgRepeat("CW stopped");
             if (CwByPort) { StopCwByPort(); return; }
 
             CwDecodeWindow.CatCwStopped();

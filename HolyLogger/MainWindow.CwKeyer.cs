@@ -108,6 +108,7 @@ namespace HolyLogger
                 },
                 () =>
                 {
+                    StopMsgRepeat("CW stopped");
                     if (CwByPort) { StopCwByPort(); return; }
 
                     CwDecodeWindow.CatCwStopped();

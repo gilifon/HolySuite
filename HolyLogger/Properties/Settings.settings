@@ -884,6 +884,9 @@
     <Setting Name="CwKeyLine" Type="System.String" Scope="User">
       <Value Profile="(Default)">DTR</Value>
     </Setting>
+    <Setting Name="MsgRepeatSeconds" Type="System.Int32" Scope="User">
+      <Value Profile="(Default)">3</Value>
+    </Setting>
     <Setting Name="OpenCwKeyerOnCw" Type="System.Boolean" Scope="User">
       <Value Profile="(Default)">True</Value>
     </Setting>
