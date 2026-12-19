@@ -136,24 +136,23 @@ namespace HolyLogger
             // Literal characters must match the same position. Anything after the pattern is allowed.
             // With no '?' the pattern behaves as a plain prefix search.
             //
-            // EXCEPT ONE '?' AT THE START: that one stands for any number of characters, so ?SL finds 4Z5SL
-            // (his wish, 2026-12-19). Two or more at the start still count one each: ???SL.
+            // EXCEPT A '?' STANDING ALONE: that one is any number of characters, so ?SL finds 4Z5SL and
+            // 4?DX finds 4Z4DX (his wish, 2026-12-19). Two or more together count one each: 4??DX.
             int firstWildcard = pattern.IndexOf('?');
             bool hasWildcard = firstWildcard >= 0;
 
             // Use the literal prefix (characters before the first '?') to jump into the sorted index quickly.
             string literalPrefix = hasWildcard ? pattern.Substring(0, firstWildcard) : pattern;
 
-            bool anyStart = pattern[0] == '?' && pattern[1] != '?';
-            if (anyStart)
+            bool anyNumber = CallsignIndex.HasAnyNumberMark(pattern);
+            if (anyNumber)
             {
-                string part = pattern.Substring(1);
-                foreach (string call in callsignIndex.WithPartInside(part, maxCallsignSuggestions))
-                    matches.Add(BuildAnyStartSuggestionItem(call, part));
+                foreach (string call in callsignIndex.Matching(pattern, maxCallsignSuggestions))
+                    matches.Add(BuildAnyNumberSuggestionItem(call, pattern));
             }
 
-            int start = anyStart ? callsignIndex.Count : 0;   // the list is full already: no second search
-            if (literalPrefix.Length > 0)
+            int start = anyNumber ? callsignIndex.Count : 0;   // the list is full already: no second search
+            if (!anyNumber && literalPrefix.Length > 0)
             {
                 int index = callsignIndex.BinarySearch(literalPrefix);
                 if (index < 0) index = ~index;
@@ -338,27 +337,27 @@ namespace HolyLogger
             public bool IsBold { get; set; }
         }
 
-        // "?SL": what the '?' stood for is red, the part he typed is green, the rest is plain - the same
+        // "4?DX": what the '?' stood for is red, what he typed is green, the rest is plain - the same
         // colours as below.
-        private CallsignSuggestionItem BuildAnyStartSuggestionItem(string callsign, string part)
+        private CallsignSuggestionItem BuildAnyNumberSuggestionItem(string callsign, string pattern)
         {
-            int at = Math.Max(0, CallsignIndex.PartPosition(callsign, part));
             var item = new CallsignSuggestionItem
             {
-                Before = callsign.Substring(0, at),
-                Match = callsign.Substring(at, part.Length),
-                After = callsign.Substring(at + part.Length),
+                Before = string.Empty, Match = callsign, After = string.Empty,
                 Segments = new List<CallsignSegment>()
             };
 
-            item.Segments.Add(new CallsignSegment { Text = item.Before, Color = "Red", IsBold = true });
-            for (int i = 0; i < part.Length; i++)
+            char[] marks = CallsignIndex.Marks(callsign, pattern);
+            for (int i = 0; i < callsign.Length; i++)
+            {
+                char mark = marks == null ? ' ' : marks[i];
                 item.Segments.Add(new CallsignSegment
                 {
-                    Text = item.Match[i].ToString(), Color = part[i] == '?' ? "Red" : "Green", IsBold = true
+                    Text = callsign[i].ToString(),
+                    Color = mark == '?' ? "Red" : mark == 'T' ? "Green" : "Normal",
+                    IsBold = mark != ' '
                 });
-            if (item.After.Length > 0)
-                item.Segments.Add(new CallsignSegment { Text = item.After, Color = "Normal", IsBold = false });
+            }
             return item;
         }
 

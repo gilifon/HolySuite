@@ -233,28 +233,53 @@ namespace HolyLogger
             return found;
         }
 
-        // "?SL": ANY NUMBER OF LETTERS, THEN THIS (his wish, 2026-12-19). Every callsign with 'part' in it
-        // after at least one other character; a '?' inside 'part' is still exactly one character. Those
-        // that END with it come first, then those that go on after it, then the ones with a stroke; inside
-        // each group the shortest first, so ?SL gives 4Z5SL before the thousands of longer ones.
+        // ONE '?' IS ANY NUMBER OF CHARACTERS, at least one, wherever it stands (his wish, 2026-12-19):
+        // ?SL finds 4Z5SL and 4?DX finds 4Z4DX. Two or more together are one character each: 4??DX. A '?'
+        // at the very end needs no search of its own - anything may follow a pattern anyway.
+        public static bool HasAnyNumberMark(string pattern)
+        {
+            for (int i = 0; i < pattern.Length; i++)
+                if (IsAnyNumber(pattern, i)) return true;
+            return false;
+        }
+
+        private static bool IsAnyNumber(string p, int i)
+        {
+            return p[i] == '?' && i + 1 < p.Length && p[i + 1] != '?' && (i == 0 || p[i - 1] != '?');
+        }
+
+        // Every callsign that fits such a pattern. Those that END with it come first, then those that go
+        // on after it, then the ones with a stroke; inside each group the shortest first, so ?SL gives
+        // 4Z5SL before the thousands of longer ones.
         //
-        // Compared as bytes over the whole block: turning 1.5 million callsigns into strings at every key
-        // he types would freeze the box.
-        public List<string> WithPartInside(string part, int limit)
+        // Compared as bytes over the block: turning 1.5 million callsigns into strings at every key he
+        // types would freeze the box. What stands before the first '?' narrows it to its own part.
+        public List<string> Matching(string pattern, int limit)
         {
             var found = new List<string>();
-            if (string.IsNullOrEmpty(part) || limit <= 0) return found;
+            if (string.IsNullOrEmpty(pattern) || limit <= 0) return found;
 
-            byte[] p = Encoding.ASCII.GetBytes(part);
+            int firstMark = pattern.IndexOf('?');
+            string head = firstMark < 0 ? pattern : pattern.Substring(0, firstMark);
+            byte[] headBytes = Encoding.ASCII.GetBytes(head);
+
+            // What stands after the last '?' must be in the callsign somewhere. Looked for first, because it
+            // is quick and throws nearly all of them out.
+            byte[] tail = Encoding.ASCII.GetBytes(pattern.Substring(pattern.LastIndexOf('?') + 1));
+
             const int longest = 16;
             var groups = new List<int>[4 * longest];
 
-            for (int i = 0; i < _count; i++)
-                PutInGroup(groups, longest, limit, i, _text, _start[i], _length[i], p);
+            for (int i = head.Length == 0 ? 0 : FirstNotBefore(headBytes); i < _count; i++)
+            {
+                if (!StartsWith(_text, _start[i], _length[i], headBytes)) break;
+                if (Holds(_text, _start[i], _length[i], tail))
+                    PutInGroup(groups, longest, limit, i, _text, _start[i], _length[i], pattern);
+            }
             for (int k = 0; k < _added.Count; k++)
             {
                 byte[] call = Encoding.ASCII.GetBytes(_added[k]);
-                PutInGroup(groups, longest, limit, _count + k, call, 0, call.Length, p);
+                PutInGroup(groups, longest, limit, _count + k, call, 0, call.Length, pattern);
             }
 
             for (int g = 0; g < groups.Length && found.Count < limit; g++)
@@ -264,13 +289,35 @@ namespace HolyLogger
             return found;
         }
 
-        private static void PutInGroup(List<int>[] groups, int longest, int limit, int index,
-                                       byte[] text, int at, int len, byte[] part)
+        private static bool Holds(byte[] text, int at, int len, byte[] part)
         {
-            int where = PartPosition(text, at, len, part);
-            if (where < 0) return;
+            for (int k = len - part.Length; k >= 0; k--)
+            {
+                int i = 0;
+                while (i < part.Length && part[i] == text[at + k + i]) i++;
+                if (i == part.Length) return true;
+            }
+            return false;
+        }
 
-            int group = where + part.Length == len ? 0 : 1;
+        // The first callsign of the block that does not sort before this text.
+        private int FirstNotBefore(byte[] text)
+        {
+            int lo = 0, hi = _count;
+            while (lo < hi)
+            {
+                int mid = lo + ((hi - lo) >> 1);
+                if (Compare(_text, _start[mid], _length[mid], text, 0, text.Length) < 0) lo = mid + 1; else hi = mid;
+            }
+            return lo;
+        }
+
+        private static void PutInGroup(List<int>[] groups, int longest, int limit, int index,
+                                       byte[] text, int at, int len, string pattern)
+        {
+            if (!Fits(text, at, len, 0, pattern, 0, false, null)) return;
+
+            int group = Fits(text, at, len, 0, pattern, 0, true, null) ? 0 : 1;
             for (int i = 0; i < len; i++)
                 if (text[at + i] == (byte)'/') { group += 2; break; }
 
@@ -279,23 +326,42 @@ namespace HolyLogger
             if (groups[g].Count < limit) groups[g].Add(index);
         }
 
-        // Where 'part' stands in this callsign, never at the very start; -1 = it is not there. The last
-        // place is taken, so a callsign that ends with it is known as one.
-        public static int PartPosition(string call, string part)
+        // For the colours of the list, one mark per character of the callsign: 'T' = he typed it,
+        // '?' = a '?' stood for it, ' ' = it comes after the pattern. Null = the callsign does not fit.
+        public static char[] Marks(string call, string pattern)
         {
             byte[] c = Encoding.ASCII.GetBytes(call);
-            return PartPosition(c, 0, c.Length, Encoding.ASCII.GetBytes(part));
+            var marks = new char[c.Length];
+            return Fits(c, 0, c.Length, 0, pattern, 0, true, marks)
+                || Fits(c, 0, c.Length, 0, pattern, 0, false, marks) ? marks : null;
         }
 
-        private static int PartPosition(byte[] text, int at, int len, byte[] part)
+        // Does the callsign, from character 't' on, fit the pattern from 'p' on? toEnd = with nothing left
+        // over after it.
+        private static bool Fits(byte[] text, int at, int len, int t, string pattern, int p, bool toEnd, char[] marks)
         {
-            for (int k = len - part.Length; k >= 1; k--)
+            for (; p < pattern.Length; p++, t++)
             {
-                int i = 0;
-                while (i < part.Length && (part[i] == (byte)'?' || part[i] == text[at + k + i])) i++;
-                if (i == part.Length) return k;
+                if (IsAnyNumber(pattern, p))
+                {
+                    for (int next = len - (pattern.Length - p - 1); next > t; next--)
+                    {
+                        if (text[at + next] != pattern[p + 1]) continue;
+                        if (!Fits(text, at, len, next, pattern, p + 1, toEnd, marks)) continue;
+                        for (int i = t; marks != null && i < next; i++) marks[i] = '?';
+                        return true;
+                    }
+                    return false;
+                }
+
+                if (t >= len) return false;
+                if (pattern[p] != '?' && pattern[p] != text[at + t]) return false;
+                if (marks != null) marks[t] = pattern[p] == '?' ? '?' : 'T';
             }
-            return -1;
+
+            if (toEnd && t != len) return false;
+            for (int i = t; marks != null && i < len; i++) marks[i] = ' ';
+            return true;
         }
 
         private static bool StartsWith(byte[] hay, int at, int len, byte[] prefix)
