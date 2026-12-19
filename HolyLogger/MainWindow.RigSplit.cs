@@ -46,6 +46,87 @@ namespace HolyLogger
         // radio's other VFO, written through FreqA / FreqB. SetSplitMode is not used: what it does to the
         // VFOs differs from radio to radio.
 
+        // ---- split in the log ----------------------------------------------------------------------
+        //
+        // EVERY STEP OF SPLIT IS WRITTEN TO THE LOG (his request, 2026-12-19). A friend's FT-891 went
+        // to split when SPLIT was pressed, but the panel never showed it - and his log had not one
+        // word about split to say why. Now a press, what was sent, what the radio answered at each
+        // check, and what the panel made of it are all there, together with the one fact that
+        // differs from PC to PC: what the radio's OmniRig file can SET and what it can REPORT. A file
+        // that sets split but does not report it leaves the radio in split and the panel dark.
+        private const string SplitTag = "SPLIT  ";
+
+        private static string SplitParamName(int raw)
+        {
+            switch (raw)
+            {
+                case PM_SPLITON: return "ON";
+                case PM_SPLITOFF: return "OFF";
+                case PM_UNKNOWN: return "NOT REPORTED";
+                case PM_VFOAA: return "AA";
+                case PM_VFOAB: return "AB";
+                case PM_VFOBA: return "BA";
+                case PM_VFOBB: return "BB";
+                case PM_VFOA: return "A";
+                case PM_VFOB: return "B";
+                default: return "0x" + raw.ToString("X8", CultureInfo.InvariantCulture);
+            }
+        }
+
+        // What the radio (through OmniRig) says right now. Never throws: this is only for the log.
+        private string SplitRadioNow()
+        {
+            try
+            {
+                if (Rig == null) return "no radio";
+                return "radio says split=" + SplitParamName((int)Rig.Split) + " vfo=" + SplitParamName((int)Rig.Vfo)
+                     + " | listen=" + Rig.GetRxFrequency() + " transmit=" + Rig.GetTxFrequency()
+                     + " | A=" + Rig.FreqA + " B=" + Rig.FreqB;
+            }
+            catch (Exception ex) { return "radio state not readable (" + ex.Message + ")"; }
+        }
+
+        // What this radio's OmniRig file can set and can report. Never throws.
+        private string SplitRadioFile()
+        {
+            try
+            {
+                if (Rig == null) return "no radio";
+                int w = (int)Rig.WriteableParams, r = (int)Rig.ReadableParams;
+                Func<int, int, string> yn = (bits, bit) => (bits & bit) != 0 ? "yes" : "NO";
+                return "radio=" + Rig.RigType
+                     + " | its OmniRig file can SET: split on=" + yn(w, PM_SPLITON) + " split off=" + yn(w, PM_SPLITOFF)
+                     + " A=" + yn(w, PM_FREQA) + " B=" + yn(w, PM_FREQB) + " A=B=" + yn(w, PM_VFOEQUAL)
+                     + " | can REPORT: split on=" + yn(r, PM_SPLITON) + " split off=" + yn(r, PM_SPLITOFF)
+                     + " A=" + yn(r, PM_FREQA) + " B=" + yn(r, PM_FREQB)
+                     + " vfo AA=" + yn(r, PM_VFOAA) + " AB=" + yn(r, PM_VFOAB);
+            }
+            catch (Exception ex) { return "radio file not readable (" + ex.Message + ")"; }
+        }
+
+        // One line whenever what the panel shows about split changes (called from UpdateRadioPanel,
+        // which runs at every report from the radio - so only a CHANGE is written). The first line of
+        // a run also carries what the radio's file can do.
+        private string _splitSeenLogged;
+
+        private void LogSplitSeen(bool online, bool canSplit, bool? splitOn, double txKhz)
+        {
+            try
+            {
+                if (!online) return;
+                string seen = !canSplit ? "the SPLIT button is disabled: the radio file cannot set split"
+                            : splitOn == true ? (txKhz > 0 ? "ON, TX row open" : "ON, but TX row CLOSED (no transmit frequency)")
+                            : splitOn == false ? "OFF"
+                            : "NOT REPORTED by the radio: lamp dark, TX row closed, offset box off";
+                if (seen == _splitSeenLogged) return;
+                bool first = _splitSeenLogged == null;
+                _splitSeenLogged = seen;
+                Log.Warn(SplitTag + "the panel shows: " + seen + " | " + SplitRadioNow()
+                         + (first || !canSplit || splitOn == null ? " | " + SplitRadioFile() : ""));
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+        }
+
         internal bool RigCanSplit()
         {
             try
@@ -149,7 +230,10 @@ namespace HolyLogger
                 long tx = Rig.GetTxFrequency();
                 if (rx <= 0 || tx <= 0) return;
                 int listenHz = (int)Math.Round(tx + upKhz * 1000.0);
-                if (OtherVfoIsA(rx)) Rig.FreqB = listenHz; else Rig.FreqA = listenHz;
+                bool toB = OtherVfoIsA(rx);
+                Log.Warn(SplitTag + "I am DX: listening went outside From..To, put back to +" + upKhz.ToString("0.###", CultureInfo.InvariantCulture)
+                         + " kHz: wrote " + (toB ? "B=" : "A=") + listenHz + " | before: " + SplitRadioNow());
+                if (toB) Rig.FreqB = listenHz; else Rig.FreqA = listenHz;
             }
             catch (Exception swallowed)
             {
@@ -163,16 +247,28 @@ namespace HolyLogger
         {
             try
             {
-                if (!RigCanSplit() || Rig.Status != OmniRig.RigStatusX.ST_ONLINE) return;
+                if (!RigCanSplit() || Rig.Status != OmniRig.RigStatusX.ST_ONLINE)
+                {
+                    Log.Warn(SplitTag + "SPLIT pressed, NOTHING SENT: the radio is not online or its file cannot set split | " + SplitRadioFile());
+                    return;
+                }
+
+                Log.Warn(SplitTag + "SPLIT pressed | side=" + (Properties.Settings.Default.SplitIAmDx ? "I am DX" : "Chase DX")
+                         + " | From " + fromKhz + " To " + toKhz + " kHz | " + SplitRadioNow() + " | " + SplitRadioFile());
 
                 if (Rig.Split == (OmniRig.RigParamX)PM_SPLITON)
                 {
                     Rig.Split = (OmniRig.RigParamX)PM_SPLITOFF;
+                    Log.Warn(SplitTag + "split OFF sent (the radio said split was on)");
                 }
                 else
                 {
                     long rx = Rig.GetRxFrequency();
-                    if (rx <= 0) return;
+                    if (rx <= 0)
+                    {
+                        Log.Warn(SplitTag + "split ON NOT SENT: the radio gives no listening frequency");
+                        return;
+                    }
                     bool otherIsA = OtherVfoIsA(rx);
                     // Always starts at the From value: a leftover frequency on the other VFO (say +5
                     // from an earlier SSB split) is no guide for this one.
@@ -182,7 +278,8 @@ namespace HolyLogger
                     // commands only touch the VFO that is selected - writing its frequency leaves its old
                     // mode as it was. "A=B" (pmVfoEqual) copies the main VFO to the other one, mode
                     // included, so it goes first; the frequency is written after it.
-                    if ((_writeableParamsCache & PM_VFOEQUAL) != 0)
+                    bool equalSent = (_writeableParamsCache & PM_VFOEQUAL) != 0;
+                    if (equalSent)
                         Rig.Vfo = (OmniRig.RigParamX)PM_VFOEQUAL;
 
                     int hz = (int)Math.Round(rx + offKhz * 1000.0);
@@ -201,6 +298,11 @@ namespace HolyLogger
                     // listens on moves up by the offset. After A=B both VFOs hold it, so it is the
                     // listening VFO that is written, and the transmit VFO is checked to still hold it.
                     _splitDxTxHz = Properties.Settings.Default.SplitIAmDx ? rx : 0;
+                    Log.Warn(SplitTag + "split ON sent | A=B " + (equalSent ? "sent first" : "NOT in the radio file, not sent")
+                             + " | wanted: " + (_splitDxTxHz > 0
+                                 ? "transmit stays on " + rx + ", listen " + offKhz.ToString("0.###", CultureInfo.InvariantCulture) + " kHz above it"
+                                 : "listen stays on " + rx + ", transmit " + offKhz.ToString("0.###", CultureInfo.InvariantCulture) + " kHz above it")
+                             + " | first check in 1.2 s");
                     EnforceSplitOffset(offKhz, 0);
                 }
             }
@@ -230,8 +332,18 @@ namespace HolyLogger
                 bool again = false;
                 try
                 {
-                    if (Rig == null || Rig.Status != OmniRig.RigStatusX.ST_ONLINE) return;
-                    if (Rig.Split != (OmniRig.RigParamX)PM_SPLITON) return;   // he switched it off meanwhile
+                    string check = SplitTag + "check " + (attempt + 1) + " (wanted +" + wantedKhz.ToString("0.###", CultureInfo.InvariantCulture) + " kHz): ";
+                    if (Rig == null || Rig.Status != OmniRig.RigStatusX.ST_ONLINE)
+                    {
+                        Log.Warn(check + "STOPPED, the radio is not online");
+                        return;
+                    }
+                    if (Rig.Split != (OmniRig.RigParamX)PM_SPLITON)   // he switched it off meanwhile - or the radio's file does not report split
+                    {
+                        Log.Warn(check + "STOPPED, the radio does NOT report split on, so no frequency was written | "
+                                 + SplitRadioNow() + " | " + SplitRadioFile());
+                        return;
+                    }
                     long rx = Rig.GetRxFrequency();
                     long tx = Rig.GetTxFrequency();
                     if (_splitDxTxHz > 0)
@@ -239,10 +351,14 @@ namespace HolyLogger
                         // I am DX: transmit stays on _splitDxTxHz, listening goes the offset above it.
                         bool txRight = Math.Abs(tx - _splitDxTxHz) < 50;
                         bool rxRight = Math.Abs(rx - (_splitDxTxHz + wantedKhz * 1000.0)) < 50;
-                        if (attempt > 0 && txRight && rxRight) return;
-                        if (attempt >= 4) return;
+                        if (attempt > 0 && txRight && rxRight) { Log.Warn(check + "as wanted, done | " + SplitRadioNow()); return; }
+                        if (attempt >= 4) { Log.Warn(check + "GAVE UP, the radio is still not where it was told | " + SplitRadioNow()); return; }
                         bool otherIsA = OtherVfoIsA(rx);
                         int listenHz = (int)Math.Round(_splitDxTxHz + wantedKhz * 1000.0);
+                        Log.Warn(check + "before: " + SplitRadioNow() + " | writing"
+                                 + (!txRight ? " transmit " + (otherIsA ? "A=" : "B=") + _splitDxTxHz : "")
+                                 + (!rxRight ? " listen " + (otherIsA ? "B=" : "A=") + listenHz : "")
+                                 + (txRight && rxRight ? " nothing (already right), looking once more" : ""));
                         if (!txRight) { if (otherIsA) Rig.FreqA = (int)_splitDxTxHz; else Rig.FreqB = (int)_splitDxTxHz; }
                         if (!rxRight) { if (otherIsA) Rig.FreqB = listenHz; else Rig.FreqA = listenHz; }
                         again = true;
@@ -250,10 +366,12 @@ namespace HolyLogger
                         return;
                     }
                     double now = ((double)tx - rx) / 1000.0;
-                    if (attempt > 0 && Math.Abs(now - wantedKhz) < 0.05) return;
-                    if (attempt >= 4) return;
+                    if (attempt > 0 && Math.Abs(now - wantedKhz) < 0.05) { Log.Warn(check + "as wanted, done | " + SplitRadioNow()); return; }
+                    if (attempt >= 4) { Log.Warn(check + "GAVE UP, the radio is still not where it was told | " + SplitRadioNow()); return; }
                     int hz = (int)Math.Round(rx + wantedKhz * 1000.0);
-                    if (OtherVfoIsA(rx)) Rig.FreqA = hz; else Rig.FreqB = hz;
+                    bool txIsA = OtherVfoIsA(rx);
+                    Log.Warn(check + "before: " + SplitRadioNow() + " | writing transmit " + (txIsA ? "A=" : "B=") + hz);
+                    if (txIsA) Rig.FreqA = hz; else Rig.FreqB = hz;
                     again = true;
                     EnforceSplitOffset(wantedKhz, attempt + 1);
                 }
@@ -276,7 +394,11 @@ namespace HolyLogger
             try
             {
                 if (!RigCanSplit() || Rig.Status != OmniRig.RigStatusX.ST_ONLINE) return;
-                if (Rig.Split == (OmniRig.RigParamX)PM_SPLITON) Rig.Split = (OmniRig.RigParamX)PM_SPLITOFF;
+                if (Rig.Split == (OmniRig.RigParamX)PM_SPLITON)
+                {
+                    Rig.Split = (OmniRig.RigParamX)PM_SPLITOFF;
+                    Log.Warn(SplitTag + "split OFF sent by the program (side changed, or the frequency left the station)");
+                }
             }
             catch (Exception swallowed)
             {
@@ -299,11 +421,17 @@ namespace HolyLogger
                     long tx = Rig.GetTxFrequency();
                     if (tx <= 0) return;
                     int listenHz = (int)Math.Round(tx + offsetKhz * 1000.0);
-                    if (OtherVfoIsA(rx)) Rig.FreqB = listenHz; else Rig.FreqA = listenHz;
+                    bool listenIsB = OtherVfoIsA(rx);
+                    Log.Warn(SplitTag + "offset +" + offsetKhz.ToString("0.###", CultureInfo.InvariantCulture) + " kHz asked (I am DX): writing listen "
+                             + (listenIsB ? "B=" : "A=") + listenHz + " | before: " + SplitRadioNow());
+                    if (listenIsB) Rig.FreqB = listenHz; else Rig.FreqA = listenHz;
                     return;
                 }
                 int hz = (int)Math.Round(rx + offsetKhz * 1000.0);
-                if (OtherVfoIsA(rx)) Rig.FreqA = hz; else Rig.FreqB = hz;
+                bool txIsA = OtherVfoIsA(rx);
+                Log.Warn(SplitTag + "offset +" + offsetKhz.ToString("0.###", CultureInfo.InvariantCulture) + " kHz asked (Chase DX): writing transmit "
+                         + (txIsA ? "A=" : "B=") + hz + " | before: " + SplitRadioNow());
+                if (txIsA) Rig.FreqA = hz; else Rig.FreqB = hz;
             }
             catch (Exception swallowed)
             {

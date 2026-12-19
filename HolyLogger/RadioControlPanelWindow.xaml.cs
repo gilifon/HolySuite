@@ -809,6 +809,7 @@ namespace HolyLogger
                 if (_main != null && _splitOn == true) _main.TurnSplitOffIfOn();
                 Properties.Settings.Default.SplitIAmDx = dx;
                 SettingsFlush.RequestSave();
+                Log.Warn("SPLIT  side changed to " + (dx ? "I am DX" : "Chase DX"));
             }
             ShowSplitSide();
             if (_main != null) _main.UpdateRadioPanel();

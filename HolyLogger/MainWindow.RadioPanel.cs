@@ -312,6 +312,11 @@ namespace HolyLogger
                                 }
                                 else if ((DateTime.UtcNow - _splitLeaveSince.Value).TotalMilliseconds >= 800)
                                 {
+                                    Log.Warn(SplitTag + "the frequency LEFT the station: it is "
+                                             + Math.Abs(vfoA - _splitAnchorKhz.Value).ToString("0.###", CultureInfo.InvariantCulture)
+                                             + " kHz from where split started (" + _splitAnchorKhz.Value.ToString("0.###", CultureInfo.InvariantCulture)
+                                             + "), more than the Leave distance of " + leave.ToString("0.###", CultureInfo.InvariantCulture)
+                                             + " kHz, so split goes off | " + SplitRadioNow());
                                     _splitAnchorKhz = null;
                                     _splitLeaveSince = null;
                                     TurnSplitOffIfOn();
@@ -355,6 +360,7 @@ namespace HolyLogger
             radioPanel.RttyOverSsb = online && rttyDecodeWindow != null && RttyByAfsk()
                                      && string.Equals(mode, "SSB", StringComparison.OrdinalIgnoreCase);
             radioPanel.SsbSide = online ? ssbSide : null;
+            LogSplitSeen(online, canSplit, splitOn, splitTxKhz);
             try { radioPanel.ShowRigState(online, khz, mode, transmitting); radioPanel.ShowSplit(online, canSplit, splitOn, splitOffsetKhz, splitTxKhz); }
             catch (Exception swallowed) { Log.Swallow(swallowed); }
         }
