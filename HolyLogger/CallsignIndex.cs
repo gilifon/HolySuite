@@ -233,6 +233,71 @@ namespace HolyLogger
             return found;
         }
 
+        // "?SL": ANY NUMBER OF LETTERS, THEN THIS (his wish, 2026-12-19). Every callsign with 'part' in it
+        // after at least one other character; a '?' inside 'part' is still exactly one character. Those
+        // that END with it come first, then those that go on after it, then the ones with a stroke; inside
+        // each group the shortest first, so ?SL gives 4Z5SL before the thousands of longer ones.
+        //
+        // Compared as bytes over the whole block: turning 1.5 million callsigns into strings at every key
+        // he types would freeze the box.
+        public List<string> WithPartInside(string part, int limit)
+        {
+            var found = new List<string>();
+            if (string.IsNullOrEmpty(part) || limit <= 0) return found;
+
+            byte[] p = Encoding.ASCII.GetBytes(part);
+            const int longest = 16;
+            var groups = new List<int>[4 * longest];
+
+            for (int i = 0; i < _count; i++)
+                PutInGroup(groups, longest, limit, i, _text, _start[i], _length[i], p);
+            for (int k = 0; k < _added.Count; k++)
+            {
+                byte[] call = Encoding.ASCII.GetBytes(_added[k]);
+                PutInGroup(groups, longest, limit, _count + k, call, 0, call.Length, p);
+            }
+
+            for (int g = 0; g < groups.Length && found.Count < limit; g++)
+                for (int k = 0; groups[g] != null && k < groups[g].Count && found.Count < limit; k++)
+                    found.Add(this[groups[g][k]]);
+
+            return found;
+        }
+
+        private static void PutInGroup(List<int>[] groups, int longest, int limit, int index,
+                                       byte[] text, int at, int len, byte[] part)
+        {
+            int where = PartPosition(text, at, len, part);
+            if (where < 0) return;
+
+            int group = where + part.Length == len ? 0 : 1;
+            for (int i = 0; i < len; i++)
+                if (text[at + i] == (byte)'/') { group += 2; break; }
+
+            int g = group * longest + Math.Min(len, longest - 1);
+            if (groups[g] == null) groups[g] = new List<int>();
+            if (groups[g].Count < limit) groups[g].Add(index);
+        }
+
+        // Where 'part' stands in this callsign, never at the very start; -1 = it is not there. The last
+        // place is taken, so a callsign that ends with it is known as one.
+        public static int PartPosition(string call, string part)
+        {
+            byte[] c = Encoding.ASCII.GetBytes(call);
+            return PartPosition(c, 0, c.Length, Encoding.ASCII.GetBytes(part));
+        }
+
+        private static int PartPosition(byte[] text, int at, int len, byte[] part)
+        {
+            for (int k = len - part.Length; k >= 1; k--)
+            {
+                int i = 0;
+                while (i < part.Length && (part[i] == (byte)'?' || part[i] == text[at + k + i])) i++;
+                if (i == part.Length) return k;
+            }
+            return -1;
+        }
+
         private static bool StartsWith(byte[] hay, int at, int len, byte[] prefix)
         {
             if (len < prefix.Length) return false;

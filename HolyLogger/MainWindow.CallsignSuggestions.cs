@@ -135,13 +135,24 @@ namespace HolyLogger
             // '?' is a single-character wildcard that must match exactly one character at that position.
             // Literal characters must match the same position. Anything after the pattern is allowed.
             // With no '?' the pattern behaves as a plain prefix search.
+            //
+            // EXCEPT ONE '?' AT THE START: that one stands for any number of characters, so ?SL finds 4Z5SL
+            // (his wish, 2026-12-19). Two or more at the start still count one each: ???SL.
             int firstWildcard = pattern.IndexOf('?');
             bool hasWildcard = firstWildcard >= 0;
 
             // Use the literal prefix (characters before the first '?') to jump into the sorted index quickly.
             string literalPrefix = hasWildcard ? pattern.Substring(0, firstWildcard) : pattern;
 
-            int start = 0;
+            bool anyStart = pattern[0] == '?' && pattern[1] != '?';
+            if (anyStart)
+            {
+                string part = pattern.Substring(1);
+                foreach (string call in callsignIndex.WithPartInside(part, maxCallsignSuggestions))
+                    matches.Add(BuildAnyStartSuggestionItem(call, part));
+            }
+
+            int start = anyStart ? callsignIndex.Count : 0;   // the list is full already: no second search
             if (literalPrefix.Length > 0)
             {
                 int index = callsignIndex.BinarySearch(literalPrefix);
@@ -315,6 +326,30 @@ namespace HolyLogger
             public string Text { get; set; }
             public string Color { get; set; }  // "Normal", "Green", "Red"
             public bool IsBold { get; set; }
+        }
+
+        // "?SL": what the '?' stood for is red, the part he typed is green, the rest is plain - the same
+        // colours as below.
+        private CallsignSuggestionItem BuildAnyStartSuggestionItem(string callsign, string part)
+        {
+            int at = Math.Max(0, CallsignIndex.PartPosition(callsign, part));
+            var item = new CallsignSuggestionItem
+            {
+                Before = callsign.Substring(0, at),
+                Match = callsign.Substring(at, part.Length),
+                After = callsign.Substring(at + part.Length),
+                Segments = new List<CallsignSegment>()
+            };
+
+            item.Segments.Add(new CallsignSegment { Text = item.Before, Color = "Red", IsBold = true });
+            for (int i = 0; i < part.Length; i++)
+                item.Segments.Add(new CallsignSegment
+                {
+                    Text = item.Match[i].ToString(), Color = part[i] == '?' ? "Red" : "Green", IsBold = true
+                });
+            if (item.After.Length > 0)
+                item.Segments.Add(new CallsignSegment { Text = item.After, Color = "Normal", IsBold = false });
+            return item;
         }
 
         private CallsignSuggestionItem BuildSuggestionItem(string callsign, string pattern, bool hasWildcard, int matchLength)
