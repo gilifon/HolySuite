@@ -159,7 +159,7 @@ namespace HolyLogger
             try { current = (Color)ColorConverter.ConvertFromString(currentHex); }
             catch { current = Colors.OrangeRed; }
 
-            using (var dlg = new System.Windows.Forms.ColorDialog())
+            using (var dlg = new LiveColorDialog())
             {
                 dlg.AllowFullOpen = true;
                 dlg.FullOpen = true;

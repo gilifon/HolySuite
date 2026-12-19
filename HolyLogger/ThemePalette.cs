@@ -129,6 +129,7 @@ namespace HolyLogger
             { "LogHeaderBg",      new[] { "#DEB887", "#DEB887", "#DEB887" } }, // QSO log / cluster / Logs window header row (black text on it)
             { "ContestRxBg",      new[] { "#FFF6C8", "#FFF6C8", "#FFF6C8" } }, // contest mode: received-exchange frame
             { "ContestTxBg",      new[] { "#E1F5EE", "#E1F5EE", "#E1F5EE" } }, // contest mode: send-exchange band
+            { "MapBg",            new[] { "#2C4ED3", "#2C4ED3", "#2C4ED3" } }, // polar map: the area around the globe (his own blue, 2026-12-20; black before)
         };
 
         // What each role means, in words the operator understands. Shown by the Customize Colors
@@ -171,6 +172,8 @@ namespace HolyLogger
 
             new TokenInfo("ContestRxBg",      "Contest mode", "Received exchange frame", "The frame behind the received-exchange boxes in contest mode. Also editable by right-clicking the frame itself."),
             new TokenInfo("ContestTxBg",      "Contest mode", "Send exchange band",      "The band behind the sent-exchange boxes in contest mode. Also editable by right-clicking the band itself."),
+
+            new TokenInfo("MapBg",            "Map", "Map background",                "The area around the round (Polar) map. Also editable by right-clicking that area on the map itself."),
 
             new TokenInfo("ThemeBorderBrush", "Borders and accents", "Borders",       "Borders and divider lines around panels and controls."),
             new TokenInfo("MenuBorder",       "Borders and accents", "Menu frame",    "The frame around popup menus and dropdown lists."),

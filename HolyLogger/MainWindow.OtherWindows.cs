@@ -797,6 +797,7 @@ namespace HolyLogger
             try { UpdateEditModeBackground(); } catch (System.Exception swallowed) { Log.Swallow(swallowed); }                    // re-theme the QSO entry fields
             try { UpdateStatus(); } catch (System.Exception swallowed) { Log.Swallow(swallowed); }                                // re-color the CAT/RIG status text (was hard-coded black)
             try { UpdateContestLabelContrast(); } catch (System.Exception swallowed) { Log.Swallow(swallowed); }                  // black/white contest labels per frame brightness
+            try { _mapWindow?.Map.ApplyBackground(); } catch (System.Exception swallowed) { Log.Swallow(swallowed); }             // the area around the polar globe
         }
 
         private void SignboardMenuItem_Click(object sender, RoutedEventArgs e)

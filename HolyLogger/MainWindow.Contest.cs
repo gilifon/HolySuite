@@ -1203,16 +1203,8 @@ namespace HolyLogger
             try { current = (Color)ColorConverter.ConvertFromString(ThemeManager.CurrentHex(token)); }
             catch { current = Colors.Gray; }
 
-            using (var dlg = new System.Windows.Forms.ColorDialog())
-            {
-                dlg.FullOpen = true;
-                dlg.Color = System.Drawing.Color.FromArgb(current.R, current.G, current.B);
-                if (dlg.ShowDialog() == System.Windows.Forms.DialogResult.OK)
-                {
-                    ThemeManager.SetOverride(token,
-                        string.Format("#{0:X2}{1:X2}{2:X2}", dlg.Color.R, dlg.Color.G, dlg.Color.B));
-                }
-            }
+            string hex = LiveColorDialog.PickForToken(token, current);
+            if (hex != null) ThemeManager.SetOverride(token, hex);
         }
     }
 }

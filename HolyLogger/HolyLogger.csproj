@@ -216,6 +216,7 @@
     <Compile Include="ImportIdentityWindow.xaml.cs">
       <DependentUpon>ImportIdentityWindow.xaml</DependentUpon>
     </Compile>
+    <Compile Include="LiveColorDialog.cs" />
     <Compile Include="ThemeManager.cs" />
     <Compile Include="ThemePalette.cs" />
     <Compile Include="ViewLogsWindow.xaml.cs">

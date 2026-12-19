@@ -551,6 +551,10 @@ namespace HolyLogger
             map.SpotTuneRequested += OnMapSpotTuneRequested;
             map.SpotHovered += OnMapSpotHovered;
             map.SpotHoverEnded += OnMapSpotHoverEnded;
+            // Later, not inside the click: the map's page is still in the middle of it.
+            LiveColorDialog.MapWindowHandle = () => _mapWindow != null && _mapWindow.IsVisible
+                ? new System.Windows.Interop.WindowInteropHelper(_mapWindow).Handle : IntPtr.Zero;
+            map.BackgroundPickRequested += () => Dispatcher.BeginInvoke(new Action(() => PickCustomTokenColor("MapBg")));
             _mapWindow.ClosedByOperator += () => RememberMapShown(false);
             _mapWindow.PlacementChanged += ApplyQrzPhotoPlacement;
             MapMenuItem.IsChecked = Properties.Settings.Default.ShowMapWindow;

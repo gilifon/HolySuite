@@ -76,6 +76,12 @@ namespace HolyLogger.ToolsUserControls
         {
             _owner.RaisePagePainted(ticket);
         }
+
+        // Right-click on the area around the polar globe: choose its color.
+        public void PickBackground()
+        {
+            _owner.RaiseBackgroundPickRequested();
+        }
     }
 
     public partial class MapUserControl : UserControl
@@ -128,6 +134,78 @@ namespace HolyLogger.ToolsUserControls
         // carry it. The window answers the click and tells this control the new state.
         public event Action PinToggleRequested;
         internal void RaisePinToggleRequested() => PinToggleRequested?.Invoke();
+
+        // THE COLOR AROUND THE POLAR GLOBE: the "MapBg" color of the current scheme. Written into the
+        // page when it is built, and changed on the loaded page in place, so the view the operator
+        // dragged or zoomed to is kept.
+        public event Action BackgroundPickRequested;
+        internal void RaiseBackgroundPickRequested() => BackgroundPickRequested?.Invoke();
+
+        private static string BackgroundHex
+        {
+            get
+            {
+                var c = ThemeManager.Color("MapBg");
+                return string.Format("#{0:X2}{1:X2}{2:X2}", c.R, c.G, c.B);
+            }
+        }
+
+        // The menu pointer as a file beside the map's page: the old Internet Explorer control takes a
+        // pointer only from a file. Empty when it could not be written - the map then keeps the arrow.
+        private static string _menuPointerUrl;
+        private static string MenuPointerUrl
+        {
+            get
+            {
+                if (_menuPointerUrl != null) return _menuPointerUrl;
+                _menuPointerUrl = string.Empty;
+                try
+                {
+                    string file = Path.Combine(Path.GetTempPath(), "holylogger_menu_pointer.cur");
+                    var info = System.Windows.Application.GetResourceStream(
+                        new Uri("pack://application:,,,/HolyLogger;component/Images/menu-pointer.cur"));
+                    using (var from = info.Stream)
+                    using (var to = File.Create(file)) from.CopyTo(to);
+                    _menuPointerUrl = new Uri(file).AbsoluteUri.Replace("'", "%27");
+                }
+                catch (System.Exception swallowed) { Log.Swallow(swallowed); }
+                return _menuPointerUrl;
+            }
+        }
+
+        public void ApplyBackground()
+        {
+            if (!_isPolar) return;
+            try
+            {
+                if (MapBrowser.Document == null) return;
+                MapBrowser.InvokeScript("eval", new object[] { @"
+(function() {
+    if (!document.body || typeof mapR === 'undefined') return;
+    document.documentElement.style.background = '" + BackgroundHex + @"';
+    document.body.style.background = '" + BackgroundHex + @"';
+    document.oncontextmenu = function(e) {
+        e = e || window.event;
+        var dx = e.clientX - cx, dy = e.clientY - cy;
+        if (dx * dx + dy * dy <= mapR * mapR) return true;
+        try { window.external.PickBackground(); } catch(x) {}
+        return false;
+    };
+
+    // THE MENU POINTER over that area, as on everything else that answers a right-click (see
+    // RightClickHint; his request, 2026-12-20). Set up once per page.
+    // A style rule, not switched while the mouse moves: Internet Explorer shows a switched pointer only
+    // when the mouse reaches the next thing on the page (measured). The round map keeps the plain arrow.
+    if (document.getElementById('hl-menu-pointer') || !'" + MenuPointerUrl + @"') return;
+    var st = document.createElement('style');
+    st.id = 'hl-menu-pointer';
+    st.innerHTML = ""html, body, #polar-svg { cursor:url('" + MenuPointerUrl + @"'), default; } #polar-svg * { cursor:default; }"";
+    document.head.appendChild(st);
+})();
+" });
+            }
+            catch (System.Exception swallowed) { Log.Swallow(swallowed); }
+        }
 
         private bool _isPinned;
         public bool IsPinned
@@ -454,6 +532,7 @@ namespace HolyLogger.ToolsUserControls
             {
                 SuppressScriptErrors();
                 InjectPinButton();
+                ApplyBackground();
                 if (_isClusterMode)
                     _clusterMapLoaded = true;
                 else if (_isPolar || _is4X)
@@ -898,6 +977,7 @@ namespace HolyLogger.ToolsUserControls
             string useMilesJs = useMiles ? "true" : "false";
 
             string html = MapPage.ClusterPolar.Fill(
+                "background", BackgroundHex,
                 "radiusOptions", options.ToString(),
                 "d3Script", MapAssetProvider.D3ScriptTag,
                 "countryData", MapAssetProvider.CountryDataScriptTag,
@@ -1220,6 +1300,7 @@ namespace HolyLogger.ToolsUserControls
             }
 
             return MapPage.Polar.Fill(
+                "background", BackgroundHex,
                 "radiusOptions", options.ToString(),
                 "d3Script", MapAssetProvider.D3ScriptTag,
                 "countryData", MapAssetProvider.CountryDataScriptTag,

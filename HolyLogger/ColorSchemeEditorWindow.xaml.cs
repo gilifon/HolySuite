@@ -165,17 +165,11 @@ namespace HolyLogger
             try { current = (Color)ColorConverter.ConvertFromString(EffectiveHex(info.Key)); }
             catch { current = Colors.Gray; }
 
-            using (var dlg = new System.Windows.Forms.ColorDialog())
-            {
-                dlg.FullOpen = true;
-                dlg.Color = System.Drawing.Color.FromArgb(current.R, current.G, current.B);
-                if (dlg.ShowDialog() != System.Windows.Forms.DialogResult.OK) return;
-
-                string hex = string.Format("#{0:X2}{1:X2}{2:X2}", dlg.Color.R, dlg.Color.G, dlg.Color.B);
-                _colors[info.Key] = hex;
-                SaveAndApply();
-                RefreshRow(_rows.First(r => r.Info.Key == info.Key));
-            }
+            string hex = LiveColorDialog.PickForToken(info.Key, current);
+            if (hex == null) return;
+            _colors[info.Key] = hex;
+            SaveAndApply();
+            RefreshRow(_rows.First(r => r.Info.Key == info.Key));
         }
 
         private void ResetOne(TokenInfo info)

@@ -170,6 +170,20 @@ namespace HolyLogger
             Apply(CurrentSchemeId);
         }
 
+        // One token shown in another color while the operator is still choosing it: on the screen only,
+        // nothing saved. Not a full Apply - that repaints every table, too slow to follow the mouse.
+        // MainWindow may subscribe without unsubscribing; see the leak warning at ThemeChanged.
+        public static event Action<string> Previewed;
+
+        public static void Preview(string token, string hex)
+        {
+            var brush = new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex));
+            brush.Freeze();
+            lock (_brushLock) { _brushes.Remove(token); }
+            Application.Current.Resources[token] = brush;
+            try { Previewed?.Invoke(token); } catch (System.Exception swallowed) { Log.Swallow(swallowed); }
+        }
+
         [DllImport("dwmapi.dll", PreserveSig = true)]
         private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
 

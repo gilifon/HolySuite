@@ -355,6 +355,7 @@ namespace HolyLogger
             // re-paint code-colored areas (QSO rows) whenever the theme changes.
             BuildColorSchemeMenu();
             ThemeManager.ThemeChanged += OnThemeChanged;
+            ThemeManager.Previewed += token => { if (token == "MapBg") _mapWindow?.Map.ApplyBackground(); };
             CallsignLook.Ask = LookOfCallsign;
             QrzCallsignWindow.HomeGrid = () => TB_MyLocator == null ? string.Empty : TB_MyLocator.Text;
             CallsignLook.BandNow = () => TB_Band == null ? string.Empty : (TB_Band.Text ?? string.Empty);

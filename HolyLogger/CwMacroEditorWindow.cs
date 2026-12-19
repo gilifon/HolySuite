@@ -1027,7 +1027,7 @@ namespace HolyLogger
             var brush = MacroColors.ToBrush(GetMacroColor(box)) as SolidColorBrush ?? KeyFaceBrush as SolidColorBrush;
             if (brush != null) current = brush.Color;
 
-            using (var dlg = new System.Windows.Forms.ColorDialog())
+            using (var dlg = new LiveColorDialog())
             {
                 dlg.FullOpen = true;
                 dlg.Color = System.Drawing.Color.FromArgb(current.R, current.G, current.B);
@@ -2453,7 +2453,7 @@ namespace HolyLogger
             try { current = (Color)ColorConverter.ConvertFromString(f.Color ?? MacroFolders.Palette[0]); }
             catch { current = Colors.White; }
 
-            using (var dlg = new System.Windows.Forms.ColorDialog())
+            using (var dlg = new LiveColorDialog())
             {
                 dlg.FullOpen = true;
                 dlg.Color = System.Drawing.Color.FromArgb(current.R, current.G, current.B);
