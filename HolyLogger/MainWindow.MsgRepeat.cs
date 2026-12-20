@@ -203,7 +203,7 @@ namespace HolyLogger
                 _repeatTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
                 _repeatTimer.Tick += (s, e) =>
                 {
-                    try { MsgRepeatTick(); ShowRepeatCountdown(); }
+                    try { MsgRepeatTick(); }
                     catch (Exception ex) { Log.Swallow(ex); StopMsgRepeat("an error"); }
                 };
             }
@@ -260,7 +260,6 @@ namespace HolyLogger
             _repeatMsg = 0;
             _repeatKeyer = -1;
             if (_repeatTimer != null) _repeatTimer.Stop();
-            ShowRepeatCountdown();
             if (cwKeyboard != null) { cwKeyboard.ShowRepeating(-1); RefreshEsmHint(); }
             UpdateVoiceMessageButtonHighlight();
             return true;
@@ -413,20 +412,6 @@ namespace HolyLogger
             _repeatSeenReceive = false;
             GoToRepeatStep(MsgRepeatStep.Waiting);
             UpdateVoiceMessageButtonHighlight();
-            ShowRepeatCountdown();
-        }
-
-        /// <summary>The green seconds below the four buttons: there only in the silence before the next send.</summary>
-        void ShowRepeatCountdown()
-        {
-            if (_repeatStep != MsgRepeatStep.Waiting)
-            {
-                RepeatCountdownBox.Visibility = Visibility.Collapsed;
-                return;
-            }
-            double left = MsgRepeatSeconds - (DateTime.UtcNow - _repeatStepSinceUtc).TotalSeconds;
-            RepeatCountdownText.Text = Math.Max(1, (int)Math.Ceiling(left)).ToString();
-            RepeatCountdownBox.Visibility = Visibility.Visible;
         }
     }
 }
