@@ -150,6 +150,164 @@ namespace HolyLogger
 
     }
 
+    // WHAT WENT ON DURING A STOP (his request, 2026-12-20: the wizard's first General page came 13 s
+    // after the click, with a PAUSE of 10.6 s, and the log could not say why). A PAUSE says that every
+    // thread stood still, not what held them. So once a second the watch notes what every program on the
+    // PC has used so far, and a stop is written with the difference:
+    //  - our own processor time near 0 and Visual Studio's high = the debugger held us;
+    //  - our own processor time high = it was our work, or a memory cleanup;
+    //  - both low, with much reading from the disk = files being loaded; an antivirus shows by name;
+    //  - the program parts (.NET assemblies) loaded and the exceptions thrown meanwhile: each of them
+    //    makes an attached debugger stop the whole program for a moment.
+    internal static class StopClues
+    {
+        internal struct Use { public string Name; public long Cpu, Read, Faults; }
+
+        internal sealed class Moment
+        {
+            internal long AtMs;
+            internal System.Collections.Generic.Dictionary<long, Use> All;
+            internal int Gen0, Gen1, Gen2;
+        }
+
+        private struct Seen { public long AtMs; public string What; }
+        private static readonly System.Collections.Generic.Queue<Seen> Parts = new System.Collections.Generic.Queue<Seen>();
+        private static readonly System.Collections.Generic.Queue<Seen> Thrown = new System.Collections.Generic.Queue<Seen>();
+        private const int Keep = 400;
+        private static readonly System.Diagnostics.Stopwatch Clock = System.Diagnostics.Stopwatch.StartNew();
+        private static int _listening;
+
+        internal static void Listen()
+        {
+            if (System.Threading.Interlocked.Exchange(ref _listening, 1) != 0) return;
+            AppDomain.CurrentDomain.AssemblyLoad += (s, e) =>
+            {
+                try { Note(Parts, e.LoadedAssembly.GetName().Name); } catch (Exception) { }
+            };
+            AppDomain.CurrentDomain.FirstChanceException += (s, e) => Note(Thrown, e.Exception.GetType().Name);
+        }
+
+        private static void Note(System.Collections.Generic.Queue<Seen> list, string what)
+        {
+            lock (list)
+            {
+                list.Enqueue(new Seen { AtMs = Clock.ElapsedMilliseconds, What = what });
+                if (list.Count > Keep) list.Dequeue();
+            }
+        }
+
+        internal static Moment Now()
+        {
+            return new Moment
+            {
+                AtMs = Clock.ElapsedMilliseconds,
+                All = ReadPrograms(),
+                Gen0 = GC.CollectionCount(0), Gen1 = GC.CollectionCount(1), Gen2 = GC.CollectionCount(2),
+            };
+        }
+
+        // The difference between that moment and now, as the end of a log line.
+        internal static string Since(Moment from)
+        {
+            if (from == null) return "";
+            try
+            {
+                var now = Now();
+                var sb = new System.Text.StringBuilder();
+                sb.Append("  | in the last ").Append(Sec(now.AtMs - from.AtMs)).Append(" s: ");
+                long me = System.Diagnostics.Process.GetCurrentProcess().Id;
+                var others = new System.Collections.Generic.List<Use>();
+                foreach (var kv in now.All)
+                {
+                    var b = kv.Value;
+                    Use a;
+                    from.All.TryGetValue(kv.Key, out a);
+                    var d = new Use { Name = b.Name, Cpu = b.Cpu - a.Cpu, Read = b.Read - a.Read, Faults = b.Faults - a.Faults };
+                    if (kv.Key == me)
+                        sb.Append("HolyLogger used ").Append(Cpu(d.Cpu)).Append(" s of processor, read ").Append(Mb(d.Read))
+                          .Append(" MB, ").Append(d.Faults).Append(" page faults");
+                    else if (kv.Key != 0 && (d.Cpu >= 3000000 || d.Read >= 20L * 1024 * 1024)) others.Add(d);   // 0.3 s or 20 MB; 0 = idle
+                }
+                others.Sort((x, y) => y.Cpu.CompareTo(x.Cpu));
+                sb.Append(" | other programs: ");
+                if (others.Count == 0) sb.Append("none busy");
+                for (int i = 0; i < others.Count && i < 6; i++)
+                    sb.Append(i > 0 ? ", " : "").Append(others[i].Name).Append(' ').Append(Cpu(others[i].Cpu)).Append(" s")
+                      .Append(others[i].Read >= 1024 * 1024 ? " (read " + Mb(others[i].Read) + " MB)" : "");
+                sb.Append(" | memory cleanups ").Append(now.Gen0 - from.Gen0).Append('/').Append(now.Gen1 - from.Gen1)
+                  .Append('/').Append(now.Gen2 - from.Gen2);
+                sb.Append(" | program parts loaded: ").Append(List(Parts, from.AtMs, false));
+                sb.Append(" | exceptions: ").Append(List(Thrown, from.AtMs, true));
+                return sb.ToString();
+            }
+            catch (Exception ex) { return "  | (the clues could not be read: " + ex.GetType().Name + ")"; }
+        }
+
+        private static string List(System.Collections.Generic.Queue<Seen> list, long fromMs, bool count)
+        {
+            var names = new System.Collections.Generic.List<string>();
+            lock (list) foreach (var x in list) if (x.AtMs >= fromMs) names.Add(x.What);
+            if (names.Count == 0) return "none";
+            int all = names.Count;
+            if (count)
+            {
+                var n = new System.Collections.Generic.Dictionary<string, int>();
+                foreach (string s in names) { int c; n.TryGetValue(s, out c); n[s] = c + 1; }
+                names.Clear();
+                foreach (var kv in n) names.Add(kv.Key + " x" + kv.Value);
+            }
+            return all + " (" + string.Join(", ", names) + ")";
+        }
+
+        private static string Sec(long ms) => (ms / 1000.0).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture);
+        private static string Cpu(long ticks) => (ticks / 10000000.0).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture);
+        private static string Mb(long bytes) => (bytes / 1048576.0).ToString("0", System.Globalization.CultureInfo.InvariantCulture);
+
+        [System.Runtime.InteropServices.DllImport("ntdll.dll")]
+        private static extern int NtQuerySystemInformation(int what, IntPtr buffer, int size, out int needed);
+
+        // Every program's processor time, page faults and disk reading, in one question to Windows. (.NET's
+        // Process class opens each program and throws for the ones it may not open - some hundred
+        // exceptions a time, and exceptions are one of the things being looked for here.)
+        // The offsets are those of SYSTEM_PROCESS_INFORMATION in a 64-bit program.
+        private static System.Collections.Generic.Dictionary<long, Use> ReadPrograms()
+        {
+            var all = new System.Collections.Generic.Dictionary<long, Use>();
+            if (IntPtr.Size != 8) return all;
+            int size = 1024 * 1024;
+            for (int attempt = 0; attempt < 4; attempt++)
+            {
+                IntPtr buffer = System.Runtime.InteropServices.Marshal.AllocHGlobal(size);
+                try
+                {
+                    int needed;
+                    int answer = NtQuerySystemInformation(5, buffer, size, out needed);
+                    if (answer == unchecked((int)0xC0000004)) { size = Math.Max(needed, size) + 256 * 1024; continue; }
+                    if (answer != 0) return all;
+                    IntPtr p = buffer;
+                    while (true)
+                    {
+                        int chars = (ushort)System.Runtime.InteropServices.Marshal.ReadInt16(p, 0x38) / 2;
+                        IntPtr text = System.Runtime.InteropServices.Marshal.ReadIntPtr(p, 0x40);
+                        long id = System.Runtime.InteropServices.Marshal.ReadInt64(p, 0x50);
+                        all[id] = new Use
+                        {
+                            Name = text == IntPtr.Zero ? "Idle" : System.Runtime.InteropServices.Marshal.PtrToStringUni(text, chars),
+                            Cpu = System.Runtime.InteropServices.Marshal.ReadInt64(p, 0x28) + System.Runtime.InteropServices.Marshal.ReadInt64(p, 0x30),
+                            Faults = (uint)System.Runtime.InteropServices.Marshal.ReadInt32(p, 0x80),
+                            Read = System.Runtime.InteropServices.Marshal.ReadInt64(p, 0xE8),
+                        };
+                        int next = System.Runtime.InteropServices.Marshal.ReadInt32(p, 0);
+                        if (next == 0) return all;
+                        p = IntPtr.Add(p, next);
+                    }
+                }
+                finally { System.Runtime.InteropServices.Marshal.FreeHGlobal(buffer); }
+            }
+            return all;
+        }
+    }
+
     // ── FREEZE WATCH ──────────────────────────────────────────────────────────────────────────────
     //
     // 2026-11-24: users said HolyLogger "freezes from time to time, the spinner turns and you have to
@@ -229,6 +387,7 @@ namespace HolyLogger
                 hooks.OperationCompleted += ended;
                 hooks.OperationAborted += ended;
 
+                StopClues.Listen();
                 _watch = new System.Threading.Thread(Watch)
                 {
                     IsBackground = true,
@@ -329,6 +488,8 @@ namespace HolyLogger
             bool frozen = false;
             long frozenFrom = 0, nextStack = 0, nextStill = 0;
             int gen2AtFreeze = 0;
+            StopClues.Moment lastSecond = StopClues.Now(), beforeFreeze = null;   // what every program had used, a second ago at most
+            int loops = 0;
 
             while (true)
             {
@@ -349,7 +510,7 @@ namespace HolyLogger
                         Log.Warn("PAUSE  the whole program stood still for " + Sec(gap) + " s  | full memory cleanups"
                                  + " during it: " + cleanups
                                  + (cleanups == 0 && gap > 120000 ? " (none - the PC was probably asleep)" : "")
-                                 + Context(-1));
+                                 + Context(-1) + StopClues.Since(lastSecond));
                         // a question that waited through it must not count that time as a window freeze
                         if (!frozen)
                         {
@@ -359,6 +520,10 @@ namespace HolyLogger
                     }
                     lastLoop = now;
                     lastGen2 = gen2;
+                    var secondAgo = lastSecond;
+                    if (++loops % (1000 / TickMs) == 0) lastSecond = StopClues.Now();
+                    // the freeze is noticed 2 s in; a question that just began to wait = the last calm moment
+                    if (!frozen && System.Threading.Interlocked.Read(ref _pingSentMs) < 0) beforeFreeze = secondAgo;
 
                     long sent = System.Threading.Interlocked.Read(ref _pingSentMs);
                     if (sent < 0)
@@ -369,7 +534,7 @@ namespace HolyLogger
                             frozen = false;
                             long answered = System.Threading.Interlocked.Read(ref _answeredMs);
                             Log.Warn("FREEZE ended - the window answered again after " + Sec(answered - frozenFrom) + " s"
-                                     + Context(gen2AtFreeze));
+                                     + Context(gen2AtFreeze) + StopClues.Since(beforeFreeze));
                         }
                         System.Threading.Interlocked.Exchange(ref _pingSentMs, now);
                         ui.BeginInvoke(System.Windows.Threading.DispatcherPriority.Input, new Action(Answer));

@@ -609,7 +609,11 @@ namespace HolyLogger
 
         private void GenerateNewOptionsWindow()
         {
+            // HOW LONG THE SETTINGS WINDOW TAKES TO OPEN, part by part (2026-12-20: 13 s once, 2 s the next time).
+            var before = StopClues.Now();
+            var clock = System.Diagnostics.Stopwatch.StartNew();
             options = new OptionsWindow();
+            long built = clock.ElapsedMilliseconds;
             options.Closed += Options_Closed;
 
             double savedLeft = Properties.Settings.Default.OptionsWindowLeft;
@@ -643,7 +647,11 @@ namespace HolyLogger
             options.QRZServicesControlInstance.QrzQueueChanged += UpdateQrzMenuCount;
             options.ClublogServiceControlInstance.ClublogQueueChanged += UpdateClublogMenuCount;
 
+            long prepared = clock.ElapsedMilliseconds;
             options.Show();
+            long shown = clock.ElapsedMilliseconds;
+            Log.Warn("SETTINGS WINDOW  opened in " + shown + " ms (built " + built + ", prepared " + (prepared - built)
+                     + ", shown " + (shown - prepared) + ")" + StopClues.Since(before));
         }
 
         private void UserInterfaceControl_GraphicsBoxModeChanged(object sender, EventArgs e)

@@ -523,10 +523,12 @@ namespace HolyLogger
                     if (File.Exists(path) && new FileInfo(path).Length > 0) return path;
                     // Under another name until it is whole: a file cut short must not be taken for a card.
                     string part = path + ".part";
+                    var clock = System.Diagnostics.Stopwatch.StartNew();
                     if (!WinRt.TrySpeakToFile(words, part, voice, CardRate)) OldEngineSpeak(words, part);
                     if (!File.Exists(part) || new FileInfo(part).Length == 0) return null;
                     if (File.Exists(path)) File.Delete(path);
                     File.Move(part, path);
+                    Log.Warn("WIZARD  voice of a card made in " + clock.ElapsedMilliseconds + " ms");
                 }
                 return path;
             }
