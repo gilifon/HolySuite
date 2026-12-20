@@ -564,6 +564,7 @@ namespace HolyLogger
             // window rather than the splash window (prevents them from being closed with the splash).
             // Started whatever the Options tick and the network say right now: both are looked at
             // again at each check.
+            SettingsLog.WriteAtStart();   // after the profile, the upgrade and the mirror: what is really in use
             StartAutomaticUpdateChecks();
 
             // THE FIRST RUN AFTER AN UPDATE SAYS WHAT CHANGED. Deferred like the update check above, so

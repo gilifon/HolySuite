@@ -126,6 +126,20 @@ namespace HolyLogger
         // asked for would be worse than the thing it reports.
         private DispatcherTimer _updateCheckTimer;
         private bool _updateCheckRunning;
+        private AfterDialogs _updateCheckAfterDialogs;
+
+        private void CheckAgainWhenDialogsClose(string why)
+        {
+            if (_updateCheckAfterDialogs == null)
+                _updateCheckAfterDialogs = new AfterDialogs(
+                    () => System.Windows.Interop.ComponentDispatcher.IsThreadModal,
+                    async () => await CheckForUpdates(automatic: true),
+                    TimeSpan.FromSeconds(1));
+            if (_updateCheckAfterDialogs.Waiting) return;
+
+            Log.Warn(VersionCheckTag + why + ", so it is done when that closes. Open: " + OpenWindowNames());
+            _updateCheckAfterDialogs.Wait();
+        }
 
         private void StartAutomaticUpdateChecks()
         {
@@ -139,6 +153,7 @@ namespace HolyLogger
             // effect without a restart.
             _updateCheckTimer.Tick += async (s, e) => await CheckForUpdates(automatic: true);
             _updateCheckTimer.Start();
+            Log.Warn(VersionCheckTag + "the first check waits for the window to be ready, then one every hour");
 
             Dispatcher.BeginInvoke(new Action(async () => await CheckForUpdates(automatic: true)),
                                    DispatcherPriority.ApplicationIdle);
@@ -148,14 +163,32 @@ namespace HolyLogger
         {
             if (automatic)
             {
-                if (!Properties.Settings.Default.isAutoCheckUpdates) return;
+                if (!Properties.Settings.Default.isAutoCheckUpdates)
+                {
+                    Log.Warn(VersionCheckTag + "not done: Tell me when there is a new version is not ticked (Options > General)");
+                    return;
+                }
 
                 // "Do not show again" - until the next install (ReleaseNotes.UpdateQuestionSilenced).
-                if (ReleaseNotes.UpdateQuestionSilenced) return;
+                if (ReleaseNotes.UpdateQuestionSilenced)
+                {
+                    Log.Warn(VersionCheckTag + "not done: Do not show again was pressed in this installed version");
+                    return;
+                }
 
-                // NOT ON TOP OF ANOTHER QUESTION. Another dialog is open - his, or this one still
-                // waiting from an hour ago. The next hour asks instead.
-                if (System.Windows.Interop.ComponentDispatcher.IsThreadModal) return;
+                // This same question is still on the screen from an hour ago: nothing to wait for.
+                if (_updateCheckRunning) return;
+
+                // NOT ON TOP OF ANOTHER QUESTION - but as soon as it is closed, not an hour later.
+                if (System.Windows.Interop.ComponentDispatcher.IsThreadModal)
+                {
+                    CheckAgainWhenDialogsClose("another window waits for an answer");
+                    return;
+                }
+            }
+            else
+            {
+                _updateCheckAfterDialogs?.Cancel();   // he asks now himself: not a second time afterwards
             }
 
             // Already downloading: no second question. Asked from the menu, its window comes to the front.
@@ -171,6 +204,20 @@ namespace HolyLogger
 
             try { await CheckForUpdatesCore(automatic); }
             finally { _updateCheckRunning = false; }
+        }
+
+        // EVERY CHECK SAYS IN THE LOG WHAT CAME OF IT (2026-12-20): 10.0.19 did not tell an operator about
+        // 10.0.20, and each of the ways it can stay silent left nothing behind.
+        private const string VersionCheckTag = "VERSION CHECK  ";
+
+        private static string OpenWindowNames()
+        {
+            try
+            {
+                return string.Join(", ", Application.Current.Windows.Cast<Window>()
+                                             .Where(w => w.IsVisible).Select(w => w.GetType().Name));
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); return "?"; }
         }
 
         private async Task CheckForUpdatesCore(bool automatic)
@@ -198,10 +245,18 @@ namespace HolyLogger
                     var response = await Task.Run(() => client.GetAsync(baseRequest));
                     var responseFromServer = await response.Content.ReadAsStringAsync();
 
-                    if (CompareVersions(CurrentVersion, responseFromServer))
+                    bool isNewer = CompareVersions(CurrentVersion, responseFromServer);
+                    Log.Warn(VersionCheckTag + (automatic ? "by itself" : "from the menu") + ": this is " + CurrentVersion
+                             + ", GitHub has " + responseFromServer.Trim() + (isNewer ? " - newer" : " - nothing newer"));
+
+                    if (isNewer)
                     {
                         // A dialog may have opened while GitHub was answering.
-                        if (automatic && System.Windows.Interop.ComponentDispatcher.IsThreadModal) return;
+                        if (automatic && System.Windows.Interop.ComponentDispatcher.IsThreadModal)
+                        {
+                            CheckAgainWhenDialogsClose("another window opened meanwhile");
+                            return;
+                        }
 
                         // A SHORT QUESTION, AND THE NEWS BEHIND A BUTTON.
                         //
@@ -252,6 +307,10 @@ namespace HolyLogger
                                 ask, "New version available", HolyMsgType.Info, this,
                                 "Install", "Show me what is new", "Remind me later",
                                 extra2Text: automatic ? "Do not show again" : null, topmost: true);
+
+                            Log.Warn(VersionCheckTag + "asked about " + newVersion + ", answer: "
+                                     + (answer == 1 ? "Install" : answer == 2 ? "Show me what is new"
+                                        : answer == 3 ? "Do not show again" : "Remind me later"));
 
                             if (answer == 3) ReleaseNotes.SilenceUpdateQuestion();
                             if (answer != 2) { upgrade = answer == 1; break; }
@@ -315,7 +374,8 @@ namespace HolyLogger
                 catch (Exception ex)
                 {
                     // By itself: silence, and the next hour tries again (see StartAutomaticUpdateChecks).
-                    if (automatic) { Log.Swallow(ex); return; }
+                    Log.Warn(VersionCheckTag + "failed: " + ex.GetType().Name + ": " + ex.Message);
+                    if (automatic) return;
 
                     HolyMessageBox.ShowWarning(
                         "HolyLogger could not check whether there is a new version.\n\n"

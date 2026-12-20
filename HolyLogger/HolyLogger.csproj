@@ -415,6 +415,8 @@
     </Compile>
     <Compile Include="Helper.cs" />
     <Compile Include="Log.cs" />
+    <Compile Include="SettingsLog.cs" />
+    <Compile Include="AfterDialogs.cs" />
     <Compile Include="ConfirmationColumnGroup.cs" />
     <Compile Include="GridColumnLayout.cs" />
     <Compile Include="EmptyGridScroll.cs" />
