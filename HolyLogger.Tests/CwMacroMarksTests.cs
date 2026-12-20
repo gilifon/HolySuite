@@ -20,6 +20,35 @@ namespace HolyLogger.Tests
             Check.False(CwMacroMarks.CwMacroWipesForm(null), "nothing");
         }
 
+        [Test] public static void A_CQ_is_a_word_of_its_own()
+        {
+            foreach (string cq in new[] { "CQ CQ DE {MYCALL} K", "cq cq de *", "TEST CQ", "CQ", "CQCQ DE 4Z1KD", "CQDX {MYCALL}",
+                                          "CQTEST *", ">CQ< {MYCALL}", "{MYCALL} CQ", "CQ{MYCALL}", "CQ DE 4Z1CQ", "CQ CQ7X CQ7X", "CQ, CQ" })
+                Check.True(CwMacroMarks.CwMacroCallsCq(cq, "4Z1KD"), cq);
+
+            foreach (string not in new[] { null, "", "TU 73", "{MYCALL}", "DE CQ7X K", "4Z1CQ", "CQ/4Z1KD", "4Z1KD/CQ", "CQ3A/P",
+                                           "TU {MACROSET:CQ}", "{RUN:CQ}", "QRZ", "ACQ", "HISCQ" })
+                Check.False(CwMacroMarks.CwMacroCallsCq(not, "4Z1KD"), not ?? "nothing");
+        }
+
+        [Test] public static void His_own_callsign_is_never_a_CQ()
+        {
+            Check.False(CwMacroMarks.CwMacroCallsCq("DE 4Z1CQ 4Z1CQ K", "4Z1CQ"), "4Z1CQ");
+            Check.False(CwMacroMarks.CwMacroCallsCq("DE 4Z1 CQ K", "4z1cq"), "4Z1 CQ");
+            Check.False(CwMacroMarks.CwMacroCallsCq("TU CQ 7X", "CQ7X"), "CQ 7X");
+            Check.True(CwMacroMarks.CwMacroCallsCq("CQ CQ DE 4Z1CQ", "4Z1CQ"), "a real CQ beside 4Z1CQ");
+            Check.True(CwMacroMarks.CwMacroCallsCq("CQ CQ7X", "CQ7X"), "a real CQ beside CQ7X");
+            Check.True(CwMacroMarks.CwMacroCallsCq("CQ DE *", null), "no callsign set yet");
+        }
+
+        [Test] public static void What_does_more_than_send_is_not_repeated()
+        {
+            Check.False(CwMacroMarks.CwMacroDoesMore("CQ CQ DE {MYCALL} K"), "only sends");
+            Check.True(CwMacroMarks.CwMacroDoesMore("CQ {LOG}"), "{LOG}");
+            Check.True(CwMacroMarks.CwMacroDoesMore("CQ {WIPE}"), "{WIPE}");
+            Check.True(CwMacroMarks.CwMacroDoesMore("CQ {MACROSET:Run}"), "{MACROSET}");
+        }
+
         [Test] public static void Any_one_of_the_given_marks_is_enough()
         {
             Check.True(CwMacroMarks.UsesCwMacro("CQ {MYCALL}", "{HISCALL}", "{MYCALL}"), "second mark is there");

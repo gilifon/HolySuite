@@ -16,6 +16,10 @@ namespace HolyLogger
     // press of any Msg button, the mode or the frequency changed, CAT gone, or a send that failed.
     // Every stop is one call, StopMsgRepeat, and it only ends the REPEATING - whoever calls it decides
     // about the message on the air.
+    //
+    // AND FROM THE KEYBOARD (his request, 2026-12-20): in voice F5, in CW the key of a macro that calls CQ -
+    // F5-F8 for the Msg buttons, F1-F12 while the CW keyer is open. The message goes out with the press, as
+    // always; still held a second later, that send becomes the first of the repeats.
     public partial class MainWindow
     {
         const int MsgHoldMs = 1000;
@@ -25,6 +29,8 @@ namespace HolyLogger
 
         MsgRepeatStep _repeatStep = MsgRepeatStep.Off;
         int _repeatMsg;                    // 1-4 while repeating, 0 when not
+        int _repeatKeyer = -1;             // the CW keyer's button, 0-11, when it is one of those
+        bool _repeatByKey;                 // started from the keyboard, with the message already on its way
         bool _repeatPressing;              // the press now going through TriggerVoiceMessage is ours
         bool _repeatInCw;
         int _repeatSends;                  // how many times it went out, the long press included
@@ -78,9 +84,7 @@ namespace HolyLogger
             // changing the macro set or starting a program every few seconds is nobody's wish.
             if (cw)
             {
-                string text = GetCwMessageText(n);
-                if (CwMacroMarks.CwMacroLogsQso(text) || CwMacroMarks.CwMacroWipesForm(text)
-                    || MacroFolders.FolderIn(text) != null || MacroPrograms.NamesIn(text).Count > 0) return;
+                if (CwMacroMarks.CwMacroDoesMore(GetCwMessageText(n))) return;
             }
 
             _msgHoldTookClick = true;
@@ -96,6 +100,86 @@ namespace HolyLogger
             return took;
         }
 
+        // ── The same from the keyboard ──────────────────────────────────────────────────────────────
+
+        DispatcherTimer _keyHoldTimer;
+        Key _heldKey;
+        int _heldMsg;                      // 1-4, or 0
+        int _heldKeyer = -1;               // 0-11, or -1
+        double _heldDialHz;
+
+        /// <summary>F5-F8 with the keyer closed.</summary>
+        void PressMsgKey(Key key)
+        {
+            int n = key - Key.F4;
+            CancelKeyHold();
+
+            // Pressed to stop what is going out: it is not the start of a new one.
+            bool stops = pendingVoiceMessageNumber == n || activeVoiceMessageNumber == n || _pcMsgNumber == n
+                         || _repeatMsg == n;
+            bool cw = IsCwModeActive();
+            bool mayRepeat = !stops && (cw ? MacroMayRepeat(GetCwMessageText(n)) : n == 1 && !IsRttyModeActive());
+
+            TriggerVoiceMessage(n);
+
+            // Not sent - and its window has said why - is nothing to repeat. (An Icom is asked for its sound
+            // input first, and only then the recording goes out.)
+            if (mayRepeat && (AnyMsgGoingOut() || _txAudioChecking)) StartKeyHold(key, n, -1);
+        }
+
+        /// <summary>F1-F12 with the keyer open, pressed in either window.</summary>
+        void PressKeyerKey(Key key)
+        {
+            if (cwKeyboard == null) return;
+            int index = key - Key.F1;
+            CancelKeyHold();
+
+            bool mayRepeat = _repeatKeyer != index && MacroMayRepeat(cwKeyboard.ButtonText(index));
+            cwKeyboard.PressButton(index);
+            if (mayRepeat && cwKeyboard != null && cwKeyboard.StillKeying) StartKeyHold(key, 0, index);
+        }
+
+        bool MacroMayRepeat(string text)
+        {
+            return CwMacroMarks.CwMacroCallsCq(text, MyCallForMacro())
+                && !CwMacroMarks.CwMacroDoesMore(text);
+        }
+
+        void StartKeyHold(Key key, int msg, int keyer)
+        {
+            _heldKey = key;
+            _heldMsg = msg;
+            _heldKeyer = keyer;
+            _heldDialHz = RxFrequencyHz();
+            if (_keyHoldTimer == null)
+            {
+                _keyHoldTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(MsgHoldMs) };
+                _keyHoldTimer.Tick += (s, e) => KeyHeldLongEnough();
+            }
+            _keyHoldTimer.Start();
+        }
+
+        void CancelKeyHold()
+        {
+            if (_keyHoldTimer != null) _keyHoldTimer.Stop();
+            _heldMsg = 0;
+            _heldKeyer = -1;
+        }
+
+        void KeyHeldLongEnough()
+        {
+            int msg = _heldMsg, keyer = _heldKeyer;
+            CancelKeyHold();
+            if (_repeatStep != MsgRepeatStep.Off || (msg == 0 && keyer < 0)) return;
+
+            // With another program in front the key's release never reached us.
+            bool ours = false;
+            foreach (Window w in Application.Current.Windows) if (w.IsActive) { ours = true; break; }
+            if (!ours || !Keyboard.IsKeyDown(_heldKey)) return;
+
+            StartMsgRepeat(msg, IsCwModeActive(), keyer, true);
+        }
+
         // ── Repeating ───────────────────────────────────────────────────────────────────────────────
 
         bool AnyMsgGoingOut()
@@ -103,25 +187,43 @@ namespace HolyLogger
             return pendingVoiceMessageNumber.HasValue || activeVoiceMessageNumber.HasValue || _pcMsgNumber != 0;
         }
 
-        void StartMsgRepeat(int n, bool cw)
+        void StartMsgRepeat(int n, bool cw, int keyer = -1, bool byKey = false)
         {
             _repeatMsg = n;
+            _repeatKeyer = keyer;
+            _repeatByKey = byKey;
             _repeatInCw = cw;
             _repeatFirstSeconds = 0;
             _repeatSends = 0;
-            _repeatDialHz = RxFrequencyHz();
-            Log.Warn(VoiceMsgTag + "Msg " + n + " held - repeating, " + MsgRepeatSeconds + " s between");
+            _repeatDialHz = byKey ? _heldDialHz : RxFrequencyHz();
+            Log.Warn(VoiceMsgTag + RepeatName() + (byKey ? " key" : "") + " held - repeating, " + MsgRepeatSeconds + " s between");
 
             if (_repeatTimer == null)
             {
                 _repeatTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
                 _repeatTimer.Tick += (s, e) =>
                 {
-                    try { MsgRepeatTick(); }
+                    try { MsgRepeatTick(); ShowRepeatCountdown(); }
                     catch (Exception ex) { Log.Swallow(ex); StopMsgRepeat("an error"); }
                 };
             }
-            SendRepeatedMsg();
+            if (!byKey) { SendRepeatedMsg(); return; }
+
+            // The press has sent it already: this only follows it to its end.
+            _repeatSends = 1;
+            _repeatSeenPending = false;
+            GoToRepeatStep(MsgRepeatStep.Starting);
+            if (_repeatKeyer >= 0) cwKeyboard.ShowRepeating(_repeatKeyer);
+            UpdateVoiceMessageButtonHighlight();
+            _repeatTimer.Start();
+
+            // Short enough to be over within the second he held the key.
+            if (keyer >= 0 ? !cwKeyboard.StillKeying : !AnyMsgGoingOut() && !_txAudioChecking) StartRepeatWait();
+        }
+
+        string RepeatName()
+        {
+            return _repeatKeyer >= 0 ? "keyer F" + (_repeatKeyer + 1) : "Msg " + _repeatMsg;
         }
 
         void SendRepeatedMsg()
@@ -131,7 +233,11 @@ namespace HolyLogger
             _repeatSends++;
             _repeatTimer.Start();
             _repeatPressing = true;
-            try { TriggerVoiceMessage(_repeatMsg); }
+            try
+            {
+                if (_repeatKeyer >= 0) cwKeyboard.SendAgain(_repeatKeyer);
+                else TriggerVoiceMessage(_repeatMsg);
+            }
             finally { _repeatPressing = false; }
         }
 
@@ -147,11 +253,15 @@ namespace HolyLogger
         /// <summary>Ends the repeating, if there is any. What is on the air is left to the caller.</summary>
         bool StopMsgRepeat(string why)
         {
+            CancelKeyHold();
             if (_repeatStep == MsgRepeatStep.Off) return false;
-            Log.Warn(VoiceMsgTag + "Msg " + _repeatMsg + " stops repeating: " + why);
+            Log.Warn(VoiceMsgTag + RepeatName() + " stops repeating: " + why);
             _repeatStep = MsgRepeatStep.Off;
             _repeatMsg = 0;
+            _repeatKeyer = -1;
             if (_repeatTimer != null) _repeatTimer.Stop();
+            ShowRepeatCountdown();
+            if (cwKeyboard != null) { cwKeyboard.ShowRepeating(-1); RefreshEsmHint(); }
             UpdateVoiceMessageButtonHighlight();
             return true;
         }
@@ -163,10 +273,27 @@ namespace HolyLogger
         /// </summary>
         bool MsgRepeatTakesPress(int n)
         {
-            if (_repeatPressing || _repeatStep == MsgRepeatStep.Off) return false;
+            if (_repeatPressing) return false;
+            CancelKeyHold();
+            if (_repeatStep == MsgRepeatStep.Off) return false;
             bool onlyStops = n == _repeatMsg && _repeatStep == MsgRepeatStep.Waiting;
             StopMsgRepeat("Msg " + n + " pressed");
             return onlyStops;
+        }
+
+        /// <summary>
+        /// A button of the CW keyer pressed, by mouse or key, -1 for its ; and ' keys. True when the press was
+        /// only to stop the repeating: the same button, on the air or in the silence.
+        /// </summary>
+        bool KeyerRepeatTakesPress(int index)
+        {
+            CancelKeyHold();
+            if (_repeatStep == MsgRepeatStep.Off) return false;
+            bool same = index >= 0 && index == _repeatKeyer;
+            bool onAir = _repeatStep != MsgRepeatStep.Waiting;
+            StopMsgRepeat("keyer button pressed");
+            if (same && onAir) cwKeyboard.StopSendingNow();
+            return same;
         }
 
         bool RadioSaysTransmit()
@@ -179,6 +306,7 @@ namespace HolyLogger
             if (_repeatStep == MsgRepeatStep.Off) { _repeatTimer.Stop(); return; }
 
             double seconds = (DateTime.UtcNow - _repeatStepSinceUtc).TotalSeconds;
+            if (_repeatKeyer >= 0 && _repeatStep != MsgRepeatStep.Waiting) { KeyerRepeatTick(seconds); return; }
             bool onAir = activeVoiceMessageNumber == _repeatMsg || _pcMsgNumber == _repeatMsg;
             bool pending = pendingVoiceMessageNumber == _repeatMsg;
 
@@ -194,10 +322,7 @@ namespace HolyLogger
 
                         // SENT, AND THE RADIO NEVER SAID IT WAS TRANSMITTING: neither the end of a message
                         // nor his PTT can be seen on this radio, so repeating would be blind.
-                        StopMsgRepeat("the radio never reported transmit");
-                        HolyMessageBox.ShowWarning(
-                            "This radio does not tell HolyLogger when it transmits, so the message cannot be repeated.\n\n"
-                            + "A short press still sends it once.", "Repeat message", this);
+                        StopRepeatRadioSilent();
                         return;
                     }
                     // Not sent at all; TriggerVoiceMessage has said why. (Asking an Icom for its sound
@@ -214,7 +339,9 @@ namespace HolyLogger
                             StopMsgRepeat("transmitting longer than the message - his PTT");
                         return;
                     }
-                    if (_repeatFirstSeconds == 0 && !_repeatInCw && !AudioMessages.UsePc) _repeatFirstSeconds = seconds;
+                    // The first one of a held key was already under way when the watching began: too short.
+                    if (_repeatFirstSeconds == 0 && !_repeatInCw && !AudioMessages.UsePc
+                        && !(_repeatByKey && _repeatSends == 1)) _repeatFirstSeconds = seconds;
                     StartRepeatWait();
                     return;
 
@@ -224,7 +351,8 @@ namespace HolyLogger
                         StopMsgRepeat("the mode changed");
                         return;
                     }
-                    if (AnyMsgGoingOut() || (_repeatInCw && CwByPort && CwPortBusy))
+                    if (AnyMsgGoingOut() || (_repeatInCw && CwByPort && CwPortBusy)
+                        || (_repeatKeyer >= 0 && (cwKeyboard == null || cwKeyboard.StillKeying)))
                     {
                         StopMsgRepeat("something else is being sent");
                         return;
@@ -254,11 +382,51 @@ namespace HolyLogger
             }
         }
 
+        // A message keyed by the CW keyer window: it knows by itself when the radio has finished.
+        void KeyerRepeatTick(double seconds)
+        {
+            if (cwKeyboard == null) { StopMsgRepeat("the keyer closed"); return; }
+            bool keying = cwKeyboard.StillKeying;
+            if (cwKeyboard.SawTransmit) _repeatSeenPending = true;   // here: the radio was seen transmitting
+
+            if (_repeatStep == MsgRepeatStep.Starting)
+            {
+                if (keying) GoToRepeatStep(MsgRepeatStep.Sending);
+                else if (seconds > 1.5) StopMsgRepeat("nothing was sent");
+                return;
+            }
+            if (keying) return;
+            if (_repeatSeenPending) StartRepeatWait();
+            else StopRepeatRadioSilent();
+        }
+
+        void StopRepeatRadioSilent()
+        {
+            StopMsgRepeat("the radio never reported transmit");
+            HolyMessageBox.ShowWarning(
+                "This radio does not tell HolyLogger when it transmits, so the message cannot be repeated.\n\n"
+                + "A short press still sends it once.", "Repeat message", this);
+        }
+
         void StartRepeatWait()
         {
             _repeatSeenReceive = false;
             GoToRepeatStep(MsgRepeatStep.Waiting);
             UpdateVoiceMessageButtonHighlight();
+            ShowRepeatCountdown();
+        }
+
+        /// <summary>The green seconds below the four buttons: there only in the silence before the next send.</summary>
+        void ShowRepeatCountdown()
+        {
+            if (_repeatStep != MsgRepeatStep.Waiting)
+            {
+                RepeatCountdownBox.Visibility = Visibility.Collapsed;
+                return;
+            }
+            double left = MsgRepeatSeconds - (DateTime.UtcNow - _repeatStepSinceUtc).TotalSeconds;
+            RepeatCountdownText.Text = Math.Max(1, (int)Math.Ceiling(left)).ToString();
+            RepeatCountdownBox.Visibility = Visibility.Visible;
         }
     }
 }

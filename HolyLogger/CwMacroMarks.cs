@@ -55,6 +55,33 @@ namespace HolyLogger
             return !string.IsNullOrEmpty(text) && text.IndexOf("{WIPE}", StringComparison.Ordinal) >= 0;
         }
 
+        // DOES THIS MACRO CALL CQ (his request, 2026-12-20: a held key repeats only a CQ). A callsign may hold
+        // the letters CQ - CQ7X, 4Z1CQ, CQ/4Z1KD - and that is not a call. So CQ counts only as a word of its
+        // own: the {marks} are taken out first, and a word with a digit or a / in it is a callsign, never a
+        // CQ. CQCQ, CQDX and CQTEST written in one word do count.
+        internal static bool CwMacroCallsCq(string text, string myCall)
+        {
+            if (string.IsNullOrEmpty(text)) return false;
+            string words = Regex.Replace(text, @"\{[^}]*\}", " ");
+
+            // His own callsign goes out as well, also when it is written with a space in it ("4Z1 CQ").
+            string mine = (myCall ?? string.Empty).Trim();
+            if (mine.IndexOf("CQ", StringComparison.OrdinalIgnoreCase) >= 0 && mine.Any(char.IsDigit))
+            {
+                string spaced = string.Join(@"\s*", mine.Select(c => Regex.Escape(c.ToString())));
+                words = Regex.Replace(words, "(?<![A-Z0-9/])" + spaced + "(?![A-Z0-9])", " ", RegexOptions.IgnoreCase);
+            }
+
+            return Regex.IsMatch(words, "(?<![A-Z0-9/])(CQ)+(DX|TEST)?(?![A-Z0-9/])", RegexOptions.IgnoreCase);
+        }
+
+        // Logs the QSO, clears the form, changes the macro set or starts a program: sent once, never repeated.
+        internal static bool CwMacroDoesMore(string text)
+        {
+            return CwMacroLogsQso(text) || CwMacroWipesForm(text)
+                || MacroFolders.FolderIn(text) != null || MacroPrograms.NamesIn(text).Count > 0;
+        }
+
         internal static bool UsesCwMacro(string text, params string[] marks)
         {
             foreach (string mark in marks)

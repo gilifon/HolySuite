@@ -1880,6 +1880,7 @@ namespace HolyLogger
                 Background = Brushes.Transparent,
                 ToolTip = "Hold one of the 4 Macro buttons on the main window and it sends again and again,\n"
                         + "waiting this long between. Voice and CW.\n"
+                        + "On the keyboard: hold F5 in voice, or in CW the key of a macro that calls CQ.\n"
                         + "PTT, Esc or another press of the button stops it."
             };
             // "Hold" and "Macro" bold (his request, 2026-12-20).

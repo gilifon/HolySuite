@@ -237,11 +237,15 @@ namespace HolyLogger
             // on from one it has only just arrived at - see ShouldAskQrl.
             cwKeyboard.RadioFrequencyHz = RxFrequencyHz;
             cwKeyboard.MacroPressed = PutCursorInDxCallsign;
+            cwKeyboard.FKeyPressed = PressKeyerKey;
+            cwKeyboard.PressTakenByRepeat = KeyerRepeatTakesPress;
+            cwKeyboard.TypedInRow = () => StopMsgRepeat("typing in the keyer");
             ApplyAlwaysOnTop();   // Options > User Interface > Always on top
 
             cwKeyboard.Closed += (s, e) =>
             {
                 cwKeyboard = null;
+                if (_repeatKeyer >= 0 || _heldKeyer >= 0) StopMsgRepeat("the keyer closed");
                 // Closed by him IN CW: closed at the next start too, and the next time the radio comes
                 // into CW. Closed by him OUTSIDE CW says nothing about CW - see CwWindowRule. Not when
                 // the program closed it, or is going.

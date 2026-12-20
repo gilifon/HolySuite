@@ -185,7 +185,7 @@ namespace HolyLogger
             // by the {LOG} in the TU text or by Enter with ESM on.
             if (cwKeyboard != null && key >= Key.F1 && key <= Key.F12)
             {
-                if (!isRepeat) cwKeyboard.PressButton(key - Key.F1);
+                if (!isRepeat) PressKeyerKey(key);   // held, a CQ repeats - see MainWindow.MsgRepeat
                 return true;
             }
 
@@ -239,7 +239,7 @@ namespace HolyLogger
             {
                 if (!isRepeat)
                 {
-                    TriggerVoiceMessage(key - Key.F4);
+                    PressMsgKey(key);   // held, F5 in voice and a CQ in CW repeat - see MainWindow.MsgRepeat
                 }
                 return true;
             }

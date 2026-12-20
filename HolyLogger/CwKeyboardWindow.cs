@@ -646,7 +646,9 @@ namespace HolyLogger
 
                 if (e2.Key < Key.F1 || e2.Key > Key.F12) return;
 
-                PressButton(e2.Key - Key.F1);
+                // Through the main window, which watches for the key being held - see MainWindow.MsgRepeat.
+                if (FKeyPressed != null) FKeyPressed(e2.Key);
+                else PressButton(e2.Key - Key.F1);
                 e2.Handled = true;
             };
             _box.PreviewTextInput += Box_PreviewTextInput;
@@ -940,6 +942,7 @@ namespace HolyLogger
         private void Box_PreviewTextInput(object sender, TextCompositionEventArgs e)
         {
             _lastTypedUtc = DateTime.UtcNow;       // his caret leads the row for a while - see KeepKeyingInSight
+            if (TypedInRow != null) TypedInRow();  // a repeating CQ must not go out over what he is writing
 
             foreach (char c in e.Text)
             {
@@ -2206,6 +2209,8 @@ namespace HolyLogger
                 button.ToolTip = BuildButtonTooltip(0);
             }
 
+            if (_repeatingKey == 0) return;   // orange while it repeats
+
             if (_qrlNext)
             {
                 button.Background = QrlWarningBrush;
@@ -2324,6 +2329,32 @@ namespace HolyLogger
                 return _inFlight.Count > 0 || now < _radioBusyUntil || now < _worstCaseDoneUtc;
             }
         }
+
+        // STILL BEING KEYED, judged as tightly as the radio allows - for a CQ that repeats (2026-12-20).
+        // IsSending above errs long: it goes by five words a minute and by the seconds the row stays on show.
+        internal bool StillKeying
+        {
+            get
+            {
+                string row = _box.Text ?? string.Empty;
+                int released = HoldForEnter ? Math.Min(_releasedUpTo, row.Length) : row.Length;
+                if (released > _handedUpTo) return true;               // not all given to the radio yet
+
+                WatchTransmitState();
+                DateTime now = DateTime.UtcNow;
+                if (now < _earliestDoneUtc) return true;
+                if (_txStoppedUtc == DateTime.MaxValue) return now < _worstCaseDoneUtc;
+
+                // Break-in drops the transmit flag between words too: the silence has to be longer than that,
+                // and while the count says there is more to come, longer still.
+                double silent = (now - _txStoppedUtc).TotalSeconds;
+                double wordGap = CwSendMonitorWindow.WordGapUnits * 1.2 / Math.Max(5, KeyingWpm());
+                return silent < wordGap * 1.5 || (now < _radioBusyUntil && silent < 2);
+            }
+        }
+
+        /// <summary>The radio has said it was transmitting since the last text was handed to it.</summary>
+        internal bool SawTransmit { get { return _txSeenThisSend; } }
 
         internal void StopSendingNow()
         {
@@ -2529,6 +2560,7 @@ namespace HolyLogger
                 // painting the same button and it flickered red and blue in the operator's hand. The
                 // red is the one that matters: it says the button will ask rather than call.
                 if (i == 0 && _qrlNext) continue;
+                if (i == _repeatingKey) continue;
 
                 if (i + 1 == messageNumber) { button.Background = EsmNextBrush; PaintKeyWriting(i); }
                 else { button.ClearValue(BackgroundProperty); PaintSetKey(i); }
@@ -2542,6 +2574,7 @@ namespace HolyLogger
             var button = _buttons[index];
             if (button == null) return;
             if (index == 0 && _qrlNext) return;
+            if (index == _repeatingKey) return;
             if (ReferenceEquals(button.Background, EsmNextBrush)) return;
 
             // His own colour for this macro on this bar first (MacroColors, 2026-12-03), then the set's.
@@ -3031,6 +3064,8 @@ namespace HolyLogger
 
         private void SendButton(int index, string extraText = null, string extraName = null)
         {
+            if (!_sentByRepeat && PressTakenByRepeat != null && PressTakenByRepeat(index)) return;
+
             // NOT A SILENT REFUSAL. The line across the top already says the radio cannot be keyed,
             // but a button that is still there to be right-clicked will be left-clicked sooner or
             // later, and a press that does nothing at all is the fault this window was opened to
@@ -3149,10 +3184,12 @@ namespace HolyLogger
             // he had never called on.
             if (isCqButton) RememberCqFrequency();
 
-            bool stillSending = _inFlight.Count > 0
+            // A repeat comes only after the last one is known to be over: a row of its own each time.
+            bool stillSending = !_sentByRepeat
+                             && (_inFlight.Count > 0
                              || (_box.Text ?? string.Empty).Length > 0
                              || DateTime.UtcNow < _radioBusyUntil
-                             || _onAir;
+                             || _onAir);
 
             if (!stillSending)
             {
@@ -3199,7 +3236,7 @@ namespace HolyLogger
 
                 // The caret goes back to the end, which is where the next letter he types belongs.
                 _box.CaretIndex = _box.Text.Length;
-                _box.Focus();
+                if (!_sentByRepeat) _box.Focus();
 
                 // AND WHAT THE BUTTON'S TEXT ASKED FOR HAPPENS NOW, because the text is going now.
                 // It used to be held until Enter, which was right while the press only wrote into the
@@ -3215,7 +3252,7 @@ namespace HolyLogger
 
             _box.Text = pending + text;
             _box.CaretIndex = _box.Text.Length;
-            _box.Focus();
+            if (!_sentByRepeat) _box.Focus();
 
             // AFTER the text is on its way, and without waiting for the radio to finish keying it -
             // the whole point of putting {LOG} on the TU button is that the next callsign can be
@@ -3717,6 +3754,56 @@ namespace HolyLogger
         {
             if (index < 0 || index >= ButtonCount) return;
             SendButton(index);
+        }
+
+        // -- A CQ THAT REPEATS WHILE ITS KEY WAS HELD (his request, 2026-12-20) - see MainWindow.MsgRepeat --
+
+        internal Action<Key> FKeyPressed;             // an F-key pressed in this window
+        internal Func<int, bool> PressTakenByRepeat;  // a press while one repeats; true when it only stops it
+        internal Action TypedInRow;
+        private bool _sentByRepeat;
+        private int _repeatingKey = -1;
+
+        internal string ButtonText(int index)
+        {
+            return index >= 0 && index < ButtonCount ? _buttonTexts[index] ?? string.Empty : string.Empty;
+        }
+
+        // Sent again by the program: nobody pressed, so the keyboard stays where he is typing.
+        internal void SendAgain(int index)
+        {
+            _sentByRepeat = true;
+            try { PressButton(index); }
+            finally { _sentByRepeat = false; }
+        }
+
+        // Orange for as long as it repeats, the silences included, like the Msg buttons. -1: none.
+        internal void ShowRepeating(int index)
+        {
+            int before = _repeatingKey;
+            if (before == index) return;
+            _repeatingKey = index;
+
+            if (before >= 0 && _buttons[before] != null)
+            {
+                _buttons[before].ClearValue(BackgroundProperty);
+                PaintSetKey(before);
+                PaintCqButton();
+            }
+            if (index >= 0 && _buttons[index] != null)
+            {
+                _buttons[index].Background = RepeatingBrush;
+                PaintKeyWriting(index);
+            }
+        }
+
+        private static readonly Brush RepeatingBrush = MakeRepeatingBrush();
+
+        private static Brush MakeRepeatingBrush()
+        {
+            var brush = new SolidColorBrush(Color.FromRgb(0xFF, 0xC9, 0x57));
+            brush.Freeze();
+            return brush;
         }
 
         // -- OFF / RUN / S&P, ON THE BAR -----------------------------------------------------------
