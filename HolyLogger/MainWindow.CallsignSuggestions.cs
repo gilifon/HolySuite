@@ -154,9 +154,7 @@ namespace HolyLogger
             int start = anyNumber ? callsignIndex.Count : 0;   // the list is full already: no second search
             if (!anyNumber && literalPrefix.Length > 0)
             {
-                int index = callsignIndex.BinarySearch(literalPrefix);
-                if (index < 0) index = ~index;
-                start = index;
+                start = callsignIndex.FirstNotBefore(literalPrefix);
             }
 
             for (int i = start; i < callsignIndex.Count; i++)
@@ -166,7 +164,12 @@ namespace HolyLogger
                 if (literalPrefix.Length > 0)
                 {
                     // Past the literal-prefix block: nothing else can match.
-                    if (!call.StartsWith(literalPrefix, StringComparison.Ordinal)) break;
+                    // Except the new callsigns, which stand after the sorted block in no order.
+                    if (!call.StartsWith(literalPrefix, StringComparison.Ordinal))
+                    {
+                        if (i < callsignIndex.PackedCount) i = callsignIndex.PackedCount - 1;
+                        continue;
+                    }
                 }
                 else if (matches.Count >= maxCallsignSuggestions && slashMatches.Count >= maxCallsignSuggestions)
                 {

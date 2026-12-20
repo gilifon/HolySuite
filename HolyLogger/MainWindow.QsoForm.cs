@@ -331,6 +331,7 @@ namespace HolyLogger
                             QSODataGrid.ScrollIntoView(QSODataGrid.Items[0]);
 
                         AddWorkedCountryAndRefreshCluster(qso.DXCall);
+                        AddLoggedCallsignToList(qso.DXCall);
 
                         // He was on the Try Again list and he is in the log now, so he comes off it.
                         RemoveFromTryAgainAfterLogging(qso.DXCall);
@@ -418,6 +419,7 @@ namespace HolyLogger
                 }
                 dal.Update(QsoToUpdate);
                 SaveLap("database");
+                AddLoggedCallsignToList(QsoToUpdate.DXCall);   // a corrected callsign may be a new one
                 QSO q = Qsos.FirstOrDefault(p => p.id == QsoToUpdate.id);
                 if (q != null)
                 {

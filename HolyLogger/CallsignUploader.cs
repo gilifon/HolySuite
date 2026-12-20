@@ -1,35 +1,27 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Net.Http;
 using System.Net.NetworkInformation;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
-using System.Windows;
 using Newtonsoft.Json;
 
 namespace HolyLogger
 {
+    // Sends the callsigns the big list does not have to the server, from where every user gets them.
     internal class CallsignUploader : IDisposable
     {
         private const string EndpointUrl = "https://tools.iarc.org/holyland/server/addcallsign.php";
         private const int BatchSize = 100;
-        // A switch, deliberately off: the upload runs quietly and writes to the server log instead of
-        // putting a message box in front of the operator. Kept as a field rather than a const so the
-        // code behind it still counts as reachable - as a const the compiler folds it away and reports
-        // "unreachable code detected", which is a warning about a switch working exactly as intended.
-        private static readonly bool ShowUploadPopups = false;
 
         private static readonly HttpClient _http = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
         private readonly SemaphoreSlim _lock = new SemaphoreSlim(1, 1);
-        private readonly string _pendingFilePath;
-        private readonly string _serverLogPath;
+        private readonly PendingCallsigns _pending;
 
-        public CallsignUploader(string baseDir)
+        public CallsignUploader(PendingCallsigns pending)
         {
-            _pendingFilePath = Path.Combine(baseDir, "callsigns_new.txt");
-            _serverLogPath = Path.Combine(baseDir, "callsign_server_response_log.txt");
+            _pending = pending;
             NetworkChange.NetworkAvailabilityChanged += OnNetworkAvailabilityChanged;
         }
 
@@ -44,92 +36,60 @@ namespace HolyLogger
         /// <summary>Fire-and-forget: safe to call from non-async code.</summary>
         public void TrySendFireAndForget()
         {
-            Task.Run(() => TrySendAsync());
+            Task.Run(async () =>
+            {
+                try { await TrySendAsync().ConfigureAwait(false); }
+                catch (Exception swallowed) { Log.Swallow(swallowed); }
+            });
         }
 
-        public async Task TrySendAsync()
+        private async Task TrySendAsync()
         {
-            // Skip if already running
-            if (!await _lock.WaitAsync(0)) return;
+            // Skip if already running: that run looks at the file again before it ends.
+            if (!await _lock.WaitAsync(0).ConfigureAwait(false)) return;
             try
             {
-                if (!File.Exists(_pendingFilePath)) return;
-
-                // Read all valid callsigns from the pending file
-                var callsigns = new List<string>();
-                foreach (var line in File.ReadLines(_pendingFilePath))
+                while (true)
                 {
-                    string call = line.Trim().ToUpperInvariant();
-                    if (!string.IsNullOrWhiteSpace(call))
-                        callsigns.Add(call);
+                    List<string> waiting = _pending.All();
+                    if (waiting.Count == 0) return;
+
+                    List<string> batch = waiting.GetRange(0, Math.Min(BatchSize, waiting.Count));
+                    if (!await SendAsync(batch).ConfigureAwait(false)) return;   // kept for the next try
+                    _pending.Remove(batch);
                 }
-
-                if (callsigns.Count == 0) return;
-
-                // Make a timestamped snapshot copy — audit record of what we tried to send
-                string timestamp = DateTime.Now.ToString("yyyyMMdd_HHmmss");
-                string snapshotPath = Path.Combine(
-                    Path.GetDirectoryName(_pendingFilePath),
-                    string.Format("new_call_{0}.txt", timestamp));
-                try { File.Copy(_pendingFilePath, snapshotPath, overwrite: true); } catch (System.Exception swallowed) { Log.Swallow(swallowed); }
-
-                // Send in batches of up to BatchSize
-                bool allSucceeded = true;
-                for (int i = 0; i < callsigns.Count; i += BatchSize)
-                {
-                    int count = Math.Min(BatchSize, callsigns.Count - i);
-                    var batch = callsigns.GetRange(i, count);
-
-                    var payload = new List<Dictionary<string, string>>(batch.Count);
-                    foreach (var c in batch)
-                        payload.Add(new Dictionary<string, string> { { "callsign", c } });
-
-                    string json = JsonConvert.SerializeObject(payload);
-                    var content = new StringContent(json, Encoding.UTF8, "application/json");
-
-                    try
-                    {
-                        // Task.Run as well as ConfigureAwait: the latter decides where the code AFTER the
-                        // call resumes, but on .NET Framework the proxy is resolved on the thread that
-                        // STARTS the request. Only starting it elsewhere keeps that off the caller.
-                        HttpResponseMessage response = await Task.Run(() => _http.PostAsync(EndpointUrl, content)).ConfigureAwait(false);
-                        string body = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
-                        LogAndNotify(
-                            string.Format(
-                                "SEND OK HTTP={0} batch={1}-{2}/{3} response={4}",
-                                (int)response.StatusCode,
-                                i + 1,
-                                i + count,
-                                callsigns.Count,
-                                body));
-                        var result = JsonConvert.DeserializeObject<ServerResponse>(body);
-
-                        if (result == null || !result.success)
-                        {
-                            LogAndNotify("SERVER CONFIRMATION FAILED (success!=true). Pending file kept.");
-                            allSucceeded = false;
-                            break;
-                        }
-                    }
-                    catch (Exception ex)
-                    {
-                        LogAndNotify("SEND ERROR " + ex.Message + ". Pending file kept.");
-                        allSucceeded = false;
-                        break;
-                    }
-                }
-
-                // All batches confirmed by server — delete the pending file
-                if (allSucceeded)
-                {
-                    try { File.Delete(_pendingFilePath); } catch (System.Exception swallowed) { Log.Swallow(swallowed); }
-                    LogAndNotify("ALL BATCHES CONFIRMED. callsigns_new.txt deleted.");
-                }
-                // If not all succeeded, leave callsigns_new.txt for the next retry
             }
             finally
             {
                 _lock.Release();
+            }
+        }
+
+        private static async Task<bool> SendAsync(List<string> batch)
+        {
+            var payload = new List<Dictionary<string, string>>(batch.Count);
+            foreach (string call in batch)
+                payload.Add(new Dictionary<string, string> { { "callsign", call } });
+
+            string calls = string.Join(" ", batch);
+            try
+            {
+                var content = new StringContent(JsonConvert.SerializeObject(payload), Encoding.UTF8, "application/json");
+                HttpResponseMessage response = await _http.PostAsync(EndpointUrl, content).ConfigureAwait(false);
+                string body = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
+                var result = JsonConvert.DeserializeObject<ServerResponse>(body);
+                bool ok = result != null && result.success;
+
+                Log.Warn("New callsigns sent to the server: " + calls + " | "
+                         + (ok ? "added " + result.inserted + ", already there " + result.ignored
+                               : "NOT accepted, kept for later. HTTP " + (int)response.StatusCode + " "
+                                 + body.Substring(0, Math.Min(200, body.Length))));
+                return ok;
+            }
+            catch (Exception ex)
+            {
+                Log.Warn("New callsigns not sent, kept for later: " + calls + " | " + ex.Message);
+                return false;
             }
         }
 
@@ -140,40 +100,9 @@ namespace HolyLogger
             public int ignored { get; set; }
         }
 
-        private void LogAndNotify(string message)
-        {
-            string line = string.Format("{0} | {1}", DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"), message);
-
-            try
-            {
-                File.AppendAllText(_serverLogPath, line + Environment.NewLine);
-            }
-            catch (System.Exception swallowed) { Log.Swallow(swallowed); }
-
-            try
-            {
-                if (!ShowUploadPopups)
-                    return;
-
-                if (Application.Current != null)
-                {
-                    Application.Current.Dispatcher.BeginInvoke(new Action(() =>
-                    {
-                        try
-                        {
-                            HolyMessageBox.Show(line, "Callsign Upload");
-                        }
-                        catch (System.Exception swallowed) { Log.Swallow(swallowed); }
-                    }));
-                }
-            }
-            catch (System.Exception swallowed) { Log.Swallow(swallowed); }
-        }
-
         public void Dispose()
         {
             NetworkChange.NetworkAvailabilityChanged -= OnNetworkAvailabilityChanged;
-            _lock?.Dispose();
         }
     }
 }

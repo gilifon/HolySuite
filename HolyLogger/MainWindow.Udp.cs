@@ -348,6 +348,8 @@ namespace HolyLogger
                     if (QSODataGrid.Items != null && QSODataGrid.Items.Count > 0)
                         QSODataGrid.ScrollIntoView(QSODataGrid.Items[0]);
 
+                    if (isValid) AddLoggedCallsignToList(qso.DXCall);
+
                     if (isValid && Properties.Settings.Default.isAllowLiveLog && isRemoteServerLiveLog)
                     {
                         _ = LiveUploadToIarc(qso);

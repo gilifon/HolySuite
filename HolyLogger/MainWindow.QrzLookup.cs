@@ -226,8 +226,6 @@ namespace HolyLogger
                             SetDXLocator(QRZGrid);
                             //*************************************************//
 
-                            AddNewCallsignIfMissing(bare_dxcall);
-
                             string key = xDoc.Root.Descendants(ns + "Key").FirstOrDefault().Value;
                             if (SessionKey != key)
                                 if (isNetworkAvailable) _SessionKey = await Helper.LoginToQRZAsync();

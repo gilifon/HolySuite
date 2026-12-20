@@ -413,11 +413,7 @@ namespace HolyLogger
             // The callsign index is NOT read here - see LoadCallsignIndexInBackground, started once
             // the window is up. It is 588,000 callsigns and nine seconds of disk.
             Log.Step("ctor: callsign index deferred");
-            FetchCallsignListUpdateInfoFireAndForget();
-            LoadNewCallsignsSet();
-            Log.Step("ctor: new-callsigns set loaded");
-            _callsignUploader = new CallsignUploader(AppDomain.CurrentDomain.BaseDirectory);
-            _callsignUploader.TrySendFireAndForget();
+            _callsignUploader = new CallsignUploader(_pendingCallsigns);   // sends once the index is read
 
             // Quietly check country-files.com for a newer cty.dat. A downloaded update lands on
             // disk and is picked up on the next launch; failures (offline etc.) are ignored.

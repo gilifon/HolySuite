@@ -40,10 +40,41 @@ namespace HolyLogger
     // The list of known callsigns: loading it and updating it from the server.
     public partial class MainWindow
     {
+        // Everything here that is written lies in the operator's own folder - see CallsignAddedList.
+        private static string CallsignDataFile(string name)
+        {
+            return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                                "4Z1KD", "HolyLogger", name);
+        }
+
+        // A QSO WENT INTO THE LOG: if nobody's list has this callsign, everybody's gets it (his wish,
+        // 2026-12-19). It used to happen when QRZ knew what was being typed, worked or not - so a call
+        // QRZ did not know never went, and the word WHY did.
+        // What does not look like a callsign at all is left out; a stroke (/P, 4X/) is taken off first.
+        private void AddLoggedCallsignToList(string dxCall)
+        {
+            try
+            {
+                string call = (Services.getBareCallsign(dxCall ?? string.Empty) ?? string.Empty).Trim().ToUpperInvariant();
+                if (call.Length < 3 || call.Length > 15) return;
+                if (!CallsignIdentity.HasOnlyCallsignCharacters(call) || !CallsignIdentity.HasCallsignShape(call)) return;
+                AddNewCallsignIfMissing(call);
+            }
+            catch (System.Exception swallowed) { Log.Swallow(swallowed); }
+        }
+
         private void AddNewCallsignIfMissing(string bareCallsign)
         {
             if (string.IsNullOrWhiteSpace(bareCallsign)) return;
             string call = bareCallsign.Trim().ToUpperInvariant();
+
+            // The big list is still being read: nobody can say yet whether this one is new. It is asked
+            // again when the list has landed.
+            if (_callsignsAddedWhileIndexLoaded != null)
+            {
+                _callsignsAddedWhileIndexLoaded.Add(call);
+                return;
+            }
 
             // If the callsign is already known from the big index, it is not "new".
             if (callsignIndex.BinarySearch(call) >= 0)
@@ -53,43 +84,9 @@ namespace HolyLogger
             // block rather than in it - one new callsign must not rewrite a four-megabyte array.
             callsignIndex.Add(call);
 
-            // The big index may still be on its way (it is read in the background at startup). Kept
-            // here as well, so the hand-over does not throw this one away.
-            if (_callsignsAddedWhileIndexLoaded != null) _callsignsAddedWhileIndexLoaded.Add(call);
-
-            // Append to callsigns_new.txt only if not already recorded
-            if (newCallsignsSet.Add(call))
-            {
-                try
-                {
-                    string filePath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "callsigns_new.txt");
-                    File.AppendAllText(filePath, call + Environment.NewLine);
-                }
-                catch (System.Exception swallowed) { Log.Swallow(swallowed); }
-                _callsignUploader?.TrySendFireAndForget();
-            }
-        }
-
-        private void LoadNewCallsignsSet()
-        {
-            try
-            {
-                string filePath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "callsigns_new.txt");
-                if (!File.Exists(filePath)) return;
-
-                var deduped = new List<string>();
-                foreach (var rawLine in File.ReadLines(filePath))
-                {
-                    string call = rawLine.Trim().ToUpperInvariant();
-                    if (string.IsNullOrWhiteSpace(call)) continue;
-                    if (newCallsignsSet.Add(call))
-                        deduped.Add(call);
-                }
-
-                // Rewrite file without duplicates
-                File.WriteAllLines(filePath, deduped);
-            }
+            try { _pendingCallsigns.Add(call); }
             catch (System.Exception swallowed) { Log.Swallow(swallowed); }
+            _callsignUploader?.TrySendFireAndForget();
         }
 
         // THE CALLSIGN INDEX IS READ WHILE THE OPERATOR IS LOOKING AT HIS LOG, not before he can see it.
@@ -170,16 +167,24 @@ namespace HolyLogger
                 {
                     var addedMeanwhile = _callsignsAddedWhileIndexLoaded;
                     _callsignsAddedWhileIndexLoaded = null;
-
-                    // Anything worked while the big list was still being read is folded in. Add checks
-                    // the block itself, so one the file already had is not kept twice.
-                    if (addedMeanwhile != null)
-                        foreach (string call in addedMeanwhile)
-                            loaded.Add(call);
-
                     callsignIndex = loaded;
+
+                    // Worked earlier and still waiting for the server: known here all the same.
+                    try { foreach (string call in _pendingCallsigns.All()) loaded.Add(call); }
+                    catch (System.Exception swallowed) { Log.Swallow(swallowed); }
+
+                    // Worked while the big list was still being read.
+                    if (addedMeanwhile != null)
+                        foreach (string call in addedMeanwhile) AddNewCallsignIfMissing(call);
+
                     Log.Warn("STARTUP  callsign index: " + loaded.Count.ToString("N0")
                              + " callsigns, read in " + sw.ElapsedMilliseconds + " ms, off the startup path");
+
+                    // Only now is it known which change was the last one this list has. Asked before
+                    // the list was read, the server was asked from number 0 at every start and sent
+                    // every callsign ever added, two at a time.
+                    FetchCallsignListUpdateInfoFireAndForget();
+                    _callsignUploader.TrySendFireAndForget();
                 }));
             });
             worker.IsBackground = true;
@@ -237,7 +242,13 @@ namespace HolyLogger
                     Log.Warn("The callsign file is no longer in order - suggestions may be incomplete "
                              + "until it is rebuilt.");
 
-                callsignListVersion = version;
+                // And what the server has sent since this list was made.
+                var added = new CallsignAddedList(CallsignDataFile("callsigns_added.txt"), version);
+                foreach (string call in added.Added) index.Add(call);
+                foreach (string call in added.Removed) index.Remove(call);
+
+                _callsignAddedList = added;
+                callsignListVersion = added.Version;
                 callsignIndex = index;
                 return ok;
             }
@@ -494,11 +505,9 @@ namespace HolyLogger
                 // installer was built had ever reached the list the suggestions come from. The whole
                 // update path ran, logged every page, and changed nothing.
                 //
-                // It stays on this background thread: it reads and writes an 11 MB file and rebuilds
-                // the index, which is not work to hand to the window.
                 try
                 {
-                    if (pending != null && pending.Any)
+                    if (pending != null)
                     {
                         string result = CommitCallsignListUpdate(pending);
 
@@ -513,250 +522,7 @@ namespace HolyLogger
                 }
                 catch (System.Exception swallowed) { Log.Swallow(swallowed); }
 
-                // AND THEN THE SECOND QUESTION: not "what has changed", but "how many should there
-                // be". Asked after the deltas are in, so a list that is merely out of date is put
-                // right by the cheap conversation and never provokes the expensive one.
-                try
-                {
-                    string reconcileLogDir = Path.Combine(
-                        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                        "HolyLogger",
-                        "Logs");
-                    Directory.CreateDirectory(reconcileLogDir);
-                    await ReconcileCallsignListWithServer(Path.Combine(reconcileLogDir, "callsign_update.log"));
-                }
-                catch (System.Exception swallowed) { Log.Swallow(swallowed); }
             });
-        }
-
-        // ---- IS THE LIST STILL WHOLE? -------------------------------------------------------------
-        //
-        // THE HOLE THIS FILLS. The update the program has always done is a DELTA: it asks the server
-        // "what has changed since version N" and merges the answer. That can only ever add what is
-        // new. It cannot notice that the file is SHORT, because nothing in that conversation says how
-        // many callsigns there are supposed to be - and on 1 August 2026 the file lost 921,961 of its
-        // 1.5 million and no part of the program was able to tell. It had to be put back by hand from
-        // the repository.
-        //
-        // So, once the delta run is over, the program asks a second question - HOW MANY SHOULD THERE
-        // BE - and, only if the answer is more than it is holding, fetches the whole list and starts
-        // again from that.
-        //
-        // WHAT THE SERVER HAS TO OFFER for any of this to happen:
-        //
-        //   1. getcallsigncount.php  ->  {"success":true,"total":1510342,"latestVersion":102}
-        //      Cheap: it is asked at every start. `total` is how many callsigns the server's full
-        //      list holds. Anything else in the reply is ignored.
-        //
-        //   2. getcallsignlist.php   ->  text/plain, the WHOLE list: one callsign per line, upper
-        //      case, sorted, no duplicates, first line the version number - the same shape as the
-        //      file the installer ships, because it replaces exactly that file.
-        //
-        // Neither is required. If the server does not answer them, or answers something else, this
-        // writes a line in the log and the program goes on behaving exactly as it does today - so the
-        // client end can be finished now and the server can catch up whenever it likes.
-        //
-        // NOTHING IS HELD IN MEMORY. The list is 11 MB and this is a 32-bit program that has already
-        // been brought down by holding one big thing at once (see CallsignIndex): the download goes
-        // straight to a temporary file, counted and checked for order as it is written, and only then
-        // takes the place of the real one. A list that arrives short, out of order, or plainly wrong
-        // is thrown away and the file on disk is not touched.
-        private const string CallsignCountUrl = "https://tools.iarc.org/holyland/server/getcallsigncount.php";
-        private const string CallsignFullListUrl = "https://tools.iarc.org/holyland/server/getcallsignlist.php";
-
-        private async Task ReconcileCallsignListWithServer(string logPath)
-        {
-            Action<string> note = message =>
-            {
-                try { if (logPath != null) File.AppendAllText(logPath, message + "\n"); }
-                catch (System.Exception swallowed) { Log.Swallow(swallowed); }
-            };
-
-            string callsignFilePath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory,
-                                                   "Data" + Path.DirectorySeparatorChar + "callsigns_merged_big.txt");
-            if (!File.Exists(callsignFilePath))
-            {
-                note("Reconcile: there is no callsign file to check.");
-                return;
-            }
-
-            int serverTotal;
-            using (var client = new HttpClient())
-            {
-                client.Timeout = TimeSpan.FromSeconds(20);
-                try
-                {
-                    string reply = await client.GetStringAsync(CallsignCountUrl);
-                    var json = Newtonsoft.Json.Linq.JObject.Parse(reply);
-                    bool ok = json["success"] != null && json["success"].ToObject<bool>();
-                    serverTotal = ok && json["total"] != null ? json["total"].ToObject<int>() : -1;
-                }
-                catch (Exception ex)
-                {
-                    // The endpoint is not there yet, or the network is not. Either way there is
-                    // nothing to compare against, and so nothing to do.
-                    note("Reconcile: the server could not say how many callsigns there are (" + ex.Message + ").");
-                    return;
-                }
-            }
-
-            if (serverTotal <= 1000)
-            {
-                note("Reconcile: the server answered " + serverTotal.ToString(CultureInfo.InvariantCulture)
-                     + " - that is not a whole list, so nothing was done.");
-                return;
-            }
-
-            int localTotal = CountCallsignsInFile(callsignFilePath);
-            note("Reconcile: " + localTotal.ToString("N0") + " callsigns here, "
-                 + serverTotal.ToString("N0") + " at the server.");
-
-            // AHEAD IS NOT SHORT. A file holding more than the server does is not a fault to repair -
-            // it is a station that has worked callsigns the server was never told about, and those are
-            // not to be thrown away.
-            if (localTotal < 0 || localTotal >= serverTotal)
-            {
-                note("Reconcile: the list is whole. Nothing was fetched.");
-                return;
-            }
-
-            note("Reconcile: the list is short by " + (serverTotal - localTotal).ToString("N0")
-                 + ". Fetching the whole list.");
-
-            string tempPath = callsignFilePath + ".new";
-            int written = 0;
-            int version = callsignListVersion;
-            bool sorted = true;
-
-            try
-            {
-                using (var client = new HttpClient())
-                {
-                    // 11 MB over whatever line the operator has. Nothing is waiting on it - this runs
-                    // on the background thread the update runs on - so it is given room.
-                    client.Timeout = TimeSpan.FromMinutes(5);
-
-                    using (var response = await client.GetAsync(CallsignFullListUrl, HttpCompletionOption.ResponseHeadersRead))
-                    {
-                        response.EnsureSuccessStatusCode();
-
-                        using (var stream = await response.Content.ReadAsStreamAsync())
-                        using (var reader = new StreamReader(stream))
-                        using (var writer = new StreamWriter(tempPath, false))
-                        {
-                            string line;
-                            string previous = null;
-                            bool firstLine = true;
-
-                            while ((line = reader.ReadLine()) != null)
-                            {
-                                if (firstLine)
-                                {
-                                    firstLine = false;
-                                    int parsed;
-                                    if (int.TryParse(line.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out parsed))
-                                    {
-                                        version = parsed;
-                                        writer.WriteLine(parsed.ToString(CultureInfo.InvariantCulture));
-                                        continue;
-                                    }
-
-                                    // No version line: keep the version we already have, and let this
-                                    // first line fall through to be read as a callsign like any other.
-                                    writer.WriteLine(version.ToString(CultureInfo.InvariantCulture));
-                                }
-
-                                string call = FirstToken(line);
-                                if (call == null || call.Length == 0 || call.Length > 15) continue;
-                                if (call[0] == '#' || call[0] == ';') continue;
-
-                                // ORDER IS THE WHOLE POINT of this file: the index binary-searches it,
-                                // and an unsorted file makes the suggestions answer nonsense. Checked
-                                // as it goes past, which costs one comparison and no memory at all.
-                                if (previous != null && string.CompareOrdinal(call, previous) <= 0) sorted = false;
-                                previous = call;
-
-                                writer.WriteLine(call);
-                                written++;
-                            }
-                        }
-                    }
-                }
-
-                // EVERY REASON TO THROW IT AWAY, found before anything on disk is touched. The rule is
-                // the one the delta merge follows: the list is never allowed to shrink by itself.
-                string refuse = null;
-                if (!sorted) refuse = "the list did not arrive in order";
-                else if (written < localTotal) refuse = "it holds " + written.ToString("N0")
-                                                        + ", fewer than the " + localTotal.ToString("N0") + " already here";
-                else if (written < serverTotal) refuse = "it holds " + written.ToString("N0")
-                                                        + ", fewer than the " + serverTotal.ToString("N0") + " the server promised";
-
-                if (refuse != null)
-                {
-                    note("Reconcile: NOT USED - " + refuse + ". The file on disk is untouched.");
-                    Log.Warn("Callsign list: the whole list was fetched and refused - " + refuse + ".");
-                    try { File.Delete(tempPath); } catch (System.Exception swallowed) { Log.Swallow(swallowed); }
-                    return;
-                }
-
-                // In place of the real one, and the project's own copy with it on a dev run - the same
-                // two files the delta merge keeps in step.
-                File.Copy(tempPath, callsignFilePath, true);
-                File.Delete(tempPath);
-
-                string projectDataFilePath = Path.GetFullPath(Path.Combine(
-                    AppDomain.CurrentDomain.BaseDirectory,
-                    ".." + Path.DirectorySeparatorChar + ".." + Path.DirectorySeparatorChar + ".." +
-                    Path.DirectorySeparatorChar + "Data" + Path.DirectorySeparatorChar + "callsigns_merged_big.txt"));
-                if (!string.Equals(callsignFilePath, projectDataFilePath, StringComparison.OrdinalIgnoreCase)
-                    && File.Exists(projectDataFilePath))
-                {
-                    try { File.Copy(callsignFilePath, projectDataFilePath, true); }
-                    catch (Exception swallowed) { Log.Swallow(swallowed); }
-                }
-
-                callsignListVersion = version;
-                LoadCallsignIndex();
-
-                note("Reconcile: the whole list was fetched and put in place - " + written.ToString("N0")
-                     + " callsigns at version " + version.ToString(CultureInfo.InvariantCulture) + ".");
-                Log.Warn("Callsign list: refilled from the server - was " + localTotal.ToString("N0")
-                         + ", now " + written.ToString("N0") + " callsigns at version "
-                         + version.ToString(CultureInfo.InvariantCulture) + ".");
-            }
-            catch (Exception ex)
-            {
-                note("Reconcile: fetching the whole list failed (" + ex.Message + "). The file on disk is untouched.");
-                try { if (File.Exists(tempPath)) File.Delete(tempPath); }
-                catch (System.Exception swallowed) { Log.Swallow(swallowed); }
-            }
-        }
-
-        // How many callsigns the file actually holds, counted by walking it. The first line is the
-        // version and not a callsign, and blank or commented lines are not callsigns either - read the
-        // same way the merge reads them, so that the two numbers can be compared at all.
-        private static int CountCallsignsInFile(string path)
-        {
-            int n = 0;
-            try
-            {
-                using (var reader = new StreamReader(path))
-                {
-                    string line;
-                    bool firstLine = true;
-                    while ((line = reader.ReadLine()) != null)
-                    {
-                        if (firstLine) { firstLine = false; continue; }
-                        string token = FirstToken(line);
-                        if (token == null || token.Length == 0) continue;
-                        if (token[0] == '#' || token[0] == ';') continue;
-                        if (token.Length <= 15) n++;
-                    }
-                }
-            }
-            catch (Exception swallowed) { Log.Swallow(swallowed); return -1; }
-            return n;
         }
 
         // WHAT A WHOLE RUN OF BATCHES ADDS UP TO.
@@ -844,41 +610,63 @@ namespace HolyLogger
             }
         }
 
-        // ONCE, WHEN EVERY PAGE IS IN: read the file, merge, sort, write, re-index.
-        //
-        // And not at all when there is nothing to do. The old code did the whole job even for an empty
-        // answer - "count":0, "hasMore":false - so every start of the program rewrote 4.3 MB twice and
-        // rebuilt 588,000 callsigns to change nothing whatever. That is why the file's timestamp moved
-        // every time the program ran.
+        // What the server has sent since the big list was made. Set when the list is read.
+        private CallsignAddedList _callsignAddedList;
+
+        // ONCE, WHEN EVERY PAGE IS IN: keep the changes in the operator's own file and show them in the
+        // list. The big list itself is never written on a user's computer (see CallsignAddedList).
         private string CommitCallsignListUpdate(PendingCallsignUpdate pending)
         {
-            if (pending == null || !pending.Any) return "OK: nothing new, nothing written";
+            CallsignAddedList list = _callsignAddedList;
+            if (pending == null || list == null) return "OK: nothing to write";
 
+            string result = "OK: nothing new, nothing written";
+            if (pending.Any)
+            {
+                list.Apply(pending.Add, pending.Remove, pending.Version);
+                list.Save();
+
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    foreach (string call in pending.Add) callsignIndex.Add(call);
+                    foreach (string call in pending.Remove) callsignIndex.Remove(call);
+                }));
+
+                result = "OK: +" + pending.Add.Count.ToString(CultureInfo.InvariantCulture)
+                       + " -" + pending.Remove.Count.ToString(CultureInfo.InvariantCulture)
+                       + " at version " + list.Version.ToString(CultureInfo.InvariantCulture);
+                Log.Warn("Callsign list: " + pending.Batches.ToString(CultureInfo.InvariantCulture)
+                         + " page(s) from the server, " + result);
+            }
+
+            string project = UpdateProjectCallsignFile(list);
+            return project == null ? result : result + " | project file: " + project;
+        }
+
+        // ON THE PROGRAMMER'S COMPUTER ONLY: the project's own big list, the one the next installer takes,
+        // gets the same changes. Null = this is not a run from the project's bin folder, or it has them.
+        private static string UpdateProjectCallsignFile(CallsignAddedList list)
+        {
             try
             {
-                var sw = System.Diagnostics.Stopwatch.StartNew();
-
-                string callsignFilePath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory,
-                                                       "Data" + Path.DirectorySeparatorChar + "callsigns_merged_big.txt");
-                if (!File.Exists(callsignFilePath))
-                    return "ERROR: Callsign file not found at " + callsignFilePath;
-
-                // In dev runs (bin/x86/Debug or Release), also keep the project's own copy in step.
-                string projectDataFilePath = Path.GetFullPath(Path.Combine(
-                    AppDomain.CurrentDomain.BaseDirectory,
-                    ".." + Path.DirectorySeparatorChar + ".." + Path.DirectorySeparatorChar + ".." +
-                    Path.DirectorySeparatorChar + "Data" + Path.DirectorySeparatorChar + "callsigns_merged_big.txt"));
+                string path = Path.GetFullPath(Path.Combine(
+                    AppDomain.CurrentDomain.BaseDirectory, "..", "..", "..", "Data", "callsigns_merged_big.txt"));
+                if (!File.Exists(path)) return null;
 
                 // Read line by line rather than ReadAllLines: the same result without holding an array
-                // of 588,120 strings on top of the set they go into.
-                var callsignSet = new HashSet<string>(650000, StringComparer.Ordinal);
-                bool firstLine = true;
-                using (var reader = new StreamReader(callsignFilePath))
+                // of every callsign on top of the set they go into.
+                var callsignSet = new HashSet<string>(StringComparer.Ordinal);
+                using (var reader = new StreamReader(path))
                 {
+                    int fileVersion;
+                    if (!int.TryParse((reader.ReadLine() ?? "").Trim(), NumberStyles.Integer,
+                                      CultureInfo.InvariantCulture, out fileVersion)) return "no version number";
+                    if (fileVersion >= list.Version) return null;
+                    if (fileVersion < list.BaseVersion) return "too old, build once more";   // a hole between them
+
                     string line;
                     while ((line = reader.ReadLine()) != null)
                     {
-                        if (firstLine) { firstLine = false; continue; }   // the version
                         string token = FirstToken(line);
                         if (token == null || token.Length == 0) continue;
                         if (token[0] == '#' || token[0] == ';') continue;
@@ -886,12 +674,9 @@ namespace HolyLogger
                     }
                 }
 
-                // WHAT THE FILE HELD BEFORE THE CHANGES. Counted from the set, not from the lines, so a
-                // repeated line in the file is not mistaken for a callsign lost in the merge.
                 int wasHolding = callsignSet.Count;
-
-                foreach (string call in pending.Add) callsignSet.Add(call);
-                foreach (string call in pending.Remove) callsignSet.Remove(call);
+                foreach (string call in list.Added) callsignSet.Add(call);
+                foreach (string call in list.Removed) callsignSet.Remove(call);
 
                 var sortedCallsigns = new List<string>(callsignSet);
                 sortedCallsigns.Sort(StringComparer.Ordinal);
@@ -899,60 +684,27 @@ namespace HolyLogger
                 // THE LIST IS NEVER ALLOWED TO SHRINK BY ITSELF.
                 //
                 // This has already happened once: the file lost 921,961 of its 1.5 million callsigns on
-                // 1 August 2026 and had to be restored by hand from the repository. Nothing noticed at
-                // the time, and nothing could have - the server is only ever asked "what changed since
-                // version N", never "how many should there be", so a short file stays short for ever and
-                // the missing callsigns are never asked for again.
-                //
-                // The rule is exact, not a guess at a sensible margin. The only callsigns allowed to
-                // leave are the ones the server asked to remove; anything beyond that is a fault in the
-                // reading, the merge or the file itself, and the safe answer is to write NOTHING and
-                // keep what we have. A file that is still whole can be updated tomorrow. One that has
-                // been overwritten with half of itself cannot be got back.
-                int lost = wasHolding - sortedCallsigns.Count;
-                if (lost > pending.Remove.Count || sortedCallsigns.Count < 1000)
+                // 1 August 2026 and had to be restored by hand from the repository. The only callsigns
+                // allowed to leave are the ones the server asked to remove; anything beyond that is a
+                // fault, and the safe answer is to write nothing.
+                if (wasHolding - sortedCallsigns.Count > list.Removed.Count || sortedCallsigns.Count < 1000)
                 {
-                    Log.Warn("CALLSIGN LIST NOT WRITTEN - it would have SHRUNK. The file held "
-                             + wasHolding.ToString("N0") + " callsigns, the merge produced "
-                             + sortedCallsigns.Count.ToString("N0") + ", and the server asked to remove only "
-                             + pending.Remove.Count.ToString(CultureInfo.InvariantCulture)
-                             + ". Nothing was written; the file on disk is untouched and still holds "
-                             + wasHolding.ToString("N0") + ".");
-                    return "ERROR: refused to write - the list would have lost "
-                           + lost.ToString("N0") + " callsigns";
+                    Log.Warn("CALLSIGN LIST NOT WRITTEN - it would have SHRUNK from " + wasHolding.ToString("N0")
+                             + " to " + sortedCallsigns.Count.ToString("N0") + ".");
+                    return "refused to write, it would have shrunk";
                 }
 
-                // Written straight out, a line at a time - not built into one more list first.
-                using (var writer = new StreamWriter(callsignFilePath, false))
+                using (var writer = new StreamWriter(path, false))
                 {
-                    writer.WriteLine(pending.Version.ToString(CultureInfo.InvariantCulture));
+                    writer.WriteLine(list.Version.ToString(CultureInfo.InvariantCulture));
                     for (int i = 0; i < sortedCallsigns.Count; i++) writer.WriteLine(sortedCallsigns[i]);
                 }
-
-                // Copied, not written again: the same bytes, at a fraction of the cost.
-                if (!string.Equals(callsignFilePath, projectDataFilePath, StringComparison.OrdinalIgnoreCase)
-                    && File.Exists(projectDataFilePath))
-                {
-                    try { File.Copy(callsignFilePath, projectDataFilePath, true); }
-                    catch (Exception swallowed) { Log.Swallow(swallowed); }
-                }
-
-                callsignListVersion = pending.Version;
-                LoadCallsignIndex();
-                sw.Stop();
-
-                Log.Warn("Callsign list: " + pending.Batches.ToString(CultureInfo.InvariantCulture)
-                         + " page(s) from the server, +" + pending.Add.Count.ToString(CultureInfo.InvariantCulture)
-                         + " -" + pending.Remove.Count.ToString(CultureInfo.InvariantCulture)
-                         + " -> " + sortedCallsigns.Count.ToString("N0") + " callsigns at version "
-                         + pending.Version.ToString(CultureInfo.InvariantCulture)
-                         + ". Written and re-indexed ONCE, in " + sw.ElapsedMilliseconds + " ms.");
-
-                return "OK: written once, " + sortedCallsigns.Count.ToString(CultureInfo.InvariantCulture)
-                       + " callsigns";
+                return sortedCallsigns.Count.ToString("N0") + " callsigns at version "
+                       + list.Version.ToString(CultureInfo.InvariantCulture);
             }
             catch (Exception ex)
             {
+                Log.Swallow(ex);
                 return "ERROR: " + ex.Message;
             }
         }

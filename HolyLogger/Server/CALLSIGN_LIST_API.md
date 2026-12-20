@@ -2,7 +2,9 @@
 
 **For:** the server side of `tools.iarc.org/holyland/server/`
 **Written:** 22 August 2026
-**Status:** the client side is already written, built and waiting. Nothing is needed from HolyLogger.
+**Status:** NOT NEEDED ANY MORE (19 December 2026). HolyLogger no longer writes into the big list on a
+user's computer, so it cannot come out short; what the server adds is kept in a small file of its own
+(`CallsignAddedList.cs`). The client side described below was taken out. Kept for the record.
 
 ---
 

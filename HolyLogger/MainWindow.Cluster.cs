@@ -328,7 +328,7 @@ namespace HolyLogger
         // events WPF raises when the item under a stationary cursor changes (list re-populates after
         // deleting '?', or scrolls via the keyboard).
         private Point? lastCallsignSuggestionMousePos = null;
-        private HashSet<string> newCallsignsSet = new HashSet<string>(StringComparer.Ordinal);
+        private readonly PendingCallsigns _pendingCallsigns = new PendingCallsigns(CallsignDataFile("callsigns_new.txt"));
         private CallsignUploader _callsignUploader;
         private int callsignListVersion = 0;
         private int callsignLookupRevision = 0;

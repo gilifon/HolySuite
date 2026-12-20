@@ -35,6 +35,7 @@ namespace HolyLogger
         // long session - so they live in an ordinary list, searched after the big block. Keeping them
         // separate is what stops one new callsign from rewriting a 4 MB array.
         private readonly List<string> _added = new List<string>();
+        private readonly Dictionary<string, int> _addedAt = new Dictionary<string, int>(StringComparer.Ordinal);
 
         public int Count { get { return _count + _added.Count; } }
 
@@ -124,7 +125,7 @@ namespace HolyLogger
             _start = start;
             _length = length;
             _count = n;
-            _added.Clear();
+            _added.Clear(); _addedAt.Clear();
             return n > 0;
         }
 
@@ -164,7 +165,7 @@ namespace HolyLogger
             }
 
             _text = text; _start = start; _length = length; _count = n;
-            _added.Clear();
+            _added.Clear(); _addedAt.Clear();
             return n > 0;
         }
 
@@ -185,8 +186,8 @@ namespace HolyLogger
             }
 
             // Not in the block: it may be one added since the program started.
-            for (int i = 0; i < _added.Count; i++)
-                if (string.Equals(_added[i], call, StringComparison.Ordinal)) return _count + i;
+            int at;
+            if (_addedAt.TryGetValue(call, out at)) return _count + at;
 
             return ~lo;
         }
@@ -207,7 +208,27 @@ namespace HolyLogger
         {
             if (string.IsNullOrWhiteSpace(call)) return;
             if (BinarySearch(call) >= 0) return;
+            _addedAt[call] = _added.Count;
             _added.Add(call);
+        }
+
+        // One the server took out. Rare, so moving the rest of the two arrays up by one is cheap enough.
+        public void Remove(string call)
+        {
+            int i = BinarySearch(call);
+            if (i < 0) return;
+
+            if (i >= _count)
+            {
+                _added.RemoveAt(i - _count);
+                _addedAt.Clear();
+                for (int k = 0; k < _added.Count; k++) _addedAt[_added[k]] = k;
+                return;
+            }
+
+            Array.Copy(_start, i + 1, _start, i, _count - i - 1);
+            Array.Copy(_length, i + 1, _length, i, _count - i - 1);
+            _count--;
         }
 
         // Every callsign that begins with this prefix, in order, at most 'limit' of them. The dropdown
@@ -301,6 +322,10 @@ namespace HolyLogger
         }
 
         // The first callsign of the block that does not sort before this text.
+        // Not BinarySearch: for a new callsign that one answers its place after the block, and a list begun
+        // there would miss every longer callsign that starts the same.
+        public int FirstNotBefore(string text) { return FirstNotBefore(Encoding.ASCII.GetBytes(text)); }
+
         private int FirstNotBefore(byte[] text)
         {
             int lo = 0, hi = _count;
