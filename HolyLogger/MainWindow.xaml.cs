@@ -1517,7 +1517,7 @@ namespace HolyLogger
                 // The graph, while it is open. 25 hours: its first point counts the hour before it.
                 if (qsoRateWindow == null) return;
                 var times = await Task.Run(() => dal.GetQsoTimesBetween(logId, now.AddHours(-25), now));
-                if (ask == _qsoRateAsk) qsoRateWindow?.ShowTimes(times, now);
+                if (ask == _qsoRateAsk) qsoRateWindow?.ShowTimes(times, now, TB_MyLocator?.Text);
             }
             catch (Exception swallowed) { Log.Swallow(swallowed); }
         }

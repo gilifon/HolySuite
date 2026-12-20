@@ -6,6 +6,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using HolyParser;
 
 namespace HolyLogger
 {
@@ -46,7 +47,7 @@ namespace HolyLogger
             WindowBounds.Attach(this, "QsoRate");   // remembers its size and place
         }
 
-        public void ShowTimes(IEnumerable<DateTime> qsoTimes, DateTime nowUtc)
+        public void ShowTimes(IEnumerable<DateTime> qsoTimes, DateTime nowUtc, string myLocator)
         {
             int[] rates = QsoRateGraph.Rates(qsoTimes, nowUtc);
             int max = rates.Max();
@@ -54,7 +55,7 @@ namespace HolyLogger
                 ? "No QSOs in the last 24 hours"
                 : "Highest: " + max + " at " + nowUtc.AddMinutes(Array.IndexOf(rates, max) - QsoRateGraph.Minutes)
                                                      .ToString("HH:mm", CultureInfo.InvariantCulture);
-            _graph.Show(rates, nowUtc);
+            _graph.Show(rates, nowUtc, myLocator);
         }
     }
 
@@ -63,6 +64,11 @@ namespace HolyLogger
     public class QsoRateGraph : FrameworkElement
     {
         public const int Minutes = 24 * 60;
+        // DAY AND NIGHT BEHIND THE LINE (his request, 2026-12-20): pale yellow by day, pale blue by night, at his
+        // own square. No square set: white, as it was.
+        private static readonly Color DayColor = Color.FromRgb(0xFF, 0xF6, 0xD0), NightColor = Color.FromRgb(0xCB, 0xD8, 0xEE);
+        private const int SunEvery = 5;       // minutes between two looks at the sun
+
         public const int UsualTop = 100;      // the top of the scale, unless he did better than that
 
         private const double Font = 16, LeftRoom = 42, TopRoom = 24, BottomRoom = 28, RightRoom = 12;
@@ -71,6 +77,7 @@ namespace HolyLogger
 
         private int[] _rates = new int[Minutes + 1];
         private DateTime _now = DateTime.UtcNow;
+        private double[] _sun;                // the sun's height in degrees, every SunEvery minutes; null: no square
         private double _mouseX = double.NaN;
 
         public QsoRateGraph()
@@ -102,11 +109,72 @@ namespace HolyLogger
 
         internal static int TopOfScale(int[] rates) => Math.Max(UsualTop, rates.Max());
 
-        public void Show(int[] rates, DateTime nowUtc)
+        public void Show(int[] rates, DateTime nowUtc, string myLocator)
         {
             _rates = rates;
             _now = nowUtc;
+            _sun = null;
+            if (MaidenheadLocator.IsValidLocator(myLocator))
+            {
+                LatLng home = MaidenheadLocator.LocatorToLatLng(myLocator);
+                _sun = new double[Minutes / SunEvery + 1];
+                for (int i = 0; i < _sun.Length; i++)
+                    _sun[i] = SunHeight(nowUtc.AddMinutes(i * SunEvery - Minutes), home.Lat, home.Long);
+            }
             InvalidateVisual();
+        }
+
+        // How high the sun stands, in degrees, below 0 under the horizon. The short formula of the Astronomical
+        // Almanac, good to a minute or so at sunrise and sunset.
+        internal static double SunHeight(DateTime utc, double lat, double lon)
+        {
+            const double Rad = Math.PI / 180;
+            double n = (utc - new DateTime(2000, 1, 1, 12, 0, 0)).TotalDays;
+            double g = (357.528 + 0.9856003 * n) * Rad;
+            double along = (280.460 + 0.9856474 * n + 1.915 * Math.Sin(g) + 0.020 * Math.Sin(2 * g)) * Rad;
+            double tilt = (23.439 - 0.0000004 * n) * Rad;
+            double up = Math.Asin(Math.Sin(tilt) * Math.Sin(along));
+            double right = Math.Atan2(Math.Cos(tilt) * Math.Sin(along), Math.Cos(along));
+            double turned = (280.46062 + 360.98564737 * n + lon) * Rad - right;
+            return Math.Asin(Math.Sin(lat * Rad) * Math.Sin(up)
+                             + Math.Cos(lat * Rad) * Math.Cos(up) * Math.Cos(turned)) / Rad;
+        }
+
+        // Sunrise and sunset: the top edge of the sun on the horizon, as the almanacs count it.
+        internal const double SunUp = -0.833;
+
+        // 1 by day, 0 by night, and between them while it gets light or dark (the sun down to 6 degrees under).
+        internal static double Daylight(double sunHeight) =>
+            Math.Max(0, Math.Min(1, (sunHeight + 6) / (SunUp + 6)));
+
+        private void DrawDayAndNight(DrawingContext dc, Rect area)
+        {
+            var colors = new GradientStopCollection(_sun.Length);
+            for (int i = 0; i < _sun.Length; i++)
+                colors.Add(new GradientStop(NightColor + (DayColor - NightColor) * (float)Daylight(_sun[i]),
+                                            (double)i / (_sun.Length - 1)));
+            dc.DrawRectangle(new LinearGradientBrush(colors, 0), null, area);
+        }
+
+        // "Day" and "Night" above their parts, in the middle of each and clear of the word Midnight.
+        private void NameDayAndNight(DrawingContext dc, double w, double wordLeft, double wordRight, Brush text)
+        {
+            for (int from = 0, i = 1; i <= _sun.Length; i++)
+            {
+                bool day = _sun[from] > SunUp;
+                if (i < _sun.Length && _sun[i] > SunUp == day) continue;
+
+                double left = LeftRoom + w * from / (_sun.Length - 1);
+                double right = LeftRoom + w * Math.Min(i, _sun.Length - 1) / (_sun.Length - 1);
+                from = i;
+                if (wordLeft < right && wordRight > left)
+                {
+                    if (wordLeft - left > right - wordRight) right = wordLeft; else left = wordRight;
+                }
+                FormattedText name = Words(day ? "Day" : "Night", text);
+                if (right - left >= name.Width + 16) dc.DrawText(name, new Point((left + right - name.Width) / 2, 0));
+                if (from >= _sun.Length) return;
+            }
         }
 
         private FormattedText Words(string s, Brush brush) =>
@@ -123,7 +191,9 @@ namespace HolyLogger
             double bottom = TopRoom + h, right = LeftRoom + w;
 
             Brush text = Brushes.Black, line = Green;
-            var grid = new Pen(new SolidColorBrush(Color.FromRgb(0xDD, 0xDD, 0xDD)), 1);
+            // See-through black: the same light gray on the white, and seen on the two colours too.
+            var grid = new Pen(new SolidColorBrush(Color.FromArgb(0x22, 0, 0, 0)), 1);
+            if (_sun != null) DrawDayAndNight(dc, new Rect(LeftRoom, TopRoom, w, h));
             var axis = new Pen(text, 1.5);
 
             int top = TopOfScale(_rates);
@@ -153,7 +223,7 @@ namespace HolyLogger
                 dc.DrawText(hour, new Point(Keep(at - hour.Width / 2, hour.Width), bottom + 5));
             }
 
-            // The graph: a green line on the white, and the axes.
+            // The graph: a green line, and the axes.
             var edge = new StreamGeometry();
             using (StreamGeometryContext stroke = edge.Open())
             {
@@ -168,22 +238,59 @@ namespace HolyLogger
             double mid = x((midnight - start).TotalMinutes);
             dc.DrawLine(new Pen(text, 2) { DashStyle = new DashStyle(new double[] { 3, 2 }, 0) },
                         new Point(mid, TopRoom), new Point(mid, bottom));
-            bool pointing = !double.IsNaN(_mouseX) && _mouseX >= LeftRoom && _mouseX <= right;
-            if (!pointing)
-            {
-                FormattedText name = Words("Midnight", text);
-                dc.DrawText(name, new Point(Keep(mid - name.Width / 2, name.Width), 0));
-                return;
-            }
+            FormattedText name = Words("Midnight", text);
+            double nameAt = Keep(mid - name.Width / 2, name.Width);
+            dc.DrawText(name, new Point(nameAt, 0));
+            if (_sun != null) NameDayAndNight(dc, w, nameAt, nameAt + name.Width, text);
 
-            // Under the mouse: the time and the number, on the line above the graph.
+            if (double.IsNaN(_mouseX) || _mouseX < LeftRoom || _mouseX > right) return;
+
+            // THE NUMBER RIDES ON THE GREEN LINE (his request, 2026-12-20), with its time under it - it used to
+            // stand above the graph, away from where he is looking.
             int at2 = Math.Max(0, Math.Min(Minutes, (int)Math.Round((_mouseX - LeftRoom) / w * Minutes)));
-            dc.DrawLine(new Pen(text, 1), new Point(x(at2), TopRoom), new Point(x(at2), bottom));
-            dc.DrawEllipse(line, new Pen(Brushes.White, 2), new Point(x(at2), y(_rates[at2])), 5, 5);
-            FormattedText said = Words(start.AddMinutes(at2).ToString("HH:mm", CultureInfo.InvariantCulture)
-                                       + "  -  " + _rates[at2] + " Qso/Hour", text);
-            said.SetFontWeight(FontWeights.Bold);
-            dc.DrawText(said, new Point(Keep(x(at2) - said.Width / 2, said.Width), 0));
+            var spot = new Point(x(at2), y(_rates[at2]));
+            dc.DrawLine(new Pen(text, 1), new Point(spot.X, TopRoom), new Point(spot.X, bottom));
+            dc.DrawEllipse(line, new Pen(Brushes.White, 2), spot, 5, 5);
+
+            FormattedText number = Words(_rates[at2].ToString(CultureInfo.InvariantCulture), text);
+            number.SetFontSize(24);
+            number.SetFontWeight(FontWeights.Bold);
+            FormattedText time = Words(start.AddMinutes(at2).ToString("HH:mm", CultureInfo.InvariantCulture), text);
+            var size = new Size(Math.Max(number.Width, time.Width) + 16, number.Height + time.Height + 6);
+            Point place = BesideTheLine(spot, size, new Rect(LeftRoom, TopRoom, w, h),
+                at => y(_rates[Math.Max(0, Math.Min(Minutes, (int)Math.Round((at - LeftRoom) / w * Minutes)))]));
+            dc.DrawRoundedRectangle(Brushes.White, new Pen(line, 2), new Rect(place, size), 5, 5);
+            dc.DrawText(number, new Point(place.X + (size.Width - number.Width) / 2, place.Y + 2));
+            dc.DrawText(time, new Point(place.X + (size.Width - time.Width) / 2, place.Y + 2 + number.Height));
+        }
+
+        // Above the line, high enough that no part of the line under the box is covered (his request, 2026-12-20).
+        // No room up there: below the line; and where it climbs from bottom to top, moved aside just enough.
+        // lineAt: how high on the screen the line is, at a place across it.
+        internal static Point BesideTheLine(Point spot, Size size, Rect area, Func<double, double> lineAt)
+        {
+            const double Gap = 12;
+            Func<double, double> inside = left => Math.Max(area.Left, Math.Min(left, area.Right - size.Width));
+            double middle = inside(spot.X - size.Width / 2);
+
+            for (double aside = 0; aside <= size.Width * 2; aside += 2)
+                foreach (double left in new[] { inside(middle - aside), inside(middle + aside) })
+                {
+                    double highest = double.MaxValue, lowest = double.MinValue;
+                    double to = Math.Min(area.Right, left + size.Width + 3);
+                    for (double at = Math.Max(area.Left, left - 3); at <= to; at++)
+                    {
+                        double line = lineAt(at);
+                        highest = Math.Min(highest, line);
+                        lowest = Math.Max(lowest, line);
+                    }
+                    if (highest - Gap - size.Height >= area.Top) return new Point(left, highest - Gap - size.Height);
+                    if (lowest + Gap + size.Height <= area.Bottom) return new Point(left, lowest + Gap);
+                }
+
+            // A line jumping up and down all over: nowhere is free.
+            double top = spot.Y - Gap - size.Height;
+            return new Point(middle, top >= area.Top ? top : Math.Min(spot.Y + Gap, area.Bottom - size.Height));
         }
 
         private void ScaleLine(DrawingContext dc, int value, double at, double right, Pen pen, Brush text)
