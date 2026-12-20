@@ -260,6 +260,37 @@ Both MP3 and WAV files can be played, whatever is chosen under **Recordings** in
 
 The level of the sound you transmit is set by **Level to the radio** in **Tools > Audio Messages**, the same level the Msg buttons use. Watch the radio's ALC meter while you transmit: raise the level until the ALC just moves, and keep it inside its zone. Too much drive makes your signal wide and distorted.
 
+# Repeating a message
+
+HolyLogger can send the same message again and again, for example your CQ.
+
+## Starting it
+
+- With the mouse: hold one of the four Msg buttons for 1 second.
+- On the keyboard, in SSB: hold **F5**.
+- On the keyboard, in CW: hold the key of a macro that calls CQ.
+
+The button goes in, and pops up when the repeat starts. Then you can let go.
+
+A CW macro that also does something else, like logging the QSO, is sent only once. RTTY messages do not repeat.
+
+## The countdown
+
+After each message, big green numbers below the buttons count down to the next transmit.
+
+## Stopping it
+
+- Press PTT, **Esc**, or the same button again.
+- Press **Space** while the numbers count down.
+- Change the mode, or turn the dial more than 500 Hz.
+- Type in the CW Keyer window.
+
+Typing a callsign in the main window does not stop it. Press **Esc** or **Space** first.
+
+## The wait between messages
+
+Open the Macros Editor and set the seconds, 1 to 60. It is used in CW and in SSB.
+
 # Cluster alerts
 
 The Cluster can tell you when a spot you are waiting for comes in. It does this with a sound and with a colour in the list of spots.

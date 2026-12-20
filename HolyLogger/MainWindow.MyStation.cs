@@ -1728,6 +1728,12 @@ namespace HolyLogger
                         + "Click one to send it: in SSB your voice message, in CW its CW text, in RTTY its RTTY text.\n"
                         + "Right-click one to change it.",
                         PlayCommandsBorder),
+                    // The repeating message (his request, 2026-12-20) - see MainWindow.MsgRepeat.
+                    new WizardSpotlight.Part("Hold a button for 1 second and its message repeats, in SSB and in CW.\n"
+                        + "The button pops up when the repeat starts. Big green numbers count down to the next transmit.\n"
+                        + "PTT, Esc, Space or the same button stops it.\n"
+                        + "On the keyboard: hold F5 in SSB, or the key of a CQ macro in CW.",
+                        PlayCommandsBorder),
                     new WizardSpotlight.Part("CQ or ANS (in CW): CQ - the four buttons call CQ. "
                         + "ANS - they answer somebody else's CQ.",
                         MsgSetToggle),
@@ -1820,6 +1826,8 @@ namespace HolyLogger
                 ed.WizKeyerTable),
             new WizardSpotlight.Part("Use the standard contest texts: ready texts for F1 to F12, to accept or change.",
                 ed.WizStandard),
+            new WizardSpotlight.Part("The wait between two repeats, 1 to 60 seconds. It is used in CW and in SSB.",
+                ed.WizRepeat),
             new WizardSpotlight.Part("The four Msg buttons of the main window: one group for when you call CQ, "
                 + "one for when you answer a CQ.\nThe CQ / ANS button on the main window picks the group.",
                 ed.WizMsgTable),
@@ -3809,8 +3817,8 @@ namespace HolyLogger
                 new Step
                 {
                     Title = "Macro Buttons",
-                    Subs = new[] { "The Msg buttons", "CQ or ANS", "The CW line", "The macro set",
-                                   "Macros Editor", ">*Macro sets", ">*Keyer keys", ">*Standard contest texts", ">*Msg buttons", ">*Key colors", ">*Shortcuts",
+                    Subs = new[] { "The Msg buttons", "Repeat a message", "CQ or ANS", "The CW line", "The macro set",
+                                   "Macros Editor", ">*Macro sets", ">*Keyer keys", ">*Standard contest texts", ">*Wait between repeats", ">*Msg buttons", ">*Key colors", ">*Shortcuts",
                                    ">*AR, BT, SK, AS", ">*Faster and slower", ">*Joined letters", ">*Short numbers",
                                    ">*QRL?", ">*Save",
                                    "Audio Messages", ">*Play from", ">*Microphone", ">*The four messages", ">*Playing", ">*The ? button",
