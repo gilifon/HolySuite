@@ -132,6 +132,10 @@ namespace HolyLogger
         // been tried yet since the start, which is ten seconds at most).
         // Since 2026-12-14 the tick is only for "all done": while changes come or go, and until the first
         // answer after the start, the cloud is blue and its arrows turn.
+        // The two round arrows: also the Setup Wizard's "Say it again" (WizardSpotlight).
+        internal const string TwoArrows = "M10.74,11.63 A4,4 0 0 1 18.26,11.63 M18.8,8.9 L18.26,11.7 L15.5,11.2 "
+                                        + "M18.26,14.37 A4,4 0 0 1 10.74,14.37 M10.2,17.1 L10.74,14.3 L13.5,14.8";
+
         private void RefreshSyncCloud()
         {
             try
@@ -139,8 +143,7 @@ namespace HolyLogger
                 const string Tick = "M10,14.5 L13.5,17.6 L19.5,11";
                 const string Cross = "M11.5,11.5 L17.5,17.5 M17.5,11.5 L11.5,17.5";
                 const string Bang = "M14.5,10 L14.5,14.8 M14.5,17.6 L14.5,17.8";
-                const string Arrows = "M10.74,11.63 A4,4 0 0 1 18.26,11.63 M18.8,8.9 L18.26,11.7 L15.5,11.2 "
-                                    + "M18.26,14.37 A4,4 0 0 1 10.74,14.37 M10.2,17.1 L10.74,14.3 L13.5,14.8";
+                const string Arrows = TwoArrows;
                 string colour, mark, tip;
                 TimeSpan running = SyncWork.Running(out bool receiving, out bool moved);
                 SyncWork.Look look = SyncWork.Decide(GoogleDrive.Registered && GoogleDrive.SignedIn, SyncDiary.LastProblem != null,

@@ -140,7 +140,14 @@ namespace HolyLogger
             });
         }
 
-        static void PlayBlocking(string wavPath, uint deviceId)
+        // Plays the file to its end on THIS thread, or until stopNow says so (the Setup Wizard's cards: the
+        // next card must not wait for the one before to finish talking).
+        internal static void PlayUntil(string wavPath, uint deviceId, Func<bool> stopNow)
+        {
+            PlayBlocking(wavPath, deviceId, stopNow);
+        }
+
+        static void PlayBlocking(string wavPath, uint deviceId, Func<bool> stopNow = null)
         {
             if (string.IsNullOrWhiteSpace(wavPath) || !File.Exists(wavPath)) return;
 
@@ -165,8 +172,12 @@ namespace HolyLogger
                 if (waveOutWrite(hwo, ref hdr, (uint)Marshal.SizeOf(typeof(WAVEHDR))) != 0) return;
 
                 // Wait for playback to finish (WHDR_DONE), capped so a stuck device can't hang forever.
+                // A spoken card can be longer than 15 s, so one that can be stopped gets its own length.
+                int most = 15000;
+                if (stopNow != null && fmt.nAvgBytesPerSec > 0)
+                    most = Math.Max(most, (int)(data.Length * 1000L / fmt.nAvgBytesPerSec) + 2000);
                 int waited = 0;
-                while ((hdr.dwFlags & WHDR_DONE) == 0 && waited < 15000)
+                while ((hdr.dwFlags & WHDR_DONE) == 0 && waited < most && !(stopNow != null && stopNow()))
                 {
                     System.Threading.Thread.Sleep(20);
                     waited += 20;

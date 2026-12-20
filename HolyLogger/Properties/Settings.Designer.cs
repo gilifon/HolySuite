@@ -4553,6 +4553,18 @@ namespace HolyLogger.Properties {
         [global::System.Configuration.UserScopedSettingAttribute()]
         [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
         [global::System.Configuration.DefaultSettingValueAttribute("True")]
+        public bool WizardSpeaks {
+            get {
+                return ((bool)(this["WizardSpeaks"]));
+            }
+            set {
+                this["WizardSpeaks"] = value;
+            }
+        }
+
+        [global::System.Configuration.UserScopedSettingAttribute()]
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
+        [global::System.Configuration.DefaultSettingValueAttribute("True")]
         public bool CwKeyerWindowWasOpen {
             get {
                 return ((bool)(this["CwKeyerWindowWasOpen"]));

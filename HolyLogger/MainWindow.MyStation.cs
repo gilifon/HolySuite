@@ -1580,9 +1580,10 @@ namespace HolyLogger
                         frameOf(RB_CatMode)),
                     new WizardSpotlight.Part("DX Callsign: type here the callsign of the station you work.\n"
                         + "The boxes below fill in by themselves from QRZ.com.\n"
-                        + "Not sure of a letter? Type ? in its place.",
+                        + "Not sure of a part of it? Type one ? for that part: 4?DX finds 4Z4DX.",
                         TB_DXCallsign),
-                    new WizardSpotlight.Part("Suggest: ticked, a list of matching callsigns opens while you type.",
+                    new WizardSpotlight.Part("Suggest: ticked, a list of matching callsigns opens while you type.\n"
+                        + "Choose one with the arrow keys and press Enter: it goes into the box. The QSO is not logged yet.",
                         CB_SuggestToggle, BtnSuggestToggle),
                     new WizardSpotlight.Part("The QRZ.com icon: fills the boxes again and opens the station's page on QRZ.com.\n"
                         + "A red ! on it: no connection to QRZ.com. Click it then to open the QRZ.com settings.",
@@ -1617,7 +1618,8 @@ namespace HolyLogger
                     new WizardSpotlight.Part("Add: saves the QSO in your log.\nAlso F1, while the CW Keyer is closed.", AddBtn),
                     new WizardSpotlight.Part("Clear: empties the boxes, and nothing is saved.\nAlso F9, while the CW Keyer is closed.", ClearBtn),
                     new WizardSpotlight.Part("Spot: tells other hams about this station on the DX Cluster.\n"
-                        + "A small window opens first.", Btn_Spot),
+                        + "A small window opens first, with the callsign from the DX Callsign box. "
+                        + "If the box is empty, it takes your last QSO, when it is not older than 2 minutes.", Btn_Spot),
                     new WizardSpotlight.Part("Worked before: the bands you worked this station on, in SSB, CW and DIGI."
                         + (MatrixC.IsVisible ? "" : "\nIt shows below these boxes when you tick it in Tools > Options > User Interface."),
                         MatrixC.IsVisible ? (FrameworkElement)MatrixC : TB_DXCallsign),
@@ -1627,7 +1629,8 @@ namespace HolyLogger
                         QSODataGrid),
                     new WizardSpotlight.Part("Qso/Hour: how many QSOs you made in the last 60 minutes.\n"
                         + "It changes when you save or delete a QSO, and by itself every minute.\n"
-                        + "Press the words Qso/Hour to see a graph of the last 24 hours.",
+                        + "Press the words Qso/Hour to see a graph of the last 24 hours, with day and night behind it. "
+                        + "Move the mouse over the graph to read the number at any time.",
                         QsoRateFrame),
                     new WizardSpotlight.Part("Undo: takes back your last change or delete of a QSO."
                         + (undo ? "" : "\nThe button shows here when there is something to take back."),
@@ -1902,7 +1905,8 @@ namespace HolyLogger
                         + "With Plot spots on map ticked in Cluster Settings, the spots are dots: rest the mouse on one "
                         + "to read it, click it to tune your radio to it."), MapPinArea) { Above = floating, Enter = () => mark("distance-stack") },
                     new WizardSpotlight.Part(say("At the bottom left: back to your home, and how far the map reaches.\n"
-                        + "On the round map with spots, Auto Zoom (top left) fits all the spots in view."), MapPinArea)
+                        + "On the round map with spots, Auto Zoom (top left) fits all the spots in view.\n"
+                        + "Right-click outside the round map to choose the color there."), MapPinArea)
                         { Above = floating, Enter = () => mark("radius-stack,autozoom-wrap") },
                     new WizardSpotlight.Part(say("At the top right: the map button goes round Flat, Polar and 4X (the map of Israel).\n"
                         + "The pin beside it: pinned, the map sits here on the main window. Click it to let the map float.\n"
@@ -2257,7 +2261,8 @@ namespace HolyLogger
                                     new WizardSpotlight.Part("\"" + win.SyncText.Text + "\" lets you sync the database "
                                         + "among your other computers.\n"
                                         + "Green: your logs are kept in step with Google Drive. "
-                                        + "Red: they are only on this computer.\nPress it to set up Google Drive Sync.",
+                                        + "Red: they are only on this computer.\nPress it to set up Google Drive Sync.\n"
+                                        + "The cloud on the main window shows it too. Blue with turning arrows: syncing now.",
                                         win.Btn_Sync),
                     };
                 });
@@ -2321,11 +2326,13 @@ namespace HolyLogger
                             + "Clear empties the boxes. Undo puts back your last saved change.",
                             win.DP_From, win.DP_To, win.Btn_Undo, win.Btn_Search, win.Btn_Clear),
                         new WizardSpotlight.Part("Statistics: the numbers of the QSOs listed.\n"
-                            + "Log Fixer: checks the QSOs listed for errors. Nothing is changed until you approve it.",
+                            + "Log Fixer: checks the QSOs listed for errors. Nothing is changed until you approve it. "
+                            + "Its Check locators button looks the locators up on QRZ.com.",
                             win.Btn_Statistics, win.Btn_Verify),
                         new WizardSpotlight.Part("The QSOs found. Right-click a QSO to edit it, delete it, export it, "
                             + "copy it to another log or send it to an upload queue.\n"
-                            + "Tick several QSOs to do it to all of them at once.",
+                            + "Tick several QSOs to do it to all of them at once. Edit these QSOs changes the same thing in "
+                            + "all of them, like your locator, the contest or the band.",
                             win.ResultsGrid),
                     };
                 });
@@ -2451,6 +2458,7 @@ namespace HolyLogger
             if (item != null) _tourGuided[item] = at;
             parts.Add(new WizardSpotlight.Part(opening, menuOf)
             {
+                Quiet = true,
                 Enter = () =>
                 {
                     CloseAllMenus();
@@ -2756,6 +2764,19 @@ namespace HolyLogger
             public Func<FrameworkElement> Above2;   // a second one (a submenu beside its menu): kept clear of both
             public Part(Func<string> sayNow, params FrameworkElement[] targets) { SayNow = sayNow; Targets = targets; }
             public Part(string say, params FrameworkElement[] targets) { Say = say; Targets = targets; }
+            // Not said aloud: it only opens a window and is gone in a moment - its words would be cut short.
+            public bool Quiet;
+        }
+
+        // THE CARDS SPEAK (his request, 2026-12-20; first on the General page only, then all of them). Each is
+        // said when it shows, unless the speaker in the wizard's window is off; the round arrows in the bubble
+        // say it again, also then.
+        private void SayPart(Part part)
+        {
+            if (part.Quiet || !Properties.Settings.Default.WizardSpeaks) return;
+            VoiceAlerts.SayCard(_text.Text);
+            var next = _index + 1 < _parts.Length ? _parts[_index + 1] : null;
+            if (next != null && !next.Quiet) VoiceAlerts.PrepareCard(SayOf(next));
         }
 
         private static WizardSpotlight _current;
@@ -2772,7 +2793,7 @@ namespace HolyLogger
         private FrameworkElement[] _targets;
         private readonly System.Windows.Media.VisualCollection _kids;
         private readonly Border _frame, _bubble;
-        private Button _skipBtn, _okBtn, _backBtn;
+        private Button _skipBtn, _okBtn, _backBtn, _againBtn;
         private Window _host;
         private readonly TextBlock _text, _count, _stepName;
         // WHERE IN THE WIZARD THIS IS, in yellow at the bubble's top, as a path (his request, 2026-12-10):
@@ -2965,7 +2986,9 @@ namespace HolyLogger
         {
             var c = _current;
             if (c == null || c._parts == null || c._index >= c._parts.Length) return;
+            string before = c._text.Text;
             c._text.Text = SayOf(c._parts[c._index]);
+            if (c._text.Text != before) c.SayPart(c._parts[c._index]);
             c._widthTriedFor = null;   // a text of another length
             c.InvalidateMeasure();
             c.InvalidateArrange();
@@ -3004,6 +3027,7 @@ namespace HolyLogger
             // the tour before it began (his report, 2026-12-09: "Show the Menus" did nothing).
             _moving = true;
             _index = i;
+            VoiceAlerts.StopCard();   // the card before
             Diary("part " + (i + 1) + " of " + _parts.Length + " on " + _host?.GetType().Name + ": \"" + Short(SayOf(_parts[i])) + "\"");
             _text.MaxWidth = BubbleTextWidth;   // a part may have widened it to find room (ArrangeOverride)
             _widthTriedFor = null;
@@ -3022,6 +3046,7 @@ namespace HolyLogger
             _stepName.Visibility = string.IsNullOrEmpty(_stepName.Text) ? Visibility.Collapsed : Visibility.Visible;
             _count.Visibility = _parts.Length > 1 ? Visibility.Visible : Visibility.Collapsed;
             if (_backBtn != null) _backBtn.Visibility = i > 0 || _backable ? Visibility.Visible : Visibility.Collapsed;
+            _againBtn.Visibility = part.Quiet ? Visibility.Collapsed : Visibility.Visible;
             _hole = Rect.Empty;
 
             // SCROLL FIRST, SHOW AFTER (his rule, 2026-12-09). The spotlight is hidden while the page
@@ -3046,6 +3071,7 @@ namespace HolyLogger
                 InvalidateArrange();
                 InvalidateVisual();
                 Visibility = Visibility.Visible;
+                if (_index == i) SayPart(part);
                 // A menu opened by Enter is laid out a moment later: place the bubble again then.
                 // And again a little later (his report, 2026-12-09: the Tools menu covered the bubble) -
                 // a menu opened by "I did" may only be on the screen after its opening has run.
@@ -3167,11 +3193,32 @@ namespace HolyLogger
             return null;
         }
 
+        private System.Windows.Media.RotateTransform _againTurn;
+        private bool _turning;
+
+        // The voice began or ended: the arrows turn, or stand upright again. Comes from any thread.
+        private void TalkingChanged() => Dispatcher.BeginInvoke(new Action(() =>
+        {
+            bool turn = _current == this && VoiceAlerts.CardTalking;
+            if (turn == _turning) return;
+            _turning = turn;
+            System.Windows.Media.Animation.DoubleAnimation spin = null;
+            if (turn)
+            {
+                spin = new System.Windows.Media.Animation.DoubleAnimation(0, 360, TimeSpan.FromSeconds(1.6))
+                       { RepeatBehavior = System.Windows.Media.Animation.RepeatBehavior.Forever };
+                System.Windows.Media.Animation.Timeline.SetDesiredFrameRate(spin, 30);
+            }
+            _againTurn.BeginAnimation(System.Windows.Media.RotateTransform.AngleProperty, spin);   // null = stop, upright
+        }));
+
         internal static void Remove()
         {
             var c = _current;
             _current = null;
             if (c == null) return;
+            VoiceAlerts.CardTalkingChanged -= c.TalkingChanged;
+            VoiceAlerts.StopCard();
             c.LeavePart();
             try
             {
@@ -3268,13 +3315,50 @@ namespace HolyLogger
                 Foreground = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xFF, 0xEB, 0x3B)),   // yellow
                 Margin = new Thickness(0, 0, 12, 4),
                 TextWrapping = TextWrapping.Wrap,
-                MaxWidth = BubbleTextWidth - 80,   // the count beside it
+                MaxWidth = BubbleTextWidth - 120,   // the count and the round arrows beside it
             };
             var topLine = new StackPanel { Orientation = Orientation.Horizontal };
             topLine.Children.Add(_stepName);
             topLine.Children.Add(_count);
+            // SAY IT AGAIN (his request, 2026-12-20): at the bubble's top right corner, the two round arrows of
+            // the Google Drive Sync cloud (his choice, the same day; it was a rewind sign). They turn while
+            // the voice is heard (his request), as they do on the cloud.
+            _againTurn = new System.Windows.Media.RotateTransform();
+            _againBtn = new Button
+            {
+                Content = new System.Windows.Shapes.Path
+                {
+                    Data = System.Windows.Media.Geometry.Parse(MainWindow.TwoArrows),
+                    Stroke = System.Windows.Media.Brushes.White,
+                    StrokeThickness = 2.6,
+                    StrokeStartLineCap = System.Windows.Media.PenLineCap.Round,
+                    StrokeEndLineCap = System.Windows.Media.PenLineCap.Round,
+                    StrokeLineJoin = System.Windows.Media.PenLineJoin.Round,
+                    Stretch = System.Windows.Media.Stretch.Uniform,
+                    Width = 21,   // the height follows, so the middle of the box is the middle of the arrows
+                    RenderTransformOrigin = new Point(0.5, 0.5),
+                    RenderTransform = _againTurn,
+                },
+                Cursor = Cursors.Hand,
+                Focusable = false,
+                VerticalAlignment = VerticalAlignment.Top,
+                ToolTip = "Say it again",
+                Template = (ControlTemplate)System.Windows.Markup.XamlReader.Parse(
+                    "<ControlTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' "
+                    + "xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml' TargetType='Button'>"
+                    + "<Border x:Name='face' Width='32' Height='28' CornerRadius='6' Background='#01FFFFFF'>"
+                    + "<ContentPresenter HorizontalAlignment='Center' VerticalAlignment='Center'/></Border>"
+                    + "<ControlTemplate.Triggers><Trigger Property='IsMouseOver' Value='True'>"
+                    + "<Setter TargetName='face' Property='Background' Value='#55FFFFFF'/></Trigger></ControlTemplate.Triggers>"
+                    + "</ControlTemplate>"),
+            };
+            _againBtn.Click += (s, e) => { Diary("Say it again pressed"); VoiceAlerts.SayCard(_text.Text); };
+            var top = new DockPanel();
+            DockPanel.SetDock(_againBtn, Dock.Right);
+            top.Children.Add(_againBtn);
+            top.Children.Add(topLine);
             var stack = new StackPanel();
-            stack.Children.Add(topLine);
+            stack.Children.Add(top);
             stack.Children.Add(_text);
             stack.Children.Add(buttons);
             _bubble = new Border
@@ -3287,6 +3371,7 @@ namespace HolyLogger
             };
             _kids.Add(_bubble);
 
+            VoiceAlerts.CardTalkingChanged += TalkingChanged;   // until Remove
             root.LayoutUpdated += Follow;
             MouseLeftButtonDown += (s, e) => { if (!_bubble.IsMouseOver) e.Handled = true; };
         }
@@ -3612,7 +3697,9 @@ namespace HolyLogger
                     Text = "This wizard takes you through the settings HolyLogger needs.\n\n"
                          + "Each step has a button that opens the right settings window, with the place to set lit up. "
                          + "Set it, then press OK.\n\n"
-                         + "All the steps are in the list on the left. Click any step to go to it.",
+                         + "All the steps are in the list on the left. Click any step to go to it.\n\n"
+                         + "A voice reads each card to you. The speaker at the top right turns the voice off and on. "
+                         + "The two round arrows on a card say it again.",
                     Buttons = new (string, Action)[0]
                 },
                 // THE STEPS FOLLOW THE OPTIONS WINDOW'S LEFT BAR, top to bottom (his request, 2026-12-09),
@@ -3653,7 +3740,8 @@ namespace HolyLogger
                                 new WizardSpotlight.Part("CW Mode: if your radio goes to CW-R when it should go to CW, "
                                     + "tick Swap CW and CW-R.",
                                     MainWindow.GroupBoxOf(g.CBX_SwapCwSideband)),
-                                new WizardSpotlight.Part("CW via: choose how your radio is keyed for CW.\nPress Test to try it.",
+                                new WizardSpotlight.Part("CW via: choose how your radio is keyed for CW.\nPress Test to try it.\n"
+                                    + "Start speed: your CW speed when HolyLogger starts. With CAT it is set on the radio.",
                                     g.CwViaBox),
                                 new WizardSpotlight.Part("CW Decoder: type the CW note you like to hear, 300 to 1000 Hz.\n"
                                     + "Say a callsign: a decoded callsign that QRZ.com confirms is spoken. Test says yours.\n"
@@ -3662,7 +3750,7 @@ namespace HolyLogger
                                     g.CwDecoderBox),
                                 new WizardSpotlight.Part("Input Device: choose the device the radio's audio comes in on, "
                                     + "usually the radio's own USB codec.\nRecord QSO needs it too: with System default it stays gray."
-                                    + "\nThe buttons help set the level and the radio.",
+                                    + "\nSet the radio for CW decoding: press it once, before you first use the CW Decoder.",
                                     MainWindow.GroupBoxOf(g.CB_CwDecodeDevice)),
                                 new WizardSpotlight.Part("UDP Ports Manager: receive information from other software, "
                                     + "and send yours out to it.",
@@ -4068,7 +4156,7 @@ namespace HolyLogger
                 new Step
                 {
                     Title = "Cluster Settings",
-                    Subs = new[] { "LoTW users", "Auto fill DX callsign", "Plot spots on map", "Spot source", "Sound alerts" },
+                    Subs = new[] { "LoTW users", "Auto fill DX callsign", "Plot spots on map", "QRZ card", "Spot source", "Sound alerts" },
                     Text = "How the Cluster shows its spots, where they come from, and the sound alerts.",
                     Buttons = new (string, Action)[] { ("Open Cluster Settings", () => _main.OpenClusterSettingsFromWizard(Done())) }
                 },
@@ -4182,6 +4270,36 @@ namespace HolyLogger
             _counter = new TextBlock { FontSize = 16, Opacity = 0.7 };
             Grid.SetRow(_counter, 0);
             root.Children.Add(_counter);
+
+            // THE SPEAKER (his request, 2026-12-20): the cards' speaking on and off, at the top right corner.
+            var speaker = new Button
+            {
+                FontFamily = new FontFamily("Segoe MDL2 Assets"), FontSize = 22, Width = 44, Height = 36, Padding = new Thickness(0),
+                HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Focusable = false,
+                // A light blue button, the drawing black (his request, 2026-12-20).
+                Background = new SolidColorBrush(Color.FromRgb(0x90, 0xCA, 0xF9)), Foreground = Brushes.Black,
+            };
+            // Blue under the mouse and pressed too: the dark scheme's own colours there would hide the black drawing.
+            speaker.Resources["ButtonHoverBg"] = new SolidColorBrush(Color.FromRgb(0xBB, 0xDE, 0xFB));
+            speaker.Resources["SelectionBg"] = new SolidColorBrush(Color.FromRgb(0x64, 0xB5, 0xF6));
+            Action paintSpeaker = () =>
+            {
+                bool on = Properties.Settings.Default.WizardSpeaks;
+                speaker.Content = on ? "\uE767" : "\uE74F";   // Segoe MDL2: Volume / Mute
+                speaker.ToolTip = on ? "The cards are read aloud. Click to turn the voice off."
+                                     : "The voice is off. Click to have the cards read aloud.";
+            };
+            paintSpeaker();
+            speaker.Click += (s, e) =>
+            {
+                Properties.Settings.Default.WizardSpeaks = !Properties.Settings.Default.WizardSpeaks;
+                SettingsFlush.RequestSave();
+                if (!Properties.Settings.Default.WizardSpeaks) VoiceAlerts.StopCard();
+                WizardSpotlight.Diary("speaker " + (Properties.Settings.Default.WizardSpeaks ? "on" : "off"));
+                paintSpeaker();
+            };
+            Grid.SetRowSpan(speaker, 2);   // beside the counter and the title
+            root.Children.Add(speaker);
 
             _title = new TextBlock { FontSize = 22, FontWeight = FontWeights.Bold, Margin = new Thickness(0, 4, 0, 12) };
             _title.SetResourceReference(TextBlock.ForegroundProperty, "AccentBrush");

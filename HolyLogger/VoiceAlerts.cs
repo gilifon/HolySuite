@@ -430,6 +430,171 @@ namespace HolyLogger
             }
         }
 
+        // A CARD OF THE SETUP WIZARD SAID ALOUD (his request, 2026-12-20: "to check how it feels"). The same
+        // voice and the same output device as the alerts. One card at a time: saying a card, or StopCard,
+        // cuts the one before short. The sound files are kept, so the next time a card speaks at once.
+        const double CardRate = 0.95;
+        static int _card;   // goes up with every card said or stopped
+        static int _cardTalking;   // the card heard now; 0 = none
+
+        /// <summary>A card is being heard now (not while its sound is still being made).</summary>
+        internal static bool CardTalking
+        {
+            get
+            {
+                int t = System.Threading.Volatile.Read(ref _cardTalking);
+                return t != 0 && t == System.Threading.Volatile.Read(ref _card);
+            }
+        }
+
+        // CardTalking may have changed - ask it, on your own thread: this can come from any thread, and late.
+        internal static event Action CardTalkingChanged;
+        static void TellCardTalking()
+        {
+            try { CardTalkingChanged?.Invoke(); }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+        }
+        static bool _oldCardFilesGone;
+
+        internal static void SayCard(string text)
+        {
+            int mine = System.Threading.Interlocked.Increment(ref _card);
+            TellCardTalking();   // the one before is cut short
+            string words = SpokenCard(text);
+            if (words.Length == 0) return;
+            Func<bool> over = () => System.Threading.Volatile.Read(ref _card) != mine;
+            System.Threading.Tasks.Task.Run(() =>
+            {
+                try
+                {
+                    string path = CardFile(words);
+                    if (path == null || over()) return;
+                    uint device = WaveOutPlayer.ResolveDeviceId(Properties.Settings.Default.SoundOutputDevice);
+                    System.Threading.Volatile.Write(ref _cardTalking, mine);
+                    TellCardTalking();
+                    WaveOutPlayer.PlayUntil(path, device, over);
+                }
+                catch (Exception swallowed) { Log.Swallow(swallowed); }
+                finally
+                {
+                    // Only if no later card has begun meanwhile.
+                    if (System.Threading.Interlocked.CompareExchange(ref _cardTalking, 0, mine) == mine) TellCardTalking();
+                }
+            });
+        }
+
+        internal static void StopCard()
+        {
+            System.Threading.Interlocked.Increment(ref _card);
+            TellCardTalking();
+        }
+
+        /// <summary>The next card's sound, made while this one is being read.</summary>
+        internal static void PrepareCard(string text)
+        {
+            string words = SpokenCard(text);
+            if (words.Length > 0) System.Threading.Tasks.Task.Run(() => { CardFile(words); });
+        }
+
+        static string CardFile(string words)
+        {
+            try
+            {
+                string voice = SelectedVoice();
+                string folder = Path.Combine(VoiceFolder(), "Wizard");
+                string name;
+                using (var sha = System.Security.Cryptography.SHA256.Create())
+                    name = BitConverter.ToString(sha.ComputeHash(System.Text.Encoding.UTF8.GetBytes(
+                        voice + "|" + CardRate.ToString(System.Globalization.CultureInfo.InvariantCulture) + "|" + words)), 0, 12).Replace("-", "");
+                string path = Path.Combine(folder, name + ".wav");
+                lock (SynthGate)
+                {
+                    Directory.CreateDirectory(folder);
+                    if (!_oldCardFilesGone)
+                    {
+                        // The sounds of cards whose words have changed since: nobody will ask for them again.
+                        _oldCardFilesGone = true;
+                        foreach (string old in Directory.GetFiles(folder))
+                        {
+                            try { if (File.GetLastWriteTimeUtc(old) < DateTime.UtcNow.AddDays(-60)) File.Delete(old); }
+                            catch (Exception swallowed) { Log.Swallow(swallowed); }
+                        }
+                    }
+                    if (File.Exists(path) && new FileInfo(path).Length > 0) return path;
+                    // Under another name until it is whole: a file cut short must not be taken for a card.
+                    string part = path + ".part";
+                    if (!WinRt.TrySpeakToFile(words, part, voice, CardRate)) OldEngineSpeak(words, part);
+                    if (!File.Exists(part) || new FileInfo(part).Length == 0) return null;
+                    if (File.Exists(path)) File.Delete(path);
+                    File.Move(part, path);
+                }
+                return path;
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); return null; }
+        }
+
+        // The card's text as it is to be SAID. The voice tries to read QSO and IARC as words, so ham short
+        // names go letter by letter; signs it would pass over in silence (? < > ^) are said by name;
+        // "Help > Check for updates" gets a pause, and each line a stop at its end.
+        // Names said as words are left alone: SOTA, POTA, IOTA, COTA, ADIF, CAT, VOX, NOAA.
+        const string SpelledNames = "IARC|QSO|QRZ|CW|CQ|DX|DXCC|ANS|RTTY|AFSK|FSK|UDP|USB|AI|API|ARRL|PTT|SSB|ITU|QTH|RST|"
+            + "RBN|SFI|PSK|TQSL|QSL|UTC|USA|VFO|WWFF|AR|BT|SK|AS|VE|TT3|5NN|FT8|4X|4Z4DX|003";
+
+        static readonly string[][] SpokenSigns =
+        {
+            new[] { @">>5NN<<", "two greater-than signs, 5NN, two less-than signs," },
+            new[] { @"(?<=\w) > (?=\w)", ", " },             // a menu path
+            new[] { @"> (?=makes)", "The greater-than sign " },
+            new[] { @"< (?=makes)", "the less-than sign " },
+            new[] { @"\^ (?=joins)", "The caret sign " },
+            new[] { @"\^(?=[A-Z])", "caret " },
+            new[] { @"4\?DX", "4, question mark, DX" },
+            new[] { @"(?<=^|\s)\?(?=\s|$)", "question mark" },
+            new[] { @"(?<=\s)!(?=\s)", "exclamation mark" },
+            new[] { "\"!\"", "exclamation mark" },
+            new[] { @"(?<=\s)\*(?=\s)", "star" },
+            new[] { @"(?<=\s)\+(?=\s)", "the plus sign" },
+            new[] { @"; and ' keys", "semicolon and apostrophe keys" },
+            new[] { @"Qso/Hour", "QSO per hour" },
+            new[] { @"day/night", "day and night" },
+            new[] { @"(?<=\w) / (?=\w)", " or " },
+            new[] { @"S&P", "S and P" },
+            new[] { @" & ", " and " },
+            new[] { @"\bCW-R\b", "CW R" },
+            new[] { @"\bRST-R\b", "RST R" },
+            new[] { @"\bBK-IN\b", "break-in" },
+            new[] { @"\bOmni-?Rig\b", "Omni Rig" },
+            new[] { @"\bHoly(Logger|Cluster)\b", "Holy $1" },
+            new[] { @"\bMsg(\d?)\b", "message $1" },
+            new[] { @"\bCtrl\+(\w)\b", "control $1" },
+            new[] { @"\bHAM\b", "ham" },
+            new[] { @"\bDIGI\b", "digi" },
+            new[] { @"\bCALL\b", "call" },
+            new[] { @"\bPLAY\b", "play" },
+            new[] { @"\bCOM port\b", "com port" },
+            new[] { @"\b1 WPM\b", "1 word per minute" },
+            new[] { @"\bWPM\b", "words per minute" },
+            new[] { @"\bMHz\b", "megahertz" },
+            new[] { @"\bHz\b", "hertz" },
+            new[] { @"\bL[oO]TW\b", "L O T W" },
+            new[] { @"\beQSL\b", "E QSL" },
+            new[] { @"\bDXpedition", "DX pedition" },
+            new[] { @"\b(QRZ|QSL)\.(com|cc)\b", "$1 dot $2" },
+            new[] { @"\bdot cc\b", "dot C C" },
+        };
+
+        internal static string SpokenCard(string text)
+        {
+            var lines = (text ?? string.Empty).Replace("\r", "").Split('\n')
+                .Select(l => l.Trim()).Where(l => l.Length > 0)
+                .Select(l => ".!?:;,".IndexOf(l[l.Length - 1]) >= 0 ? l : l + ".");
+            string s = string.Join(" ", lines);
+            foreach (var sign in SpokenSigns) s = System.Text.RegularExpressions.Regex.Replace(s, sign[0], sign[1]);
+            s = System.Text.RegularExpressions.Regex.Replace(s, @"\b(" + SpelledNames + @")(s?)\b",
+                m => string.Join(" ", m.Groups[1].Value.ToCharArray()) + (m.Groups[2].Length > 0 ? "'s" : ""));
+            return System.Text.RegularExpressions.Regex.Replace(s, " {2,}", " ").Replace(" .", ".").Trim();
+        }
+
         // Same company/product folder the database and the log file use, with the voice files in
         // their own subfolder so they can be deleted or replaced without hunting.
         static string VoiceFolder()
