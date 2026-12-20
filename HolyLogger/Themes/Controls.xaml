@@ -451,6 +451,12 @@
                             <Setter TargetName="KeyOuter" Property="Padding" Value="0,2,0,1"/>
                             <Setter TargetName="KeyFace" Property="Background" Value="#B980F5"/>
                         </Trigger>
+                        <!-- The same, held down by its F key - see KeyHeldLook (MainWindow.MsgRepeat). -->
+                        <Trigger Property="local:KeyHeldLook.IsIn" Value="True">
+                            <Setter TargetName="KeyFace" Property="Margin" Value="0,2,0,0"/>
+                            <Setter TargetName="KeyOuter" Property="Padding" Value="0,2,0,1"/>
+                            <Setter TargetName="KeyFace" Property="Background" Value="#B980F5"/>
+                        </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter TargetName="KeyOuter" Property="Background" Value="#888888"/>
                             <Setter TargetName="KeyFace" Property="Background" Value="#E4E4E4"/>
@@ -494,6 +500,12 @@
                             <Setter TargetName="KeyOuter" Property="Padding" Value="0,2,0,1"/>
                             <Setter TargetName="KeyFace" Property="Background" Value="#1FA6BC"/>
                         </Trigger>
+                        <!-- The same, held down by its F key - see KeyHeldLook (MainWindow.MsgRepeat). -->
+                        <Trigger Property="local:KeyHeldLook.IsIn" Value="True">
+                            <Setter TargetName="KeyFace" Property="Margin" Value="0,2,0,0"/>
+                            <Setter TargetName="KeyOuter" Property="Padding" Value="0,2,0,1"/>
+                            <Setter TargetName="KeyFace" Property="Background" Value="#1FA6BC"/>
+                        </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter TargetName="KeyOuter" Property="Background" Value="#888888"/>
                             <Setter TargetName="KeyFace" Property="Background" Value="#E4E4E4"/>
@@ -532,6 +544,12 @@
                             <Setter TargetName="KeyFace" Property="BorderBrush" Value="#A89A00"/>
                         </Trigger>
                         <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="KeyFace" Property="Margin" Value="0,2,0,0"/>
+                            <Setter TargetName="KeyOuter" Property="Padding" Value="0,2,0,1"/>
+                            <Setter TargetName="KeyFace" Property="Background" Value="#DDD400"/>
+                        </Trigger>
+                        <!-- The same, held down by its F key - see KeyHeldLook (MainWindow.MsgRepeat). -->
+                        <Trigger Property="local:KeyHeldLook.IsIn" Value="True">
                             <Setter TargetName="KeyFace" Property="Margin" Value="0,2,0,0"/>
                             <Setter TargetName="KeyOuter" Property="Padding" Value="0,2,0,1"/>
                             <Setter TargetName="KeyFace" Property="Background" Value="#DDD400"/>

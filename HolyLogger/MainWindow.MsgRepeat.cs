@@ -20,6 +20,15 @@ namespace HolyLogger
     // AND FROM THE KEYBOARD (his request, 2026-12-20): in voice F5, in CW the key of a macro that calls CQ -
     // F5-F8 for the Msg buttons, F1-F12 while the CW keyer is open. The message goes out with the press, as
     // always; still held a second later, that send becomes the first of the repeats.
+    /// <summary>A message button drawn pushed in because its F key is held down. WPF's own IsPressed cannot be set.</summary>
+    public static class KeyHeldLook
+    {
+        public static readonly DependencyProperty IsInProperty = DependencyProperty.RegisterAttached(
+            "IsIn", typeof(bool), typeof(KeyHeldLook), new PropertyMetadata(false));
+        public static bool GetIsIn(DependencyObject o) { return (bool)o.GetValue(IsInProperty); }
+        public static void SetIsIn(DependencyObject o, bool value) { o.SetValue(IsInProperty, value); }
+    }
+
     public partial class MainWindow
     {
         const int MsgHoldMs = 1000;
@@ -88,6 +97,10 @@ namespace HolyLogger
             }
 
             _msgHoldTookClick = true;
+            // THE BUTTON COMES UP NOW, still held: his sign that it was held long enough (2026-12-20). It
+            // used to come up only as a side effect of the send. Not pressed, it makes no click either.
+            button.ReleaseMouseCapture();
+            if (!button.IsPressed) _msgHoldTookClick = false;
             StartMsgRepeat(n, cw);
         }
 
@@ -120,6 +133,9 @@ namespace HolyLogger
             bool cw = IsCwModeActive();
             bool mayRepeat = !stops && (cw ? MacroMayRepeat(GetCwMessageText(n)) : n == 1 && !IsRttyModeActive());
 
+            // Not when there is no radio to send to - as with the mouse, see MessageButton_PreviewLeftDown.
+            if (_messageSendAvailable || (!cw && IsRttyModeActive()))
+                PushButtonIn(key, n == 1 ? Btn_Msg1 : n == 2 ? Btn_Msg2 : n == 3 ? Btn_Msg3 : Btn_Msg4);
             TriggerVoiceMessage(n);
 
             // Not sent - and its window has said why - is nothing to repeat. (An Icom is asked for its sound
@@ -135,6 +151,7 @@ namespace HolyLogger
             CancelKeyHold();
 
             bool mayRepeat = _repeatKeyer != index && MacroMayRepeat(cwKeyboard.ButtonText(index));
+            PushButtonIn(key, cwKeyboard.KeyButton(index));
             cwKeyboard.PressButton(index);
             if (mayRepeat && cwKeyboard != null && cwKeyboard.StillKeying) StartKeyHold(key, 0, index);
         }
@@ -143,6 +160,44 @@ namespace HolyLogger
         {
             return CwMacroMarks.CwMacroCallsCq(text, MyCallForMacro())
                 && !CwMacroMarks.CwMacroDoesMore(text);
+        }
+
+        // THE BUTTON ON THE SCREEN GOES IN WITH THE KEY AND COMES UP WHEN THE REPEATING STARTS (his request,
+        // 2026-12-20: "very important that the user will know"), as it does under the mouse. Nothing to
+        // repeat, or let go sooner: it comes up with the key. The key is watched and not waited for, because
+        // it can be let go in any window, or in another program.
+        DispatcherTimer _keyInTimer;
+        Button _keyInButton;
+        Key _keyIn;
+
+        void PushButtonIn(Key key, Button button)
+        {
+            LetButtonUp();
+            if (button == null) return;
+            _keyIn = key;
+            _keyInButton = button;
+            KeyHeldLook.SetIsIn(button, true);
+            if (_keyInTimer == null)
+            {
+                _keyInTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(40) };
+                _keyInTimer.Tick += (s, e) => { if (!KeyStillHeld(_keyIn)) LetButtonUp(); };
+            }
+            _keyInTimer.Start();
+        }
+
+        void LetButtonUp()
+        {
+            if (_keyInTimer != null) _keyInTimer.Stop();
+            if (_keyInButton != null) KeyHeldLook.SetIsIn(_keyInButton, false);
+            _keyInButton = null;
+        }
+
+        // With another program in front the key's release never reaches us.
+        static bool KeyStillHeld(Key key)
+        {
+            if (!Keyboard.IsKeyDown(key)) return false;
+            foreach (Window w in Application.Current.Windows) if (w.IsActive) return true;
+            return false;
         }
 
         void StartKeyHold(Key key, int msg, int keyer)
@@ -172,11 +227,9 @@ namespace HolyLogger
             CancelKeyHold();
             if (_repeatStep != MsgRepeatStep.Off || (msg == 0 && keyer < 0)) return;
 
-            // With another program in front the key's release never reached us.
-            bool ours = false;
-            foreach (Window w in Application.Current.Windows) if (w.IsActive) { ours = true; break; }
-            if (!ours || !Keyboard.IsKeyDown(_heldKey)) return;
+            if (!KeyStillHeld(_heldKey)) return;
 
+            LetButtonUp();
             StartMsgRepeat(msg, IsCwModeActive(), keyer, true);
         }
 

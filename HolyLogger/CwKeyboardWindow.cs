@@ -3774,6 +3774,11 @@ namespace HolyLogger
         private bool _sentByRepeat;
         private int _repeatingKey = -1;
 
+        internal Button KeyButton(int index)
+        {
+            return index >= 0 && index < ButtonCount ? _buttons[index] : null;
+        }
+
         internal string ButtonText(int index)
         {
             return index >= 0 && index < ButtonCount ? _buttonTexts[index] ?? string.Empty : string.Empty;
