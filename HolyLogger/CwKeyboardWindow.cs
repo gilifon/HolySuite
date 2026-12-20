@@ -633,6 +633,12 @@ namespace HolyLogger
                     return;
                 }
 
+                if (e2.Key == Key.Space && SpaceTakenByRepeat != null && SpaceTakenByRepeat(e2.IsRepeat))
+                {
+                    e2.Handled = true;
+                    return;
+                }
+
                 if (e2.IsRepeat) return;
 
                 // ; AND ' SEND THEIR OWN MACROS - see PressExtraKey. Neither is a mark a keyer can send,
@@ -3761,6 +3767,10 @@ namespace HolyLogger
         internal Action<Key> FKeyPressed;             // an F-key pressed in this window
         internal Func<int, bool> PressTakenByRepeat;  // a press while one repeats; true when it only stops it
         internal Action TypedInRow;
+
+        // Space while a message counts down to its next send: it stops that, and is not typed. See
+        // MainWindow.SpaceStopsRepeat.
+        internal Func<bool, bool> SpaceTakenByRepeat;
         private bool _sentByRepeat;
         private int _repeatingKey = -1;
 

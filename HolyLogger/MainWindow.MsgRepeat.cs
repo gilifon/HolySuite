@@ -203,7 +203,7 @@ namespace HolyLogger
                 _repeatTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
                 _repeatTimer.Tick += (s, e) =>
                 {
-                    try { MsgRepeatTick(); }
+                    try { MsgRepeatTick(); ShowRepeatCountdown(); }
                     catch (Exception ex) { Log.Swallow(ex); StopMsgRepeat("an error"); }
                 };
             }
@@ -260,6 +260,7 @@ namespace HolyLogger
             _repeatMsg = 0;
             _repeatKeyer = -1;
             if (_repeatTimer != null) _repeatTimer.Stop();
+            ShowRepeatCountdown();
             if (cwKeyboard != null) { cwKeyboard.ShowRepeating(-1); RefreshEsmHint(); }
             UpdateVoiceMessageButtonHighlight();
             return true;
@@ -412,6 +413,36 @@ namespace HolyLogger
             _repeatSeenReceive = false;
             GoToRepeatStep(MsgRepeatStep.Waiting);
             UpdateVoiceMessageButtonHighlight();
+            ShowRepeatCountdown();
+        }
+
+        bool _spaceStoppedRepeat;
+
+        /// <summary>
+        /// SPACE STOPS THE COUNTDOWN (his request, 2026-12-20), in the main window, the Cluster, the CW keyer
+        /// and the CW decoder. True when the key was used up by that - the rest of a held Space with it, or it
+        /// would go on into the box with the cursor. While the message itself is on the air Space is only a
+        /// space; Esc stops that.
+        /// </summary>
+        internal bool SpaceStopsRepeat(bool isRepeat)
+        {
+            if (isRepeat && _spaceStoppedRepeat) return true;
+            _spaceStoppedRepeat = !isRepeat && _repeatStep == MsgRepeatStep.Waiting
+                                  && Keyboard.Modifiers == ModifierKeys.None && StopMsgRepeat("Space");
+            return _spaceStoppedRepeat;
+        }
+
+        /// <summary>The green seconds below the four buttons: there only in the silence before the next send.</summary>
+        void ShowRepeatCountdown()
+        {
+            if (_repeatStep != MsgRepeatStep.Waiting)
+            {
+                RepeatCountdownBox.Visibility = Visibility.Collapsed;
+                return;
+            }
+            double left = MsgRepeatSeconds - (DateTime.UtcNow - _repeatStepSinceUtc).TotalSeconds;
+            RepeatCountdownText.Text = Math.Max(1, (int)Math.Ceiling(left)).ToString();
+            RepeatCountdownBox.Visibility = Visibility.Visible;
         }
     }
 }

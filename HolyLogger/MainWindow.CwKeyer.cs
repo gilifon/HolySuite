@@ -239,6 +239,7 @@ namespace HolyLogger
             cwKeyboard.MacroPressed = PutCursorInDxCallsign;
             cwKeyboard.FKeyPressed = PressKeyerKey;
             cwKeyboard.PressTakenByRepeat = KeyerRepeatTakesPress;
+            cwKeyboard.SpaceTakenByRepeat = SpaceStopsRepeat;
             cwKeyboard.TypedInRow = () => StopMsgRepeat("typing in the keyer");
             ApplyAlwaysOnTop();   // Options > User Interface > Always on top
 

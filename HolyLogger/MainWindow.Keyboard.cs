@@ -176,6 +176,8 @@ namespace HolyLogger
 
         private bool HandleGlobalFunctionKey(Key key, bool isRepeat, string fromWindow = "the main window")
         {
+            if (key == Key.Space) return SpaceStopsRepeat(isRepeat);
+
             // THE KEYER TAKES ALL TWELVE WHILE IT IS OPEN. That is the set a contester's hands already
             // know from N1MM, and it is why the keyer exists - so F1 is his CQ and not Add QSO for as
             // long as the window is up. Close the keyer and every key below means what it always meant.

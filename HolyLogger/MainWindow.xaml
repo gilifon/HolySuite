@@ -1893,6 +1893,18 @@
                 </Button>
             </Grid>
         </Border>
+        <!-- SECONDS TO THE NEXT SEND of a repeating message (his request, 2026-12-20), right below the four
+             buttons. BIG, OVER WHATEVER IS THERE, AND ONLY THE NUMBER (his rulings, same day): no box behind
+             it, so what is under it shows around it and still takes the mouse. It starts at the Mode label
+             (his place for it). A middle green,
+             to read on the light color schemes and the dark ones. Filled by ShowRepeatCountdown
+             (MainWindow.MsgRepeat). -->
+        <Grid x:Name="RepeatCountdownBox" Grid.Row="1" HorizontalAlignment="Left" VerticalAlignment="Top"
+              Margin="482,47,0,0" Width="193" Height="74" Panel.ZIndex="50" Visibility="Collapsed"
+              IsHitTestVisible="False">
+            <TextBlock x:Name="RepeatCountdownText" FontSize="72" LineHeight="74" LineStackingStrategy="BlockLineHeight"
+                       FontWeight="Bold" Foreground="#00A03C" HorizontalAlignment="Left" VerticalAlignment="Center"/>
+        </Grid>
         <TextBlock x:Name="LBL_MyLocator" HorizontalAlignment="Left" Margin="192,12,0,0" VerticalAlignment="Top" Grid.Row="1" Width="56" Height="38" FontSize="16" ToolTip="Your grid locator" TextAlignment="Left" LineHeight="14" LineStackingStrategy="BlockLineHeight">
             <Run Text="My" FontWeight="Bold" />
             <LineBreak />

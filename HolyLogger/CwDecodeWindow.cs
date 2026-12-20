@@ -275,6 +275,17 @@ namespace HolyLogger
                     return;
                 }
 
+                // Space stops a message counting down to its next send, as in the main window.
+                if (e.Key == System.Windows.Input.Key.Space)
+                {
+                    foreach (Window w in Application.Current.Windows)
+                    {
+                        var main = w as MainWindow;
+                        if (main != null) { if (main.SpaceStopsRepeat(e.IsRepeat)) e.Handled = true; break; }
+                    }
+                    if (e.Handled) return;
+                }
+
                 // ESC STOPS OUR CW HERE TOO (his report, 2026-12-03): this window is in front while he works
                 // CW, and Esc in it did nothing while the radio went on transmitting. Same stop as the main
                 // window's Esc; with nothing going out the key is left alone.
