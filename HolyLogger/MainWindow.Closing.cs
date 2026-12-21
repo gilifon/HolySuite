@@ -50,6 +50,10 @@ namespace HolyLogger
         {
             try
             {
+                // The active profile came from another computer while HolyLogger ran (ProfileSync): what
+                // runs now is the OLD profile, and saving it would undo the other computer's change.
+                if (ProfileSync.ActiveTakenFromOther) return true;
+
                 var changed = ProfileManager.WhatDiffersFromActive();
                 if (changed.Count == 0) return true;
 

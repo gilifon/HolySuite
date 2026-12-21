@@ -46,6 +46,10 @@
       <HintPath>$(HolyBin)/HolyLogger.exe</HintPath>
       <Private>False</Private>
     </Reference>
+    <Reference Include="Newtonsoft.Json">
+      <HintPath>$(HolyBin)/Newtonsoft.Json.dll</HintPath>
+      <Private>False</Private>
+    </Reference>
     <Reference Include="HolyParser">
       <HintPath>$(HolyBin)/HolyParser.dll</HintPath>
       <Private>False</Private>

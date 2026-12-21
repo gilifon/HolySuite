@@ -1,0 +1,6 @@
+Hamlib 4.7.2, Windows 64-bit, unchanged, from the Hamlib project's official release:
+  https://github.com/Hamlib/Hamlib/releases/tag/4.7.2
+  file hamlib-w64-4.7.2.zip, SHA-256 8553bc6c5c6032e8debf99c017e98f58fed7e07e7c25d04815dc3e8bbe3304c7
+The source code of this exact version is on the same page (hamlib-4.7.2.tar.gz).
+Hamlib's programs are GPL and its library is LGPL - see COPYING.txt, COPYING.LIB.txt and LICENSE.txt.
+HolyLogger only runs rotctld.exe / rotctl.exe as separate programs.

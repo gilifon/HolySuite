@@ -1,0 +1,555 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows;
+using Newtonsoft.Json;
+
+namespace HolyLogger
+{
+    // ── THE PROFILES ON ALL HIS COMPUTERS (his wish, 2026-12-21) ──────────────────────────────────────
+    //
+    // "I want the profiles the user has to be synchronized between his HolyLogger computers." Decided
+    // with him, step by step, before a line was written:
+    //
+    //  1. NOT THE DIARY. "The log is a log, and the profile is a profile, two different entities. We
+    //     should never mix them together." So each profile is one small file of its own, <name>.profile,
+    //     in a "Profiles" folder inside the HolyLogger Sync folder on Google Drive. Only the sign-in is
+    //     shared with the log's sync.
+    //
+    //  2. NOT THE CLOCK. "If the clock on one computer is not correct, maybe an old profile will be
+    //     considered as new one." Each profile carries a NUMBER, one more every time it is sent, from
+    //     any computer: the bigger number is the newer profile. The number is a line in the file
+    //     (ProfileManager.SyncNumberKey) and, on Drive, also a label on the file ("num"), so one listing
+    //     of the folder a minute shows what is new without opening any file.
+    //
+    //  3. BOTH CHANGED: HE IS ASKED. A computer remembers the number it last agreed with Drive for each
+    //     profile. Its own profile changed since then AND Drive's number went up = both changed, and
+    //     HolyLogger asks which one to keep. Two computers that send the same number in the same minute
+    //     are told apart by a random "tag" sent with it; the one that finds its own version replaced is
+    //     asked too, so nothing is lost quietly.
+    //
+    //  4. OLDER AND NEWER VERSIONS. A setting this version does not know is skipped when the profile is
+    //     applied and KEPT when it is saved (ProfileManager.Save), so the newer computer gets it back. A
+    //     setting missing from the profile keeps the value it has on this computer.
+    //
+    //  5. WHAT BELONGS TO ONE COMPUTER STAYS THERE: COM ports, sound cards, folders
+    //     (ProfileManager.ComputerOnly). They are left out of the Drive copy, and a profile coming from
+    //     Drive keeps this computer's own values for them.
+    //
+    // A deleted profile leaves a small "deleted" mark on Drive (label deleted = 1), so the other computer
+    // does not send it back. A change beats a delete: a profile changed on one computer and deleted on
+    // the other comes back. Before a profile is replaced or deleted here, its last copy is kept in
+    // Profiles\Old (one per profile name).
+    //
+    // The work is ProfileSyncCore, which knows nothing of windows or of Google: the tests run it with
+    // two computers and a Drive in memory. ProfileSync below joins it to the program.
+    public sealed class ProfileSyncCore
+    {
+        public string LocalDir;          // the Profiles folder: <name>.json
+        public string StatePath;         // what was last agreed with Drive, per profile (never in LocalDir)
+        public string Machine = Environment.MachineName;
+        public string Account = "";      // the Google account: another account starts from nothing
+        public ISyncDrive Drive;
+
+        // The hidden copy after a close only sends; it never takes or asks.
+        public bool SendOnly;
+
+        public Func<string, bool> IsActive = n => false;
+        // The settings running now differ from the active profile's file (he has not saved them).
+        public Func<bool> ActiveHasUnsavedChanges = () => false;
+        // The active profile's file was replaced by another computer's (name, that computer).
+        public Action<string, string> ActiveTakenFromOther = (n, m) => { };
+        // Called BEFORE the active profile's file is deleted, so it can stop being the active one first.
+        public Action<string> BeforeActiveDeleted = n => { };
+        // Both changed: ask him (once), and he answers through Decide.
+        public Action<Conflict> Ask = c => { };
+
+        public const string Ext = ".profile";
+        const string MoveKitKey = "~MoveKit";
+
+        public sealed class Conflict
+        {
+            public string Name, OtherMachine;
+            public long RemoteNumber;
+            public bool Active;
+        }
+
+        sealed class Entry
+        {
+            public long Number;
+            public string Tag, Hash, FileId;
+            public bool Mine, Deleted;
+            public string Choice;      // "mine" / "theirs": his answer to a question
+            public long ChoiceFor;     // ... about this number on Drive
+        }
+
+        sealed class StateFile
+        {
+            public string Account;
+            public Dictionary<string, Entry> Profiles = new Dictionary<string, Entry>(StringComparer.OrdinalIgnoreCase);
+        }
+
+        sealed class Remote
+        {
+            public GoogleDrive.DriveFile File;
+            public long Num;
+            public string Tag, Machine;
+            public bool Deleted;
+        }
+
+        readonly object _gate = new object();
+        readonly HashSet<string> _asked = new HashSet<string>(StringComparer.OrdinalIgnoreCase);   // name#number
+
+        // ── the state ──
+
+        StateFile LoadState()
+        {
+            StateFile s = null;
+            try
+            {
+                if (File.Exists(StatePath)) s = JsonConvert.DeserializeObject<StateFile>(File.ReadAllText(StatePath));
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+            if (s == null || s.Profiles == null || !string.Equals(s.Account ?? "", Account ?? "", StringComparison.OrdinalIgnoreCase))
+                s = new StateFile { Account = Account ?? "" };
+            s.Profiles = new Dictionary<string, Entry>(s.Profiles, StringComparer.OrdinalIgnoreCase);
+            return s;
+        }
+
+        void SaveState(StateFile s)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(StatePath));
+            string tmp = StatePath + ".tmp";
+            File.WriteAllText(tmp, JsonConvert.SerializeObject(s, Formatting.Indented));
+            if (File.Exists(StatePath)) File.Replace(tmp, StatePath, null); else File.Move(tmp, StatePath);
+        }
+
+        // ── the profile files here ──
+
+        string PathFor(string name) { return Path.Combine(LocalDir, name + ".json"); }
+
+        Dictionary<string, Dictionary<string, string>> ReadLocal()
+        {
+            var all = new Dictionary<string, Dictionary<string, string>>(StringComparer.OrdinalIgnoreCase);
+            if (!Directory.Exists(LocalDir)) return all;
+            foreach (string f in Directory.GetFiles(LocalDir, "*.json"))
+            {
+                try
+                {
+                    var d = JsonConvert.DeserializeObject<Dictionary<string, string>>(File.ReadAllText(f));
+                    if (d != null) all[Path.GetFileNameWithoutExtension(f)] = d;
+                }
+                catch (Exception ex) { Log.Warn("Profile sync: " + Path.GetFileName(f) + " cannot be read - " + ex.Message); }
+            }
+            return all;
+        }
+
+        // What travels: the profile without this computer's own settings, the number, and a move kit.
+        internal static Dictionary<string, string> Travelling(Dictionary<string, string> d)
+        {
+            var t = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (var kv in d)
+                if (!ProfileManager.ComputerOnly.Contains(kv.Key) && kv.Key != ProfileManager.SyncNumberKey && kv.Key != MoveKitKey)
+                    t[kv.Key] = kv.Value;
+            return t;
+        }
+
+        // The same text for the same profile on every computer, whatever order its lines are in.
+        internal static string HashOf(Dictionary<string, string> d)
+        {
+            var sb = new StringBuilder();
+            foreach (var kv in Travelling(d).OrderBy(k => k.Key, StringComparer.Ordinal))
+                sb.Append(kv.Key).Append('\u0001').Append(kv.Value ?? "").Append('\u0002');
+            using (var sha = SHA256.Create())
+                return Convert.ToBase64String(sha.ComputeHash(Encoding.UTF8.GetBytes(sb.ToString())));
+        }
+
+        void WriteLocal(string name, Dictionary<string, string> d)
+        {
+            Directory.CreateDirectory(LocalDir);
+            File.WriteAllText(PathFor(name), JsonConvert.SerializeObject(d, Formatting.Indented));
+        }
+
+        // The last copy before it is replaced or deleted, in Profiles\Old - the Profiles window lists
+        // only the folder itself, so it never shows there.
+        void KeepOld(string name)
+        {
+            try
+            {
+                if (!File.Exists(PathFor(name))) return;
+                string old = Path.Combine(LocalDir, "Old");
+                Directory.CreateDirectory(old);
+                File.Copy(PathFor(name), Path.Combine(old, name + ".json"), true);
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+        }
+
+        // ── Drive ──
+
+        Dictionary<string, Remote> ReadRemote(out List<GoogleDrive.DriveFile> extra)
+        {
+            var byName = new Dictionary<string, List<Remote>>(StringComparer.OrdinalIgnoreCase);
+            foreach (var f in Drive.List())
+            {
+                if (f.Name == null || !f.Name.EndsWith(Ext, StringComparison.OrdinalIgnoreCase)) continue;
+                string name = f.Name.Substring(0, f.Name.Length - Ext.Length);
+                var p = f.Props ?? new Dictionary<string, string>();
+                p.TryGetValue("num", out string num);
+                p.TryGetValue("tag", out string tag);
+                p.TryGetValue("machine", out string machine);
+                p.TryGetValue("deleted", out string deleted);
+                long.TryParse(num, out long n);
+                var r = new Remote { File = f, Num = n, Tag = tag ?? "", Machine = machine ?? "", Deleted = deleted == "1" };
+                if (!byName.TryGetValue(name, out var list)) byName[name] = list = new List<Remote>();
+                list.Add(r);
+            }
+            // Two files of one name (two computers made it in the same minute): every computer takes the
+            // same one - the biggest number, then the tag - and the rest are removed.
+            var best = new Dictionary<string, Remote>(StringComparer.OrdinalIgnoreCase);
+            extra = new List<GoogleDrive.DriveFile>();
+            foreach (var kv in byName)
+            {
+                var ordered = kv.Value.OrderByDescending(r => r.Num).ThenBy(r => r.Tag, StringComparer.Ordinal).ToList();
+                best[kv.Key] = ordered[0];
+                extra.AddRange(ordered.Skip(1).Select(r => r.File));
+            }
+            return best;
+        }
+
+        Dictionary<string, string> Download(Remote r)
+        {
+            string tmp = Path.Combine(Path.GetTempPath(), "HolyLoggerProfile" + Guid.NewGuid().ToString("N") + ".tmp");
+            try
+            {
+                Drive.ReadTo(r.File.Id, 0, tmp, false);
+                return JsonConvert.DeserializeObject<Dictionary<string, string>>(File.ReadAllText(tmp))
+                       ?? new Dictionary<string, string>();
+            }
+            finally { try { File.Delete(tmp); } catch (Exception swallowed) { Log.Swallow(swallowed); } }
+        }
+
+        // ── one look, once a minute ──
+
+        public void Tick()
+        {
+            lock (_gate)
+            {
+                var state = LoadState();
+                var local = ReadLocal();
+                var remote = ReadRemote(out var extra);
+                if (!SendOnly)
+                    foreach (var f in extra)
+                    {
+                        try { Drive.Delete(f.Id); }
+                        catch (Exception swallowed) { Log.Swallow(swallowed); }
+                    }
+
+                var names = new HashSet<string>(local.Keys, StringComparer.OrdinalIgnoreCase);
+                names.UnionWith(remote.Keys);
+                names.UnionWith(state.Profiles.Keys);
+                foreach (string name in names)
+                {
+                    try
+                    {
+                        local.TryGetValue(name, out var l);
+                        remote.TryGetValue(name, out var r);
+                        state.Profiles.TryGetValue(name, out var e);
+                        Entry now = Step(name, l, r, e);
+                        if (now == null) state.Profiles.Remove(name); else state.Profiles[name] = now;
+                    }
+                    catch (Exception ex) { Log.Warn("Profile sync: \"" + name + "\" - " + ex.GetBaseException().Message); }
+                    finally { SaveState(state); }   // after each one: what was done is never done twice
+                }
+            }
+        }
+
+        // What to do with one profile; returns what is agreed with Drive afterwards (null = nothing known).
+        Entry Step(string name, Dictionary<string, string> l, Remote r, Entry e)
+        {
+            string h = l != null ? HashOf(l) : null;
+            bool localChanged = l != null && (e == null || e.Deleted || e.Hash != h);
+            bool remoteNewer = r != null && e != null && (r.Num > e.Number || (r.Num == e.Number && r.Tag != (e.Tag ?? "")));
+
+            // his answer to a question about exactly this version on Drive
+            if (e != null && e.Choice != null && r != null && e.ChoiceFor == r.Num && !SendOnly)
+            {
+                bool mine = e.Choice == "mine";
+                e.Choice = null;
+                if (mine && l != null) return Upload(name, l, h, Math.Max(r.Num, e.Number) + 1, r, e);
+                if (!mine && !r.Deleted) return Take(name, l, r);
+            }
+
+            if (e == null)
+            {
+                if (l != null)
+                {
+                    if (r == null) return Upload(name, l, h, 1, null, null);
+                    if (r.Deleted) return Upload(name, l, h, r.Num + 1, r, null);
+                    if (SendOnly) return null;
+                    // the same profile on both already (signing in on a second computer)
+                    var rd = Download(r);
+                    if (HashOf(rd) == h) return new Entry { Number = r.Num, Tag = r.Tag, Hash = h, FileId = r.File.Id };
+                    AskOnce(name, r);
+                    return null;
+                }
+                if (r != null && !r.Deleted && !SendOnly) return Take(name, null, r);
+                return null;
+            }
+
+            if (l != null)
+            {
+                if (r == null) return Upload(name, l, h, e.Number + 1, null, e);   // gone from Drive: put it back
+                if (r.Deleted)
+                {
+                    if (localChanged) return Upload(name, l, h, Math.Max(r.Num, e.Number) + 1, r, e);   // a change beats a delete
+                    if (remoteNewer && !SendOnly) { DeleteLocal(name); return new Entry { Number = r.Num, Tag = r.Tag, Deleted = true, FileId = r.File.Id }; }
+                    return e;
+                }
+                if (remoteNewer)
+                {
+                    if (SendOnly) return e;
+                    bool active = IsActive(name);
+                    if (localChanged || e.Mine && r.Num == e.Number || active && ActiveHasUnsavedChanges())
+                    { AskOnce(name, r); return e; }
+                    return Take(name, l, r);
+                }
+                if (localChanged) return Upload(name, l, h, Math.Max(r.Num, e.Number) + 1, r, e);
+                return e;
+            }
+
+            // no file here
+            if (e.Deleted)
+            {
+                if (r != null && !r.Deleted && remoteNewer && !SendOnly) return Take(name, null, r);   // made again over there
+                return r == null ? null : e;
+            }
+            // deleted here since it was agreed
+            if (r == null) return null;
+            if (r.Deleted) { e.Deleted = true; e.Number = r.Num; e.Tag = r.Tag; return e; }
+            if (remoteNewer) return SendOnly ? e : Take(name, null, r);   // changed over there: a change beats a delete
+            return Send(name, "{}", Math.Max(r.Num, e.Number) + 1, true, r, e, null);
+        }
+
+        Entry Upload(string name, Dictionary<string, string> l, string h, long n, Remote r, Entry e)
+        {
+            var t = Travelling(l);
+            t[ProfileManager.SyncNumberKey] = n.ToString();
+            Entry done = Send(name, JsonConvert.SerializeObject(t, Formatting.Indented), n, false, r, e, h);
+            // the number is a line in the file here too
+            try
+            {
+                if (!l.TryGetValue(ProfileManager.SyncNumberKey, out string had) || had != n.ToString())
+                {
+                    l[ProfileManager.SyncNumberKey] = n.ToString();
+                    WriteLocal(name, l);
+                }
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+            return done;
+        }
+
+        Entry Send(string name, string text, long n, bool deleted, Remote r, Entry e, string h)
+        {
+            byte[] data = Encoding.UTF8.GetBytes(text);
+            string tag = Guid.NewGuid().ToString("N").Substring(0, 12);
+            var props = new Dictionary<string, string>
+            {
+                ["num"] = n.ToString(), ["tag"] = tag, ["machine"] = Machine, ["deleted"] = deleted ? "1" : "0",
+            };
+            string id = r?.File.Id;
+            if (id == null && !string.IsNullOrEmpty(e?.FileId))
+            {
+                // made here a moment ago and not listed yet: the same file, not a second one
+                try { Drive.Replace(e.FileId, data); Drive.SetProps(e.FileId, props); id = e.FileId; }
+                catch (Exception) { id = null; }   // gone from Drive
+                if (id != null) return Sent(name, n, tag, h, id, deleted);
+            }
+            if (id == null) id = Drive.Create(name + Ext, data, props);
+            else
+            {
+                // the text first, then the number: a computer that sees the new number finds the new text
+                Drive.Replace(id, data);
+                Drive.SetProps(id, props);
+            }
+            return Sent(name, n, tag, h, id, deleted);
+        }
+
+        Entry Sent(string name, long n, string tag, string h, string id, bool deleted)
+        {
+            Log.Warn("Profile sync: \"" + name + "\" " + (deleted ? "deleted" : "sent") + " (number " + n + ").");
+            return new Entry { Number = n, Tag = tag, Hash = h, FileId = id, Mine = true, Deleted = deleted };
+        }
+
+        Entry Take(string name, Dictionary<string, string> l, Remote r)
+        {
+            var w = Travelling(Download(r));
+            if (l != null)
+                foreach (var kv in l)   // this computer's own ports, cards and folders, and a move kit not applied yet
+                    if (ProfileManager.ComputerOnly.Contains(kv.Key) || kv.Key == MoveKitKey) w[kv.Key] = kv.Value;
+            w[ProfileManager.SyncNumberKey] = r.Num.ToString();
+            KeepOld(name);
+            WriteLocal(name, w);
+            Log.Warn("Profile sync: \"" + name + "\" taken from " + r.Machine + " (number " + r.Num + ").");
+            if (IsActive(name)) ActiveTakenFromOther(name, r.Machine);
+            return new Entry { Number = r.Num, Tag = r.Tag, Hash = HashOf(w), FileId = r.File.Id };
+        }
+
+        void DeleteLocal(string name)
+        {
+            if (IsActive(name)) BeforeActiveDeleted(name);
+            KeepOld(name);
+            File.Delete(PathFor(name));
+            Log.Warn("Profile sync: \"" + name + "\" was deleted on another computer, so here too.");
+        }
+
+        void AskOnce(string name, Remote r)
+        {
+            if (SendOnly || !_asked.Add(name + "#" + r.Num + "#" + r.Tag)) return;
+            Log.Warn("Profile sync: \"" + name + "\" changed here and on " + r.Machine + " - asking which to keep.");
+            Ask(new Conflict { Name = name, OtherMachine = r.Machine, RemoteNumber = r.Num, Active = IsActive(name) });
+        }
+
+        // His answer: true = keep this computer's, false = take the other computer's. Acted on at the next Tick.
+        public void Decide(string name, long remoteNumber, bool mine)
+        {
+            lock (_gate)
+            {
+                var state = LoadState();
+                if (!state.Profiles.TryGetValue(name, out var e))
+                    state.Profiles[name] = e = new Entry { Number = 0, Tag = "", Hash = "" };
+                e.Choice = mine ? "mine" : "theirs";
+                e.ChoiceFor = remoteNumber;
+                SaveState(state);
+            }
+        }
+
+        // Something here not sent yet (no internet needed to know) - for the hidden copy after a close.
+        public bool HasUnsent()
+        {
+            lock (_gate)
+            {
+                var state = LoadState();
+                var local = ReadLocal();
+                foreach (var kv in local)
+                    if (!state.Profiles.TryGetValue(kv.Key, out var e) || e.Deleted || e.Hash != HashOf(kv.Value)) return true;
+                foreach (var kv in state.Profiles)
+                    if (!kv.Value.Deleted && !local.ContainsKey(kv.Key)) return true;
+                return false;
+            }
+        }
+    }
+
+    // ── JOINED TO THE PROGRAM ──
+    public static class ProfileSync
+    {
+        static ProfileSyncCore _core;
+        static int _busy;
+
+        // Set when the active profile was replaced from another computer while HolyLogger runs: the
+        // running settings are the old ones, so closing must not offer to save them over the new profile.
+        public static volatile bool ActiveTakenFromOther;
+
+        static ProfileSyncCore Core(bool sendOnly)
+        {
+            var c = _core;
+            if (c != null && c.SendOnly == sendOnly) { c.Account = GoogleDrive.Email ?? ""; return c; }
+            c = new ProfileSyncCore
+            {
+                LocalDir = ProfileManager.ProfilesFolder,
+                StatePath = Path.Combine(Path.GetDirectoryName(ProfileManager.ProfilesFolder), "profile-sync.json"),
+                Account = GoogleDrive.Email ?? "",
+                Drive = GoogleDrive.ProfilesDrive,
+                SendOnly = sendOnly,
+            };
+            if (!sendOnly)
+            {
+                c.IsActive = n => string.Equals(OnUi(() => ProfileManager.ActiveProfile), n, StringComparison.OrdinalIgnoreCase);
+                c.ActiveHasUnsavedChanges = () => !ActiveTakenFromOther && OnUi(() => ProfileManager.WhatDiffersFromActive().Count > 0);
+                c.BeforeActiveDeleted = n => OnUi(() => ProfileManager.StopUsing());
+                c.ActiveTakenFromOther = (n, machine) =>
+                {
+                    ActiveTakenFromOther = true;
+                    Post(() => HolyMessageBox.Show(
+                        "The profile \"" + n + "\" was changed on " + Other(machine) + ".\n\n" +
+                        "HolyLogger will use the new one the next time it starts.",
+                        "Profiles", HolyMsgType.Info, Application.Current?.MainWindow));
+                };
+                c.Ask = AskWhichToKeep;
+            }
+            return _core = c;
+        }
+
+        static string Other(string machine) { return string.IsNullOrWhiteSpace(machine) ? "your other computer" : machine; }
+
+        static T OnUi<T>(Func<T> f)
+        {
+            var d = Application.Current?.Dispatcher;
+            return d == null || d.CheckAccess() ? f() : d.Invoke(f);
+        }
+
+        static void Post(Action a)
+        {
+            var d = Application.Current?.Dispatcher;
+            d?.BeginInvoke(new Action(() => { try { a(); } catch (Exception swallowed) { Log.Swallow(swallowed); } }));
+        }
+
+        static void AskWhichToKeep(ProfileSyncCore.Conflict c)
+        {
+            var core = _core;
+            Post(() =>
+            {
+                string other = Other(c.OtherMachine);
+                int choice = HolyMessageBox.ShowChoice(
+                    "The profile \"" + c.Name + "\" was changed on this computer and also on " + other + ".\n\n" +
+                    "Which one do you want to keep?",
+                    "Profiles", HolyMsgType.Warning, Application.Current?.MainWindow,
+                    "Keep this computer's", "Take " + other + "'s", "Ask me later");
+                if (choice == 0) return;
+                bool mine = choice == 1;
+                // the active profile on this computer is what runs now, saved or not
+                if (mine && c.Active && string.Equals(ProfileManager.ActiveProfile, c.Name, StringComparison.OrdinalIgnoreCase))
+                    ProfileManager.Save(c.Name);
+                if (!mine) ActiveTakenFromOther |= c.Active;
+                core.Decide(c.Name, c.RemoteNumber, mine);
+                Task.Run(() => TickSafe());
+            });
+        }
+
+        // Once a minute, on the sync timer's thread (SyncDiary.Start). Never two at once, on this
+        // computer: the hidden copy after a close may be sending at the same time.
+        public static void TickSafe()
+        {
+            if (Interlocked.Exchange(ref _busy, 1) == 1) return;
+            try
+            {
+                if (!GoogleDrive.Registered || !GoogleDrive.SignedIn || SyncDiary.Stopping()) return;
+                SyncDiary.OneSender(TimeSpan.FromSeconds(30), () => Core(false).Tick(), "Local\\HolyLogger.SendingProfiles");
+            }
+            catch (Exception ex) { Log.Warn("Profile sync: " + ex.GetBaseException().Message); }
+            finally { Volatile.Write(ref _busy, 0); }
+        }
+
+        // A profile saved as HolyLogger closes (the "save the changes?" question) would wait for the next
+        // start; the hidden copy that finishes the diary sends it too.
+        public static bool HasUnsent()
+        {
+            try { return GoogleDrive.Registered && GoogleDrive.SignedIn && Core(false).HasUnsent(); }
+            catch (Exception swallowed) { Log.Swallow(swallowed); return false; }
+        }
+
+        public static void SendInHiddenCopy()
+        {
+            try
+            {
+                if (!GoogleDrive.Registered || !GoogleDrive.SignedIn) return;
+                SyncDiary.OneSender(TimeSpan.FromMinutes(1), () => Core(true).Tick(), "Local\\HolyLogger.SendingProfiles");
+            }
+            catch (Exception ex) { Log.Warn("Profile sync, after closing: " + ex.GetBaseException().Message); }
+        }
+    }
+}

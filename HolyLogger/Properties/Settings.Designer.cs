@@ -4681,5 +4681,101 @@ namespace HolyLogger.Properties {
                 this["SsbMessagesReviewed"] = value;
             }
         }
+        
+        [global::System.Configuration.UserScopedSettingAttribute()]
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
+        [global::System.Configuration.DefaultSettingValueAttribute("False")]
+        public bool RotatorEnabled {
+            get {
+                return ((bool)(this["RotatorEnabled"]));
+            }
+            set {
+                this["RotatorEnabled"] = value;
+            }
+        }
+        
+        [global::System.Configuration.UserScopedSettingAttribute()]
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
+        [global::System.Configuration.DefaultSettingValueAttribute("True")]
+        public bool RotatorStartsHamlib {
+            get {
+                return ((bool)(this["RotatorStartsHamlib"]));
+            }
+            set {
+                this["RotatorStartsHamlib"] = value;
+            }
+        }
+        
+        [global::System.Configuration.UserScopedSettingAttribute()]
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
+        [global::System.Configuration.DefaultSettingValueAttribute("0")]
+        public int RotatorModel {
+            get {
+                return ((int)(this["RotatorModel"]));
+            }
+            set {
+                this["RotatorModel"] = value;
+            }
+        }
+        
+        [global::System.Configuration.UserScopedSettingAttribute()]
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
+        [global::System.Configuration.DefaultSettingValueAttribute("")]
+        public string RotatorPort {
+            get {
+                return ((string)(this["RotatorPort"]));
+            }
+            set {
+                this["RotatorPort"] = value;
+            }
+        }
+        
+        [global::System.Configuration.UserScopedSettingAttribute()]
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
+        [global::System.Configuration.DefaultSettingValueAttribute("0")]
+        public int RotatorSpeed {
+            get {
+                return ((int)(this["RotatorSpeed"]));
+            }
+            set {
+                this["RotatorSpeed"] = value;
+            }
+        }
+        
+        [global::System.Configuration.UserScopedSettingAttribute()]
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
+        [global::System.Configuration.DefaultSettingValueAttribute("127.0.0.1")]
+        public string RotatorHamlibAddress {
+            get {
+                return ((string)(this["RotatorHamlibAddress"]));
+            }
+            set {
+                this["RotatorHamlibAddress"] = value;
+            }
+        }
+        
+        [global::System.Configuration.UserScopedSettingAttribute()]
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
+        [global::System.Configuration.DefaultSettingValueAttribute("4533")]
+        public int RotatorHamlibPort {
+            get {
+                return ((int)(this["RotatorHamlibPort"]));
+            }
+            set {
+                this["RotatorHamlibPort"] = value;
+            }
+        }
+        
+        [global::System.Configuration.UserScopedSettingAttribute()]
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
+        [global::System.Configuration.DefaultSettingValueAttribute("False")]
+        public bool RotatorTurnOnCall {
+            get {
+                return ((bool)(this["RotatorTurnOnCall"]));
+            }
+            set {
+                this["RotatorTurnOnCall"] = value;
+            }
+        }
     }
 }

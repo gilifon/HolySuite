@@ -73,6 +73,8 @@ namespace HolyLogger
                 using (FreezeWatch.Job("Google Drive: writing + sending the diary (" + DiaryMegabytes() + " MB)")) FlushSafe();
                 using (FreezeWatch.Job("Google Drive: sending this computer's logs")) DumpIfDueSafe();
                 using (FreezeWatch.Job("Google Drive: reading the other computers' diaries")) PullSafe();
+                // the profiles: their own files in their own folder, never in the diary (ProfileSync)
+                using (FreezeWatch.Job("Google Drive: the profiles")) ProfileSync.TickSafe();
                 if (_ticks++ % 5 == 0)
                     Task.Run(() =>   // its own thread: it can take minutes
                     {
@@ -112,9 +114,10 @@ namespace HolyLogger
                 if (!GoogleDrive.Registered || !GoogleDrive.SignedIn) return;
                 string path = DiaryPath(), gen = DiaryGen();
                 var diary = new FileInfo(path);
-                if (!diary.Exists) return;
-                bool allSent = Volatile.Read(ref _sending) == 0 && _sentLength == diary.Length && _sentGen == gen;
-                if (allSent) return;
+                // a profile saved as it closed (the "save the changes?" question) goes with it
+                bool profiles = ProfileSync.HasUnsent();
+                bool allSent = !diary.Exists || Volatile.Read(ref _sending) == 0 && _sentLength == diary.Length && _sentGen == gen;
+                if (allSent && !profiles) return;
                 string exe = System.Reflection.Assembly.GetExecutingAssembly().Location;
                 using (System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(exe,
                            FinishArg + " \"" + path + "\" " + ComputerId() + " " + (gen.Length == 0 ? "0" : gen))
@@ -132,6 +135,7 @@ namespace HolyLogger
             GoogleDrive.HiddenCopy = true;
             var watch = System.Diagnostics.Stopwatch.StartNew();
             TimeSpan most = TimeSpan.FromMinutes(5);
+            ProfileSync.SendInHiddenCopy();   // small, and first: a profile saved as HolyLogger closed
             if (!File.Exists(path)) return;
             bool mine = OneSender(TimeSpan.FromMinutes(1), () =>
             {
@@ -1466,6 +1470,7 @@ namespace HolyLogger
         private sealed class State
         {
             public string RefreshToken, Email, FolderId, FileId;
+            public string ProfilesFolderId;   // "Profiles" inside the sync folder (ProfileSync, 2026-12-21)
             public long UploadedBytes;
             public string UploadedGen;   // the diary's "made short" mark when it was last sent (null = never made short)
             public DateTime? UploadedUtc;
@@ -1673,6 +1678,7 @@ namespace HolyLogger
                 }
                 if (!gone) return;
                 st.FolderId = null; st.FileId = null; st.UploadedBytes = 0; st.UploadedGen = null;
+                st.ProfilesFolderId = null;   // it was inside
                 Save(st);
                 Log.Warn("Google Drive: the " + FolderName + " folder was deleted; it is found or made again.");
             }
@@ -1682,6 +1688,11 @@ namespace HolyLogger
         // Small files only (a piece is 1 MB); each call gets a minute.
         public static readonly ISyncDrive Drive = new GoogleSyncDrive(null);
 
+        // THE PROFILES' OWN FOLDER (2026-12-21, his rule: "the log is a log, and the profile is a
+        // profile"). One small file per profile, "<name>.profile", in "Profiles" inside the sync folder -
+        // never among the diaries, and the diary code never sees them (it lists the sync folder only).
+        public static readonly ISyncDrive ProfilesDrive = new GoogleSyncDrive(null, profiles: true);
+
         // The same, with every call ending by `until` at the latest - for the send as HolyLogger closes,
         // which must never hold the program up waiting for the internet.
         public static ISyncDrive DriveUntil(DateTime untilUtc) { return new GoogleSyncDrive(untilUtc); }
@@ -1689,7 +1700,8 @@ namespace HolyLogger
         private sealed class GoogleSyncDrive : ISyncDrive
         {
             readonly DateTime? _until;
-            public GoogleSyncDrive(DateTime? untilUtc) { _until = untilUtc; }
+            readonly bool _profiles;
+            public GoogleSyncDrive(DateTime? untilUtc, bool profiles = false) { _until = untilUtc; _profiles = profiles; }
 
             TimeSpan Limit
             {
@@ -1702,15 +1714,14 @@ namespace HolyLogger
                 }
             }
 
-            public List<DriveFile> List() { return ListFolder(Limit); }
+            public List<DriveFile> List() { return ListIn(_profiles, Limit); }
 
             public string Create(string name, byte[] data, IDictionary<string, string> props)
             {
                 using (var cts = new CancellationTokenSource(Limit))
                 {
-                    State st = Load();
-                    if (string.IsNullOrEmpty(st.FolderId)) { st.FolderId = FindOrMakeFolder(cts.Token); Save(st); }
-                    var meta = new JObject { ["name"] = name, ["parents"] = new JArray(st.FolderId), ["mimeType"] = "text/plain" };
+                    string folder = FolderOf(_profiles, cts.Token);
+                    var meta = new JObject { ["name"] = name, ["parents"] = new JArray(folder), ["mimeType"] = "text/plain" };
                     if (props != null && props.Count > 0) meta["appProperties"] = JObject.FromObject(props);
                     string id = (string)PostJson("https://www.googleapis.com/drive/v3/files?fields=id", meta, cts.Token)["id"];
                     Put(id, data, cts.Token);
@@ -1850,19 +1861,31 @@ namespace HolyLogger
             public long? Qsos;       // a whole copy: the QSOs in it; a diary: the QSOs on its computer; null = not said
             public string Gen;       // a diary: its "made short" mark (from 9.1.12); null = never made short
             public bool ReadsPieces; // a diary: its computer reads other diaries in pieces (DiaryPieces, 2026-12-08)
+            public Dictionary<string, string> Props = new Dictionary<string, string>();   // all its labels (a profile's number, ProfileSync)
         }
 
         // The files in the HolyLogger Sync folder: every computer's diary (drive.file still shows them,
         // as HolyLogger made them all, on whichever computer).
-        public static List<DriveFile> ListFolder(TimeSpan limit)
+        public static List<DriveFile> ListFolder(TimeSpan limit) { return ListIn(false, limit); }
+
+        // The sync folder, or the profiles' folder inside it; found or made the first time.
+        private static string FolderOf(bool profiles, CancellationToken ct)
+        {
+            State st = Load();
+            if (string.IsNullOrEmpty(st.FolderId)) { st.FolderId = FindOrMakeFolder(ct); Save(st); }
+            if (!profiles) return st.FolderId;
+            if (string.IsNullOrEmpty(st.ProfilesFolderId)) { st.ProfilesFolderId = FindOrMakeFolder(ct, "Profiles", st.FolderId); Save(st); }
+            return st.ProfilesFolderId;
+        }
+
+        private static List<DriveFile> ListIn(bool profiles, TimeSpan limit)
         {
             var list = new List<DriveFile>();
             State st = Load();
             if (string.IsNullOrEmpty(st.RefreshToken) || !Registered) return list;
             using (var cts = new CancellationTokenSource(limit))
             {
-                if (string.IsNullOrEmpty(st.FolderId)) { st.FolderId = FindOrMakeFolder(cts.Token); Save(st); }
-                string q = "'" + st.FolderId + "' in parents and trashed = false";
+                string q = "'" + FolderOf(profiles, cts.Token) + "' in parents and trashed = false";
                 // EVERY PAGE (2026-12-08): with the diaries in pieces a folder can pass the 1,000 files of
                 // one page, and a piece left out would look missing
                 string pageToken = null;
@@ -1890,6 +1913,7 @@ namespace HolyLogger
                             if (long.TryParse((string)ap["qsos"], out long qn)) df.Qsos = qn;
                             df.Gen = (string)ap["gen"];
                             df.ReadsPieces = (string)ap["pieces"] == "1";
+                            foreach (var kv in ap) df.Props[kv.Key] = (string)kv.Value;
                         }
                         list.Add(df);
                     }
@@ -2042,14 +2066,17 @@ namespace HolyLogger
             }
         }
 
-        private static string FindOrMakeFolder(CancellationToken ct)
+        // The sync folder; or, given a parent, a folder of that name inside it (the profiles' folder).
+        private static string FindOrMakeFolder(CancellationToken ct, string name = FolderName, string parentId = null)
         {
-            string q = "name = '" + FolderName + "' and mimeType = 'application/vnd.google-apps.folder' and trashed = false";
+            string q = "name = '" + name + "' and mimeType = 'application/vnd.google-apps.folder' and trashed = false"
+                       + (parentId != null ? " and '" + parentId + "' in parents" : "");
             JObject found = Get("https://www.googleapis.com/drive/v3/files?orderBy=createdTime&fields=files(id)&q=" + Uri.EscapeDataString(q), ct).GetAwaiter().GetResult();
             var files = (JArray)found["files"];
             if (files != null && files.Count > 0) return (string)files[0]["id"];
-            JObject made = PostJson("https://www.googleapis.com/drive/v3/files?fields=id",
-                new JObject { ["name"] = FolderName, ["mimeType"] = "application/vnd.google-apps.folder" }, ct);
+            var meta = new JObject { ["name"] = name, ["mimeType"] = "application/vnd.google-apps.folder" };
+            if (parentId != null) meta["parents"] = new JArray(parentId);
+            JObject made = PostJson("https://www.googleapis.com/drive/v3/files?fields=id", meta, ct);
             return (string)made["id"];
         }
 

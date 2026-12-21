@@ -28,7 +28,7 @@
     <UpdateRequired>false</UpdateRequired>
     <MapFileExtensions>true</MapFileExtensions>
     <ApplicationRevision>1</ApplicationRevision>
-    <ApplicationVersion>10.0.23.%2a</ApplicationVersion>
+    <ApplicationVersion>10.0.24.%2a</ApplicationVersion>
     <UseApplicationTrust>false</UseApplicationTrust>
     <PublishWizardCompleted>true</PublishWizardCompleted>
     <BootstrapperEnabled>true</BootstrapperEnabled>
@@ -316,6 +316,7 @@
     <Compile Include="OptionsUserControls\GeneralSettingsControl.xaml.cs">
       <DependentUpon>GeneralSettingsControl.xaml</DependentUpon>
     </Compile>
+    <Compile Include="OptionsUserControls\RotatorSettingsControl.cs" />
     <Compile Include="OptionsUserControls\SatelliteControl.xaml.cs">
       <DependentUpon>SatelliteControl.xaml</DependentUpon>
     </Compile>
@@ -426,6 +427,7 @@
     <Compile Include="ConfirmationStripHelper.cs" />
     <Compile Include="SettingsFlush.cs" />
     <Compile Include="ProfileManager.cs" />
+    <Compile Include="ProfileSync.cs" />
     <Compile Include="ProfileNameDialog.xaml.cs">
       <DependentUpon>ProfileNameDialog.xaml</DependentUpon>
     </Compile>
@@ -1598,6 +1600,11 @@
     </Content>
     <!-- The World Castles Award list (71,380 castles) behind the COTA suggestions: WcaDirectory. -->
     <Content Include="Data\wca_castles.txt">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <!-- Hamlib 4.7.2 (Windows 64-bit, unchanged, see Hamlib\SOURCE.txt): rotctld / rotctl and the
+         libraries they need, for the antenna rotator. Run as separate programs, never linked in. -->
+    <Content Include="Hamlib\*.*">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
     <!-- Recorded voice for the spoken cluster alerts. A wildcard, because the folder is normally

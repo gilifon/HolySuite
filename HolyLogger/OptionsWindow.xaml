@@ -92,6 +92,7 @@
                 <TreeViewItem x:Name="ImportItem" Header="Import Settings" Selected="ImportItem_Selected"/>
                 <TreeViewItem x:Name="SatelliteItem" Header="Satellite Mode" Selected="SatelliteItem_Selected"/>
                 <TreeViewItem x:Name="RadioPanelItem" Header="Radio Control Panel" Selected="RadioPanelItem_Selected"/>
+                <TreeViewItem x:Name="RotatorItem" Header="Antenna Rotator" Selected="RotatorItem_Selected"/>
                 <TreeViewItem x:Name="AiItem" Selected="AiItem_Selected">
                     <TreeViewItem.Header><TextBlock><Run FontWeight="Bold" Text="AI"/><Run Text=" Service"/></TextBlock></TreeViewItem.Header>
                 </TreeViewItem>
@@ -119,6 +120,9 @@
                      Log Fixer can both put it in front of the operator. A fourth copy of the same
                      four controls, in XAML, would be a fourth place to update the day a service is
                      added. This page is a frame; the panel is dropped into it at runtime. -->
+                <!-- Antenna Rotator: built in code the first time the page is opened (it asks Hamlib for its
+                     rotator list, which there is no reason to do every time Options opens). -->
+                <ContentControl x:Name="RotatorHostInstance" HorizontalAlignment="Left" Margin="10,10,0,0" VerticalAlignment="Top" Visibility="Hidden"/>
                 <StackPanel x:Name="AiHostInstance" HorizontalAlignment="Left" Margin="10,10,10,0" VerticalAlignment="Top" Width="520" Visibility="Hidden"/>
             </Grid>
         </ScrollViewer>

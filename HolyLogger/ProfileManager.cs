@@ -105,6 +105,35 @@ namespace HolyLogger
             // to bring back the set of windows it was saved with.
         };
 
+        // A setting of THIS version of HolyLogger (whether or not profiles carry it).
+        internal static bool IsKnownSetting(string name)
+        {
+            try { return !string.IsNullOrEmpty(name) && Properties.Settings.Default.Properties[name] != null; }
+            catch (Exception) { return false; }
+        }
+
+        // ── WHAT BELONGS TO ONE COMPUTER, NOT TO THE PROFILE'S OWNER (profile sync, 2026-12-21) ──
+        //
+        // A profile travels to his other computers through Google Drive (ProfileSync). These stay where
+        // they are on each computer: COM ports, sound cards and folders are not the same on the laptop
+        // as on the home PC, and the home PC's COM7 put on the laptop would only stop the keyer there.
+        // They ARE still in the profile file on each computer, as before; only the copy on Google Drive
+        // leaves them out, and a profile coming from there keeps this computer's own values for them.
+        internal static readonly HashSet<string> ComputerOnly = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            // radio and keyer ports, rig numbers in OmniRig (its own setup on each computer)
+            "SelectedOmniRig1", "SelectedOmniRig2", "CwKeyPort", "RttyKeyPort",
+            "RotatorPort", "RotatorHamlibAddress", "RotatorHamlibPort",
+            // sound cards
+            "SoundOutputDevice", "CwDecodeInputDevice", "RttyAfskDevice",
+            // files and folders on this disk
+            "LotwTqslPath", "CustomMapImagePath", "ExtraBackupFolder", "DeletedLogsFolder", "AdifMonitorJson",
+        };
+
+        // The profile's number on Google Drive: one more every time it is sent (ProfileSync). An older
+        // HolyLogger skips it (it is no setting), and Save keeps it.
+        internal const string SyncNumberKey = "~SyncNumber";
+
         // Window geometry: everything that describes WHERE the windows are, as opposed to how the
         // program behaves.
         //
@@ -257,16 +286,22 @@ namespace HolyLogger
             {
                 var values = CaptureCurrent();
 
-                // A move kit not applied yet (an imported profile, before the start that applies it)
-                // stays in the file: a save on the way out of the profile switch must not throw away
-                // the eQSL accounts and the rest brought from the main computer.
+                // WHAT THIS VERSION DOES NOT KNOW STAYS IN THE FILE (profile sync, 2026-12-21). A profile
+                // may come from another computer running a NEWER HolyLogger, with settings this one has
+                // never heard of. Saving used to write only what this version knows, so those settings
+                // were lost - and the newer computer got the profile back without them. Now every entry
+                // of the old file that is not one of this version's settings is kept as it was: the
+                // newer settings, the sync number (ProfileSync), and a move kit not applied yet (an
+                // imported profile, before the start that applies it - its eQSL accounts and the rest).
+                // A setting this version knows but leaves out of profiles (Excluded) is still dropped.
                 try
                 {
                     if (File.Exists(PathFor(name)))
                     {
                         var old = JsonConvert.DeserializeObject<Dictionary<string, string>>(File.ReadAllText(PathFor(name)));
-                        if (old != null && old.TryGetValue(MoveKitKey, out string kit) && !string.IsNullOrWhiteSpace(kit))
-                            values[MoveKitKey] = kit;
+                        foreach (var kv in old ?? new Dictionary<string, string>())
+                            if (!values.ContainsKey(kv.Key) && !IsKnownSetting(kv.Key))
+                                values[kv.Key] = kv.Value;
                     }
                 }
                 catch (Exception swallowed) { Log.Swallow(swallowed); }

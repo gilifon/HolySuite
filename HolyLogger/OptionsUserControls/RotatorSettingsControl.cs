@@ -1,0 +1,489 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Text.RegularExpressions;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+
+namespace HolyLogger.OptionsUserControls
+{
+    // TOOLS > OPTIONS > ANTENNA ROTATOR. SETTINGS ONLY - nothing here turns an antenna yet.
+    //
+    // His decision, 2026-12-21: first the settings page, the turning comes later. The way to the
+    // rotator is Hamlib (his friend's advice, checked in Hamlib's own rotctld manual, 4.7.2):
+    // HolyLogger ships Hamlib's Windows files in its Hamlib folder and will start rotctld itself
+    // ("rotctld -m <model> -r <port> -s <speed>", listening on TCP 4533), or - for an operator who
+    // already runs Hamlib for another program - connects to his copy instead, so two programs never
+    // fight over one COM port.
+    //
+    // NOTHING ABOUT THE ROTATORS IS TYPED IN HERE. The list of rotators is Hamlib's own
+    // ("rotctld -l"), and whether a rotator hangs on a COM port or on the network, and its usual
+    // speed, are Hamlib's own answer for that model ("rotctl -m <model> -L": a cable rotator lists
+    // serial_speed, a network one does not). A newer Hamlib brings its new rotators with it.
+    public class RotatorSettingsControl : UserControl
+    {
+        // Model 1 is Hamlib's pretend rotator and model 2 is "talk to a rotctld that already runs" -
+        // the second choice on this page, not a rotator to pick.
+        private const int DummyModel = 1;
+        private const int NetRotctlModel = 2;
+
+        private static readonly int[] Speeds = { 1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200 };
+
+        private class RotatorModel
+        {
+            public int Number;
+            public string Maker;
+            public string Name;
+            public override string ToString() { return Maker + "  " + Name; }
+        }
+
+        private class ModelInfo
+        {
+            public bool UsesCable;
+            public int DefaultSpeed;
+        }
+
+        private static List<RotatorModel> _models;                   // read once per run
+        private static readonly Dictionary<int, ModelInfo> _info = new Dictionary<int, ModelInfo>();
+
+        private readonly CheckBox _useRotator;
+        private readonly StackPanel _body;
+        private readonly RadioButton _startsHamlib;
+        private readonly RadioButton _hamlibRuns;
+        private readonly StackPanel _ownPanel;
+        private readonly StackPanel _runningPanel;
+        private readonly ComboBox _model;
+        private readonly TextBlock _modelNote;
+        private readonly StackPanel _cableRow;
+        private readonly ComboBox _comPort;
+        private readonly ComboBox _speed;
+        private readonly StackPanel _networkRow;
+        private readonly TextBox _networkAddress;
+        private readonly TextBox _hamlibAddress;
+        private readonly TextBox _hamlibPort;
+        private readonly CheckBox _turnOnCall;
+
+        private bool _loading;
+
+        public RotatorSettingsControl()
+        {
+            Width = 700;
+            FontSize = 16;
+
+            var root = new StackPanel();
+            Content = root;
+
+            root.Children.Add(new TextBlock
+            {
+                Text = "Antenna Rotator",
+                FontSize = 17,
+                FontWeight = FontWeights.Bold,
+                Margin = new Thickness(0, 2, 0, 2),
+            });
+            root.Children.Add(Note("HolyLogger can turn your antenna to the station you work. "
+                + "Tell it here which rotator you have and how it is connected."));
+
+            _useRotator = new CheckBox { Content = "I have an antenna rotator", Margin = new Thickness(0, 4, 0, 10) };
+            root.Children.Add(_useRotator);
+
+            _body = new StackPanel { Margin = new Thickness(24, 0, 0, 0) };
+            root.Children.Add(_body);
+
+            // ---- how HolyLogger reaches the rotator ----
+            _startsHamlib = new RadioButton
+            {
+                GroupName = "RotatorWay",
+                Content = "HolyLogger connects to the rotator itself (usual)",
+                Margin = new Thickness(0, 0, 0, 6),
+            };
+            _hamlibRuns = new RadioButton
+            {
+                GroupName = "RotatorWay",
+                Content = "I already run Hamlib for another program - use that one",
+                Margin = new Thickness(0, 0, 0, 10),
+            };
+            _body.Children.Add(_startsHamlib);
+
+            _ownPanel = new StackPanel { Margin = new Thickness(24, 0, 0, 12) };
+            _body.Children.Add(_ownPanel);
+
+            _model = new ComboBox { Width = 380, IsEditable = false };
+            _ownPanel.Children.Add(Row("Rotator", _model));
+            _modelNote = Note("");
+            _modelNote.Margin = new Thickness(0, 0, 0, 6);
+            _ownPanel.Children.Add(_modelNote);
+
+            _comPort = new ComboBox { Width = 120 };
+            _speed = new ComboBox { Width = 120 };
+            _cableRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 8) };
+            _cableRow.Children.Add(Label("Port"));
+            _cableRow.Children.Add(_comPort);
+            _cableRow.Children.Add(new TextBlock { Text = "Speed", Margin = new Thickness(24, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center });
+            _cableRow.Children.Add(_speed);
+            _ownPanel.Children.Add(_cableRow);
+
+            _networkAddress = new TextBox { Width = 240 };
+            _networkRow = Row("Address", _networkAddress);
+            _networkRow.Children.Add(new TextBlock { Text = "computer:port", Opacity = 0.7, Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center });
+            _ownPanel.Children.Add(_networkRow);
+
+            _body.Children.Add(_hamlibRuns);
+
+            _runningPanel = new StackPanel { Margin = new Thickness(24, 0, 0, 12) };
+            _body.Children.Add(_runningPanel);
+            _hamlibAddress = new TextBox { Width = 240 };
+            _hamlibPort = new TextBox { Width = 80 };
+            _runningPanel.Children.Add(Row("Computer", _hamlibAddress));
+            _runningPanel.Children.Add(Row("Port", _hamlibPort));
+            _runningPanel.Children.Add(Note("This computer is 127.0.0.1. Hamlib's usual port is 4533."));
+
+            // ---- what the antenna does ----
+            _turnOnCall = new CheckBox
+            {
+                Content = "Turn the antenna by itself when I type a callsign",
+                Margin = new Thickness(0, 6, 0, 10),
+            };
+            _body.Children.Add(_turnOnCall);
+
+            var notReady = Note("Turning the antenna is not ready yet. Your settings are kept for it.");
+            notReady.Foreground = new SolidColorBrush(Color.FromRgb(0xB0, 0x5A, 0x00));
+            root.Children.Add(notReady);
+
+            // ---- fill in, then listen ----
+            LoadFromSettings();
+
+            _useRotator.Click += (s, e) => { Save(); UpdateEnabled(); };
+            _startsHamlib.Checked += (s, e) => { Save(); UpdateEnabled(); };
+            _hamlibRuns.Checked += (s, e) => { Save(); UpdateEnabled(); };
+            _model.SelectionChanged += (s, e) => OnModelChanged();
+            _comPort.SelectionChanged += (s, e) => Save();
+            _speed.SelectionChanged += (s, e) => Save();
+            _networkAddress.LostFocus += (s, e) => Save();
+            _hamlibAddress.LostFocus += (s, e) => Save();
+            _hamlibPort.LostFocus += (s, e) => Save();
+            _turnOnCall.Click += (s, e) => Save();
+            _comPort.DropDownOpened += (s, e) => FillComPorts((string)_comPort.SelectedItem);
+        }
+
+        // Called by the Options window as it closes, so a box still being typed in is not lost.
+        public void SaveAll()
+        {
+            Save();
+        }
+
+        // ------------------------------------------------------------------ load / save
+
+        private void LoadFromSettings()
+        {
+            _loading = true;
+            var st = Properties.Settings.Default;
+
+            _useRotator.IsChecked = st.RotatorEnabled;
+            if (st.RotatorStartsHamlib) _startsHamlib.IsChecked = true; else _hamlibRuns.IsChecked = true;
+            _hamlibAddress.Text = st.RotatorHamlibAddress;
+            _hamlibPort.Text = st.RotatorHamlibPort.ToString();
+            _turnOnCall.IsChecked = st.RotatorTurnOnCall;
+
+            FillComPorts(st.RotatorPort);
+            _speed.Items.Clear();
+            foreach (int sp in Speeds) _speed.Items.Add(sp);
+
+            var models = ReadModels();
+            _model.Items.Clear();
+            if (models == null)
+            {
+                _model.IsEnabled = false;
+                _modelNote.Text = "The rotator list could not be read. Most likely HolyLogger's Hamlib folder "
+                                + "is missing - install HolyLogger again.";
+            }
+            else
+            {
+                foreach (var m in models) _model.Items.Add(m);
+                _model.SelectedItem = models.FirstOrDefault(m => m.Number == st.RotatorModel);
+            }
+            _loading = false;
+
+            ShowModelRows(st.RotatorModel, st.RotatorPort, st.RotatorSpeed, false);
+            UpdateEnabled();
+        }
+
+        private void Save()
+        {
+            if (_loading) return;
+            var st = Properties.Settings.Default;
+            st.RotatorEnabled = _useRotator.IsChecked == true;
+            st.RotatorStartsHamlib = _startsHamlib.IsChecked == true;
+            st.RotatorTurnOnCall = _turnOnCall.IsChecked == true;
+
+            var m = _model.SelectedItem as RotatorModel;
+            st.RotatorModel = m == null ? 0 : m.Number;
+            if (_cableRow.Visibility == Visibility.Visible)
+            {
+                st.RotatorPort = (_comPort.SelectedItem as string) ?? "";
+                st.RotatorSpeed = _speed.SelectedItem is int ? (int)_speed.SelectedItem : 0;
+            }
+            else if (_networkRow.Visibility == Visibility.Visible)
+            {
+                st.RotatorPort = _networkAddress.Text.Trim();
+                st.RotatorSpeed = 0;
+            }
+
+            st.RotatorHamlibAddress = string.IsNullOrWhiteSpace(_hamlibAddress.Text) ? "127.0.0.1" : _hamlibAddress.Text.Trim();
+            int port;
+            if (int.TryParse(_hamlibPort.Text.Trim(), out port) && port > 0 && port < 65536)
+                st.RotatorHamlibPort = port;
+            else
+                _hamlibPort.Text = st.RotatorHamlibPort.ToString();
+
+            st.Save();
+        }
+
+        private void UpdateEnabled()
+        {
+            bool on = _useRotator.IsChecked == true;
+            _body.IsEnabled = on;
+            _body.Opacity = on ? 1.0 : 0.5;
+            _ownPanel.IsEnabled = _startsHamlib.IsChecked == true;
+            _runningPanel.IsEnabled = _hamlibRuns.IsChecked == true;
+        }
+
+        // ------------------------------------------------------------------ the rotator chosen
+
+        private void OnModelChanged()
+        {
+            if (_loading) return;
+            var m = _model.SelectedItem as RotatorModel;
+            // A new rotator starts from Hamlib's own port and speed for it, not the last one's.
+            ShowModelRows(m == null ? 0 : m.Number, null, 0, true);
+        }
+
+        // Shows the COM port + speed row for a cable rotator, the address row for a network one.
+        // Hamlib is asked in the background; the answer is a fraction of a second and is kept.
+        //
+        // The answer is brought back with Dispatcher.BeginInvoke, not "await": the page can be built
+        // before a SynchronizationContext exists, and then an await came back on a pool thread and
+        // threw "a different thread owns it" (seen in the test harness, 2026-12-21).
+        private void ShowModelRows(int model, string savedPort, int savedSpeed, bool saveAfter)
+        {
+            _cableRow.Visibility = Visibility.Collapsed;
+            _networkRow.Visibility = Visibility.Collapsed;
+            if (model <= 0) { if (saveAfter) Save(); return; }
+
+            ModelInfo info;
+            if (!_info.TryGetValue(model, out info))
+            {
+                _modelNote.Text = "Reading this rotator's details from Hamlib...";
+                Task.Run(() =>
+                {
+                    var read = ReadModelInfo(model);
+                    Dispatcher.BeginInvoke(new Action(() =>
+                    {
+                        var still = _model.SelectedItem as RotatorModel;
+                        if (still == null || still.Number != model) return;   // changed again meanwhile
+                        if (read != null) { _info[model] = read; ShowModelRows(model, savedPort, savedSpeed, saveAfter); }
+                        else ShowNoAnswer();
+                    }));
+                });
+                return;
+            }
+            ShowRowsFor(model, info, savedPort, savedSpeed, saveAfter);
+        }
+
+        private void ShowNoAnswer()
+        {
+            _modelNote.Text = "Hamlib did not answer about this rotator. Most likely HolyLogger's Hamlib "
+                            + "folder is missing - install HolyLogger again.";
+        }
+
+        private void ShowRowsFor(int model, ModelInfo info, string savedPort, int savedSpeed, bool saveAfter)
+        {
+            if (info == null)
+            {
+                _modelNote.Text = "Hamlib did not answer about this rotator. Most likely HolyLogger's Hamlib "
+                                + "folder is missing - install HolyLogger again.";
+                return;
+            }
+
+            _loading = true;
+            if (info.UsesCable)
+            {
+                _modelNote.Text = "This rotator is connected by a cable to a COM port.";
+                if (!string.IsNullOrEmpty(savedPort)) FillComPorts(savedPort);
+                int speed = savedSpeed > 0 ? savedSpeed : info.DefaultSpeed;
+                if (speed > 0 && !_speed.Items.Contains(speed)) _speed.Items.Add(speed);
+                _speed.SelectedItem = speed > 0 ? (object)speed : null;
+                _cableRow.Visibility = Visibility.Visible;
+            }
+            else
+            {
+                _modelNote.Text = "This one is reached over the network: type its computer and port.";
+                _networkAddress.Text = !string.IsNullOrEmpty(savedPort) ? savedPort : NetworkDefault(model, info);
+                _networkRow.Visibility = Visibility.Visible;
+            }
+            _loading = false;
+            if (saveAfter) Save();
+        }
+
+        // PstRotator is the one network "rotator" most operators will pick. PstRotator's own manual:
+        // it listens for UDP commands on port 12000 by default - and it normally runs on this same
+        // computer, so 127.0.0.1. (Hamlib's own default for it is 192.168.56.1:12000, somebody's home
+        // network.) Every other network rotator starts empty - see NoSuchPort.
+        private static string NetworkDefault(int model, ModelInfo info)
+        {
+            const int PstRotatorModel = 3;
+            return model == PstRotatorModel ? "127.0.0.1:12000" : "";
+        }
+
+        private void FillComPorts(string keep)
+        {
+            bool wasLoading = _loading;
+            _loading = true;
+            var ports = System.IO.Ports.SerialPort.GetPortNames()
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .OrderBy(p => { int n; return int.TryParse(p.Replace("COM", ""), out n) ? n : 999; })
+                .ToList();
+            if (!string.IsNullOrEmpty(keep) && !ports.Contains(keep, StringComparer.OrdinalIgnoreCase))
+                ports.Add(keep);                      // a port unplugged right now stays chosen
+            _comPort.Items.Clear();
+            foreach (var p in ports) _comPort.Items.Add(p);
+            _comPort.SelectedItem = ports.FirstOrDefault(p => string.Equals(p, keep, StringComparison.OrdinalIgnoreCase));
+            _loading = wasLoading;
+        }
+
+        // ------------------------------------------------------------------ asking Hamlib
+
+        public static string HamlibFolder
+        {
+            get { return Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Hamlib"); }
+        }
+
+        // "rotctld -l": one line per rotator -
+        //  "   603  Yaesu                  GS-232B                 20220109.0      Stable        ROT_MODEL_GS232B"
+        // The columns are fixed-width under a header row; they are cut where the header's words start.
+        private static List<RotatorModel> ReadModels()
+        {
+            if (_models != null) return _models;
+            string text = RunHamlib("rotctld.exe", "-l", 5000);
+            if (string.IsNullOrEmpty(text)) return null;
+
+            var lines = text.Replace("\r", "").Split('\n');
+            string header = lines.FirstOrDefault(l => l.Contains("Rot #") && l.Contains("Mfg") && l.Contains("Model"));
+            if (header == null) return null;
+            int mfgAt = header.IndexOf("Mfg", StringComparison.Ordinal);
+            int modelAt = header.IndexOf("Model", StringComparison.Ordinal);
+            int versionAt = header.IndexOf("Version", StringComparison.Ordinal);
+            if (mfgAt < 0 || modelAt <= mfgAt || versionAt <= modelAt) return null;
+
+            var list = new List<RotatorModel>();
+            foreach (var line in lines)
+            {
+                if (line.Length < versionAt) continue;
+                int number;
+                if (!int.TryParse(line.Substring(0, mfgAt).Trim(), out number)) continue;
+                if (number == DummyModel || number == NetRotctlModel) continue;
+                list.Add(new RotatorModel
+                {
+                    Number = number,
+                    Maker = line.Substring(mfgAt, modelAt - mfgAt).Trim(),
+                    Name = line.Substring(modelAt, versionAt - modelAt).Trim(),
+                });
+            }
+            if (list.Count == 0) return null;
+            _models = list.OrderBy(m => m.Maker, StringComparer.OrdinalIgnoreCase)
+                          .ThenBy(m => m.Name, StringComparer.OrdinalIgnoreCase).ToList();
+            return _models;
+        }
+
+        // "rotctl -m <model> -L" lists the settings Hamlib has for that rotator, e.g.
+        //   rot_pathname: "Path name to the device file of the rotator"
+        //       Default: /dev/rotator, Value: \\.\COM1
+        //   serial_speed: "Serial port baud rate"
+        //       Default: 0, Value: 9600
+        // Only a cable rotator has serial_speed. rotctl then waits for commands, so its input is
+        // closed at once and it ends by itself.
+        //
+        // NEVER LET IT TOUCH A REAL PORT. After listing, rotctl OPENS the rotator - on its default
+        // port, COM1 for a GS-232B, which on many stations is the radio's CAT cable (seen here:
+        // "serial port \\.\COM1 is already open"). So it is handed a port name that cannot exist;
+        // the open fails, harmlessly, and the list is printed all the same. The price: Hamlib's own
+        // default address for a network rotator is not seen, so that box starts empty (PstRotator
+        // excepted, below).
+        private const string NoSuchPort = "NUL-HOLYLOGGER";
+
+        private static ModelInfo ReadModelInfo(int model)
+        {
+            string text = RunHamlib("rotctl.exe", "-m " + model + " -r " + NoSuchPort + " -L", 8000);
+            if (string.IsNullOrEmpty(text) || !text.Contains("rot_pathname")) return null;
+
+            var info = new ModelInfo();
+            var speed = Regex.Match(text, @"serial_speed:[^\n]*\n\s*Default:[^,]*,\s*Value:\s*(\d+)");
+            info.UsesCable = text.Contains("serial_speed:");
+            if (speed.Success) int.TryParse(speed.Groups[1].Value, out info.DefaultSpeed);
+            return info;
+        }
+
+        private static string RunHamlib(string exe, string args, int waitMs)
+        {
+            try
+            {
+                string file = Path.Combine(HamlibFolder, exe);
+                if (!File.Exists(file)) return null;
+                var psi = new ProcessStartInfo(file, args)
+                {
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true,
+                    RedirectStandardInput = true,
+                    WorkingDirectory = HamlibFolder,
+                };
+                using (var p = Process.Start(psi))
+                {
+                    p.StandardInput.Close();
+                    var err = p.StandardError.ReadToEndAsync();
+                    var outTask = p.StandardOutput.ReadToEndAsync();
+                    if (!p.WaitForExit(waitMs))
+                    {
+                        try { p.Kill(); } catch { }
+                        return null;
+                    }
+                    return outTask.Result;
+                }
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        // ------------------------------------------------------------------ small helpers
+
+        private static TextBlock Note(string text)
+        {
+            return new TextBlock
+            {
+                Text = text,
+                TextWrapping = TextWrapping.Wrap,
+                Foreground = new SolidColorBrush(Color.FromRgb(0x55, 0x55, 0x55)),
+                Margin = new Thickness(0, 0, 10, 8),
+            };
+        }
+
+        private static TextBlock Label(string text)
+        {
+            return new TextBlock { Text = text, Width = 90, VerticalAlignment = VerticalAlignment.Center };
+        }
+
+        private static StackPanel Row(string label, FrameworkElement box)
+        {
+            var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 8) };
+            row.Children.Add(Label(label));
+            row.Children.Add(box);
+            return row;
+        }
+    }
+}

@@ -56,6 +56,7 @@ namespace HolyLogger.Tests
                     Gen = f.Props.TryGetValue("gen", out string g) ? g : null,
                     Machine = f.Props.TryGetValue("machine", out string m) ? m : null,
                     ReadsPieces = f.Props.TryGetValue("pieces", out string p) && p == "1",
+                    Props = new Dictionary<string, string>(f.Props),
                 }).ToList();
             }
 

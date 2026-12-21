@@ -124,6 +124,7 @@ namespace HolyLogger
             // nothing here committed it, and a model chosen and not saved was a model ignored. Saved on
             // the way out now, like everything else on these pages - so the button could go.
             if (_aiPanel != null) _aiPanel.CommitModel();
+            if (_rotatorPage != null) _rotatorPage.SaveAll();
             base.OnClosing(e);
         }
 
@@ -274,8 +275,22 @@ namespace HolyLogger
             RadioControlPanelControlInstance.Visibility = Visibility.Visible;
         }
 
+        private OptionsUserControls.RotatorSettingsControl _rotatorPage;
+
+        private void RotatorItem_Selected(object sender, RoutedEventArgs e)
+        {
+            HideAllControls();
+            if (_rotatorPage == null)
+            {
+                _rotatorPage = new OptionsUserControls.RotatorSettingsControl();
+                RotatorHostInstance.Content = _rotatorPage;
+            }
+            RotatorHostInstance.Visibility = Visibility.Visible;
+        }
+
         private void HideAllControls()
         {
+            RotatorHostInstance.Visibility = Visibility.Hidden;
             AiHostInstance.Visibility = Visibility.Hidden;
             QRZServicesControlInstance.Visibility = Visibility.Hidden;
             EqslServiceControlInstance.Visibility = Visibility.Hidden;
