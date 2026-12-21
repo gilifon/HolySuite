@@ -2378,7 +2378,7 @@
              with them), and choosing one sets the name, the flag and the number together. -->
         <ComboBox x:Name="CB_DXCC" HorizontalAlignment="Left" Height="28" Margin="411,163,0,0" VerticalAlignment="Top" Width="124" Grid.Row="1"
                   IsEditable="True" StaysOpenOnEdit="True" IsTextSearchEnabled="False" MaxDropDownHeight="280"
-                  IsSynchronizedWithCurrentItem="False"
+                  IsSynchronizedWithCurrentItem="False" TextSearch.TextPath="Name"
                   Text="{Binding Country, RelativeSource={RelativeSource AncestorType={x:Type Window}, Mode=FindAncestor}}"
                   FontSize="16" TabIndex="16"
                   ToolTip="Type a country name, or its ARRL entity number — 336 finds Israel"

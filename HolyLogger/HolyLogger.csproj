@@ -1571,6 +1571,15 @@
     <Resource Include="Images\flags\za.png" />
     <Resource Include="Images\flags\zm.png" />
     <Resource Include="Images\flags\zw.png" />
+    <Resource Include="Images\flags\an.png" />
+    <Resource Include="Images\flags\xbs.png" />
+    <Resource Include="Images\flags\xcz.png" />
+    <Resource Include="Images\flags\xdd.png" />
+    <Resource Include="Images\flags\xkf.png" />
+    <Resource Include="Images\flags\xnb.png" />
+    <Resource Include="Images\flags\xny.png" />
+    <Resource Include="Images\flags\xsa.png" />
+    <Resource Include="Images\flags\xsy.png" />
     <Content Include="..\WhatsNew.txt">
       <Link>WhatsNew.txt</Link>
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>

@@ -47,7 +47,8 @@ namespace HolyLogger
         private void SetMessage(System.Windows.Controls.TextBlock target, string message)
         {
             string text = message ?? string.Empty;
-            if (text.IndexOf("**", StringComparison.Ordinal) < 0 && text.IndexOf("##", StringComparison.Ordinal) < 0)
+            if (text.IndexOf("**", StringComparison.Ordinal) < 0 && text.IndexOf("##", StringComparison.Ordinal) < 0
+                && text.IndexOf("%%", StringComparison.Ordinal) < 0)
             {
                 target.Text = text;
                 return;
@@ -68,13 +69,16 @@ namespace HolyLogger
 
             // ##BLUE## as well (2026-12-06): a NAME the reader must not run together with the words
             // around it - "Log4OM_80M   -   146 QSOs" read as though the count were part of the name.
+            // %%GREEN%% too (2026-12-21): the "agree" of the Log Fixer, bold and green as in its list.
             int at = 0;
-            bool bold = false, blue = false;
+            bool bold = false, blue = false, green = false;
             while (at < text.Length)
             {
                 int b = text.IndexOf("**", at, StringComparison.Ordinal);
                 int h = text.IndexOf("##", at, StringComparison.Ordinal);
-                int mark = b < 0 ? h : (h < 0 ? b : Math.Min(b, h));
+                int g = text.IndexOf("%%", at, StringComparison.Ordinal);
+                int mark = -1;
+                foreach (int m in new[] { b, h, g }) if (m >= 0 && (mark < 0 || m < mark)) mark = m;
                 string piece = mark < 0 ? text.Substring(at) : text.Substring(at, mark - at);
 
                 if (piece.Length > 0)
@@ -83,11 +87,18 @@ namespace HolyLogger
                     if (bold) run.FontWeight = FontWeights.Bold;
                     if (blue) run.Foreground = new System.Windows.Media.SolidColorBrush(
                                   System.Windows.Media.Color.FromRgb(0x00, 0x5A, 0xC8));
+                    if (green)
+                    {
+                        run.FontWeight = FontWeights.Bold;
+                        run.Foreground = new System.Windows.Media.SolidColorBrush(ThemeManager.IsDark
+                            ? System.Windows.Media.Color.FromRgb(0x54, 0xD6, 0x6A)
+                            : System.Windows.Media.Color.FromRgb(0x2E, 0x7D, 0x32));
+                    }
                     target.Inlines.Add(run);
                 }
 
                 if (mark < 0) break;
-                if (mark == b) bold = !bold; else blue = !blue;
+                if (mark == b) bold = !bold; else if (mark == h) blue = !blue; else green = !green;
                 at = mark + 2;
             }
         }

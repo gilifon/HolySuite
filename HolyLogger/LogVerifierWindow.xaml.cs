@@ -282,7 +282,7 @@ namespace HolyLogger
                     // The two country files are named in bold: they are what the operator is being
                     // asked to weigh, and in a line of italic blue they would otherwise be just words.
                     case CountryBothAgree:
-                        return "**cty.dat** and **Club Log** {{g:agree}}. The country in the log is wrong — safe to accept HolyLogger's recommendation";
+                        return "**cty.dat** and **Club Log** {{g:agree}}. The country in the log is wrong";
                     case CountryNeedsDecision:
                         return "**cty.dat** and **Club Log** {{r:do not agree}}. The country in the log may be wrong — press ? on a row before you tick it";
                     case CountryOurRule:

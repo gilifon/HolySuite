@@ -1135,6 +1135,12 @@ namespace HolyLogger
                 .Select(name => new SearchCountryItem(name))
                 .ToList();
 
+            // One extra row at the top, "Deleted countries", when the log has any: picking it and
+            // pressing Search finds every QSO with a country that is no longer on the DXCC list
+            // (his request, 2026-12-21). It only appears when there is something for it to find.
+            if (_allCountries.Any(c => c.Code > 0 && DXCCManager.DeletedEntities.IsDeleted(c.Code)))
+                _allCountries.Insert(0, SearchCountryItem.DeletedGroup());
+
             _countriesView = new ListCollectionView(_allCountries);
             _countriesView.Filter = o =>
             {
@@ -2398,7 +2404,16 @@ namespace HolyLogger
                 int wantedCode; string wantedName;
                 ReadCountryText(country, out wantedCode, out wantedName);
 
-                if (wantedCode > 0)
+                if (wantedCode == 0 && string.Equals(wantedName, SearchCountryItem.DeletedGroupName, StringComparison.OrdinalIgnoreCase))
+                {
+                    // "Deleted countries": every country in this log whose entity number is a deleted one.
+                    var named = new HashSet<string>(
+                        _allCountries.Where(c => !c.IsDeletedGroup && c.Code > 0 && DXCCManager.DeletedEntities.IsDeleted(c.Code))
+                                     .Select(c => c.Name),
+                        StringComparer.OrdinalIgnoreCase);
+                    results = results.Where(q => q.Country != null && named.Contains(q.Country.Trim()));
+                }
+                else if (wantedCode > 0)
                 {
                     var named = new HashSet<string>(
                         _allCountries.Where(c => c.Code == wantedCode).Select(c => c.Name),
@@ -3651,7 +3666,26 @@ namespace HolyLogger
         // The ARRL entity number for this country, 0 when no database knows the wording the log used.
         // The award world speaks in these numbers, so the list shows both and either can be typed.
         public int    Code     { get; }
-        public string CodeText => Code > 0 ? Code.ToString() : "";
+        public string CodeText => IsDeletedGroup ? "" : (Code > 0 ? Code.ToString() : "");
+        // The dashes that mark the group row sit in the flag's place, right next to the words
+        // (his request, 2026-12-21) - in the number column they stood far off to the left.
+        public string GroupMark => IsDeletedGroup ? "---" : "";
+
+        // The "Deleted countries" row of the Log Workshop's list: not a country, a group of them.
+        public const string DeletedGroupName = "Deleted countries";
+        public bool IsDeletedGroup { get; private set; }
+
+        public static SearchCountryItem DeletedGroup()
+        {
+            return new SearchCountryItem() { IsDeletedGroup = true };
+        }
+
+        private SearchCountryItem()
+        {
+            Name      = DeletedGroupName;
+            Code      = 0;
+            FlagImage = null;
+        }
 
         public SearchCountryItem(string name)
         {

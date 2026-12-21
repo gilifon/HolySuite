@@ -2288,7 +2288,10 @@ namespace HolyLogger
                                         + "among your other computers.\n"
                                         + "Green means your logs are kept in step with Google Drive. "
                                         + "Red means they are only on this computer.\nPress it to set up Google Drive Sync.\n"
-                                        + "The cloud on the main window shows it too. Blue with turning arrows means it is syncing now.",
+                                        + "The cloud on the main window shows it too. Blue with turning arrows means it is syncing now.\n"
+                                        // Profile sync (2026-12-21): his profiles go with the logs, but in files of their own.
+                                        + "Your profiles are kept in step on all your computers too. "
+                                        + "COM ports, sound cards and folders stay as they are on each computer.",
                                         win.Btn_Sync),
                     };
                 });
@@ -2341,7 +2344,9 @@ namespace HolyLogger
                     return new[]
                     {
                         new WizardSpotlight.Part("This is the Log Workshop, with the QSOs of your active log.\n"
-                            + "Look for QSOs by callsign (Prefix, Suffix), country, band, mode, name, locator and more.",
+                            + "Look for QSOs by callsign (Prefix, Suffix), country, band, mode, name, locator and more.\n"
+                            + "Deleted countries, at the top of the country list, finds the QSOs with countries that no "
+                            + "longer count.",
                             BorderOf(win.TB_Prefix)),
                         new WizardSpotlight.Part("Confirmed on finds the QSOs that are confirmed, or not, on LoTW, QRZ, eQSL, Club Log or by paper "
                             + "card.",
@@ -2353,7 +2358,9 @@ namespace HolyLogger
                             win.DP_From, win.DP_To, win.Btn_Undo, win.Btn_Search, win.Btn_Clear),
                         new WizardSpotlight.Part("Statistics shows the numbers of the QSOs listed.\n"
                             + "Log Fixer checks the QSOs listed for errors. Nothing is changed until you approve it. Its Check "
-                            + "locators button looks the locators up on QRZ.com.",
+                            + "locators button looks the locators up on QRZ.com.\n"
+                            + "On each row, tick Fix to take the correction, or Do not change to keep the QSO as it is. "
+                            + "Edit opens the QSO, and a QSO you edit there is not raised again.",
                             win.Btn_Statistics, win.Btn_Verify),
                         new WizardSpotlight.Part("These are the QSOs found. Right-click a QSO to edit it, delete it, export it, copy it to another "
                             + "log or send it to an upload queue.\n"

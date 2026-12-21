@@ -178,6 +178,31 @@ namespace HolyLogger
             {"US Virgin Islands","vi"},{"United States","us"},{"Vatican City","va"},
             {"Vienna Intl Ctr","un"},{"Wake Island","us"},{"Wallis & Futuna Islands","wf"},
             {"Western Kiribati","ki"},{"Willis Island","au"},
+            // DELETED COUNTRIES (his request, 2026-12-21). An old state with a flag of its own uses
+            // that flag, taken from Wikimedia Commons (files starting with x, plus an for the Netherlands
+            // Antilles). An island, reef or region that belonged to a country uses that country's flag.
+            // Palestine (deleted) is left without one on purpose.
+            {"Abu Ail Is","ye"},{"Aldabra","sc"},{"Bajo Nuevo","co"},
+            {"Blenheim Reef","gb"},{"Bonaire, Curacao (Neth Antilles)","an"},{"British North Borneo","xnb"},
+            {"British Somaliland","xbs"},{"Canal Zone","xcz"},{"Celebe & Molucca Islands","id"},
+            {"Comoro Islands","km"},{"Czechoslovakia","cz"},{"Damao, Diu","in"},
+            {"Desroches","sc"},{"Farquhar","sc"},{"French Equatorial Africa","fr"},
+            {"French India","fr"},{"French Indo-China","fr"},{"French West Africa","fr"},
+            {"German Democratic Republic","xdd"},{"Germany","de"},{"Geyser Reef","fr"},
+            {"Goa","in"},{"Gold Coast Togoland","gh"},{"Ifni","es"},
+            {"Italian Somali","it"},{"Java","id"},{"Kamaran Islands","ye"},
+            {"Karelo-Finn Rep","xkf"},{"Kingman Reef","us"},{"Kuria Muria Island","om"},
+            {"Kuwait/Saudi Arabia Neut. Zone","kw"},{"Malaya","my"},{"Malyj Vysotskij Island","ru"},
+            {"Manchuria","cn"},{"Minerva Reef","to"},{"Netherlands Borneo","nl"},
+            {"Netherlands New Guinea","nl"},{"Newfoundland Labrador","ca"},{"Okinawa","jp"},
+            {"Okino Tori-Shima","jp"},{"Papua Terr","pg"},{"Penguin Islands","za"},
+            {"People's Dem Rep Of Yemen","xsy"},{"Portuguese Timor","pt"},{"Ruanda-Urundi","be"},
+            {"Saar","xsa"},{"Sarawak","my"},{"Saudi Arabia/Iraq Neut Zone","sa"},
+            {"Serrana Bank & Roncador Cay","co"},{"Sikkim","in"},{"Sint Maarten, Saba, St Eustatius","an"},
+            {"Southern Sudan","sd"},{"Sumatra","id"},{"Swan Island","hn"},
+            {"Tangier","ma"},{"Terr New Guinea","pg"},{"Tibet","cn"},
+            {"Trieste","it"},{"Walvis Bay","za"},{"Yemen Arab Republic","xny"},
+            {"Zanzibar","tz"},
         };
 
         // Puts the country's number in the small box beside its name. Blank for 0: a contact that belongs

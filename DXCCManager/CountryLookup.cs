@@ -700,7 +700,8 @@ namespace DXCCManager
                                + "so it names no country. cty.dat named the country alone.";
                     if (ClubCode <= 0) return "Club Log has nothing for this callsign. cty.dat answered alone.";
                     if (CtyCode <= 0) return "cty.dat has nothing for this callsign. Club Log answered alone.";
-                    return Agree ? "cty.dat and Club Log agree." : "cty.dat and Club Log disagree.";
+                    // %%...%% is green in the message box: the same green "agree" the list shows.
+                    return Agree ? "cty.dat and Club Log %%agree%%." : "cty.dat and Club Log disagree.";
                 }
             }
 
@@ -815,7 +816,7 @@ namespace DXCCManager
                 }
             }
             public string Recommends { get { return "HolyLogger recommends: " + Named(FinalCode, FinalName); } }
-            public string PlainHeadline { get { return (Headline ?? "").Replace("**", ""); } }
+            public string PlainHeadline { get { return (Headline ?? "").Replace("**", "").Replace("%%", ""); } }
 
             // The last word: whether this one can be accepted without thinking about it.
             public string Closing
@@ -824,9 +825,8 @@ namespace DXCCManager
                 {
                     if (OurRule != null || RussianPrefix != null)
                         return "Our own rule decides, so this proposal is a safe one to accept.";
-                    return Agree
-                        ? "Both agree, so this proposal is a safe one to accept."
-                        : "Please consider and decide.";
+                    // When the two agree the headline says it all (his request, 2026-12-21).
+                    return Agree ? "" : "Please consider and decide.";
                 }
             }
 
@@ -856,12 +856,20 @@ namespace DXCCManager
                 sb.AppendLine(ClubInvalid ? "Club Log says this operation did not count"
                                           : Says("Club Log", ClubMatched, ClubCode, ClubName));
                 sb.AppendLine();
-                sb.AppendLine("HolyLogger recommends: " + Named(FinalCode, FinalName));
-                sb.AppendLine();
+                // When cty.dat and Club Log agree he asked for that sentence alone (2026-12-21): the
+                // "recommends" line and the "safe to accept" close only repeated it.
+                if (!Agree)
+                {
+                    sb.AppendLine("HolyLogger recommends: " + Named(FinalCode, FinalName));
+                    sb.AppendLine();
+                }
                 sb.AppendLine(Headline);
                 foreach (string line in ExtraNotes) sb.AppendLine(line);
-                sb.AppendLine();
-                sb.AppendLine(Closing);
+                if (Closing.Length > 0)
+                {
+                    sb.AppendLine();
+                    sb.AppendLine(Closing);
+                }
                 return sb.ToString();
             }
 

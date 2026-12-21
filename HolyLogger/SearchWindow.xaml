@@ -146,6 +146,9 @@
                                     <Image Grid.Column="1" Source="{Binding FlagImage}" Width="24" Height="16"
                                            VerticalAlignment="Center" Margin="0,0,6,0"
                                            RenderOptions.BitmapScalingMode="HighQuality"/>
+                                    <TextBlock Grid.Column="1" Text="{Binding GroupMark}" VerticalAlignment="Center"
+                                               HorizontalAlignment="Right" Margin="0,0,6,0" FontWeight="SemiBold"
+                                               Foreground="{DynamicResource MutedTextBrush}"/>
                                     <TextBlock Grid.Column="2" Text="{Binding Name}" VerticalAlignment="Center"
                                                TextTrimming="CharacterEllipsis"/>
                                 </Grid>
