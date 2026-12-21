@@ -656,6 +656,12 @@ namespace DXCCManager
             public string ClubName;     public int ClubCode;  public string ClubMatched;
             public bool ClubExactCall;  public bool ClubHistoric;
 
+            // CLUB LOG LISTS THIS OPERATION AS ONE THAT NEVER COUNTED. It then gives no country (its
+            // name is "Invalid", its number 0), and the box read "Club Log has nothing for this
+            // callsign" over "Club Log has an entry for this exact callsign" - two lines saying
+            // opposite things. It has something, and this is what it is.
+            public bool ClubInvalid;
+
             // A longer prefix Club Log HOLDS but which did not apply on the QSO's date - the reason
             // its answer is shorter than cty.dat's, and the one fact that turns "Club Log matched CQ"
             // from an admission of ignorance into an explanation.
@@ -689,6 +695,9 @@ namespace DXCCManager
                                + RussianPrefix + ".";
                     if (OurRule != null) return OurRule;
                     if (ClubCode <= 0 && CtyCode <= 0) return "Neither cty.dat nor Club Log knows this callsign.";
+                    if (ClubInvalid)
+                        return "Club Log lists this operation as one that did not count for awards, "
+                               + "so it names no country. cty.dat named the country alone.";
                     if (ClubCode <= 0) return "Club Log has nothing for this callsign. cty.dat answered alone.";
                     if (CtyCode <= 0) return "cty.dat has nothing for this callsign. Club Log answered alone.";
                     return Agree ? "cty.dat and Club Log agree." : "cty.dat and Club Log disagree.";
@@ -743,7 +752,8 @@ namespace DXCCManager
                                   + ", but " + when);
                     }
 
-                    if (ClubExactCall) lines.Add("Club Log has an entry for this exact callsign");
+                    // Said already by the headline when the entry is the one marking it invalid.
+                    if (ClubExactCall && !ClubInvalid) lines.Add("Club Log has an entry for this exact callsign");
                     if (ClubHistoric) lines.Add("No Club Log record covers this date");
                     return lines;
                 }
@@ -796,7 +806,14 @@ namespace DXCCManager
             // Plain text: the ** emphasis markers are for a screen that renders them, and a text file
             // shows them as two asterisks.
             public string CtySays { get { return Says("cty.dat", CtyMatched, CtyCode, CtyName).Replace("**", ""); } }
-            public string ClubSays { get { return Says("Club Log", ClubMatched, ClubCode, ClubName).Replace("**", ""); } }
+            public string ClubSays
+            {
+                get
+                {
+                    if (ClubInvalid) return "Club Log says this operation did not count";
+                    return Says("Club Log", ClubMatched, ClubCode, ClubName).Replace("**", "");
+                }
+            }
             public string Recommends { get { return "HolyLogger recommends: " + Named(FinalCode, FinalName); } }
             public string PlainHeadline { get { return (Headline ?? "").Replace("**", ""); } }
 
@@ -836,7 +853,8 @@ namespace DXCCManager
                 sb.AppendLine("Your log says:   " + Named(logCountryCode, logCountryName));
                 sb.AppendLine();
                 sb.AppendLine(Says("cty.dat", CtyMatched, CtyCode, CtyName));
-                sb.AppendLine(Says("Club Log", ClubMatched, ClubCode, ClubName));
+                sb.AppendLine(ClubInvalid ? "Club Log says this operation did not count"
+                                          : Says("Club Log", ClubMatched, ClubCode, ClubName));
                 sb.AppendLine();
                 sb.AppendLine("HolyLogger recommends: " + Named(FinalCode, FinalName));
                 sb.AppendLine();
@@ -884,6 +902,7 @@ namespace DXCCManager
                     e.ClubName = TitleCase(cl.EntityName);
                     e.ClubCode = cl.DxccCode;
                     e.ClubExactCall = cl.ExactCall;
+                    e.ClubInvalid = cl.Invalid;
                     e.ClubHistoric = cl.Historic;
                     if (plainCall && cl.MatchedLength > 0 && cl.MatchedLength <= upper.Length)
                         e.ClubMatched = upper.Substring(0, cl.MatchedLength);

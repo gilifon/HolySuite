@@ -1,5 +1,7 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -40,6 +42,7 @@ namespace HolyLogger
             _avoidRect = avoidScreenRect;
             _viewOnly = viewOnly;
             foreach (var b in _bands) CB_Band.Items.Add(b);
+            FillCountries();
             LoadFromQso();
             Loaded += (s, e) =>
             {
@@ -269,6 +272,13 @@ namespace HolyLogger
         private void DeriveFromCall(bool onlyIfBlank)
         {
             if (TB_Country == null || TB_Continent == null || TB_Dxcc == null) return;
+            _derivingFromCall = true;
+            try { DeriveFromCallCore(onlyIfBlank); }
+            finally { _derivingFromCall = false; }
+        }
+
+        private void DeriveFromCallCore(bool onlyIfBlank)
+        {
             string call = (TB_Call.Text ?? string.Empty).Trim();
             if (call.Length == 0)
             {
@@ -304,6 +314,64 @@ namespace HolyLogger
                     TB_Dxcc.Text = code.ToString(CultureInfo.InvariantCulture);
             }
             catch (Exception swallowed) { Log.Swallow(swallowed); }
+        }
+
+        // ── THE COUNTRY LIST ────────────────────────────────────────────────────────────────────
+        //
+        // Every entity the country files know, deleted ones too: an old QSO may well have been with
+        // one. The box is still filled from the callsign; the list is for when that answer is wrong.
+        private sealed class CountryItem
+        {
+            public int Code { get; set; }
+            public string Name { get; set; }
+            public override string ToString() => Name;
+        }
+
+        private bool _derivingFromCall;   // the callsign is filling the box: it sets number and continent itself
+
+        private void FillCountries()
+        {
+            try
+            {
+                TB_Country.ItemsSource = CountryLookup.Shared.AllEntities()
+                    .Where(e => e.Code > 0 && !string.IsNullOrWhiteSpace(e.Name))
+                    .GroupBy(e => e.Name.Trim(), StringComparer.OrdinalIgnoreCase)
+                    .Select(g => new CountryItem { Code = g.First().Code, Name = g.Key })
+                    .OrderBy(i => i.Name, StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+        }
+
+        // He picked a country: the DXCC number and the continent go with it, so the three never
+        // disagree. Not while the form is being filled, and not when the callsign set the name -
+        // that lookup sets the number and continent from the callsign itself.
+        private void Country_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (_loading || _derivingFromCall) return;
+            var item = TB_Country.SelectedItem as CountryItem;
+            if (item == null) return;
+
+            TB_Dxcc.Text = item.Code.ToString(CultureInfo.InvariantCulture);
+            try
+            {
+                var details = CountryLookup.Shared.EntityDetails(item.Code);
+                string cont = details?.Continent;
+                if (!string.IsNullOrEmpty(cont) && !string.Equals(cont, "XX", StringComparison.OrdinalIgnoreCase))
+                    TB_Continent.Text = cont;
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+        }
+
+        // A name typed in full, without opening the list, counts as picking it.
+        private void Country_LostFocus(object sender, KeyboardFocusChangedEventArgs e)
+        {
+            if (_loading || TB_Country.SelectedItem != null) return;
+            string typed = (TB_Country.Text ?? string.Empty).Trim();
+            if (typed.Length == 0) return;
+            var match = (TB_Country.ItemsSource as IEnumerable<CountryItem>)?
+                .FirstOrDefault(i => string.Equals(i.Name, typed, StringComparison.OrdinalIgnoreCase));
+            if (match != null) TB_Country.SelectedItem = match;
         }
 
         // The band is a pickable dropdown ONLY while there is no frequency. The moment a valid frequency is
@@ -364,7 +432,7 @@ namespace HolyLogger
             try
             {
                 _qso.DXCall    = TB_Call.Text.Trim();
-                _qso.Country   = TB_Country.Text.Trim();
+                _qso.Country   = (TB_Country.Text ?? string.Empty).Trim();
 
                 // Written back with the name it belongs to. A blank box leaves the QSO's own number
                 // alone rather than clearing it: an entity the prefix table cannot name today may
@@ -421,6 +489,9 @@ namespace HolyLogger
                 var dal = DataAccess.GetInstance();
                 dal?.Update(_qso);                 // data fields
                 dal?.UpdateConfirmations(_qso);    // the five confirmation flags
+                // Changed by hand, so the Log Fixer checks it again. When the Fixer itself opened this
+                // window, it marks the QSO "edited by me" right after this.
+                LogVerifierWindow.ForgetFixerAnswer(_qso);
                 DialogResult = true;
             }
             catch (Exception ex)

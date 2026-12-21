@@ -418,6 +418,7 @@ namespace HolyLogger
                     QsoToUpdate.SAT_NAME = Properties.Settings.Default.SatelliteName;
                 }
                 dal.Update(QsoToUpdate);
+                LogVerifierWindow.ForgetFixerAnswer(QsoToUpdate);   // changed by hand: the Fixer checks it again
                 SaveLap("database");
                 AddLoggedCallsignToList(QsoToUpdate.DXCall);   // a corrected callsign may be a new one
                 QSO q = Qsos.FirstOrDefault(p => p.id == QsoToUpdate.id);
@@ -438,6 +439,7 @@ namespace HolyLogger
                     q.RST_SENT = QsoToUpdate.RST_SENT;
                     q.Date = QsoToUpdate.Date;
                     q.Time = QsoToUpdate.Time;
+                    q.ReviewState = QsoToUpdate.ReviewState;   // cleared above: the Fixer checks it again
                     q.PROP_MODE = QsoToUpdate.PROP_MODE;
                     q.SAT_NAME = QsoToUpdate.SAT_NAME;
                     q.DXLocator = QsoToUpdate.DXLocator;

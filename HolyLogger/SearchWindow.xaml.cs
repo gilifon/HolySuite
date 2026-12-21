@@ -2523,6 +2523,7 @@ namespace HolyLogger
                                 : review == FixedYes         ? FixerScope.Fixed
                                 : review == ApprovedEither   ? FixerScope.Approved
                                 : review == ApprovedWithAi   ? FixerScope.ApprovedByAi
+                                : review == EditedByMe       ? FixerScope.EditedByUser
                                                              : FixerScope.ApprovedByUser;
                 results = results.Where(q => LogFixerScopeWindow.Matches(q, want));
             }
@@ -2711,7 +2712,7 @@ namespace HolyLogger
             // pressed - with approved split into who approved it, which is a question only worth
             // asking when looking back.
             SetItems(CB_Review, new List<string> { AnyItem, FixedNever, FixedYes, ApprovedEither,
-                                                   ApprovedByMe, ApprovedWithAi });
+                                                   ApprovedByMe, ApprovedWithAi, EditedByMe });
         }
 
         private const string LotwConfirmed = "Confirmed";
@@ -2795,6 +2796,7 @@ namespace HolyLogger
                 case 1:  return "Fixed";
                 case 2:  return ApprovedByMe;
                 case 4:  return ApprovedWithAi;
+                case LogVerifierWindow.EditedByUserState: return EditedByMe;
                 case 3:  return "Checked, nothing to fix";
                 default: return string.Empty;
             }
@@ -2838,6 +2840,7 @@ namespace HolyLogger
         private const string ApprovedEither = LogFixerScopeWindow.ApprovedLabel;
         private const string ApprovedByMe = LogFixerScopeWindow.ApprovedByUserLabel;
         private const string ApprovedWithAi = LogFixerScopeWindow.ApprovedByAiLabel;
+        private const string EditedByMe = "Edited by me";
 
         // Picks an item by its text, for the Log Fixer's chooser: its two "already checked" buttons
         // answer themselves by setting this box rather than by opening a window.
@@ -3055,12 +3058,13 @@ namespace HolyLogger
             // opens on them as a plain table - no scan, nothing to tick - because that is the window he
             // pressed the button in. The Workshop's own Fixed filter is there for the same question
             // asked from the Workshop; this one belongs to the Fixer.
-            if (scope == FixerScope.Fixed || scope == FixerScope.Approved)
+            if (scope == FixerScope.Fixed || scope == FixerScope.Approved || scope == FixerScope.EditedByUser)
             {
                 List<QSO> settled = LogFixerScopeWindow.Pick(list, scope.Value);
                 if (settled.Count == 0) return;
-                string what = scope == FixerScope.Fixed ? "the Log Fixer has corrected"
-                                                        : "you have approved as they are";
+                string what = scope == FixerScope.Fixed        ? "the Log Fixer has corrected"
+                            : scope == FixerScope.EditedByUser ? "you have edited yourself"
+                                                               : "you have approved as they are";
                 LogVerifierWindow.AsList(settled, "Log Fixer",
                     settled.Count.ToString("N0") + " QSO" + (settled.Count == 1 ? "" : "s") + " "
                     + what).Show();
@@ -3529,6 +3533,7 @@ namespace HolyLogger
                 var dal = DataAccess.GetInstance();
                 if (dal == null) return;
                 dal.Update(qso);
+                LogVerifierWindow.ForgetFixerAnswer(qso);   // changed by hand: the Fixer checks it again
 
                 // QSO has no change notification, so a cell this method rewrote BEHIND the operator's
                 // back (the Band, after a frequency edit) only redraws when the rows are re-read.

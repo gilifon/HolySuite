@@ -134,7 +134,15 @@
                 <TextBox  Grid.Row="1" Grid.Column="1" x:Name="TB_Time"    Style="{StaticResource Cell}"/>
                 <TextBox  Grid.Row="1" Grid.Column="2" x:Name="TB_Call"    Style="{StaticResource Cell}" CharacterCasing="Upper" TextChanged="Call_TextChanged"/>
                 <TextBox  Grid.Row="1" Grid.Column="3" x:Name="TB_Name"    Style="{StaticResource Cell}" HorizontalContentAlignment="Left"/>
-                <TextBox  Grid.Row="1" Grid.Column="4" x:Name="TB_Country" Style="{StaticResource CellRO}" ToolTip="Set from the callsign's DXCC prefix — not editable"/>
+                <!-- A LIST OF EVERY COUNTRY, not a locked box. It is filled from the callsign, but the
+                     Log Fixer sends him here to put a wrong country right, and a box he could not
+                     change left him nothing to do. Picking one sets the DXCC number and continent too.
+                     The list that drops down grows to the longest name, so the box can stay narrow. -->
+                <ComboBox Grid.Row="1" Grid.Column="4" x:Name="TB_Country" IsEditable="True" IsTextSearchEnabled="True"
+                          FontSize="16" Margin="1,0,1,1" VerticalContentAlignment="Center"
+                          DisplayMemberPath="Name" TextSearch.TextPath="Name"
+                          SelectionChanged="Country_SelectionChanged" LostKeyboardFocus="Country_LostFocus"
+                          ToolTip="Pick the country. The DXCC number and continent follow it."/>
                 <!-- The entity number this QSO counts for. It is what LoTW, Club Log and every award
                      count by, and the window showed the country's NAME and not the number behind it -
                      so a QSO credited to the wrong entity looked right on this screen. -->

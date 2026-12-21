@@ -1205,6 +1205,12 @@ namespace HolyLogger
         //
         // Worked out here and now rather than during the scan - it is two extra lookups for ONE
         // callsign, against 28,000 QSOs if the scan did it for every row on the chance of being asked.
+        private void Btn_Why_PreviewMouseDown(object sender, System.Windows.Input.MouseButtonEventArgs e)
+        {
+            e.Handled = true;      // no row selection, so no Fix tick, and no Click after it
+            Btn_Why_Click(sender, e);
+        }
+
         private void Btn_Why_Click(object sender, RoutedEventArgs e)
         {
             var button = sender as FrameworkElement;
@@ -1417,6 +1423,25 @@ namespace HolyLogger
             TB_Header.Text = _preparedHeadline ?? "";
             TB_Summary.Text = _preparedSummary ?? "";
             UpdateFixButton();
+        }
+
+        // He opened the QSO from the Fixer with Edit and saved it: settled by his own hand.
+        internal const int EditedByUserState = 5;
+
+        // A CHANGE BY HAND UNDOES THE FIXER'S ANSWER (his rule, 2026-12-21). A QSO he fixed, approved
+        // or edited here was hidden from every later run - and when he then changed it again in the
+        // Log Workshop and made it wrong, the Fixer went on skipping it. Whatever was settled was
+        // settled about the OLD values, so any edit by hand puts the QSO back to "never checked".
+        // Called by the places he edits a QSO himself; the Fixer's own writes set their state after.
+        internal static void ForgetFixerAnswer(QSO q)
+        {
+            if (q == null || q.id <= 0 || q.ReviewState == 0) return;
+            try
+            {
+                DataAccess.GetInstance()?.SetReviewState(new[] { q.id }, 0);
+                q.ReviewState = 0;
+            }
+            catch (Exception ex) { Log.Swallow(ex); }
         }
 
         // Has he answered for this contact himself? 0 is never checked, 3 is "the scan found nothing".
@@ -2659,8 +2684,8 @@ namespace HolyLogger
 
             BuildColumns(columns);
 
-            // LEFTMOST MEANS LEFTMOST, AND REVERT COMES NEXT. BuildColumns puts its own four - the
-            // three box columns and the "?" - in front of every data column, so the key to the rows
+            // LEFTMOST MEANS LEFTMOST, AND REVERT COMES NEXT. BuildColumns puts its own five - the
+            // three box columns, Edit and the "?" - in front of every data column, so the key to the rows
             // would have sat fifth. Set in this order: History takes 0 and pushes the rest right,
             // then Revert takes 1 and the "?" lands where it belongs, third.
             foreach (var c in FindingsGrid.Columns)
@@ -3011,9 +3036,10 @@ namespace HolyLogger
             // Beside Fix, because the two are one decision taken once, looking at one row: correct it,
             // or approve it as it stands. Its own header box does the whole pile at once, which is what
             // a man does with ninety-six continent rows he has just satisfied himself about.
-            // 170, not 120: the header is a tick box AND the words "Do not change", and at 120 the
-            // header read "Do not chang".
-            var keep = new DataGridTemplateColumn { Width = 170, CanUserSort = false };
+            // The words sit on TWO lines ("Do not" over "change"), so the column is narrow and the room
+            // goes to the Edit column beside it. On one line it needed 170, and at 120 it read
+            // "Do not chang".
+            var keep = new DataGridTemplateColumn { Width = 110, CanUserSort = false };
 
             var keepBox = new FrameworkElementFactory(typeof(CheckBox));
             keepBox.SetValue(FrameworkElement.HorizontalAlignmentProperty, HorizontalAlignment.Center);
@@ -3042,14 +3068,45 @@ namespace HolyLogger
             keepHeader.Children.Add(keepAll);
             keepHeader.Children.Add(new TextBlock
             {
-                Text = "Do not change",
+                Text = "Do not\nchange",
                 FontWeight = FontWeights.Bold,
+                TextAlignment = TextAlignment.Center,
                 Margin = new Thickness(5, 0, 0, 0),
                 VerticalAlignment = VerticalAlignment.Center
             });
             keep.Header = keepHeader;
 
             FindingsGrid.Columns.Add(keep);
+
+            // ── THE THIRD ANSWER: "I WILL SET IT RIGHT MYSELF" ──────────────────────────────────
+            //
+            // Fix takes the program's proposal and Do not change keeps the log; neither fits a row
+            // where the right value is something only he knows. Edit opens the full QSO window, and a
+            // save there marks the QSO "edited by me" (review state 5), so the Fixer stops raising it
+            // and it can be listed again from the Log Fixer chooser. Shown on every row, whatever
+            // kind is on show: opening one QSO to edit is never a sweep over many.
+            var edit = new DataGridTemplateColumn { Header = "Edit", Width = 70, CanUserSort = false };
+            var editButton = new FrameworkElementFactory(typeof(Button));
+            editButton.SetValue(ContentControl.ContentProperty, "Edit");
+            editButton.SetValue(FrameworkElement.HeightProperty, 26.0);
+            editButton.SetValue(Control.FontSizeProperty, 16.0);
+            editButton.SetValue(Control.PaddingProperty, new Thickness(8, 0, 8, 0));
+            editButton.SetValue(FrameworkElement.CursorProperty, System.Windows.Input.Cursors.Hand);
+            editButton.SetValue(FrameworkElement.ToolTipProperty, "Open this QSO and change it yourself");
+            editButton.SetValue(FrameworkElement.HorizontalAlignmentProperty, HorizontalAlignment.Center);
+            editButton.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+            editButton.SetBinding(FrameworkElement.TagProperty, new System.Windows.Data.Binding());
+            // THE PRESS STOPS AT THE BUTTON. Clicking a row ticks its Fix box (see
+            // FindingsGrid_SelectionChanged), and the grid saw the press on Edit as a click on the row -
+            // so Edit ticked Fix, mixing two different answers. Taken here, before the grid can
+            // select anything, exactly as the Fix and Do not change boxes take theirs.
+            editButton.AddHandler(UIElement.PreviewMouseLeftButtonDownEvent,
+                                  new System.Windows.Input.MouseButtonEventHandler(Btn_Edit_PreviewMouseDown));
+            // The keyboard (Space on a focused button) still comes through Click.
+            editButton.AddHandler(System.Windows.Controls.Primitives.ButtonBase.ClickEvent,
+                                  new RoutedEventHandler(Btn_Edit_Click));
+            edit.CellTemplate = new DataTemplate { VisualTree = editButton };
+            FindingsGrid.Columns.Add(edit);
 
             // ── AND THE COLUMN THAT PUTS ONE BACK ───────────────────────────────────────────────
             //
@@ -3133,6 +3190,10 @@ namespace HolyLogger
             button.SetValue(FrameworkElement.HorizontalAlignmentProperty, HorizontalAlignment.Center);
             button.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
             button.SetBinding(FrameworkElement.TagProperty, new System.Windows.Data.Binding());
+            // Asking "why" is reading, not answering: the press stops here, so the grid does not
+            // select the row and tick its Fix box. Same as the Edit button beside it.
+            button.AddHandler(UIElement.PreviewMouseLeftButtonDownEvent,
+                              new System.Windows.Input.MouseButtonEventHandler(Btn_Why_PreviewMouseDown));
             button.AddHandler(System.Windows.Controls.Primitives.ButtonBase.ClickEvent,
                               new RoutedEventHandler(Btn_Why_Click));
             why.CellTemplate = new DataTemplate { VisualTree = button };
@@ -5802,13 +5863,53 @@ namespace HolyLogger
                 var cell = GridCopy.CellFrom(e.OriginalSource);
                 if (cell != null) row = cell.DataContext as FixRow;
             }
+            await EditRow(row);
+        }
+
+        private async void Btn_Edit_PreviewMouseDown(object sender, System.Windows.Input.MouseButtonEventArgs e)
+        {
+            e.Handled = true;      // no row selection, so no Fix tick, and no Click after it
+            var button = sender as FrameworkElement;
+            await EditRow(button == null ? null : button.Tag as FixRow);
+        }
+
+        private async void Btn_Edit_Click(object sender, RoutedEventArgs e)
+        {
+            var button = sender as FrameworkElement;
+            await EditRow(button == null ? null : button.Tag as FixRow);
+        }
+
+        // ONE WAY TO EDIT, from the Edit button and from a double-click alike. A save in the full
+        // window means he has settled this QSO himself, so it is marked "edited by me" (state 5) and
+        // the Fixer leaves it alone from then on. Cancel marks nothing.
+        private async Task EditRow(FixRow row)
+        {
             if (row == null || row.Qso == null) return;
 
             try
             {
                 var editor = new QsoEditWindow(row.Qso) { Owner = this };
                 bool? saved = editor.ShowDialog();
-                if (saved == true) await RunCheck();
+                if (saved != true) return;
+
+                // HIS EDIT IS THE ANSWER. A Fix tick left on the row (from an earlier click, or a
+                // double-click that selected it) would still apply the program's proposal on top of
+                // what he just saved, so it comes off.
+                row.Apply = false;
+                row.Keep = false;
+
+                if (row.Qso.id > 0)
+                {
+                    DataAccess.GetInstance().SetReviewState(new[] { row.Qso.id }, EditedByUserState);
+                    row.Qso.ReviewState = EditedByUserState;
+                }
+
+                // A list of what was settled is not a scan - redraw it. Anything else is scanned again,
+                // with settled rows hidden, so the edited one leaves the table.
+                if (_listHeadline != null) { ShowList(_listHeadline); return; }
+                if (_prepared != null) { FindingsGrid.Items.Refresh(); return; }
+                _hideAlreadySettled = true;
+                await RunCheck();
             }
             catch (Exception ex)
             {
@@ -6234,7 +6335,7 @@ namespace HolyLogger
     // ALL MEANS ALL, deliberately: every contact the Workshop is showing, whatever the Fixer has been
     // told about it before. The other three are what the database remembers; the difference between
     // All and the three of them together is the clean ones, which have nothing to show him.
-    internal enum FixerScope { All, NeverChecked, Fixed, Approved, ApprovedByUser, ApprovedByAi }
+    internal enum FixerScope { All, NeverChecked, Fixed, Approved, ApprovedByUser, ApprovedByAi, EditedByUser }
 
     internal class LogFixerScopeWindow : Window
     {
@@ -6249,6 +6350,7 @@ namespace HolyLogger
         public const string NeverLabel      = "Never checked";
         public const string FixedLabel      = "Already checked and fixed";
         public const string ApprovedLabel   = "Already checked and approved";
+        public const string EditedLabel     = "Already checked and edited by me";
 
         // The Log Workshop can ask WHO approved a contact, which the chooser deliberately does not:
         // choosing what to check again is a question about work still to do, and there the two are one
@@ -6271,6 +6373,7 @@ namespace HolyLogger
                 case FixerScope.Approved:       return q.ReviewState == 2 || q.ReviewState == 4;
                 case FixerScope.ApprovedByUser: return q.ReviewState == 2;
                 case FixerScope.ApprovedByAi:   return q.ReviewState == 4;
+                case FixerScope.EditedByUser:   return q.ReviewState == LogVerifierWindow.EditedByUserState;
                 default:                        return true;
             }
         }
@@ -6328,6 +6431,9 @@ namespace HolyLogger
                       FixedLabel, "#BFE5C2", "#12331A");
             AddChoice(root, all.Count(q => Matches(q, FixerScope.Approved)), FixerScope.Approved,
                       ApprovedLabel, "#F7CFCF", "#3A1414");
+            // The QSOs he set right himself with Edit: a warm yellow, his own hand, apart from both.
+            AddChoice(root, all.Count(q => Matches(q, FixerScope.EditedByUser)), FixerScope.EditedByUser,
+                      EditedLabel, "#F7E7B4", "#3A2E0A");
 
             // CANCEL IN THE MIDDLE, under all four, where it belongs to none of them. Against one edge
             // it reads as the partner of the button above it; centred, it is plainly the way out of the
