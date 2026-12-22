@@ -526,7 +526,12 @@ namespace HolyLogger
             // Edit / Delete are deferred until the menu has fully closed (the editor is modal; running it
             // while the menu is still dismissing and holding mouse capture leaves it unable to take the
             // click). _hlKeep keeps the row highlighted across the close.
-            var edit = new MenuItem { Header = "Full View & Edit", Style = itemStyle, Icon = MakeMenuGlyph("", blue) };
+            // "Edit & Full View" with Edit in bold (his wish, 2026-12-22): people did not see that this
+            // is where a QSO is edited when the words were "Full View & Edit".
+            var editHeader = new TextBlock();
+            editHeader.Inlines.Add(new System.Windows.Documents.Run("Edit") { FontWeight = FontWeights.Bold });
+            editHeader.Inlines.Add(new System.Windows.Documents.Run(" & Full View"));
+            var edit = new MenuItem { Header = editHeader, Style = itemStyle, Icon = MakeMenuGlyph("", blue) };
             edit.Click += (s, e) =>
             {
                 _hlKeep = true;
@@ -639,7 +644,11 @@ namespace HolyLogger
             menu.Items.Add(copyToLog);
 
             // GROUP EDIT (his request, 2026-12-17): only the fields that are the same for a whole group.
-            var groupEdit = new MenuItem { Header = $"Edit these {n:N0} QSOs…", Style = itemStyle, Icon = MakeMenuGlyph("", blue) };
+            // "Edit" in bold, as in the menu for one QSO (his wish, 2026-12-22).
+            var groupEditHeader = new TextBlock();
+            groupEditHeader.Inlines.Add(new System.Windows.Documents.Run("Edit") { FontWeight = FontWeights.Bold });
+            groupEditHeader.Inlines.Add(new System.Windows.Documents.Run($" these {n:N0} QSOs…"));
+            var groupEdit = new MenuItem { Header = groupEditHeader, Style = itemStyle, Icon = MakeMenuGlyph("", blue) };
             groupEdit.Click += (s, e) => Dispatcher.BeginInvoke(new Action(() => GroupEdit(picked)),
                                                                 System.Windows.Threading.DispatcherPriority.Background);
             menu.Items.Add(groupEdit);

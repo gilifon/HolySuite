@@ -99,6 +99,8 @@ namespace HolyLogger
             // every start. LastMyWwffRef: the park he was last in, like LastMyCastleRef. The other two
             // are one-time marks: 4 m was added to the cluster, and "do not remind me" about OmniRig.
             "BandStacks", "LastMyWwffRef", "ClusterFourMetersAdded", "OmniRigPollNagOff",
+            // LastMyPotaRef: the POTA park he was last in, like LastMyWwffRef.
+            "LastMyPotaRef",
 
             // NOT EXCLUDED, deliberately: SignBoardWindowIsOpen, MatrixWindowIsOpen, TimerWindowIsOpen
             // and HasClosedClusterWindow. Those say which windows were open, and a profile is expected
@@ -672,7 +674,7 @@ namespace HolyLogger
         private static readonly HashSet<string> CarriedOnMove = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
             "CwKeyerWpm", "ClusterLastMinutesFilter", "LastActivityProgram", "LastMyCastleRef",
-            "BandStacks", "LastMyWwffRef", "LastExportFolder", "RttyWaterfallHeight", "ClusterWindowMinimized", "RadioPanelMinimized",
+            "BandStacks", "LastMyWwffRef", "LastMyPotaRef", "LastExportFolder", "RttyWaterfallHeight", "ClusterWindowMinimized", "RadioPanelMinimized",
         };
 
         private sealed class MoveKit

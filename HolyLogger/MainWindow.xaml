@@ -2573,6 +2573,15 @@
                      CharacterCasing="Upper" MaxLength="60" TabIndex="25" TextWrapping="NoWrap"
                      VerticalContentAlignment="Center" TextChanged="ActivitySigInfo_TextChanged"
                      ToolTip="The reference within that activity, e.g. OK-00234"/>
+            <!-- THE PARK LIST'S ARROW, inside the right end of My Fauna / My Park (his idea, 2026-12-22):
+                 without it nobody could tell the box has a ready list. The same triangle the Activity
+                 list wears. Shown and placed by ApplyWwffMode, only for WWFF and POTA. -->
+            <Border x:Name="Btn_MyParkList" Canvas.Top="35" Width="16" Height="26" Background="Transparent"
+                    Cursor="Hand" Visibility="Collapsed" ToolTip="Pick your park from the list"
+                    PreviewMouseLeftButtonDown="MyParkList_PreviewMouseLeftButtonDown">
+                <Path Data="M 0,0 L 8,0 L 4,4.5 Z" Fill="{DynamicResource TextBrush}"
+                      HorizontalAlignment="Center" VerticalAlignment="Center" SnapsToDevicePixels="True"/>
+            </Border>
             <!-- "My Fauna", on two lines, only while Activity is WWFF: the box then moves right to make
                  room and holds MY OWN park (ADIF MY_WWFF_REF) - the WWFF box above is the other
                  station's. Placed and shown by ApplyWwffMode. LineHeight 15 keeps the two lines inside
@@ -2655,8 +2664,7 @@
                  still too long keeps the ellipsis; the drop-down spells every name out in full. -->
             <TextBlock x:Name="TB_ActivitySigHint" Canvas.Left="335" Canvas.Top="37" FontSize="16"
                        MaxWidth="297"
-                       Foreground="{DynamicResource AccentBrush}" TextTrimming="CharacterEllipsis"
-                       IsHitTestVisible="False"/>
+                       Foreground="{DynamicResource AccentBrush}" TextTrimming="CharacterEllipsis"/>
         </Canvas>
         <!--<ListBox ItemsSource="{Binding}" ItemTemplate="{StaticResource MyDataTemplate}"
              HorizontalContentAlignment="Stretch" Grid.Row="3"/>-->

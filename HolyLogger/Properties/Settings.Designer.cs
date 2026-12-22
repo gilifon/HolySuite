@@ -4062,6 +4062,18 @@ namespace HolyLogger.Properties {
         [global::System.Configuration.UserScopedSettingAttribute()]
         [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
         [global::System.Configuration.DefaultSettingValueAttribute("")]
+        public string LastMyPotaRef {
+            get {
+                return ((string)(this["LastMyPotaRef"]));
+            }
+            set {
+                this["LastMyPotaRef"] = value;
+            }
+        }
+
+        [global::System.Configuration.UserScopedSettingAttribute()]
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
+        [global::System.Configuration.DefaultSettingValueAttribute("")]
         public string SpectrumWidths {
             get {
                 return ((string)(this["SpectrumWidths"]));

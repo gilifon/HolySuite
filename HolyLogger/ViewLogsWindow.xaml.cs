@@ -493,7 +493,11 @@ namespace HolyLogger
             if (log.IsContest)
             {
                 long id = log.Id;
-                var contest = new MenuItem { Header = "Edit Contest Settings…", Icon = MenuGlyph("", blue) };
+                // "Edit" in bold, as in the other right-click menus (his wish, 2026-12-22).
+                var contestHeader = new TextBlock();
+                contestHeader.Inlines.Add(new System.Windows.Documents.Run("Edit") { FontWeight = FontWeights.Bold });
+                contestHeader.Inlines.Add(new System.Windows.Documents.Run(" Contest Settings…"));
+                var contest = new MenuItem { Header = contestHeader, Icon = MenuGlyph("", blue) };
                 // Then the table again: its Copy New Qso to... column may have changed.
                 contest.Click += (s, a) => Dispatcher.BeginInvoke(new Action(() => { _main.EditContestInfo(id, this); LoadLogs(id); }),
                                                                   System.Windows.Threading.DispatcherPriority.Background);

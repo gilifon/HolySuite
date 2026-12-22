@@ -344,7 +344,8 @@ namespace HolyLogger
 
             menu.Items.Add(new Separator { Style = sepStyle });
 
-            var editItem = new MenuItem { Header = "Edit", Style = itemStyle, Icon = MakeMenuGlyph("", blue) };
+            // "Edit" in bold, as in the Search menu (his wish, 2026-12-22).
+            var editItem = new MenuItem { Header = new TextBlock(new Run("Edit") { FontWeight = FontWeights.Bold }), Style = itemStyle, Icon = MakeMenuGlyph("", blue) };
             editItem.Click += (s, e) => EditQsoInFullView(qso);
             menu.Items.Add(editItem);
 

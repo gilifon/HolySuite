@@ -53,6 +53,9 @@ namespace HolyLogger
         {
             ApplyActivityBoxColour(sender as TextBox);
             if (sender == TB_WwffRef) UpdateParkSuggestions(TB_WwffRef);
+            if (sender == TB_PotaRef) UpdateParkSuggestions(TB_PotaRef);
+            if (sender == TB_SotaRef) UpdateParkSuggestions(TB_SotaRef);
+            if (sender == TB_Iota) UpdateParkSuggestions(TB_Iota);
         }
 
         // ── A PARK TYPED IN EXCHANGE, IN A WWFF ACTIVATION ────────────────────────────────────────
@@ -124,9 +127,61 @@ namespace HolyLogger
                     : WwffBoxTip;
                 if (unknown) { box.Background = UnknownParkBrush; return; }
             }
+            if (box == TB_PotaRef)
+            {
+                string unknownPark = ok ? FirstUnlistedPota(text) : null;
+                box.ToolTip = unknownPark != null ? unknownPark + " is not on the POTA park list. Check the number."
+                    : ok && text.Length > 0 ? PotaNames(text) ?? PotaBoxTip
+                    : PotaBoxTip;
+                if (unknownPark != null) { box.Background = UnknownParkBrush; return; }
+            }
+            if (box == TB_SotaRef || box == TB_Iota)
+            {
+                bool sota = box == TB_SotaRef;
+                ParkDirectory list = sota ? SotaDirectory.List : IotaDirectory.List;
+                WwffDirectory.Park found = ok && text.Length > 0 ? list.Find(text) : null;
+                bool unknown = ok && text.Length > 0 && list.IsKnown(text) == false;
+                box.ToolTip = found != null ? found.Ref + " - " + found.Name
+                    : unknown ? text + (sota ? " is not on the SOTA summit list." : " is not on the IOTA island list.") + " Check the number."
+                    : sota ? SotaBoxTip : IotaBoxTip;
+                if (unknown) { box.Background = UnknownParkBrush; return; }
+            }
             if (!ok) { box.Background = BadReferenceBrush; return; }
             if (activityNormalBg != null) box.Background = activityNormalBg;
             else box.ClearValue(Control.BackgroundProperty);
+        }
+
+        private const string SotaBoxTip = "Summits on the Air: the summit reference - W2/WE-003, G/LD-003";
+        private const string IotaBoxTip = "Islands on the Air: two letters for the continent, then three digits - EU-005";
+
+        private const string PotaBoxTip = "Parks on the Air: the park reference - K-0001. Two parks at once are written K-0001,US-4578";
+
+        // The first park of a POTA box (one park, or two at once with a comma) that is NOT on the POTA
+        // list, or null when all are on it or the list is not loaded yet.
+        private static string FirstUnlistedPota(string text)
+        {
+            foreach (string part in (text ?? "").Split(','))
+            {
+                string r = part.Trim();
+                int at = r.IndexOf('@');            // US-0001@US-ME: the park is the part before @
+                if (at > 0) r = r.Substring(0, at);
+                if (r.Length > 0 && PotaDirectory.IsKnown(r) == false) return r;
+            }
+            return null;
+        }
+
+        // "US-0001 - Acadia National Park, US-ME", one line per park; null when none is on the list.
+        private static string PotaNames(string text)
+        {
+            var lines = new List<string>();
+            foreach (string part in (text ?? "").Split(','))
+            {
+                string r = part.Trim();
+                int at = r.IndexOf('@');
+                WwffDirectory.Park park = PotaDirectory.Find(at > 0 ? r.Substring(0, at) : r);
+                if (park != null) lines.Add(park.Ref + " - " + park.Name);
+            }
+            return lines.Count > 0 ? string.Join(Environment.NewLine, lines.ToArray()) : null;
         }
 
         private const string WwffBoxTip = "World Wide Flora and Fauna: the nature-reserve reference - 4XFF-0016";
@@ -155,6 +210,8 @@ namespace HolyLogger
                 bad.Add(ActivityReference.WwffHowToFix("WWFF", TB_WwffRef.Text));
             if (IsWwffActivity && !string.IsNullOrWhiteSpace(TB_ActivitySigInfo.Text) && !ActivityReference.IsValidWwff(TB_ActivitySigInfo.Text))
                 bad.Add(ActivityReference.WwffHowToFix("My Fauna", TB_ActivitySigInfo.Text));
+            if (IsPotaActivity && !string.IsNullOrWhiteSpace(TB_ActivitySigInfo.Text) && !ActivityReference.IsValidPota(TB_ActivitySigInfo.Text))
+                bad.Add("My Park \"" + TB_ActivitySigInfo.Text.Trim() + "\" - a park reference looks like US-0001. Two parks at once are written US-0001,US-0002.");
             return bad;
         }
 
@@ -174,6 +231,22 @@ namespace HolyLogger
                     + Environment.NewLine + Environment.NewLine
                     + "Type it there, e.g. 4XFF-0016, so this QSO counts for your activation.",
                     "My Fauna is empty", HolyMsgType.Warning, this, 0,
+                    "Log anyway", "Type my park");
+                if (!logAnyway)
+                {
+                    TB_ActivitySigInfo.Focus();
+                    return false;
+                }
+            }
+
+            // THE SAME FOR MY PARK in a POTA activation.
+            if (IsPotaActivity && string.IsNullOrWhiteSpace(TB_ActivitySigInfo.Text))
+            {
+                bool logAnyway = HolyMessageBox.ShowConfirm(
+                    "Your park is not typed in My Park."
+                    + Environment.NewLine + Environment.NewLine
+                    + "Type it there, e.g. US-0001, so this QSO counts for your activation.",
+                    "My Park is empty", HolyMsgType.Warning, this, 0,
                     "Log anyway", "Type my park");
                 if (!logAnyway)
                 {
@@ -232,6 +305,15 @@ namespace HolyLogger
                 qso.Sig = "";
                 qso.SigInfo = "";
             }
+            // POTA HAS ITS OWN ADIF FIELDS TOO: the box is MY park, MY_POTA_REF. The other station's
+            // park stays in the POTA box above (POTA_REF).
+            qso.MyPotaRef = "";
+            if (IsPotaActivity)
+            {
+                qso.MyPotaRef = (TB_ActivitySigInfo.Text ?? "").Trim();
+                qso.Sig = "";
+                qso.SigInfo = "";
+            }
         }
 
         private void ActivityFromQso(QSO qso)
@@ -249,6 +331,12 @@ namespace HolyLogger
                 myWwffRef = qso.MyWwffRef.Trim();
                 CB_ActivitySig.Text = WwffListEntry;
                 TB_ActivitySigInfo.Text = myWwffRef;
+            }
+            else if (!string.IsNullOrWhiteSpace(qso.MyPotaRef))
+            {
+                myPotaRef = qso.MyPotaRef.Trim();
+                CB_ActivitySig.Text = PotaListEntry;
+                TB_ActivitySigInfo.Text = myPotaRef;
             }
             else
             {
@@ -273,43 +361,64 @@ namespace HolyLogger
         // the box always was for a program that is not WWFF - SIG = COTA, SIG_INFO = the number.
         private string myCastleRef = (Properties.Settings.Default.LastMyCastleRef ?? "").Trim();
 
-        // Which of the two "my reference" layouts the row is showing: "WWFF", "COTA" or null.
+        // ── MY PARK: the same, for Activity = POTA (LastMyPotaRef). Saved as ADIF MY_POTA_REF.
+        private string myPotaRef = (Properties.Settings.Default.LastMyPotaRef ?? "").Trim();
+
+        // Which of the "my reference" layouts the row is showing: "WWFF", "COTA", "POTA" or null.
         private string myModeShown;
 
         private void ApplyWwffMode()
         {
             if (TB_ActivitySigInfo == null || TB_MyWwffLabel == null) return;
             bool wwff = IsWwffActivity;
-            string mode = wwff ? RadioPanelPresets.Wwff : IsCotaActivity ? RadioPanelPresets.Cota : null;
+            string mode = wwff ? RadioPanelPresets.Wwff : IsCotaActivity ? RadioPanelPresets.Cota
+                        : IsPotaActivity ? PotaListEntry : null;
             if (mode == myModeShown) { ApplyMyWwffColour(); return; }   // COTA's castle colour follows the activity too
             myModeShown = mode;
             if (L_WwffRef != null) L_WwffRef.FontWeight = wwff ? FontWeights.Bold : FontWeights.Normal;
             if (wwff) WwffDirectory.EnsureLoaded(this, RefreshWwffColours);
+            if (mode == PotaListEntry) PotaDirectory.EnsureLoaded(this, RefreshWwffColours);
             if (mode == RadioPanelPresets.Cota) WcaDirectory.EnsureLoaded(this, ApplyMyWwffColour);
 
             if (mode != null)
             {
                 bool cota = mode == RadioPanelPresets.Cota;
+                bool pota = mode == PotaListEntry;
+                string myTip = cota ? "Your own castle, e.g. DL-00001"
+                             : pota ? "Your own POTA park, e.g. US-0001"
+                             : "Your own WWFF park, e.g. 4XFF-0016";
+                string myRef = cota ? myCastleRef : pota ? myPotaRef : myWwffRef;
                 // Label, box and hint all 8px further right than the plain row, asked for by eye so
                 // "My Fauna" does not crowd the list's chevron. "Castle" is a little wider than
                 // "Fauna", so its box and hint start 5px further right.
                 TB_MyWwffLabel.Inlines.Clear();
                 TB_MyWwffLabel.Inlines.Add(new System.Windows.Documents.Bold(new System.Windows.Documents.Run("My")));
                 TB_MyWwffLabel.Inlines.Add(new System.Windows.Documents.LineBreak());
-                TB_MyWwffLabel.Inlines.Add(new System.Windows.Documents.Run(cota ? "Castle" : "Fauna"));
-                TB_MyWwffLabel.ToolTip = cota ? "Your own castle, e.g. DL-00001" : "Your own WWFF park, e.g. 4XFF-0016";
+                TB_MyWwffLabel.Inlines.Add(new System.Windows.Documents.Run(cota ? "Castle" : pota ? "Park" : "Fauna"));
+                TB_MyWwffLabel.ToolTip = myTip;
                 TB_MyWwffLabel.Visibility = Visibility.Visible;
                 System.Windows.Controls.Canvas.SetLeft(TB_MyWwffLabel, 185);
                 System.Windows.Controls.Canvas.SetLeft(TB_ActivitySigInfo, cota ? 238 : 233);
                 System.Windows.Controls.Canvas.SetLeft(TB_ActivitySigHint, cota ? 348 : 343);
                 TB_ActivitySigInfo.Width = 102;
-                TB_ActivitySigInfo.MaxLength = 20;
-                TB_ActivitySigInfo.ToolTip = cota ? "Your own castle, e.g. DL-00001" : "Your own WWFF park, e.g. 4XFF-0016";
-                TB_ActivitySigInfo.Text = cota ? myCastleRef : myWwffRef;
+                // POTA: room for a two-fer, US-0001,US-0002.
+                TB_ActivitySigInfo.MaxLength = pota ? 60 : 20;
+                TB_ActivitySigInfo.ToolTip = myTip;
+                TB_ActivitySigInfo.Text = myRef;
+
+                // The list's arrow inside the box's right end, for all three lists (castles too, his
+                // wish 2026-12-22). The text stops short of it.
+                bool parkList = true;
+                if (Btn_MyParkList != null)
+                {
+                    Btn_MyParkList.Visibility = parkList ? Visibility.Visible : Visibility.Collapsed;
+                    System.Windows.Controls.Canvas.SetLeft(Btn_MyParkList, (cota ? 238 : 233) + 102 - 17);
+                }
+                TB_ActivitySigInfo.Padding = parkList ? new Thickness(0, 0, 14, 0) : new Thickness(0);
 
                 // None yet: the cursor goes straight to where it is typed. After the list has
                 // closed, or the list takes the focus back.
-                if ((cota ? myCastleRef : myWwffRef).Length == 0)
+                if (myRef.Length == 0)
                     Dispatcher.BeginInvoke(new Action(delegate
                     {
                         try { if (myModeShown != null) TB_ActivitySigInfo.Focus(); }
@@ -319,6 +428,8 @@ namespace HolyLogger
             else
             {
                 TB_MyWwffLabel.Visibility = Visibility.Collapsed;
+                if (Btn_MyParkList != null) Btn_MyParkList.Visibility = Visibility.Collapsed;
+                TB_ActivitySigInfo.Padding = new Thickness(0);
                 System.Windows.Controls.Canvas.SetLeft(TB_ActivitySigInfo, 177);
                 System.Windows.Controls.Canvas.SetLeft(TB_ActivitySigHint, 335);
                 TB_ActivitySigInfo.Width = 150;
@@ -344,6 +455,19 @@ namespace HolyLogger
                 }
                 catch (Exception swallowed) { Log.Swallow(swallowed); }
             }
+            else if (IsPotaActivity && myModeShown == PotaListEntry)
+            {
+                myPotaRef = (TB_ActivitySigInfo.Text ?? "").Trim();
+                try
+                {
+                    if (!string.Equals(Properties.Settings.Default.LastMyPotaRef, myPotaRef, StringComparison.Ordinal))
+                    {
+                        Properties.Settings.Default.LastMyPotaRef = myPotaRef;
+                        SettingsFlush.RequestSave();
+                    }
+                }
+                catch (Exception swallowed) { Log.Swallow(swallowed); }
+            }
             else if (IsCotaActivity && myModeShown == RadioPanelPresets.Cota)
             {
                 myCastleRef = (TB_ActivitySigInfo.Text ?? "").Trim();
@@ -361,10 +485,65 @@ namespace HolyLogger
             UpdateParkSuggestions(TB_ActivitySigInfo);
         }
 
+        // THE WORDS BESIDE THE BOX: the NAME of my park (or castle) once it is on the list - "Acadia
+        // National Park" says more than "POTA activation" (his idea, 2026-12-22). Two parks at once:
+        // both names. Until then, what the program is. The whole name on hover when it is cut short.
+        private void UpdateMyParkHint()
+        {
+            if (TB_ActivitySigHint == null) return;
+            string typed = (CB_ActivitySig == null ? "" : CB_ActivitySig.Text ?? "").Trim();
+            string text = TB_ActivitySigInfo == null ? "" : (TB_ActivitySigInfo.Text ?? "").Trim();
+            string name = null;
+            if (text.Length > 0)
+            {
+                if (IsWwffActivity)
+                {
+                    WwffDirectory.Park park = WwffDirectory.Find(text);
+                    if (park != null) name = park.Name;
+                }
+                else if (IsPotaActivity)
+                {
+                    var names = new List<string>();
+                    foreach (string part in text.Split(','))
+                    {
+                        string r = part.Trim();
+                        int at = r.IndexOf('@');
+                        WwffDirectory.Park park = PotaDirectory.Find(at > 0 ? r.Substring(0, at) : r);
+                        if (park != null) names.Add(park.Name);
+                    }
+                    if (names.Count > 0) name = string.Join(" + ", names.ToArray());
+                }
+                else if (IsCotaActivity)
+                {
+                    WwffDirectory.Park castle = WcaDirectory.Find(text);
+                    if (castle != null) name = castle.Name;
+                }
+                else if (SigList() != null)
+                {
+                    WwffDirectory.Park place = SigList().Find(text);
+                    if (place != null) name = place.Name;
+                }
+            }
+            if (name != null)
+            {
+                TB_ActivitySigHint.Text = name;
+                TB_ActivitySigHint.ToolTip = name;
+                return;
+            }
+            TB_ActivitySigHint.ToolTip = null;
+            TB_ActivitySigHint.Text = string.Equals(typed, WwffListEntry, StringComparison.OrdinalIgnoreCase)
+                ? "WWFF activation"
+                : string.Equals(typed, PotaListEntry, StringComparison.OrdinalIgnoreCase)
+                    ? "POTA activation"
+                    : OtherActivityWindow.DescriptionOf(typed);
+        }
+
         // Pale red while My Fauna holds something that is not a WWFF park, like the other boxes on the row.
         private void ApplyMyWwffColour()
         {
             if (TB_ActivitySigInfo == null) return;
+            // The name beside the box follows every change of the box and of the lists.
+            UpdateMyParkHint();
             string text = (TB_ActivitySigInfo.Text ?? "").Trim();
             // EMPTY IS RED TOO: an activation without my park is not an activation - the WWFF log needs
             // it on every QSO - so the empty box says "type me" until it is filled.
@@ -381,6 +560,27 @@ namespace HolyLogger
                           + (guess != null ? Environment.NewLine + "It is probably " + guess : "");
             }
             if (bad) { TB_ActivitySigInfo.Background = MyWwffMissingBrush; return; }
+            // MY PARK in POTA: the same strong red while it is empty or not a park reference.
+            if (IsPotaActivity)
+            {
+                if (text.Length == 0 || !ActivityReference.IsValidPota(text))
+                {
+                    TB_ActivitySigInfo.ToolTip = text.Length == 0
+                        ? "Type your own POTA park here, e.g. US-0001"
+                        : "Write it as: country, a dash, four or five digits - US-0001";
+                    TB_ActivitySigInfo.Background = MyWwffMissingBrush;
+                    return;
+                }
+                string unlisted = FirstUnlistedPota(text);
+                if (unlisted != null)
+                {
+                    TB_ActivitySigInfo.ToolTip = unlisted + " is not on the POTA park list. Check the number.";
+                    TB_ActivitySigInfo.Background = UnknownParkBrush;
+                    return;
+                }
+                string names = PotaNames(text);
+                TB_ActivitySigInfo.ToolTip = names != null ? "Your park: " + names : "Your own POTA park, e.g. US-0001";
+            }
             if (IsCotaActivity)
             {
                 // MY castle, like My Fauna: the strong red while it is empty or not a castle number,
@@ -416,8 +616,91 @@ namespace HolyLogger
                     return;
                 }
             }
+
+            // GMA, MOTA, LIGHTHOUSES: the list's arrow in the box, the name on hover, orange when the
+            // number is not on the list. The list is fetched the first time the program is chosen.
+            ParkDirectory sigList = SigList();
+            if (myModeShown == null && Btn_MyParkList != null)
+            {
+                Btn_MyParkList.Visibility = sigList != null ? Visibility.Visible : Visibility.Collapsed;
+                System.Windows.Controls.Canvas.SetLeft(Btn_MyParkList, 177 + 150 - 17);
+                TB_ActivitySigInfo.Padding = sigList != null ? new Thickness(0, 0, 14, 0) : new Thickness(0);
+            }
+            if (sigList != null)
+            {
+                if (!sigList.Loaded) sigList.EnsureLoaded(this, ApplyMyWwffColour);
+                WwffDirectory.Park place = text.Length > 0 ? sigList.Find(text) : null;
+                if (place != null) TB_ActivitySigInfo.ToolTip = place.Ref + " - " + place.Name;
+                else if (text.Length > 0 && sigList.IsKnown(text) == false)
+                {
+                    TB_ActivitySigInfo.ToolTip = text + " is not on the " + (CB_ActivitySig.Text ?? "").Trim().ToUpperInvariant() + " list. Check the number.";
+                    TB_ActivitySigInfo.Background = UnknownParkBrush;
+                    return;
+                }
+                else TB_ActivitySigInfo.ToolTip = "The reference within that activity - pick it from the list";
+            }
+
+            // MY PARK FAR FROM MY LOCATOR: the same red, for as long as they do not match, and a
+            // message once (his rule, 2026-12-22).
+            string far = FarParkMessage(text);
+            if (far != null)
+            {
+                TB_ActivitySigInfo.ToolTip = far;
+                TB_ActivitySigInfo.Background = MyWwffMissingBrush;
+                WarnFarParkOnce(text, far);
+                return;
+            }
             if (activityNormalBg != null) TB_ActivitySigInfo.Background = activityNormalBg;
             else TB_ActivitySigInfo.ClearValue(Control.BackgroundProperty);
+        }
+
+        // What to tell the operator when my park (WWFF or POTA; every park of a POTA two-fer) is more
+        // than 50 km from my own locator - or null when they match, or nothing can be said (no
+        // locator, park not on the list, a castle - the castle list has no places).
+        private string FarParkMessage(string text)
+        {
+            if (text.Length == 0) return null;
+            string myLoc = MyLocatorNow();
+            var refs = new List<string>();
+            if (IsWwffActivity) refs.Add(text);
+            else if (IsPotaActivity)
+                foreach (string part in text.Split(','))
+                {
+                    string r = part.Trim();
+                    int at = r.IndexOf('@');
+                    refs.Add(at > 0 ? r.Substring(0, at) : r);
+                }
+            foreach (string r in refs)
+            {
+                WwffDirectory.Park park = IsWwffActivity ? WwffDirectory.Find(r) : PotaDirectory.Find(r);
+                int km;
+                if (park != null && ActivityReference.IsFarFromPark(myLoc, park.Locator, out km))
+                    return park.Ref + " is " + km.ToString("N0") + " km from your locator " + myLoc.ToUpperInvariant() + "."
+                        + Environment.NewLine + "Check your locator or your park.";
+            }
+            return null;
+        }
+
+        // The message once for each park and locator pair, and never while either box is being typed
+        // in - half a park number, or half a locator, is not a mistake yet.
+        private string farParkWarned;
+
+        private void WarnFarParkOnce(string park, string message)
+        {
+            string key = park.ToUpperInvariant() + "|" + MyLocatorNow().ToUpperInvariant();
+            if (key == farParkWarned || !IsLoaded) return;
+            if (TB_ActivitySigInfo.IsKeyboardFocusWithin || (TB_MyLocator != null && TB_MyLocator.IsKeyboardFocusWithin)) return;
+            farParkWarned = key;
+            Dispatcher.BeginInvoke(new Action(delegate
+            {
+                try
+                {
+                    // Still true when it is shown: the box may have changed in between.
+                    if (FarParkMessage((TB_ActivitySigInfo.Text ?? "").Trim()) == null) return;
+                    HolyMessageBox.ShowWarning(message, "Park and locator do not match", this, fitLongestLine: true);
+                }
+                catch (Exception swallowed) { Log.Swallow(swallowed); }
+            }), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
         }
 
         // THE PROGRAM SURVIVES A CLEAR. Everything else on this row belongs to the contact just logged
@@ -432,7 +715,7 @@ namespace HolyLogger
             TB_PotaRef.Clear();
             TB_WwffRef.Clear();
             // My Fauna is MY park for the whole activation, so it stays, like the program itself.
-            if (!IsWwffActivity && !IsCotaActivity) TB_ActivitySigInfo.Clear();
+            if (!IsWwffActivity && !IsCotaActivity && !IsPotaActivity) TB_ActivitySigInfo.Clear();
             ShowActivitySigMeaning();
         }
 
@@ -459,7 +742,10 @@ namespace HolyLogger
                 new KeyValuePair<string, string>(ContestListEntry, "in a contest? read this"),
                 // Right under Contest. Picking it says "I am activating a WWFF park": the Radio
                 // Control Panel's band buttons then go to the WWFF frequencies (IsWwffActivity).
-                new KeyValuePair<string, string>(WwffListEntry, "World Wide Flora and Fauna activation")
+                new KeyValuePair<string, string>(WwffListEntry, "World Wide Flora and Fauna activation"),
+                // Under WWFF. Picking it says "I am activating a POTA park": the box beside the list
+                // becomes My Park (ADIF MY_POTA_REF).
+                new KeyValuePair<string, string>(PotaListEntry, "Parks on the Air activation")
             };
             list.AddRange(OtherActivityWindow.Known);
             CB_ActivitySig.ItemsSource = list;
@@ -482,11 +768,42 @@ namespace HolyLogger
             {
                 parkListTimer.Stop();
                 WwffDirectory.EnsureLoaded(this, RefreshWwffColours);
+                // The POTA list the same way.
+                PotaDirectory.EnsureLoaded(this, RefreshWwffColours);
             };
             parkListTimer.Start();
 
             WireParkSuggest(TB_WwffRef);
+            WireParkSuggest(TB_PotaRef);
+            WireParkSuggest(TB_SotaRef);
+            WireParkSuggest(TB_Iota);
+
+            // THE LIST'S ARROW in the four boxes for the other station's reference too (his wish,
+            // 2026-12-22: an arrow wherever there is a list). Only while the box is EMPTY: the
+            // boxes are just wide enough for a reference, and an arrow over one would hide its end.
+            // Once something is typed, the list follows the typing anyway.
+            AddListArrow(TB_Iota, IotaDirectory.List);
+            AddListArrow(TB_SotaRef, SotaDirectory.List);
+            AddListArrow(TB_PotaRef, PotaDirectory.List);
+            AddListArrow(TB_WwffRef, WwffDirectory.List);
             WireParkSuggest(TB_ActivitySigInfo);
+            // Park and locator are compared again as either one changes, and the message comes when
+            // the operator leaves the box.
+            TB_ActivitySigInfo.LostKeyboardFocus += (s, e) => ApplyMyWwffColour();
+            if (TB_MyLocator != null)
+            {
+                TB_MyLocator.TextChanged += (s, e) => ApplyMyWwffColour();
+                TB_MyLocator.LostKeyboardFocus += (s, e) => ApplyMyWwffColour();
+            }
+            // A CLICK into an empty My Park or My Fauna: the parks near me show, before any typing.
+            // A click only, not the focus: the program itself puts the cursor in the empty box at
+            // start, and the list must not be open when HolyLogger opens (his bug, 2026-12-22).
+            TB_ActivitySigInfo.PreviewMouseLeftButtonUp += (s, e) =>
+            {
+                if ((TB_ActivitySigInfo.Text ?? "").Trim().Length == 0
+                    && !(parkPopup != null && parkPopup.IsOpen && parkTarget == TB_ActivitySigInfo))
+                    UpdateParkSuggestions(TB_ActivitySigInfo, true);
+            };
             WireParkSuggest(TB_Exchange);
 
             ShowActivitySigMeaning();
@@ -518,10 +835,7 @@ namespace HolyLogger
         {
             string typed = (CB_ActivitySig == null ? "" : CB_ActivitySig.Text ?? "").Trim();
 
-            if (TB_ActivitySigHint != null)
-                TB_ActivitySigHint.Text = string.Equals(typed, WwffListEntry, StringComparison.OrdinalIgnoreCase)
-                    ? "WWFF activation"
-                    : OtherActivityWindow.DescriptionOf(typed);
+            UpdateMyParkHint();
 
             // The word "Program" shows only while the box is empty - it is a label, not a value.
             if (TB_ActivitySigPlaceholder != null)
@@ -595,6 +909,20 @@ namespace HolyLogger
         }
 
         private const string CotaListEntry = "COTA";
+
+        private const string PotaListEntry = "POTA";
+
+        /// <summary>True while Activity is POTA (Parks on the Air) - the box beside the list is then My Park.</summary>
+        internal bool IsPotaActivity
+        {
+            get
+            {
+                // A contest turns it off, as it does WWFF.
+                if (Properties.Settings.Default.ContestMode) return false;
+                string now = CB_ActivitySig == null ? "" : (CB_ActivitySig.Text ?? "").Trim();
+                return string.Equals(now, PotaListEntry, StringComparison.OrdinalIgnoreCase);
+            }
+        }
 
         /// <summary>True while Activity is COTA (Castles on the Air) - the panel then uses the COTA frequencies.</summary>
         internal bool IsCotaActivity
@@ -879,7 +1207,11 @@ namespace HolyLogger
         private static readonly Brush ParkListTypingBrush = new SolidColorBrush(Color.FromRgb(0xE3, 0xF2, 0xFD));
         private TextBox parkTarget;
         private bool fillingPark;
+        // The places NEAREST me, shown in an empty box: the first 30 are plenty.
         private const int MaxParkSuggestions = 30;
+        // What I TYPE shows every match, with the list's scroll bar - he asked for all of them
+        // (30 hid most of Germany's 7,141 GMA summits behind "DA").
+        private const int AllParkMatches = int.MaxValue;
 
         private void WireParkSuggest(TextBox box)
         {
@@ -891,8 +1223,20 @@ namespace HolyLogger
         {
             if (box == TB_WwffRef) return true;
             if (CastleBox(box)) return true;
+            if (PotaBox(box)) return true;
+            if (box == TB_SotaRef || box == TB_Iota) return true;
+            if (box == TB_ActivitySigInfo && SigList() != null) return true;
             // My Fauna and Exchange are parks only while the activity is WWFF.
             return WwffExchangeOn && (box == TB_ActivitySigInfo || box == TB_Exchange);
+        }
+
+        // The list of the program chosen in Activity, for the box beside it (GMA, MOTA, the lighthouses),
+        // or null. Not for WWFF, POTA and COTA: those boxes are MY reference and have their own lists.
+        private ParkDirectory SigList()
+        {
+            if (IsWwffActivity || IsPotaActivity || IsCotaActivity || Properties.Settings.Default.ContestMode) return null;
+            if (ActivityRow == null || ActivityRow.Visibility != Visibility.Visible) return null;
+            return OtherActivityLists.For(CB_ActivitySig == null ? "" : CB_ActivitySig.Text);
         }
 
         // The box beside the Activity list is a castle number while Activity is COTA.
@@ -902,25 +1246,84 @@ namespace HolyLogger
                 && ActivityRow.Visibility == Visibility.Visible;
         }
 
-        private void UpdateParkSuggestions(TextBox box)
+        // The POTA box, and the box beside the Activity list while Activity is POTA (My Park).
+        private bool PotaBox(TextBox box)
+        {
+            if (box == TB_PotaRef) return true;
+            return box == TB_ActivitySigInfo && IsPotaActivity && ActivityRow != null
+                && ActivityRow.Visibility == Visibility.Visible;
+        }
+
+        // In a POTA box only the LAST park is being typed: "US-0001,US-00" asks about "US-00".
+        private static string LastPotaPart(string text)
+        {
+            string t = text ?? "";
+            int comma = t.LastIndexOf(',');
+            return (comma >= 0 ? t.Substring(comma + 1) : t).Trim();
+        }
+
+        // showNearest: an empty My Park / My Fauna shows the parks near me. Only when the operator
+        // asked - a click in the box or on its arrow - never because the box was filled or focused
+        // by the program (the list was open when HolyLogger started, his bug 2026-12-22).
+        private void UpdateParkSuggestions(TextBox box, bool showNearest = false)
         {
             if (fillingPark || box == null) return;
             if (!box.IsKeyboardFocusWithin || !ParkSuggestApplies(box)) { if (parkTarget == box) CloseParkSuggestions(); return; }
+
+            // POTA, SOTA and IOTA: one way for all three lists.
+            ParkDirectory dir = PotaBox(box) ? PotaDirectory.List
+                              : box == TB_SotaRef ? SotaDirectory.List
+                              : box == TB_Iota ? IotaDirectory.List
+                              : box == TB_ActivitySigInfo ? SigList() : null;
+            if (dir != null)
+            {
+                if (!dir.Loaded)
+                {
+                    dir.EnsureLoaded(this, delegate { RefreshWwffColours(); UpdateParkSuggestions(box, showNearest); });
+                    return;
+                }
+                dir.EnsureLoaded(this, RefreshWwffColours);   // a no-op unless the list is old
+                string part = LastPotaPart(box.Text);
+                // MY PARK EMPTY: the parks closest to my own locator, so it is plain there is a
+                // ready list to pick from (his idea, 2026-12-22). Typing goes on as before.
+                if (box == TB_ActivitySigInfo && part.Length == 0)
+                {
+                    if (showNearest && !PotaBox(box)) ShowNearestFor(box, dir);
+                    else if (showNearest) ShowNearestParks(box, PotaDirectory.Nearest(MyLocatorNow(), MaxParkSuggestions));
+                    else CloseParkSuggestions();
+                    return;
+                }
+                List<WwffDirectory.Park> found = dir.Suggest(part, AllParkMatches);
+                if (found.Count == 0 || (found.Count == 1 && string.Equals(found[0].Ref, part, StringComparison.OrdinalIgnoreCase)))
+                {
+                    CloseParkSuggestions();
+                    return;
+                }
+                ShowParkSuggestions(box, found, dir.IsKnown(part) == true);
+                return;
+            }
 
             bool castles = CastleBox(box);
             if (castles ? !WcaDirectory.Loaded : !WwffDirectory.Loaded)
             {
                 // First use: fetch the list, and answer this same typing once it is here.
                 if (castles) WcaDirectory.EnsureLoaded(this, delegate { ApplyMyWwffColour(); UpdateParkSuggestions(box); });
-                else WwffDirectory.EnsureLoaded(this, delegate { RefreshWwffColours(); UpdateParkSuggestions(box); });
+                else WwffDirectory.EnsureLoaded(this, delegate { RefreshWwffColours(); UpdateParkSuggestions(box, showNearest); });
                 return;
             }
             if (!castles) WwffDirectory.EnsureLoaded(this, RefreshWwffColours);   // a no-op unless the list is old
 
             string typed = (box.Text ?? "").Trim();
+            // MY FAUNA EMPTY: the parks closest to my own locator, as for My Park.
+            if (!castles && box == TB_ActivitySigInfo && typed.Length == 0)
+            {
+                if (showNearest) ShowNearestParks(box, WwffDirectory.Nearest(MyLocatorNow(), MaxParkSuggestions));
+                else CloseParkSuggestions();
+                return;
+            }
             List<WwffDirectory.Park> matches = castles
-                ? WcaDirectory.Suggest(typed, MaxParkSuggestions)
-                : WwffDirectory.Suggest(typed, MaxParkSuggestions);
+                ? WcaDirectory.Suggest(typed, AllParkMatches)
+                : WwffDirectory.Suggest(typed, AllParkMatches);
             // Nothing to offer, or the box already holds exactly the one park: no list.
             if (matches.Count == 0 || (matches.Count == 1 && string.Equals(matches[0].Ref, typed, StringComparison.OrdinalIgnoreCase)))
             {
@@ -928,6 +1331,123 @@ namespace HolyLogger
                 return;
             }
 
+            bool whole = castles ? WcaDirectory.IsKnown(typed) == true
+                                 : ActivityReference.IsValidWwff(typed) && WwffDirectory.IsKnown(typed) != false;
+            ShowParkSuggestions(box, matches, whole);
+        }
+
+        // THE ARROW IN MY FAUNA / MY PARK: opens the park list, or closes it when it is open. An empty
+        // box shows the parks nearest my locator; a filled one shows them too, so the park can be
+        // changed from the list. Typing still narrows it as before.
+        private void MyParkList_PreviewMouseLeftButtonDown(object sender, System.Windows.Input.MouseButtonEventArgs e)
+        {
+            e.Handled = true;
+            bool wasOpen = parkPopup != null && parkPopup.IsOpen && parkTarget == TB_ActivitySigInfo;
+            if (wasOpen) { CloseParkSuggestions(); return; }
+            TB_ActivitySigInfo.Focus();
+            if (!ParkSuggestApplies(TB_ActivitySigInfo)) return;
+            // GMA, MOTA, lighthouses: the places nearest the other station, or me.
+            ParkDirectory sig = SigList();
+            if (sig != null)
+            {
+                if (!sig.Loaded) { sig.EnsureLoaded(this, delegate { ApplyMyWwffColour(); ShowNearestFor(TB_ActivitySigInfo, sig); }); return; }
+                ShowNearestFor(TB_ActivitySigInfo, sig);
+                return;
+            }
+            // MY CASTLE: the castle list has no places, so the castles of my own country instead.
+            if (CastleBox(TB_ActivitySigInfo))
+            {
+                string myCall = TB_MyCallsign == null ? "" : (TB_MyCallsign.Text ?? "").Trim();
+                if (!WcaDirectory.Loaded)
+                {
+                    WcaDirectory.EnsureLoaded(this, delegate
+                    {
+                        if (TB_ActivitySigInfo.IsKeyboardFocusWithin)
+                            ShowNearestParks(TB_ActivitySigInfo, WcaDirectory.OfCountry(myCall, MaxParkSuggestions));
+                    });
+                    return;
+                }
+                ShowNearestParks(TB_ActivitySigInfo, WcaDirectory.OfCountry(myCall, MaxParkSuggestions));
+                return;
+            }
+            bool pota = PotaBox(TB_ActivitySigInfo);
+            if (pota ? !PotaDirectory.Loaded : !WwffDirectory.Loaded)
+            {
+                UpdateParkSuggestions(TB_ActivitySigInfo, true);    // loads the list first
+                return;
+            }
+            ShowNearestParks(TB_ActivitySigInfo, pota ? PotaDirectory.Nearest(MyLocatorNow(), MaxParkSuggestions)
+                                                      : WwffDirectory.Nearest(MyLocatorNow(), MaxParkSuggestions));
+        }
+
+        // An arrow inside the right end of an empty box. A click shows the places nearest the other
+        // station's locator, or mine when his is not known.
+        private void AddListArrow(TextBox box, ParkDirectory list)
+        {
+            var canvas = box == null ? null : box.Parent as System.Windows.Controls.Canvas;
+            if (canvas == null) return;
+            var arrow = new Border
+            {
+                Width = 16, Height = box.Height - 2, Background = Brushes.Transparent, Cursor = System.Windows.Input.Cursors.Hand,
+                ToolTip = "Pick from the list",
+                Child = new System.Windows.Shapes.Path
+                {
+                    Data = Geometry.Parse("M 0,0 L 8,0 L 4,4.5 Z"),
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    SnapsToDevicePixels = true
+                }
+            };
+            ((System.Windows.Shapes.Path)arrow.Child).SetResourceReference(System.Windows.Shapes.Shape.FillProperty, "TextBrush");
+            System.Windows.Controls.Canvas.SetLeft(arrow, System.Windows.Controls.Canvas.GetLeft(box) + box.Width - 17);
+            System.Windows.Controls.Canvas.SetTop(arrow, System.Windows.Controls.Canvas.GetTop(box) + 1);
+            Panel.SetZIndex(arrow, Panel.GetZIndex(box) + 1);
+            canvas.Children.Add(arrow);
+
+            Action follow = () => arrow.Visibility = (box.Text ?? "").Trim().Length == 0 && box.IsVisible
+                ? Visibility.Visible : Visibility.Collapsed;
+            box.TextChanged += (s, e) => follow();
+            box.IsVisibleChanged += (s, e) => follow();
+            follow();
+
+            arrow.PreviewMouseLeftButtonDown += (s, e) =>
+            {
+                e.Handled = true;
+                if (parkPopup != null && parkPopup.IsOpen && parkTarget == box) { CloseParkSuggestions(); return; }
+                box.Focus();
+                if (!list.Loaded)
+                {
+                    list.EnsureLoaded(this, delegate { RefreshWwffColours(); ShowNearestFor(box, list); });
+                    return;
+                }
+                ShowNearestFor(box, list);
+            };
+        }
+
+        private void ShowNearestFor(TextBox box, ParkDirectory list)
+        {
+            if (!box.IsKeyboardFocusWithin) return;
+            string his = TB_DXLocator == null ? "" : (TB_DXLocator.Text ?? "").Trim();
+            string from = HolyParser.MaidenheadLocator.IsValidLocator(his) ? his : MyLocatorNow();
+            ShowNearestParks(box, list.Nearest(from, MaxParkSuggestions));
+        }
+
+        // My own locator, as typed in the station boxes.
+        private string MyLocatorNow()
+        {
+            return TB_MyLocator == null ? "" : (TB_MyLocator.Text ?? "").Trim();
+        }
+
+        private void ShowNearestParks(TextBox box, List<WwffDirectory.Park> near)
+        {
+            if (near.Count == 0) { CloseParkSuggestions(); return; }
+            ShowParkSuggestions(box, near, false);
+            // NO ROW CHOSEN: Tab out of the empty box must not put a park in it. Down picks the first.
+            parkList.SelectedIndex = -1;
+        }
+
+        private void ShowParkSuggestions(TextBox box, List<WwffDirectory.Park> matches, bool whole)
+        {
             EnsureParkPopup();
             parkTarget = box;
             parkPopup.PlacementTarget = box;
@@ -935,8 +1455,6 @@ namespace HolyLogger
             // Very light blue while what is typed is not yet a whole park, white once it is. Light
             // blue, not the box's pale red (tried, and he did not like it) - and lighter than the
             // #7FBFFF highlight, so the row Up/Down is on still stands out.
-            bool whole = castles ? WcaDirectory.IsKnown(typed) == true
-                                 : ActivityReference.IsValidWwff(typed) && WwffDirectory.IsKnown(typed) != false;
             parkFrame.Background = whole ? Brushes.White : ParkListTypingBrush;
             parkList.SelectedIndex = 0;
             parkList.ScrollIntoView(parkList.SelectedItem);
@@ -977,6 +1495,11 @@ namespace HolyLogger
                 ItemContainerStyle = rowStyle
             };
             ScrollViewer.SetHorizontalScrollBarVisibility(parkList, ScrollBarVisibility.Disabled);
+            // Every match can be tens of thousands of rows: build only the rows on screen.
+            ScrollViewer.SetVerticalScrollBarVisibility(parkList, ScrollBarVisibility.Auto);
+            ScrollViewer.SetCanContentScroll(parkList, true);
+            VirtualizingPanel.SetIsVirtualizing(parkList, true);
+            VirtualizingPanel.SetVirtualizationMode(parkList, VirtualizationMode.Recycling);
             parkList.PreviewMouseLeftButtonUp += (s, e) =>
             {
                 var item = ItemsControl.ContainerFromElement(parkList, e.OriginalSource as DependencyObject) as ListBoxItem;
@@ -1042,7 +1565,10 @@ namespace HolyLogger
             fillingPark = true;
             try
             {
-                box.Text = park.Ref;
+                // POTA: only the last park is replaced, so a two-fer keeps its first park.
+                string text = box.Text ?? "";
+                int comma = text.LastIndexOf(',');
+                box.Text = PotaBox(box) && comma >= 0 ? text.Substring(0, comma + 1) + park.Ref : park.Ref;
                 box.CaretIndex = box.Text.Length;
             }
             finally { fillingPark = false; }
@@ -1058,6 +1584,9 @@ namespace HolyLogger
         private void RefreshWwffColours()
         {
             ApplyActivityBoxColour(TB_WwffRef);
+            ApplyActivityBoxColour(TB_PotaRef);
+            ApplyActivityBoxColour(TB_SotaRef);
+            ApplyActivityBoxColour(TB_Iota);
             ApplyMyWwffColour();
         }
 
@@ -1070,12 +1599,16 @@ namespace HolyLogger
             // park (his call, 2026-09-29), so WWFF and My Fauna are forgotten, not kept for later:
             // after the contest the row is empty, and a new activation starts from scratch.
             if (!visible && CB_ActivitySig != null
-                && string.Equals((CB_ActivitySig.Text ?? "").Trim(), WwffListEntry, StringComparison.OrdinalIgnoreCase))
+                && (string.Equals((CB_ActivitySig.Text ?? "").Trim(), WwffListEntry, StringComparison.OrdinalIgnoreCase)
+                    || string.Equals((CB_ActivitySig.Text ?? "").Trim(), PotaListEntry, StringComparison.OrdinalIgnoreCase)))
             {
-                myWwffRef = "";
+                // POTA the same way: a contest ends the park activation.
+                bool wasPota = string.Equals((CB_ActivitySig.Text ?? "").Trim(), PotaListEntry, StringComparison.OrdinalIgnoreCase);
+                if (wasPota) myPotaRef = ""; else myWwffRef = "";
                 try
                 {
-                    Properties.Settings.Default.LastMyWwffRef = "";
+                    if (wasPota) Properties.Settings.Default.LastMyPotaRef = "";
+                    else Properties.Settings.Default.LastMyWwffRef = "";
                     SettingsFlush.RequestSave();
                 }
                 catch (Exception swallowed) { Log.Swallow(swallowed); }
@@ -1103,9 +1636,6 @@ namespace HolyLogger
     // RefreshDays, in the background - checked at every start (FillActivitySigList), for everybody.
     internal static class WwffDirectory
     {
-        private const string Url = "https://wwff.co/wwff-data/wwff_directory.csv";
-        private const int RefreshDays = 30;
-
         internal sealed class Park
         {
             public string Ref;
@@ -1114,16 +1644,317 @@ namespace HolyLogger
             public override string ToString() { return Ref + "   " + Name; }
         }
 
-        private static List<Park> _parks;                   // sorted by Ref, ordinal
-        private static Dictionary<string, Park> _byRef;
-        private static int _busy;                            // 1 while a load/download runs
-        private static readonly List<Action> _waiting = new List<Action>();
+        // Only the parks one can still work: "active", and the 33 "national" ones. Deleted parks and
+        // the few junk rows ("Select-0001") are dropped.
+        internal static readonly ParkDirectory List = ParkDirectory.FromCsv(
+            "https://wwff.co/wwff-data/wwff_directory.csv", "wwff_parks.txt", 10000, 0,
+            delegate (List<string> header, List<string> row)
+            {
+                int iRef = header.IndexOf("reference"), iStatus = header.IndexOf("status"),
+                    iName = header.IndexOf("name"), iLoc = header.IndexOf("iaruLocator");
+                if (iRef < 0 || iStatus < 0 || iName < 0) return null;
+                if (row.Count <= Math.Max(iRef, Math.Max(iStatus, iName))) return null;
+                string status = row[iStatus].Trim();
+                if (status != "active" && status != "national") return null;
+                string reference = row[iRef].Trim().ToUpperInvariant();
+                if (!ActivityReference.IsValidWwff(reference)) return null;
+                string loc = iLoc >= 0 && iLoc < row.Count ? row[iLoc].Trim() : "";
+                if (loc == "-") loc = "";
+                return new Park { Ref = reference, Name = ParkDirectory.OneLine(row[iName]), Locator = loc };
+            });
 
-        public static bool Loaded { get { return _parks != null; } }
+        public static bool Loaded { get { return List.Loaded; } }
+        public static bool OnDisk(out int parks, out DateTime updated) { return List.OnDisk(out parks, out updated); }
+        public static void EnsureLoaded(Window owner, Action onReady) { List.EnsureLoaded(owner, onReady); }
+        public static bool? IsKnown(string reference) { return List.IsKnown(reference); }
+        public static Park Find(string reference) { return List.Find(reference); }
+        public static List<Park> Suggest(string typed, int max) { return List.Suggest(typed, max); }
+        public static List<Park> Nearest(string myLocator, int max) { return List.Nearest(myLocator, max); }
+    }
+
+    // ── THE POTA PARK LIST (Activity = POTA, and the POTA box) ──────────────────────────────────────
+    //
+    // POTA's own list of every park (pota.app/all_parks_ext.csv, read 2026-12-22: 10.6 MB, columns
+    // reference, name, active, entityId, locationDesc, latitude, longitude, grid). Kept and refreshed
+    // exactly like the WWFF list. The name shown is the park's name and where it is ("US-ME").
+    internal static class PotaDirectory
+    {
+        internal static readonly ParkDirectory List = ParkDirectory.FromCsv(
+            "https://pota.app/all_parks_ext.csv", "pota_parks.txt", 10000, 0,
+            delegate (List<string> header, List<string> row)
+            {
+                int iRef = header.IndexOf("reference"), iActive = header.IndexOf("active"),
+                    iName = header.IndexOf("name"), iWhere = header.IndexOf("locationDesc"),
+                    iGrid = header.IndexOf("grid");
+                if (iRef < 0 || iName < 0) return null;
+                if (row.Count <= Math.Max(iRef, iName)) return null;
+                // Parks that are no longer active cannot be worked.
+                if (iActive >= 0 && iActive < row.Count && row[iActive].Trim() == "0") return null;
+                string reference = row[iRef].Trim().ToUpperInvariant();
+                if (!ActivityReference.PotaPattern.IsMatch(reference)) return null;
+                string where = iWhere >= 0 && iWhere < row.Count ? ParkDirectory.OneLine(row[iWhere]) : "";
+                string name = ParkDirectory.OneLine(row[iName]);
+                return new WwffDirectory.Park
+                {
+                    Ref = reference,
+                    Name = where.Length > 0 ? name + ", " + where : name,
+                    Locator = iGrid >= 0 && iGrid < row.Count ? row[iGrid].Trim() : ""
+                };
+            });
+
+        public static bool Loaded { get { return List.Loaded; } }
+        public static bool OnDisk(out int parks, out DateTime updated) { return List.OnDisk(out parks, out updated); }
+        public static void EnsureLoaded(Window owner, Action onReady) { List.EnsureLoaded(owner, onReady); }
+        public static bool? IsKnown(string reference) { return List.IsKnown(reference); }
+        public static WwffDirectory.Park Find(string reference) { return List.Find(reference); }
+        public static List<WwffDirectory.Park> Suggest(string typed, int max) { return List.Suggest(typed, max); }
+        public static List<WwffDirectory.Park> Nearest(string myLocator, int max) { return List.Nearest(myLocator, max); }
+        // For tests: the list from a CSV text, as the download gives it.
+        internal static void UseCsv(System.IO.TextReader csv) { List.UseCsv(csv); }
+    }
+
+    // ── THE SOTA SUMMIT LIST (the SOTA box) ─────────────────────────────────────────────────────────
+    //
+    // SOTA's own list of every summit (storage.sota.org.uk/summitslist.csv, read 2026-12-22: 25 MB).
+    // Its first line is a title ("SOTA Summits List (Date=...)"), then the header: SummitCode,
+    // AssociationName, RegionName, SummitName, AltM, ..., Longitude, Latitude, ..., ValidFrom, ValidTo.
+    // A summit whose ValidTo has passed is no longer in the program and is left out. Downloaded only
+    // when the SOTA box is first typed in - most operators never use it.
+    internal static class SotaDirectory
+    {
+        internal static readonly ParkDirectory List = ParkDirectory.FromCsv(
+            "https://storage.sota.org.uk/summitslist.csv", "sota_summits.txt", 10000, 1,
+            delegate (List<string> header, List<string> row)
+            {
+                int iRef = header.IndexOf("SummitCode"), iName = header.IndexOf("SummitName"),
+                    iRegion = header.IndexOf("RegionName"), iAlt = header.IndexOf("AltM"),
+                    iLon = header.IndexOf("Longitude"), iLat = header.IndexOf("Latitude"),
+                    iTo = header.IndexOf("ValidTo");
+                if (iRef < 0 || iName < 0) return null;
+                if (row.Count <= Math.Max(iRef, iName)) return null;
+                string reference = row[iRef].Trim().ToUpperInvariant();
+                if (!ActivityReference.IsValidSota(reference)) return null;
+                DateTime until;
+                if (iTo >= 0 && iTo < row.Count
+                    && DateTime.TryParseExact(row[iTo].Trim(), "dd/MM/yyyy", System.Globalization.CultureInfo.InvariantCulture,
+                                              System.Globalization.DateTimeStyles.None, out until)
+                    && until < DateTime.Today) return null;
+                string name = ParkDirectory.OneLine(row[iName]);
+                string alt = iAlt >= 0 && iAlt < row.Count ? row[iAlt].Trim() : "";
+                string region = iRegion >= 0 && iRegion < row.Count ? ParkDirectory.OneLine(row[iRegion]) : "";
+                if (alt.Length > 0) name += " " + alt + " m";
+                if (region.Length > 0) name += ", " + region;
+                return new WwffDirectory.Park
+                {
+                    Ref = reference,
+                    Name = name,
+                    Locator = ParkDirectory.LocatorOf(iLat >= 0 && iLat < row.Count ? row[iLat] : null,
+                                                      iLon >= 0 && iLon < row.Count ? row[iLon] : null)
+                };
+            });
+    }
+
+    // ── THE IOTA ISLAND LIST (the IOTA box) ─────────────────────────────────────────────────────────
+    //
+    // IOTA's own list of every island group (iota-world.org, fulllist.json, read 2026-12-22: 1,178
+    // groups, 1.4 MB). JSON, not CSV: refno ("AF-001"), name, and the group's box of latitude and
+    // longitude, whose middle is used for "nearest". Downloaded only when the IOTA box is first typed in.
+    internal static class IotaDirectory
+    {
+        internal static readonly ParkDirectory List = new ParkDirectory(
+            "https://www.iota-world.org/islands-on-the-air/downloads/download-file.html?path=fulllist.json",
+            "iota_islands.txt", 1000, ParseJson);
+
+        internal static List<WwffDirectory.Park> ParseJson(System.IO.TextReader reader)
+        {
+            var list = new List<WwffDirectory.Park>();
+            var groups = Newtonsoft.Json.Linq.JArray.Parse(reader.ReadToEnd());
+            foreach (Newtonsoft.Json.Linq.JToken g in groups)
+            {
+                string reference = ((string)g["refno"] ?? "").Trim().ToUpperInvariant();
+                if (!ActivityReference.IsValidIota(reference)) continue;
+                double a, b, c, d;
+                string loc = "";
+                if (double.TryParse((string)g["latitude_min"], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out a)
+                    && double.TryParse((string)g["latitude_max"], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out b)
+                    && double.TryParse((string)g["longitude_min"], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out c)
+                    && double.TryParse((string)g["longitude_max"], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out d))
+                    loc = ParkDirectory.LocatorOf(((a + b) / 2).ToString(System.Globalization.CultureInfo.InvariantCulture),
+                                                  ((c + d) / 2).ToString(System.Globalization.CultureInfo.InvariantCulture));
+                list.Add(new WwffDirectory.Park { Ref = reference, Name = ParkDirectory.OneLine((string)g["name"]), Locator = loc });
+            }
+            return list;
+        }
+    }
+
+    // ── THE OTHER PROGRAMS THAT HAVE A LIST (Activity = GMA, MOTA, ARLHS, WLOTA, ILLW) ────────────────
+    //
+    // Searched 2026-12-22 for every program on the Activity list. GMA keeps its own lists, free and
+    // rebuilt daily, in www.gma.rocks/download/: summits.csv (GMA summits), mills.csv (MOTA - Mills
+    // on the Air is run by GMA) and lighthouse.csv. ARLHS, WLOTA and ILLW publish no list that can be
+    // read (ARLHS: web pages only; WLOTA: PDF; ILLW: names without places), so their numbers come
+    // from the ARLHS, WLOTA and ILLW columns of GMA's lighthouse list. BOTA's list needs a login and
+    // is not used. Each file starts with a "created:" line before its header. Loaded only when that
+    // program is chosen.
+    internal static class OtherActivityLists
+    {
+        private const string Gma = "https://www.gma.rocks/download/";
+
+        private static string Cell(List<string> header, List<string> row, string column)
+        {
+            int i = header.IndexOf(column);
+            return i >= 0 && i < row.Count ? row[i].Trim() : "";
+        }
+
+        // GMA's locator, or "" for the 0,0 rows ("JJ00AA") that have no real place.
+        private static string Loc(List<string> header, List<string> row)
+        {
+            string loc = Cell(header, row, "Maidenhead Locator");
+            return loc.StartsWith("JJ00", StringComparison.OrdinalIgnoreCase) ? "" : loc;
+        }
+
+        private static bool Expired(string yyyymmdd)
+        {
+            DateTime until;
+            return DateTime.TryParseExact(yyyymmdd, "yyyyMMdd", System.Globalization.CultureInfo.InvariantCulture,
+                                          System.Globalization.DateTimeStyles.None, out until) && until < DateTime.Today;
+        }
+
+        internal static readonly ParkDirectory GmaList = ParkDirectory.FromCsv(Gma + "summits.csv", "gma_summits.txt", 10000, 1,
+            delegate (List<string> h, List<string> r)
+            {
+                string reference = Cell(h, r, "Reference").ToUpperInvariant();
+                if (reference.Length == 0 || reference.Contains(" ")) return null;
+                if (Cell(h, r, "deleted") == "1" || Expired(Cell(h, r, "valid to"))) return null;
+                string name = ParkDirectory.OneLine(Cell(h, r, "Name"));
+                string height = Cell(h, r, "Height (m)");
+                if (height.Length > 0 && height != "0") name += " " + height + " m";
+                return new WwffDirectory.Park { Ref = reference, Name = name, Locator = Loc(h, r) };
+            });
+
+        internal static readonly ParkDirectory MotaList = ParkDirectory.FromCsv(Gma + "mills.csv", "mota_mills.txt", 10000, 1,
+            delegate (List<string> h, List<string> r)
+            {
+                string reference = Cell(h, r, "Reference").ToUpperInvariant();
+                if (reference.Length == 0 || reference.Contains(" ") || Expired(Cell(h, r, "valid to"))) return null;
+                string name = ParkDirectory.OneLine(Cell(h, r, "Name"));
+                string city = ParkDirectory.OneLine(Cell(h, r, "City"));
+                if (city.Length > 0) name += ", " + city;
+                return new WwffDirectory.Park { Ref = reference, Name = name, Locator = Loc(h, r) };
+            });
+
+        // One lighthouse list, read once per program from its own column: "AUT 003" is written AUT-003
+        // the way ARLHS writes it, ILLW's "BE-0005" as BE0005, and a WLOTA number as LH-0471.
+        private static ParkDirectory Lights(string column, string fileName, int minCount, Func<string, string> normal)
+        {
+            return ParkDirectory.FromCsv(Gma + "lighthouse.csv", fileName, minCount, 1,
+                delegate (List<string> h, List<string> r)
+                {
+                    string reference = normal(Cell(h, r, column).TrimEnd(',').Trim().ToUpperInvariant());
+                    if (reference == null || reference.Length == 0) return null;
+                    return new WwffDirectory.Park { Ref = reference, Name = ParkDirectory.OneLine(Cell(h, r, "Name")), Locator = Loc(h, r) };
+                });
+        }
+
+        internal static readonly ParkDirectory ArlhsList = Lights("ARLHS", "arlhs_lights.txt", 10000,
+            v => System.Text.RegularExpressions.Regex.IsMatch(v, @"^[A-Z]{3}[ \-]?\d{3,4}[A-Z]?$")
+                 ? v.Substring(0, 3) + "-" + v.Substring(3).TrimStart(' ', '-') : null);
+
+        internal static readonly ParkDirectory IllwList = Lights("ILLW", "illw_lights.txt", 1000,
+            v => System.Text.RegularExpressions.Regex.IsMatch(v, @"^[A-Z]{2}-?\d{4}$") ? v.Replace("-", "") : null);
+
+        internal static readonly ParkDirectory WlotaList = Lights("WLOTA", "wlota_lights.txt", 1000,
+            v => System.Text.RegularExpressions.Regex.IsMatch(v, @"^\d{1,4}$") ? "LH-" + v.PadLeft(4, '0') : null);
+
+        /// <summary>The list for a program on the Activity list, or null when it has none.</summary>
+        public static ParkDirectory For(string program)
+        {
+            switch ((program ?? "").Trim().ToUpperInvariant())
+            {
+                case "GMA": return GmaList;
+                case "MOTA": return MotaList;
+                case "ARLHS": return ArlhsList;
+                case "ILLW": return IllwList;
+                case "WLOTA": return WlotaList;
+                default: return null;
+            }
+        }
+    }
+
+    // ── ONE DOWNLOADED LIST: the work the WWFF, POTA, SOTA and IOTA lists share ─────────────────────
+    //
+    // The CSV is boiled down to "ref<tab>name<tab>locator" in a text file beside the log database and
+    // read from there, so suggestions work at once and offline. Refreshed when older than RefreshDays,
+    // in the background.
+    internal sealed class ParkDirectory
+    {
+        private const int RefreshDays = 30;
+
+        private readonly string _url;
+        private readonly string _fileName;
+        // The whole downloaded file -> the parks.
+        private readonly Func<System.IO.TextReader, List<WwffDirectory.Park>> _parse;
+        // A shorter answer than this is a moved or broken link, never the real list.
+        private readonly int _minCount;
+
+        private List<WwffDirectory.Park> _parks;            // sorted by Ref, ordinal
+        private Dictionary<string, WwffDirectory.Park> _byRef;
+        private int _busy;                                   // 1 while a load/download runs
+        private readonly List<Action> _waiting = new List<Action>();
+        private bool _triedDownload;
+        // True once a load has run this time the program runs: a list that could not be read or
+        // downloaded is not tried again, or each try's "ready" call would start the next one
+        // and the window would freeze (it did, with GMA).
+        private bool _triedLoad;
+        private string _localPath;
+
+        public ParkDirectory(string url, string fileName, int minCount, Func<System.IO.TextReader, List<WwffDirectory.Park>> parse)
+        {
+            _url = url;
+            _fileName = fileName;
+            _minCount = minCount;
+            _parse = parse;
+        }
+
+        /// <summary>A list from a CSV file: skipLines lines before the header, then one row per park.
+        /// The row function gets the header too, and gives a park or null to leave the row out.</summary>
+        public static ParkDirectory FromCsv(string url, string fileName, int minCount, int skipLines,
+                                            Func<List<string>, List<string>, WwffDirectory.Park> row)
+        {
+            return new ParkDirectory(url, fileName, minCount, delegate (System.IO.TextReader reader)
+            {
+                for (int i = 0; i < skipLines; i++) if (reader.ReadLine() == null) return null;
+                List<string> header = ReadCsvRow(reader);
+                if (header == null) return null;
+                for (int i = 0; i < header.Count; i++) header[i] = header[i].Trim().TrimStart('\uFEFF');
+                var list = new List<WwffDirectory.Park>();
+                List<string> r;
+                while ((r = ReadCsvRow(reader)) != null)
+                {
+                    WwffDirectory.Park park = row(header, r);
+                    if (park != null) list.Add(park);
+                }
+                return list;
+            });
+        }
+
+        /// <summary>The 6-character locator of a latitude and longitude written as text, or "".</summary>
+        internal static string LocatorOf(string latitude, string longitude)
+        {
+            double lat, lon;
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            if (!double.TryParse((latitude ?? "").Trim(), System.Globalization.NumberStyles.Float, inv, out lat)
+                || !double.TryParse((longitude ?? "").Trim(), System.Globalization.NumberStyles.Float, inv, out lon)) return "";
+            if (lat < -90 || lat >= 90 || lon < -180 || lon >= 180) return "";
+            try { return HolyParser.MaidenheadLocator.LatLngToLocator(lat, lon); }
+            catch (Exception swallowed) { Log.Swallow(swallowed); return ""; }
+        }
+
+        public bool Loaded { get { return _parks != null; } }
 
         /// <summary>The list as it stands on disk, for Help > About: the number of parks and the day
         /// it was downloaded. False when it has never been downloaded.</summary>
-        public static bool OnDisk(out int parks, out DateTime updated)
+        public bool OnDisk(out int parks, out DateTime updated)
         {
             parks = 0;
             updated = DateTime.MinValue;
@@ -1132,7 +1963,7 @@ namespace HolyLogger
                 string path = LocalPath;
                 if (!System.IO.File.Exists(path)) return false;
                 updated = System.IO.File.GetLastWriteTime(path);
-                List<Park> loaded = _parks;
+                List<WwffDirectory.Park> loaded = _parks;
                 if (loaded != null) parks = loaded.Count;
                 else foreach (string line in System.IO.File.ReadLines(path)) if (line.Length > 0) parks++;
                 return parks > 0;
@@ -1140,26 +1971,30 @@ namespace HolyLogger
             catch (Exception swallowed) { Log.Swallow(swallowed); return false; }
         }
 
-        private static string LocalPath
+        private string LocalPath
         {
             get
             {
+                // Asked on every colour check, so it is worked out only once.
+                if (_localPath != null) return _localPath;
                 var asm = System.Reflection.Assembly.GetExecutingAssembly();
                 var fvi = System.Diagnostics.FileVersionInfo.GetVersionInfo(asm.Location);
                 string appData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-                return System.IO.Path.Combine(appData, fvi.CompanyName, fvi.ProductName, "wwff_parks.txt");
+                return _localPath = System.IO.Path.Combine(appData, fvi.CompanyName, fvi.ProductName, _fileName);
             }
         }
 
         /// <summary>Loads the list (and downloads it when missing or old) off the UI thread; onReady
         /// runs on the window's thread once it is there. Safe to call as often as you like.</summary>
-        public static void EnsureLoaded(Window owner, Action onReady)
+        public void EnsureLoaded(Window owner, Action onReady)
         {
             string path = LocalPath;
             bool fresh = false;
             try { fresh = System.IO.File.Exists(path) && (DateTime.Now - System.IO.File.GetLastWriteTime(path)).TotalDays < RefreshDays; }
             catch (Exception swallowed) { Log.Swallow(swallowed); }
             if (Loaded && (fresh || _triedDownload)) return;
+            // Tried already and still nothing: wait for the next run of the program.
+            if (_triedLoad && !Loaded) return;
 
             if (onReady != null) lock (_waiting) _waiting.Add(onReady);
             if (System.Threading.Interlocked.Exchange(ref _busy, 1) == 1) return;
@@ -1174,9 +2009,9 @@ namespace HolyLogger
                     {
                         // Once per run: a failed download is not retried on every keystroke.
                         _triedDownload = true;
-                        List<Park> downloaded = Download();
+                        List<WwffDirectory.Park> downloaded = Download();
                         // A short answer is a moved or broken link, never the real list.
-                        if (downloaded != null && downloaded.Count > 10000)
+                        if (downloaded != null && downloaded.Count > _minCount)
                         {
                             WriteLocal(path, downloaded);
                             Use(downloaded);
@@ -1184,7 +2019,7 @@ namespace HolyLogger
                     }
                 }
                 catch (Exception swallowed) { Log.Swallow(swallowed); }
-                finally { System.Threading.Interlocked.Exchange(ref _busy, 0); }
+                finally { _triedLoad = true; System.Threading.Interlocked.Exchange(ref _busy, 0); }
 
                 Action[] calls;
                 lock (_waiting) { calls = _waiting.ToArray(); _waiting.Clear(); }
@@ -1197,34 +2032,88 @@ namespace HolyLogger
             });
         }
 
-        private static bool _triedDownload;
+        // For tests: the list from a CSV text, as a download would give it.
+        internal void UseCsv(System.IO.TextReader csv) { Use(_parse(csv)); }
 
-        private static void Use(List<Park> parks)
+        private void Use(List<WwffDirectory.Park> parks)
         {
             parks.Sort((a, b) => string.CompareOrdinal(a.Ref, b.Ref));
-            var byRef = new Dictionary<string, Park>(StringComparer.OrdinalIgnoreCase);
-            foreach (Park p in parks) byRef[p.Ref] = p;
+            var byRef = new Dictionary<string, WwffDirectory.Park>(StringComparer.OrdinalIgnoreCase);
+            foreach (WwffDirectory.Park p in parks) byRef[p.Ref] = p;
             _byRef = byRef;
+            _places = null;
             _parks = parks;
         }
 
-        private static List<Park> ReadLocal(string path)
+        // Where each park is, worked out once from its locator: NaN for a park with no locator.
+        private double[][] _places;
+
+        /// <summary>The parks closest to my own locator, nearest first. Empty when my locator is not
+        /// a real one or the list is not loaded.</summary>
+        public List<WwffDirectory.Park> Nearest(string myLocator, int max)
         {
-            var list = new List<Park>();
+            var result = new List<WwffDirectory.Park>();
+            List<WwffDirectory.Park> parks = _parks;
+            if (parks == null || !HolyParser.MaidenheadLocator.IsValidLocator(myLocator)) return result;
+            HolyParser.LatLng me = HolyParser.MaidenheadLocator.LocatorToLatLng(myLocator);
+
+            double[][] places = _places;
+            if (places == null || places[0].Length != parks.Count)
+            {
+                var lat = new double[parks.Count];
+                var lon = new double[parks.Count];
+                for (int i = 0; i < parks.Count; i++)
+                {
+                    lat[i] = lon[i] = double.NaN;
+                    string loc = parks[i].Locator;
+                    try
+                    {
+                        if (HolyParser.MaidenheadLocator.IsValidLocator(loc))
+                        {
+                            HolyParser.LatLng ll = HolyParser.MaidenheadLocator.LocatorToLatLng(loc);
+                            lat[i] = ll.Lat;
+                            lon[i] = ll.Long;
+                        }
+                    }
+                    catch (Exception swallowed) { Log.Swallow(swallowed); }
+                }
+                _places = places = new[] { lat, lon };
+            }
+
+            // A plain flat-map distance is enough to put the closest first: only the order is used.
+            double cosLat = Math.Cos(me.Lat * Math.PI / 180);
+            var best = new List<KeyValuePair<double, int>>();
+            for (int i = 0; i < parks.Count; i++)
+            {
+                if (double.IsNaN(places[0][i])) continue;
+                double dLat = places[0][i] - me.Lat;
+                double dLon = places[1][i] - me.Long;
+                if (dLon > 180) dLon -= 360; else if (dLon < -180) dLon += 360;
+                dLon *= cosLat;
+                best.Add(new KeyValuePair<double, int>(dLat * dLat + dLon * dLon, i));
+            }
+            best.Sort((a, b) => a.Key.CompareTo(b.Key));
+            for (int i = 0; i < best.Count && result.Count < max; i++) result.Add(parks[best[i].Value]);
+            return result;
+        }
+
+        private static List<WwffDirectory.Park> ReadLocal(string path)
+        {
+            var list = new List<WwffDirectory.Park>();
             foreach (string line in System.IO.File.ReadAllLines(path, System.Text.Encoding.UTF8))
             {
                 string[] f = line.Split('\t');
                 if (f.Length < 2) continue;
-                list.Add(new Park { Ref = f[0], Name = f[1], Locator = f.Length > 2 ? f[2] : "" });
+                list.Add(new WwffDirectory.Park { Ref = f[0], Name = f[1], Locator = f.Length > 2 ? f[2] : "" });
             }
             return list;
         }
 
-        private static void WriteLocal(string path, List<Park> parks)
+        private static void WriteLocal(string path, List<WwffDirectory.Park> parks)
         {
             System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path));
             var sb = new System.Text.StringBuilder(parks.Count * 48);
-            foreach (Park p in parks)
+            foreach (WwffDirectory.Park p in parks)
                 sb.Append(p.Ref).Append('\t').Append(p.Name).Append('\t').Append(p.Locator).Append('\n');
             string tmp = path + ".new";
             System.IO.File.WriteAllText(tmp, sb.ToString(), System.Text.Encoding.UTF8);
@@ -1232,43 +2121,25 @@ namespace HolyLogger
             System.IO.File.Move(tmp, path);
         }
 
-        // Only the parks one can still work: "active", and the 33 "national" ones. Deleted parks and
-        // the few junk rows ("Select-0001") are dropped.
-        private static List<Park> Download()
+        private List<WwffDirectory.Park> Download()
         {
             try { System.Net.ServicePointManager.SecurityProtocol |= System.Net.SecurityProtocolType.Tls12; }
             catch (Exception swallowed) { Log.Swallow(swallowed); }
 
+            // The whole file first, then read it. Reading straight from the network stopped early:
+            // the CSV reader asks "is there more?" (Peek), and a network stream says "no" whenever
+            // the next piece has not arrived yet - GMA's list came in at 6,493 of 32,100 summits.
+            byte[] bytes;
             using (var http = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromMinutes(3) })
-            using (var stream = http.GetStreamAsync(Url).GetAwaiter().GetResult())
-            using (var reader = new System.IO.StreamReader(stream, System.Text.Encoding.UTF8))
-            {
-                var list = new List<Park>();
-                List<string> header = ReadCsvRow(reader);
-                if (header == null) return null;
-                int iRef = header.IndexOf("reference"), iStatus = header.IndexOf("status"),
-                    iName = header.IndexOf("name"), iLoc = header.IndexOf("iaruLocator");
-                if (iRef < 0 || iStatus < 0 || iName < 0) return null;
+                bytes = http.GetByteArrayAsync(_url).GetAwaiter().GetResult();
+            using (var reader = new System.IO.StreamReader(new System.IO.MemoryStream(bytes), System.Text.Encoding.UTF8))
+                return _parse(reader);
+        }
 
-                List<string> row;
-                while ((row = ReadCsvRow(reader)) != null)
-                {
-                    if (row.Count <= Math.Max(iRef, Math.Max(iStatus, iName))) continue;
-                    string status = row[iStatus].Trim();
-                    if (status != "active" && status != "national") continue;
-                    string reference = row[iRef].Trim().ToUpperInvariant();
-                    if (!ActivityReference.IsValidWwff(reference)) continue;
-                    string loc = iLoc >= 0 && iLoc < row.Count ? row[iLoc].Trim() : "";
-                    if (loc == "-") loc = "";
-                    list.Add(new Park
-                    {
-                        Ref = reference,
-                        Name = row[iName].Replace('\t', ' ').Replace('\r', ' ').Replace('\n', ' ').Trim(),
-                        Locator = loc
-                    });
-                }
-                return list;
-            }
+        // A name on one line, with no tab: the local file is one park per line, tab between fields.
+        internal static string OneLine(string s)
+        {
+            return (s ?? "").Replace('\t', ' ').Replace('\r', ' ').Replace('\n', ' ').Trim();
         }
 
         // One CSV record: commas between fields, a field in double quotes may hold commas, line
@@ -1302,26 +2173,27 @@ namespace HolyLogger
         }
 
         /// <summary>True/false once the list is loaded; null before, when nothing can be said.</summary>
-        public static bool? IsKnown(string reference)
+        public bool? IsKnown(string reference)
         {
-            Dictionary<string, Park> byRef = _byRef;
+            Dictionary<string, WwffDirectory.Park> byRef = _byRef;
             if (byRef == null) return null;
             return byRef.ContainsKey((reference ?? "").Trim());
         }
 
-        public static Park Find(string reference)
+        public WwffDirectory.Park Find(string reference)
         {
-            Dictionary<string, Park> byRef = _byRef;
-            Park p;
+            Dictionary<string, WwffDirectory.Park> byRef = _byRef;
+            WwffDirectory.Park p;
             return byRef != null && byRef.TryGetValue((reference ?? "").Trim(), out p) ? p : null;
         }
 
         /// <summary>Parks whose reference starts with what was typed; when that finds few and the
         /// typing has letters, parks whose NAME holds it as well ("HULA").</summary>
-        public static List<Park> Suggest(string typed, int max)
+        public List<WwffDirectory.Park> Suggest(string typed, int max)
         {
-            var result = new List<Park>();
-            List<Park> parks = _parks;
+            var result = new List<WwffDirectory.Park>();
+            var inResult = new HashSet<WwffDirectory.Park>();   // with every match, List.Contains was too slow
+            List<WwffDirectory.Park> parks = _parks;
             string t = (typed ?? "").Trim().ToUpperInvariant();
             if (parks == null || t.Length == 0) return result;
 
@@ -1335,16 +2207,17 @@ namespace HolyLogger
             {
                 if (!parks[i].Ref.StartsWith(t, StringComparison.Ordinal)) break;
                 result.Add(parks[i]);
+                inResult.Add(parks[i]);
             }
 
             bool hasLetters = false;
             foreach (char ch in t) if (char.IsLetter(ch)) { hasLetters = true; break; }
             if (result.Count < max && t.Length >= 3 && hasLetters)
             {
-                foreach (Park p in parks)
+                foreach (WwffDirectory.Park p in parks)
                 {
                     if (result.Count >= max) break;
-                    if (p.Name.IndexOf(t, StringComparison.OrdinalIgnoreCase) >= 0 && !result.Contains(p))
+                    if (p.Name.IndexOf(t, StringComparison.OrdinalIgnoreCase) >= 0 && inResult.Add(p))
                         result.Add(p);
                 }
             }
@@ -1443,11 +2316,50 @@ namespace HolyLogger
             return byRef.ContainsKey((reference ?? "").Trim());
         }
 
+        /// <summary>The castles of the country a callsign belongs to - the list's numbers start with
+        /// that country's main prefix (DL-, 4X-, I-). Which prefix is found by asking the country
+        /// lookup about each prefix on the list, so 4Z1KD finds 4X like 4X1KD does.</summary>
+        public static List<WwffDirectory.Park> OfCountry(string callsign, int max)
+        {
+            var result = new List<WwffDirectory.Park>();
+            var castles = _castles;
+            string call = (callsign ?? "").Trim().ToUpperInvariant();
+            if (castles == null || castles.Count == 0 || call.Length == 0) return result;
+            try
+            {
+                DXCCManager.DXCC mine = DXCCManager.CountryLookup.Shared.Resolve(call);
+                if (mine == null || mine.DxccCode <= 0) return result;
+                if (_prefixOf == null)
+                {
+                    var map = new Dictionary<int, string>();
+                    string last = null;
+                    foreach (var c in castles)
+                    {
+                        int dash = c.Ref.IndexOf('-');
+                        if (dash <= 0) continue;
+                        string prefix = c.Ref.Substring(0, dash);
+                        if (prefix == last) continue;
+                        last = prefix;
+                        DXCCManager.DXCC d = DXCCManager.CountryLookup.Shared.Resolve(prefix + "1AA");
+                        if (d != null && d.DxccCode > 0 && !map.ContainsKey(d.DxccCode)) map[d.DxccCode] = prefix;
+                    }
+                    _prefixOf = map;
+                }
+                string mineP;
+                if (!_prefixOf.TryGetValue(mine.DxccCode, out mineP)) return result;
+                return Suggest(mineP + "-", max);
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); return result; }
+        }
+
+        private static Dictionary<int, string> _prefixOf;   // country code -> its prefix on the list
+
         /// <summary>Castles whose number starts with what was typed; with three or more characters
         /// holding a letter, castles whose NAME or place holds it as well.</summary>
         public static List<WwffDirectory.Park> Suggest(string typed, int max)
         {
             var result = new List<WwffDirectory.Park>();
+            var inResult = new HashSet<WwffDirectory.Park>();
             var castles = _castles;
             string t = (typed ?? "").Trim().ToUpperInvariant();
             if (castles == null || t.Length == 0) return result;
@@ -1462,6 +2374,7 @@ namespace HolyLogger
             {
                 if (!castles[i].Ref.StartsWith(t, StringComparison.Ordinal)) break;
                 result.Add(castles[i]);
+                inResult.Add(castles[i]);
             }
 
             bool hasLetters = false;
@@ -1471,7 +2384,7 @@ namespace HolyLogger
                 foreach (var c in castles)
                 {
                     if (result.Count >= max) break;
-                    if (c.Name.IndexOf(t, StringComparison.OrdinalIgnoreCase) >= 0 && !result.Contains(c))
+                    if (c.Name.IndexOf(t, StringComparison.OrdinalIgnoreCase) >= 0 && inResult.Add(c))
                         result.Add(c);
                 }
             }

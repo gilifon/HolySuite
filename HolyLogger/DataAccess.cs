@@ -1103,7 +1103,7 @@ Environment.NewLine +
             {
             if (con != null && con.State == System.Data.ConnectionState.Open)
             {
-                SQLiteCommand insertSQL = new SQLiteCommand("INSERT INTO qso (my_callsign,operator,my_square,my_locator,dx_locator,frequency,band,dx_callsign,rst_rcvd,rst_sent,date,time,mode,submode,exchange,comment,name,country,continent,cq_zone,itu_zone,state,qth,distance,dxcc,prop_mode,sat_name,soapbox,iota,sota_ref,pota_ref,wwff_ref,sig,sig_info,my_wwff_ref,log_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?," + ActiveLogId + ")", con);
+                SQLiteCommand insertSQL = new SQLiteCommand("INSERT INTO qso (my_callsign,operator,my_square,my_locator,dx_locator,frequency,band,dx_callsign,rst_rcvd,rst_sent,date,time,mode,submode,exchange,comment,name,country,continent,cq_zone,itu_zone,state,qth,distance,dxcc,prop_mode,sat_name,soapbox,iota,sota_ref,pota_ref,wwff_ref,sig,sig_info,my_wwff_ref,my_pota_ref,log_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?," + ActiveLogId + ")", con);
                 insertSQL.Parameters.Add(new SQLiteParameter("my_callsign", qso.MyCall));
                 insertSQL.Parameters.Add(new SQLiteParameter("operator", qso.Operator));
                 insertSQL.Parameters.Add(new SQLiteParameter("my_square", qso.STX));
@@ -1161,8 +1161,8 @@ Environment.NewLine +
         {
             const int es = 1, qs = 1, ls = 1, cs = 1;
             using (var ins = new SQLiteCommand(
-                "INSERT INTO qso (my_callsign,operator,my_square,my_locator,dx_locator,frequency,band,dx_callsign,rst_rcvd,rst_sent,date,time,mode,submode,exchange,comment,name,country,continent,cq_zone,itu_zone,state,qth,distance,dxcc,prop_mode,sat_name,soapbox,iota,sota_ref,pota_ref,wwff_ref,sig,sig_info,my_wwff_ref," + CarriedColumns + ",eqsl_status,qrz_status,lotw_status,clublog_status,log_id,source_qso_id) " +
-                "VALUES (@my_callsign,@operator,@my_square,@my_locator,@dx_locator,@frequency,@band,@dx_callsign,@rst_rcvd,@rst_sent,@date,@time,@mode,@submode,@exchange,@comment,@name,@country,@continent,@cq_zone,@itu_zone,@state,@qth,@distance,@dxcc,@prop_mode,@sat_name,@soapbox,@iota,@sota_ref,@pota_ref,@wwff_ref,@sig,@sig_info,@my_wwff_ref," + CarriedValues + ",@es,@qs,@ls,@cs,@log_id,@src)", con))
+                "INSERT INTO qso (my_callsign,operator,my_square,my_locator,dx_locator,frequency,band,dx_callsign,rst_rcvd,rst_sent,date,time,mode,submode,exchange,comment,name,country,continent,cq_zone,itu_zone,state,qth,distance,dxcc,prop_mode,sat_name,soapbox,iota,sota_ref,pota_ref,wwff_ref,sig,sig_info,my_wwff_ref,my_pota_ref," + CarriedColumns + ",eqsl_status,qrz_status,lotw_status,clublog_status,log_id,source_qso_id) " +
+                "VALUES (@my_callsign,@operator,@my_square,@my_locator,@dx_locator,@frequency,@band,@dx_callsign,@rst_rcvd,@rst_sent,@date,@time,@mode,@submode,@exchange,@comment,@name,@country,@continent,@cq_zone,@itu_zone,@state,@qth,@distance,@dxcc,@prop_mode,@sat_name,@soapbox,@iota,@sota_ref,@pota_ref,@wwff_ref,@sig,@sig_info,@my_wwff_ref,@my_pota_ref," + CarriedValues + ",@es,@qs,@ls,@cs,@log_id,@src)", con))
             {
                 ins.Parameters.Add(new SQLiteParameter("@my_callsign", qso.MyCall));
                 ins.Parameters.Add(new SQLiteParameter("@operator", qso.Operator));
@@ -1380,7 +1380,7 @@ Environment.NewLine +
             int processedQso = 0;
 
             using (SQLiteTransaction transaction = con.BeginTransaction())
-            using (SQLiteCommand insertSQL = new SQLiteCommand("INSERT INTO qso (my_callsign,operator,my_square,my_locator,dx_locator,frequency,band,dx_callsign,rst_rcvd,rst_sent,date,time,mode,submode,exchange,comment,name,country,continent,prop_mode,sat_name,soapbox,cq_zone,itu_zone,lotw_status,lotw_qsl_rcvd,lotw_qsl_rdate,lotw_deleted_entity,qrz_qsl_rcvd,qrz_qsl_rdate,qrz_deleted_entity,eqsl_qsl_rcvd,eqsl_qsl_rdate,eqsl_deleted_entity,clublog_qsl_rcvd,clublog_qsl_rdate,clublog_deleted_entity,paper_qsl_rcvd,state,iota,sota_ref,pota_ref,wwff_ref,sig,sig_info,credit_granted,cnty,qsl_via,qsl_rdate,qsl_sent,contest_id,time_off,date_off,extra_adif,qth,dxcc,notes,my_wwff_ref,eqsl_status,qrz_status,clublog_status,log_id) VALUES (" + string.Join(",", Enumerable.Repeat("?", 61)) + "," + ActiveLogId + ")", con, transaction))
+            using (SQLiteCommand insertSQL = new SQLiteCommand("INSERT INTO qso (my_callsign,operator,my_square,my_locator,dx_locator,frequency,band,dx_callsign,rst_rcvd,rst_sent,date,time,mode,submode,exchange,comment,name,country,continent,prop_mode,sat_name,soapbox,cq_zone,itu_zone,lotw_status,lotw_qsl_rcvd,lotw_qsl_rdate,lotw_deleted_entity,qrz_qsl_rcvd,qrz_qsl_rdate,qrz_deleted_entity,eqsl_qsl_rcvd,eqsl_qsl_rdate,eqsl_deleted_entity,clublog_qsl_rcvd,clublog_qsl_rdate,clublog_deleted_entity,paper_qsl_rcvd,state,iota,sota_ref,pota_ref,wwff_ref,sig,sig_info,credit_granted,cnty,qsl_via,qsl_rdate,qsl_sent,contest_id,time_off,date_off,extra_adif,qth,dxcc,notes,my_wwff_ref,eqsl_status,qrz_status,clublog_status,my_pota_ref,log_id) VALUES (" + string.Join(",", Enumerable.Repeat("?", 62)) + "," + ActiveLogId + ")", con, transaction))
             {
                 insertSQL.Parameters.Add(new SQLiteParameter("my_callsign"));
                 insertSQL.Parameters.Add(new SQLiteParameter("operator"));
@@ -1457,6 +1457,8 @@ Environment.NewLine +
                 insertSQL.Parameters.Add(new SQLiteParameter("eqsl_status"));
                 insertSQL.Parameters.Add(new SQLiteParameter("qrz_status"));
                 insertSQL.Parameters.Add(new SQLiteParameter("clublog_status"));
+                // ADIF MY_POTA_REF, last because these parameters are positional.
+                insertSQL.Parameters.Add(new SQLiteParameter("my_pota_ref"));
 
                 foreach (var qso in qsos)
                 {
@@ -1522,6 +1524,7 @@ Environment.NewLine +
                     insertSQL.Parameters[58].Value = statusesFromQso ? qso.EqslStatus : 1;
                     insertSQL.Parameters[59].Value = statusesFromQso ? qso.QrzStatus : 1;
                     insertSQL.Parameters[60].Value = statusesFromQso ? qso.ClublogStatus : 1;
+                    insertSQL.Parameters[61].Value = Blank(qso.MyPotaRef);
 
                     try
                     {
@@ -1626,7 +1629,7 @@ Environment.NewLine +
                 // suspect - the edit lands on this QSO and its copy in the other log keeps the old text.
                 catch (Exception ex) { Log.Swallow(ex); }
 
-                const string sql = "UPDATE qso SET my_callsign = @my_callsign ,operator = @operator ,my_square = @my_square,my_locator = @my_locator,dx_locator = @dx_locator,frequency = @frequency,band = @band,dx_callsign = @dx_callsign,rst_rcvd = @rst_rcvd,rst_sent = @rst_sent,date = @date,time = @time,mode = @mode,submode = @submode,exchange = @exchange,comment = @comment,name = @name,country = @country,continent = @continent,cq_zone = @cq_zone,itu_zone = @itu_zone,state = @state,qth = @qth,distance = @distance,dxcc = @dxcc,prop_mode = @prop_mode,sat_name = @sat_name, soapbox = @soapbox,iota = @iota,sota_ref = @sota_ref,pota_ref = @pota_ref,wwff_ref = @wwff_ref,sig = @sig,sig_info = @sig_info,my_wwff_ref = @my_wwff_ref,notes = @notes,contest_id = @contest_id,cnty = @cnty,credit_granted = @credit_granted WHERE id = @id";
+                const string sql = "UPDATE qso SET my_callsign = @my_callsign ,operator = @operator ,my_square = @my_square,my_locator = @my_locator,dx_locator = @dx_locator,frequency = @frequency,band = @band,dx_callsign = @dx_callsign,rst_rcvd = @rst_rcvd,rst_sent = @rst_sent,date = @date,time = @time,mode = @mode,submode = @submode,exchange = @exchange,comment = @comment,name = @name,country = @country,continent = @continent,cq_zone = @cq_zone,itu_zone = @itu_zone,state = @state,qth = @qth,distance = @distance,dxcc = @dxcc,prop_mode = @prop_mode,sat_name = @sat_name, soapbox = @soapbox,iota = @iota,sota_ref = @sota_ref,pota_ref = @pota_ref,wwff_ref = @wwff_ref,sig = @sig,sig_info = @sig_info,my_wwff_ref = @my_wwff_ref,my_pota_ref = @my_pota_ref,notes = @notes,contest_id = @contest_id,cnty = @cnty,credit_granted = @credit_granted WHERE id = @id";
                 qso.FillDistance();   // the grids may have been edited, so measure again
                 try
                 {
@@ -1808,6 +1811,7 @@ Environment.NewLine +
             if ((o = Ordinal(rdr, "sig")) >= 0) q.Sig = rdr.GetValue(o) as string;
             if ((o = Ordinal(rdr, "sig_info")) >= 0) q.SigInfo = rdr.GetValue(o) as string;
             if ((o = Ordinal(rdr, "my_wwff_ref")) >= 0) q.MyWwffRef = rdr.GetValue(o) as string;
+            if ((o = Ordinal(rdr, "my_pota_ref")) >= 0) q.MyPotaRef = rdr.GetValue(o) as string;
             // The award / QSL record and the carried remainder. Read alongside the activity references for
             // the same reason: this is the ONE place every reader goes through, and a field that is
             // written but not read back is a field silently lost on the next export.
@@ -1883,6 +1887,8 @@ Environment.NewLine +
             cmd.Parameters.Add(new SQLiteParameter(prefix + "sig_info", Blank(qso.SigInfo)));
             // MY park (ADIF MY_WWFF_REF). Seventh, after sig_info, in every statement that binds these.
             cmd.Parameters.Add(new SQLiteParameter(prefix + "my_wwff_ref", Blank(qso.MyWwffRef)));
+            // MY POTA park (ADIF MY_POTA_REF). Eighth, after my_wwff_ref, for the same reason.
+            cmd.Parameters.Add(new SQLiteParameter(prefix + "my_pota_ref", Blank(qso.MyPotaRef)));
         }
 
         // ── the fields a QSO CARRIES from the file it was imported from ───
@@ -5185,7 +5191,9 @@ Environment.NewLine +
             // one of them where it was; inserting would make an old undo clear the wrong column.
             "date_off", "qth", "notes",
             // MY_WWFF_REF, after notes as the rule above says.
-            "my_wwff_ref"
+            "my_wwff_ref",
+            // MY_POTA_REF, after my_wwff_ref for the same reason.
+            "my_pota_ref"
         };
 
         // THE KM SCORE OF A CONTEST LOG (Sukkot): the sum of every QSO's distance, each station counted
@@ -5467,7 +5475,8 @@ Environment.NewLine +
                     "date_off       = CASE WHEN date_off       IS NULL OR date_off       = '' THEN @doff  ELSE date_off       END, " +
                     "qth            = CASE WHEN qth            IS NULL OR qth            = '' THEN @qth   ELSE qth            END, " +
                     "notes          = CASE WHEN notes          IS NULL OR notes          = '' THEN @notes ELSE notes          END, " +
-                    "my_wwff_ref    = CASE WHEN my_wwff_ref    IS NULL OR my_wwff_ref    = '' THEN @mywwff ELSE my_wwff_ref   END " +
+                    "my_wwff_ref    = CASE WHEN my_wwff_ref    IS NULL OR my_wwff_ref    = '' THEN @mywwff ELSE my_wwff_ref   END, " +
+                    "my_pota_ref    = CASE WHEN my_pota_ref    IS NULL OR my_pota_ref    = '' THEN @mypota ELSE my_pota_ref   END " +
                     "WHERE Id = @id";
 
                 using (SQLiteTransaction tx = con.BeginTransaction())
@@ -5475,7 +5484,7 @@ Environment.NewLine +
                 {
                     foreach (string p in new[] { "@extra", "@state", "@iota", "@sota", "@pota", "@wwff", "@sig",
                                                  "@siginfo", "@cg", "@cnty", "@qvia", "@qslrd", "@qsent", "@cid",
-                                                 "@toff", "@doff", "@qth", "@notes", "@id", "@mywwff" })
+                                                 "@toff", "@doff", "@qth", "@notes", "@id", "@mywwff", "@mypota" })
                         cmd.Parameters.Add(new SQLiteParameter(p));
 
                     foreach (QSO p in parsed)
@@ -5547,6 +5556,7 @@ Environment.NewLine +
                         cmd.Parameters[17].Value = Blank(p.Notes);
                         cmd.Parameters[18].Value = target.id;
                         cmd.Parameters[19].Value = Blank(p.MyWwffRef);
+                        cmd.Parameters[20].Value = Blank(p.MyPotaRef);
 
                         // WORKED OUT BEFORE THE WRITE, because afterwards there is no way to tell what
                         // was empty. The same test the SQL uses - empty here, something in the record -
@@ -5578,6 +5588,7 @@ Environment.NewLine +
                             if (IsEmpty(target.Qth)            && !IsEmpty(p.Qth))            fillMask |= 1 << 16;
                             if (IsEmpty(target.Notes)          && !IsEmpty(p.Notes))          fillMask |= 1 << 17;
                             if (IsEmpty(target.MyWwffRef)      && !IsEmpty(p.MyWwffRef))      fillMask |= 1 << 18;
+                            if (IsEmpty(target.MyPotaRef)      && !IsEmpty(p.MyPotaRef))      fillMask |= 1 << 19;
                         }
 
                         MergeNote note = null;
@@ -5602,6 +5613,7 @@ Environment.NewLine +
                             AddFill(note, "QTH", target.Qth, p.Qth);
                             AddFill(note, "NOTES", target.Notes, p.Notes);
                             AddFill(note, "MY_WWFF_REF", target.MyWwffRef, p.MyWwffRef);
+                            AddFill(note, "MY_POTA_REF", target.MyPotaRef, p.MyPotaRef);
                             // Not printed value-by-value: it is every ADIF field this program has no
                             // column of its own for, and on a Log4OM record that is hundreds of bytes.
                             // The same question, asked the same way - a report that says carried
@@ -5667,7 +5679,7 @@ Environment.NewLine +
                 || !string.IsNullOrWhiteSpace(p.QslRDate) || !string.IsNullOrWhiteSpace(p.QslSent)
                 || !string.IsNullOrWhiteSpace(p.ContestId) || !string.IsNullOrWhiteSpace(p.TimeOff)
                 || !string.IsNullOrWhiteSpace(p.DateOff) || !string.IsNullOrWhiteSpace(p.Qth)
-                || !string.IsNullOrWhiteSpace(p.MyWwffRef)
+                || !string.IsNullOrWhiteSpace(p.MyWwffRef) || !string.IsNullOrWhiteSpace(p.MyPotaRef)
                 || !string.IsNullOrWhiteSpace(p.Notes);
         }
 
@@ -5850,8 +5862,8 @@ Environment.NewLine +
             lock (_dbLock)
             {
                 if (con == null || con.State != System.Data.ConnectionState.Open) return 0;
-                const string sql = "INSERT INTO qso (my_callsign,operator,my_square,my_locator,dx_locator,frequency,band,dx_callsign,rst_rcvd,rst_sent,date,time,mode,submode,exchange,comment,name,country,continent,cq_zone,itu_zone,state,qth,distance,dxcc,prop_mode,sat_name,soapbox,eqsl_status,qrz_status,lotw_status,clublog_status,lotw_qsl_rcvd,lotw_qsl_rdate,lotw_deleted_entity,qrz_qsl_rcvd,qrz_qsl_rdate,qrz_deleted_entity,eqsl_qsl_rcvd,eqsl_qsl_rdate,eqsl_deleted_entity,clublog_qsl_rcvd,clublog_qsl_rdate,clublog_deleted_entity,paper_qsl_rcvd,iota,sota_ref,pota_ref,wwff_ref,sig,sig_info,my_wwff_ref," + CarriedColumns + ",log_id) " +
-                    "VALUES (@my,@op,@mysq,@myloc,@dxloc,@freq,@band,@dx,@rr,@rs,@date,@time,@mode,@sub,@exch,@com,@name,@country,@cont,@cqz,@ituz,@state,@qth,@distance,@dxcc,@prop,@sat,@soap,@es,@qs,@ls,@cs,@lr,@lrd,@lde,@qr,@qrd,@qde,@er,@erd,@ede,@cr,@crd,@cde,@paper,@iota,@sota_ref,@pota_ref,@wwff_ref,@sig,@sig_info,@my_wwff_ref," + CarriedValues + ",@log)";
+                const string sql = "INSERT INTO qso (my_callsign,operator,my_square,my_locator,dx_locator,frequency,band,dx_callsign,rst_rcvd,rst_sent,date,time,mode,submode,exchange,comment,name,country,continent,cq_zone,itu_zone,state,qth,distance,dxcc,prop_mode,sat_name,soapbox,eqsl_status,qrz_status,lotw_status,clublog_status,lotw_qsl_rcvd,lotw_qsl_rdate,lotw_deleted_entity,qrz_qsl_rcvd,qrz_qsl_rdate,qrz_deleted_entity,eqsl_qsl_rcvd,eqsl_qsl_rdate,eqsl_deleted_entity,clublog_qsl_rcvd,clublog_qsl_rdate,clublog_deleted_entity,paper_qsl_rcvd,iota,sota_ref,pota_ref,wwff_ref,sig,sig_info,my_wwff_ref,my_pota_ref," + CarriedColumns + ",log_id) " +
+                    "VALUES (@my,@op,@mysq,@myloc,@dxloc,@freq,@band,@dx,@rr,@rs,@date,@time,@mode,@sub,@exch,@com,@name,@country,@cont,@cqz,@ituz,@state,@qth,@distance,@dxcc,@prop,@sat,@soap,@es,@qs,@ls,@cs,@lr,@lrd,@lde,@qr,@qrd,@qde,@er,@erd,@ede,@cr,@crd,@cde,@paper,@iota,@sota_ref,@pota_ref,@wwff_ref,@sig,@sig_info,@my_wwff_ref,@my_pota_ref," + CarriedValues + ",@log)";
                 using (var cmd = new SQLiteCommand(sql, con))
                 {
                     cmd.Parameters.AddWithValue("@my", (object)qso.MyCall ?? DBNull.Value);
@@ -7558,6 +7570,7 @@ Environment.NewLine +
             , [sig] nvarchar(50) NULL COLLATE NOCASE
             , [sig_info] nvarchar(100) NULL COLLATE NOCASE
             , [my_wwff_ref] nvarchar(30) NULL COLLATE NOCASE
+            , [my_pota_ref] nvarchar(60) NULL COLLATE NOCASE
             , [credit_granted] nvarchar(200) NULL COLLATE NOCASE
             , [cnty] nvarchar(100) NULL COLLATE NOCASE
             , [qsl_via] nvarchar(100) NULL COLLATE NOCASE
@@ -7717,6 +7730,8 @@ Environment.NewLine +
             AddColToTable("qso", "sig_info", "nvarchar(100) NULL");
             // MY park while activating one (ADIF MY_WWFF_REF), from the box beside Activity = WWFF.
             AddColToTable("qso", "my_wwff_ref", "nvarchar(30) NULL");
+            // MY POTA park while activating one (ADIF MY_POTA_REF), from the box beside Activity = POTA.
+            AddColToTable("qso", "my_pota_ref", "nvarchar(60) NULL");
             // The operator's AWARD and QSL record, imported from whatever program they used before.
             // credit_granted is the ARRL's own list of awards granted for a QSO, and is the only thing in
             // a log that can answer "what have I actually been credited with" - a different question from

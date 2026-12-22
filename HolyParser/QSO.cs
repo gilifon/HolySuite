@@ -162,6 +162,11 @@ namespace HolyParser
         [JsonProperty("my_wwff_ref")]
         public string MyWwffRef { get; set; }
 
+        // MY OWN park while activating POTA, e.g. US-0001 - ADIF MY_POTA_REF. PotaRef above is the
+        // OTHER station's park. Like PotaRef it may be a comma-separated list (a two-fer).
+        [JsonProperty("my_pota_ref")]
+        public string MyPotaRef { get; set; }
+
         // The name of any other program, e.g. WCA - and the reference within it, e.g. OK-00234.
         // Two fields rather than one so that everyone spells the program the same way and an award
         // check can group them; that is exactly why ADIF splits them.

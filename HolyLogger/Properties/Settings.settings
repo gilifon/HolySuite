@@ -1016,6 +1016,9 @@
     <Setting Name="LastMyWwffRef"Type="System.String" Scope="User">
       <Value Profile="(Default)" />
     </Setting>
+    <Setting Name="LastMyPotaRef" Type="System.String" Scope="User">
+      <Value Profile="(Default)" />
+    </Setting>
     <Setting Name="SpectrumWidths" Type="System.String" Scope="User">
       <Value Profile="(Default)" />
     </Setting>

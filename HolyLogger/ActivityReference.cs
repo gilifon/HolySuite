@@ -37,6 +37,22 @@ namespace HolyLogger
             return true;
         }
 
+        // MY PARK AND MY LOCATOR DO NOT MATCH (his rule, 2026-12-22): more than 50 km apart. A 4-character
+        // locator only says which square, up to about 100 km from its middle, so 100 km more is allowed
+        // for each side given that way - otherwise a station in the right park would be told it is not.
+        // False, and km = 0, when either locator is missing or not a real one: nothing can be said.
+        internal const int ParkMismatchKm = 50;
+
+        internal static bool IsFarFromPark(string myLocator, string parkLocator, out int km)
+        {
+            km = 0;
+            string me = (myLocator ?? "").Trim(), park = (parkLocator ?? "").Trim();
+            if (!MaidenheadLocator.IsValidLocator(me) || !MaidenheadLocator.IsValidLocator(park)) return false;
+            km = (int)Math.Round(MaidenheadLocator.Distance(me, park));
+            int allowed = ParkMismatchKm + (me.Length <= 4 ? 100 : 0) + (park.Length <= 4 ? 100 : 0);
+            return km > allowed;
+        }
+
         // Which program a lone reference belongs to, or null when it is not a reference at all. The
         // four formats cannot be confused with each other, which is what lets the Verify Log tool offer
         // to move a reference out of a comment without having to ask the operator which program it is.
