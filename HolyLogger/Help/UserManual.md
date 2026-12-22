@@ -1,6 +1,6 @@
 # Google Drive Sync
 
-Google Drive Sync keeps your log the same on all your computers. Each computer sends its changes to a folder called "HolyLogger Sync" in your Google Drive, and picks up the changes made on your other computers.
+Google Drive Sync keeps your log the same on all your computers. Each computer sends its changes to a folder called "HolyLogger Sync" in your Google Drive, and picks up the changes made on your other computers. Your profiles go too: see **Profiles on all your computers** in the Profile chapter.
 
 Changes made on one computer reach the others within a few minutes. HolyLogger can see only the files it makes in that folder, nothing else in your Google Drive.
 
@@ -171,31 +171,55 @@ The K3S manual does not say whether the side tone is sent to the computer.
 
 A profile is your whole HolyLogger setup saved under a name: your station callsign and locator, the logins for LoTW, eQSL, QRZ and Club Log, the colours, the cluster, the radio, the CW macros, the SSB Msg buttons, the contest texts and every other choice in Options. Your logs and QSOs are not part of a profile.
 
-Open **File > Profile Manager**.
+Open **File > Profile Manager**. The list shows your profiles, and the one in use has **(Active)** beside its name.
 
 ## Saving a profile
 
 1. Set HolyLogger up the way you want it.
-2. Click **Save current setup as...** and give the profile a name.
+2. Click **Save current settings as a NEW profile...** and give the profile a name.
 
-To save later changes into the same profile, select it and click **Update from current**.
+To put later changes into a profile you already have, select it and click **Store current settings in this profile**. What the profile held before is replaced.
 
-## Switching profile
+To change a profile's name, select it and click **Rename this profile...**.
 
-Select a profile and click **Switch to this profile**. HolyLogger closes and opens again with that setup. The log you are working in does not change, and your windows stay where they are.
+## Activating a profile
 
-While a profile is in use, HolyLogger starts with what the profile holds. If you changed something and did not save it into the profile, HolyLogger asks about it when you close.
+Select a profile and click the green **Activate this profile** button. HolyLogger tells you that it will close and start again with that profile. Click **OK**, or **Cancel** to stay as you are. The log you are working in does not change, and your windows stay where they are.
 
-## Moving your setup to another computer
+If you have changes that are not stored in a profile, the same message warns you that they will be lost. Click **Cancel** and store them first if you want to keep them.
 
-1. On your main computer, open **File > Profile Manager**, select the profile and click **Export...**. Save the file where the other computer can reach it, for example on a USB stick.
-2. Install HolyLogger on the other computer.
-3. Open **File > Profile Manager**, click **Import...** and choose the file.
-4. HolyLogger asks whether to switch to the profile. Click **Yes**. HolyLogger closes and opens again.
+While a profile is in use, HolyLogger starts with what the profile holds. If you changed something and did not store it in the profile, HolyLogger asks about it when you close. Click **Yes** to store the changes, or **No** to forget them.
+
+If the file of the active profile is missing when HolyLogger starts, HolyLogger tells you, and starts with the settings you had last time.
+
+## Profiles on all your computers
+
+When you are signed in to Google Drive Sync, your profiles go to your other computers by themselves. Each profile is a small file of its own in your Google Drive, apart from your log.
+
+- A profile you save, change, rename or delete on one computer changes on the others too, within a few minutes.
+- Each computer chooses for itself which profile is active.
+- If the active profile was changed on another computer, HolyLogger tells you and uses the new one the next time it starts.
+- If the same profile was changed on two computers, HolyLogger asks which one to keep.
+
+The profile brings your settings, logins, CW macros, Msg recordings, eQSL accounts, column widths and CW speed. The COM ports, sound cards, folders and window places stay as they are on each computer.
+
+All your computers need a HolyLogger version that has this.
+
+**Going out to the field?** Make a second profile for it. Then what you change in the field does not touch your home profile.
+
+## Moving your setup to another computer with a file
+
+You do not need this if you use Google Drive Sync.
+
+1. On your main computer, open **File > Profile Manager**, select the profile and click **Export this profile to a file...**.
+2. HolyLogger asks who the file is for. Click **My other computer**, and save the file where the other computer can reach it, for example on a USB stick.
+3. Install HolyLogger on the other computer.
+4. Open **File > Profile Manager**, click **Import a profile from a file...** and choose the file.
+5. HolyLogger tells you that it will close and start again with the profile. Click **OK**.
 
 The other computer now has everything you are used to: all the settings, the eQSL accounts, Contest Radio Setup, the window places, the column widths and the CW speed. A window that does not fit the other computer's screens opens where it would on a new install.
 
-The file holds your passwords. Keep it safe.
+The file holds your passwords. Keep it safe, and do not give it to anyone.
 
 These do not move with the profile:
 
@@ -204,13 +228,27 @@ These do not move with the profile:
 - **Your LoTW certificate.** It is kept by TQSL, not by HolyLogger. Use TQSL's own backup to move it.
 - **Your radio's setup in OmniRig.** OmniRig keeps the radio model and the COM port, not HolyLogger. On the other computer, install OmniRig (**Links > Omni-Rig web page**), then open it with **Tools > Open OmniRig** and choose your radio and its COM port.
 
+## Giving your setup to a friend
+
+Select the profile, click **Export this profile to a file...** and choose **A friend**. You can send this file by email. Your friend loads it with **Import a profile from a file...**.
+
+Your friend gets your colours, macros, windows, columns, cluster settings and the rest. These are left out:
+
+- your callsign, name and locator
+- all your logins and passwords
+- your COM ports, sound cards and folders
+- your Msg recordings
+- the programs of the {RUN} macro
+
+Your friend keeps his own. If you typed your name or callsign inside a macro, your friend will see it there.
+
 ## Working with no profile
 
-Click **Stop using current profile**. All your settings stay as they are, and the profile stays in the list for later. HolyLogger then simply remembers your changes as you make them, and the title bar shows **Profile:** ----.
+Click **Stop using the active profile**. All your settings stay as they are, and the profile stays in the list for later. HolyLogger then simply remembers your changes as you make them, and the title bar shows **Profile:** ----.
 
 ## Deleting a profile
 
-Select the profile and click **Delete**. Only the profile file is deleted.
+Select the profile and click the red **Delete this profile** button. Only the profile is deleted, never your logs. With Google Drive Sync on, it is also deleted on your other computers.
 
 Everything the profile brought stays as it is: all the settings, the eQSL accounts, Contest Radio Setup and the rest. From then on HolyLogger simply remembers your changes as you make them, with no profile to save them into and no question when you close.
 
