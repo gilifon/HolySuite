@@ -544,6 +544,10 @@ namespace HolyLogger
 
             public FixRow() { Cells = new Dictionary<string, Cell>(); }
 
+            // The QSO's entity number, for the deleted-country mark on the Callsign column.
+            public int DxccCode { get { return Qso != null ? Qso.DxccCode : 0; } }
+            public string Country { get { return Qso != null ? Qso.Country : null; } }
+
             // ── PUTTING IT BACK ─────────────────────────────────────────────────────────────
             //
             // What the Log Fixer recorded about this contact, oldest press first, carried on the row
@@ -1015,6 +1019,7 @@ namespace HolyLogger
         public LogVerifierWindow(IEnumerable<QSO> qsos, string logName = null, bool hideAlreadySettled = true)
         {
             InitializeComponent();
+            DeletedCountryMark.Apply(Col_FixCall);
             RightClickHint.MarkRows(FindingsGrid);   // the menu pointer on the rows: they have a right-click menu
             DateTimeSort.Attach(FindingsGrid, "DateText", "Time");   // date + time sort together
             _qsos = (qsos ?? Enumerable.Empty<QSO>()).Where(q => q != null).ToList();
@@ -1048,6 +1053,7 @@ namespace HolyLogger
         private LogVerifierWindow(List<Finding> prepared, string title, string headline, string summary)
         {
             InitializeComponent();
+            DeletedCountryMark.Apply(Col_FixCall);
             RightClickHint.MarkRows(FindingsGrid);   // the menu pointer on the rows: they have a right-click menu
             DateTimeSort.Attach(FindingsGrid, "DateText", "Time");   // date + time sort together
             _qsos = new List<QSO>();

@@ -282,7 +282,9 @@ namespace HolyLogger
             // unaffected.
             grid.Columns.Add(MakeColumn("Date", "Date", new QsoDateDisplayConverter()));
             grid.Columns.Add(MakeColumn("Time", "Time", new QsoTimeDisplayConverter()));
-            grid.Columns.Add(MakeColumn("Callsign", "DXCall"));
+            var callCol = MakeColumn("Callsign", "DXCall");
+            DeletedCountryMark.Apply(callCol);   // the rows are QSOs: a deleted country shows white on black
+            grid.Columns.Add(callCol);
             grid.Columns.Add(MakeColumn("Band", "Band"));
             grid.Columns.Add(MakeColumn("Mode", "Mode"));
             grid.Columns.Add(MakeFreqColumn());

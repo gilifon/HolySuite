@@ -60,6 +60,7 @@ namespace HolyLogger
         {
             Title = "QSO";
             TB_TitleMode.Text = "Full View";
+            TB_TitleMode.FontWeight = FontWeights.Bold;   // one word, as before: bold like the edit title's Edit
             BTN_Save.Visibility = Visibility.Collapsed;
             BTN_Save.IsDefault = false;   // otherwise Enter still finds it, hidden or not
             BTN_Cancel.Content = "Close";

@@ -1610,6 +1610,8 @@ namespace HolyLogger
                 Date = DateText(c.Date),
                 Time = TimeText((c.Source as QSO)?.Time),
                 Call = ((c.Source as QSO)?.DXCall ?? "").Trim(),
+                DxccCode = (c.Source as QSO)?.DxccCode ?? 0,
+                Country = (c.Source as QSO)?.Country,
             }).OrderBy(x => x.Place).ThenBy(x => x.Date).ThenBy(x => x.Time).ToList();
         }
 

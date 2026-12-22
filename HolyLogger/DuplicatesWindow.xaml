@@ -48,7 +48,7 @@
                 </DataGridTextColumn>
                 <DataGridTextColumn Header="Date" Binding="{Binding Date}" Width="Auto"/>
                 <DataGridTextColumn Header="Time" Binding="{Binding Time}" Width="Auto"/>
-                <DataGridTextColumn Header="DX Callsign" Binding="{Binding DXCall}" Width="Auto"/>
+                <DataGridTextColumn x:Name="Col_DupCall" Header="DX Callsign" Binding="{Binding DXCall}" Width="Auto"/>
                 <DataGridTextColumn Header="Station" Binding="{Binding MyCall}" Width="Auto"/>
                 <DataGridTextColumn Header="Operator" Binding="{Binding Operator}" Width="Auto"/>
                 <DataGridTextColumn Header="Frequency" Binding="{Binding Freq}" Width="Auto"/>
@@ -108,7 +108,7 @@
                 <DataGridTextColumn Header="Group" Binding="{Binding GroupNo}" Width="62" IsReadOnly="True"/>
                 <DataGridTextColumn Header="Date" Binding="{Binding Date}" Width="Auto" IsReadOnly="True"/>
                 <DataGridTextColumn Header="Time" Binding="{Binding Time}" Width="Auto" IsReadOnly="True"/>
-                <DataGridTextColumn Header="DX Callsign" Binding="{Binding DXCall}" Width="Auto" IsReadOnly="True"/>
+                <DataGridTextColumn x:Name="Col_CommentCall" Header="DX Callsign" Binding="{Binding DXCall}" Width="Auto" IsReadOnly="True"/>
                 <DataGridTextColumn Header="Band" Binding="{Binding Band}" Width="Auto" IsReadOnly="True"/>
                 <DataGridTextColumn Header="Mode" Binding="{Binding Mode}" Width="Auto" IsReadOnly="True"/>
 

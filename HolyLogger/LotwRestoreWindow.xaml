@@ -47,7 +47,7 @@
                      which shrank until its header read "C". -->
                 <DataGridTextColumn Header="Date"     Binding="{Binding DateText}" Width="105" IsReadOnly="True"/>
                 <DataGridTextColumn Header="Time"     Binding="{Binding TimeText}" Width="72"  IsReadOnly="True"/>
-                <DataGridTextColumn Header="Callsign" Binding="{Binding Call}"     Width="120" IsReadOnly="True"/>
+                <DataGridTextColumn x:Name="Col_Call" Header="Callsign" Binding="{Binding Call}"     Width="120" IsReadOnly="True"/>
                 <DataGridTextColumn Header="Band"     Binding="{Binding Band}"     Width="76"  IsReadOnly="True"/>
                 <DataGridTextColumn Header="Mode"     Binding="{Binding Mode}"     Width="76"  IsReadOnly="True"/>
                 <!-- Collapsed for LoTW, which has never held a signal report. Shown for eQSL, which
@@ -55,7 +55,7 @@
                      between a record of a QSO and a note that one happened. -->
                 <DataGridTextColumn x:Name="Col_RstSent" Header="RST Sent" Binding="{Binding RstSent}" Width="86" IsReadOnly="True"/>
                 <DataGridTextColumn x:Name="Col_RstRcvd" Header="RST Rcvd" Binding="{Binding RstRcvd}" Width="86" IsReadOnly="True"/>
-                <DataGridTextColumn Header="Country"  Binding="{Binding Country}"  Width="*" MinWidth="150" IsReadOnly="True"/>
+                <DataGridTextColumn x:Name="Col_Country" Header="Country"  Binding="{Binding Country}"  Width="*" MinWidth="150" IsReadOnly="True"/>
                 <DataGridTextColumn Header="DX Locator" Binding="{Binding Grid}"   Width="100" IsReadOnly="True"/>
                 <DataGridTextColumn Header="My Callsign" Binding="{Binding MyCall}" Width="120" IsReadOnly="True"/>
             </DataGrid.Columns>

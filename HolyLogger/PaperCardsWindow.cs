@@ -15,6 +15,8 @@ namespace HolyLogger
         public string Date { get; set; }      // yyyy-MM-dd
         public string Time { get; set; }      // HH:mm UTC
         public string Call { get; set; }
+        public int DxccCode { get; set; }     // for the deleted-country mark; 0 on a "not worked" line
+        public string Country { get; set; }
     }
 
     // THE PAPER CARDS TO SEND, AS A TABLE (his wish, 2026-12-06: "a nice table with the QSLs he is
@@ -98,7 +100,7 @@ namespace HolyLogger
             grid.SetResourceReference(DataGrid.RowBackgroundProperty, "PanelBg");
             grid.SetResourceReference(DataGrid.AlternatingRowBackgroundProperty, "PanelBg");
             double fixedColumns = 0;
-            void Col(string header, string path, double width, bool bold = false)
+            void Col(string header, string path, double width, bool bold = false, bool markDeleted = false)
             {
                 // A column nobody filled (a "not worked" list has no dates or calls) is left out.
                 var prop = typeof(PaperCardRow).GetProperty(path);
@@ -107,18 +109,20 @@ namespace HolyLogger
                 var style = new Style(typeof(TextBlock));
                 style.Setters.Add(new Setter(FrameworkElement.MarginProperty, new Thickness(6, 2, 6, 2)));
                 if (bold) style.Setters.Add(new Setter(TextBlock.FontWeightProperty, FontWeights.Bold));
+                if (markDeleted) DeletedCountryMark.AddTo(style);
                 grid.Columns.Add(new DataGridTextColumn
                 {
                     Header = header, Binding = new Binding(path), ElementStyle = style,
                     Width = width > 0 ? new DataGridLength(width) : new DataGridLength(1, DataGridLengthUnitType.Star),
                 });
             }
-            Col(placeHeader, "Place", 0);   // Country, State, Continent or CQ zone
+            // The place is marked only when it IS the country (not a state, continent or zone).
+            Col(placeHeader, "Place", 0, markDeleted: placeHeader == "Country" || placeHeader == "Entity");   // Country, State, Continent or CQ zone
             Col("Band", "Band", 80);
             Col("Mode", "Mode", 90);
             Col("Date", "Date", 120);
             Col("UTC", "Time", 70);
-            Col("Call", "Call", 140, bold: true);
+            Col("Call", "Call", 140, bold: true, markDeleted: true);
             DateTimeSort.Attach(grid, "Date", "Time");   // date + time sort together
             root.Children.Add(grid);
 

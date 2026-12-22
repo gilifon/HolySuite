@@ -3747,13 +3747,22 @@ namespace HolyLogger
                     foreach (var c in columns) if (!d.ContainsKey(c)) d[c] = string.Empty;
                     rows.Add(d);
                 }
+                // The callsign and country of a deleted entity white on black, by the ADIF DXCC field.
+                string dxccCol = columns.FirstOrDefault(x => string.Equals(x, "DXCC", StringComparison.OrdinalIgnoreCase));
+                string countryCol = columns.FirstOrDefault(x => string.Equals(x, "COUNTRY", StringComparison.OrdinalIgnoreCase));
                 foreach (var c in columns)
-                    grid.Columns.Add(new DataGridTextColumn
+                {
+                    var col = new DataGridTextColumn
                     {
                         Header = c,
                         Binding = new System.Windows.Data.Binding("[" + c + "]"),
                         Width = DataGridLength.Auto
-                    });
+                    };
+                    if (dxccCol != null && (string.Equals(c, "CALL", StringComparison.OrdinalIgnoreCase)
+                                         || string.Equals(c, "COUNTRY", StringComparison.OrdinalIgnoreCase)))
+                        DeletedCountryMark.Apply(col, "[" + dxccCol + "]", countryCol == null ? null : "[" + countryCol + "]");
+                    grid.Columns.Add(col);
+                }
                 grid.ItemsSource = rows;
                 // Date + time sort together, by the ADIF QSO_DATE / TIME_ON columns.
                 string dateCol = columns.FirstOrDefault(c => string.Equals(c, "QSO_DATE", StringComparison.OrdinalIgnoreCase));

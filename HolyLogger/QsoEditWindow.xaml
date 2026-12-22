@@ -67,8 +67,9 @@
                     MouseLeftButtonDown="TitleBar_MouseDown">
                 <!-- Grid, not DockPanel: the callsign is centred on the BAR, not on what is left of it. -->
                 <Grid>
-                    <TextBlock x:Name="TB_TitleMode" Text="Full View &amp; Edit" Foreground="White" FontSize="16" FontWeight="Bold"
-                               VerticalAlignment="Center" HorizontalAlignment="Left"/>
+                    <!-- "Edit & Full View", Edit in bold (his wish, 2026-12-22). View-only mode replaces it with "Full View". -->
+                    <TextBlock x:Name="TB_TitleMode" Foreground="White" FontSize="16"
+                               VerticalAlignment="Center" HorizontalAlignment="Left"><Run Text="Edit" FontWeight="Bold"/><Run Text=" &amp; Full View"/></TextBlock>
                     <TextBlock x:Name="TB_TitleCall" Foreground="#FFFFFF" FontSize="17"
                                FontWeight="Bold" VerticalAlignment="Center" HorizontalAlignment="Center"/>
                     <!-- Shifted left to leave the corner to the X. -->

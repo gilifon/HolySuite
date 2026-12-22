@@ -163,6 +163,8 @@ namespace HolyLogger
             public string Date { get; set; }
             public string Time { get; set; }
             public string DXCall { get; set; }
+            public int DxccCode { get; set; }          // for the deleted-country mark
+            public string Country { get; set; }
             public string MyCall { get; set; }
             public string Operator { get; set; }
             public string Freq { get; set; }
@@ -207,6 +209,8 @@ namespace HolyLogger
                         Date = FormatDate(q.Date),
                         Time = FormatTime(q.Time),
                         DXCall = q.DXCall,
+                        DxccCode = q.DxccCode,
+                        Country = q.Country,
                         MyCall = q.MyCall,
                         Operator = q.Operator,
                         Freq = q.Freq,
@@ -215,6 +219,7 @@ namespace HolyLogger
                     });
                 }
             }
+            DeletedCountryMark.Apply(Col_DupCall);
             DupsGrid.ItemsSource = rows;
 
             TB_Header.Text = $"Found {extras:N0} duplicate QSO(s) in {groups.Count:N0} group(s)";
@@ -240,6 +245,8 @@ namespace HolyLogger
             public string Date { get; set; }
             public string Time { get; set; }
             public string DXCall { get; set; }
+            public int DxccCode => Qso?.DxccCode ?? 0;   // for the deleted-country mark
+            public string Country => Qso?.Country;
             public string Band { get; set; }
             public string Mode { get; set; }
             public string Comment { get; set; }
@@ -361,6 +368,7 @@ namespace HolyLogger
                 _commentRows.AddRange(inThisGroup);
             }
 
+            DeletedCountryMark.Apply(Col_CommentCall);
             CommentsGrid.ItemsSource = _commentRows;
 
             TB_Header2.Text = string.Format("{0:N0} duplicate{1} in {2:N0} group{3} where the comments differ",

@@ -34,6 +34,7 @@
         <local:BoolToFontWeightConverter x:Key="BoolToFontWeightConverter"/>
         <local:BandColorConverter x:Key="BandColorConverter"/>
         <local:LotwUserConverter x:Key="LotwUserConverter"/>
+        <local:DeletedDxccConverter x:Key="DeletedDxccConverter"/>
 
         <!-- Theme control styles (Label/TextBox/Menu/DataGrid/Window, etc.) now live app-wide in
              Themes/Controls.xaml, merged in App.xaml, so every window is themed consistently. -->
@@ -2795,6 +2796,19 @@
                                             <DataTrigger Binding="{Binding DXCall, Converter={StaticResource LotwUserConverter}}" Value="True">
                                                 <Setter Property="Background" Value="{DynamicResource RowLotwBg}"/>
                                             </DataTrigger>
+                                            <!-- Deleted country: white on black, after the LoTW tint so it wins.
+                                                 Says so on hover, as the country cell does. -->
+                                            <DataTrigger Value="True">
+                                                <DataTrigger.Binding>
+                                                    <MultiBinding Converter="{StaticResource DeletedDxccConverter}">
+                                                        <Binding Path="DxccCode"/>
+                                                        <Binding Path="Country"/>
+                                                    </MultiBinding>
+                                                </DataTrigger.Binding>
+                                                <Setter Property="Background" Value="Black"/>
+                                                <Setter Property="Foreground" Value="White"/>
+                                                <Setter Property="ToolTip" Value="Deleted country"/>
+                                            </DataTrigger>
                                         </Style.Triggers>
                                     </Style>
                                 </TextBlock.Style>
@@ -2812,7 +2826,25 @@
                 <DataGridTemplateColumn Header="Country" IsReadOnly="True" SortMemberPath="Country">
                     <DataGridTemplateColumn.CellTemplate>
                         <DataTemplate>
-                            <TextBlock Text="{Binding Country}" HorizontalAlignment="Center" Padding="5,0,5,0" />
+                            <TextBlock Text="{Binding Country}" HorizontalAlignment="Center" Padding="5,0,5,0">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Style.Triggers>
+                                            <DataTrigger Value="True">
+                                                <DataTrigger.Binding>
+                                                    <MultiBinding Converter="{StaticResource DeletedDxccConverter}">
+                                                        <Binding Path="DxccCode"/>
+                                                        <Binding Path="Country"/>
+                                                    </MultiBinding>
+                                                </DataTrigger.Binding>
+                                                <Setter Property="Background" Value="Black"/>
+                                                <Setter Property="Foreground" Value="White"/>
+                                                <Setter Property="ToolTip" Value="Deleted country"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
                         </DataTemplate>
                     </DataGridTemplateColumn.CellTemplate>
                 </DataGridTemplateColumn>

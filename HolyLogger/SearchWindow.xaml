@@ -34,6 +34,7 @@
         <local:QsoTimeEditConverter x:Key="QsoTimeEditConverter"/>
         <local:BandColorConverter x:Key="BandColorConverter"/>
         <local:LotwUserConverter x:Key="LotwUserConverter"/>
+        <local:DeletedDxccConverter x:Key="DeletedDxccConverter"/>
     </Window.Resources>
 
     <!-- Frame around the whole window in the app's accent blue. WindowStyle=None removed the OS
@@ -779,6 +780,19 @@
                                                 <Setter Property="Background" Value="{DynamicResource RowLotwBg}"/>
                                                 <Setter Property="Foreground" Value="#1A1A1A"/>
                                             </DataTrigger>
+                                            <!-- Deleted country: white on black, after the LoTW tint so it wins.
+                                                 Says so on hover, as the country cell does. -->
+                                            <DataTrigger Value="True">
+                                                <DataTrigger.Binding>
+                                                    <MultiBinding Converter="{StaticResource DeletedDxccConverter}">
+                                                        <Binding Path="DxccCode"/>
+                                                        <Binding Path="Country"/>
+                                                    </MultiBinding>
+                                                </DataTrigger.Binding>
+                                                <Setter Property="Background" Value="Black"/>
+                                                <Setter Property="Foreground" Value="White"/>
+                                                <Setter Property="ToolTip" Value="Deleted country"/>
+                                            </DataTrigger>
                                         </Style.Triggers>
                                     </Style>
                                 </TextBlock.Style>
@@ -806,8 +820,26 @@
                 <DataGridTemplateColumn Header="Country" IsReadOnly="True" SortMemberPath="Country" Width="Auto">
                     <DataGridTemplateColumn.CellTemplate>
                         <DataTemplate>
-                            <TextBlock Text="{Binding Country}" HorizontalAlignment="Center" Padding="5,0,5,0"
-                                       ToolTip="Set from the callsign's DXCC prefix — not editable"/>
+                            <TextBlock Text="{Binding Country}" HorizontalAlignment="Center" Padding="5,0,5,0">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="ToolTip" Value="Set from the callsign's DXCC prefix — not editable"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Value="True">
+                                                <DataTrigger.Binding>
+                                                    <MultiBinding Converter="{StaticResource DeletedDxccConverter}">
+                                                        <Binding Path="DxccCode"/>
+                                                        <Binding Path="Country"/>
+                                                    </MultiBinding>
+                                                </DataTrigger.Binding>
+                                                <Setter Property="Background" Value="Black"/>
+                                                <Setter Property="Foreground" Value="White"/>
+                                                <Setter Property="ToolTip" Value="Deleted country"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
                         </DataTemplate>
                     </DataGridTemplateColumn.CellTemplate>
                 </DataGridTemplateColumn>

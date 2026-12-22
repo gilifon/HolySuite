@@ -171,6 +171,78 @@ namespace HolyLogger
             => System.Windows.Data.Binding.DoNothing;
     }
 
+    // True when the QSO's country is a deleted entity (it no longer counts for DXCC).
+    // HIS RULE (2026-12-22): in EVERY table that lists QSOs, the callsign and the country of a
+    // deleted entity are printed white on black, and hovering either says "Deleted country".
+    //
+    // BY THE NUMBER OR BY THE NAME. A QSO can carry the right old name with a new number - his
+    // PJ2/LY4F of 2007 says "Bonaire, Curacao (Neth Antilles)" (entity 85, deleted 2010) but holds
+    // 517 (today's Curacao). The Log Workshop's "Deleted countries" choice goes by the name, so the
+    // mark must too, or the very row that choice finds shows no mark.
+    //
+    // Used as a MultiBinding: [0] the DXCC number (an int, or a string from an ADIF "DXCC" field),
+    // [1] the country name. Either one may be missing (a row type without it gives UnsetValue).
+    public class DeletedDxccConverter : System.Windows.Data.IMultiValueConverter
+    {
+        public static readonly DeletedDxccConverter Instance = new DeletedDxccConverter();
+
+        public static bool IsDeleted(object code, object name)
+        {
+            int c = 0;
+            if (code is int i) c = i;
+            else if (code is string s) int.TryParse(s.Trim(), out c);
+            if (c > 0 && DXCCManager.DeletedEntities.IsDeleted(c)) return true;
+
+            string n = (name as string)?.Trim();
+            if (string.IsNullOrEmpty(n)) return false;
+            try
+            {
+                int byName = DXCCManager.CountryLookup.Shared.EntityCodeForCountry(n);
+                return byName > 0 && DXCCManager.DeletedEntities.IsDeleted(byName);
+            }
+            catch { return false; }
+        }
+
+        public object Convert(object[] values, Type targetType, object parameter, CultureInfo culture)
+            => IsDeleted(values != null && values.Length > 0 ? values[0] : null,
+                         values != null && values.Length > 1 ? values[1] : null);
+
+        public object[] ConvertBack(object value, Type[] targetTypes, object parameter, CultureInfo culture)
+            => null;
+    }
+
+    // The same white-on-black mark for tables built in code: adds the trigger to a cell's TextBlock
+    // style. codePath / namePath are the binding paths of the row's DXCC number and country name.
+    public static class DeletedCountryMark
+    {
+        public const string Tip = "Deleted country";
+
+        public static Style AddTo(Style style, string codePath = "DxccCode", string namePath = "Country")
+        {
+            var mb = new System.Windows.Data.MultiBinding { Converter = DeletedDxccConverter.Instance };
+            mb.Bindings.Add(new System.Windows.Data.Binding(codePath));
+            if (namePath != null) mb.Bindings.Add(new System.Windows.Data.Binding(namePath));
+            var t = new System.Windows.DataTrigger { Binding = mb, Value = true };
+            t.Setters.Add(new Setter(System.Windows.Controls.TextBlock.BackgroundProperty, System.Windows.Media.Brushes.Black));
+            t.Setters.Add(new Setter(System.Windows.Controls.TextBlock.ForegroundProperty, System.Windows.Media.Brushes.White));
+            t.Setters.Add(new Setter(System.Windows.FrameworkElement.ToolTipProperty, Tip));
+            style.Triggers.Add(t);
+            return style;
+        }
+
+        // Marks a text column: keeps the look it has (its own ElementStyle, or the default one) and adds
+        // the trigger on top.
+        public static void Apply(System.Windows.Controls.DataGridTextColumn col, string codePath = "DxccCode", string namePath = "Country")
+        {
+            if (col == null) return;
+            // Once only: a window that sets its rows again must not stack the trigger again.
+            if (col.ElementStyle != null && col.ElementStyle.Triggers.OfType<System.Windows.DataTrigger>()
+                    .Any(x => (x.Binding as System.Windows.Data.MultiBinding)?.Converter == DeletedDxccConverter.Instance)) return;
+            var basedOn = col.ElementStyle ?? System.Windows.Controls.DataGridTextColumn.DefaultElementStyle;
+            col.ElementStyle = AddTo(new Style(typeof(System.Windows.Controls.TextBlock), basedOn), codePath, namePath);
+        }
+    }
+
     // Colors the Band/Frequency cells in the QSO log grid using the exact same per-band colors as
     // the cluster band-filter buttons and spot dots (MainWindow.GetBandColor is the single source of
     // truth for all three).

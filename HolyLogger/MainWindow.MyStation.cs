@@ -1645,7 +1645,8 @@ namespace HolyLogger
                         MatrixC.IsVisible ? (FrameworkElement)MatrixC : TB_DXCallsign),
                     new WizardSpotlight.Part("This is the log table, with your QSOs.\n"
                         + "Double-click a QSO to change it in the boxes above. Add becomes Update, and Clear becomes Exit.\n"
-                        + "Right-click a QSO to open its QRZ.com page, edit it, copy it, export it or delete it.",
+                        + "Right-click a QSO to open its QRZ.com page, edit it, copy it, export it or delete it.\n"
+                        + "White on black marks a deleted country, one that no longer counts.",
                         QSODataGrid),
                     new WizardSpotlight.Part("Qso/Hour shows how many QSOs you made in the last 60 minutes.\n"
                         + "It changes when you save or delete a QSO, and by itself every minute.\n"
