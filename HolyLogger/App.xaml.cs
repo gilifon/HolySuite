@@ -67,8 +67,8 @@ namespace HolyLogger
 
         const string SingleInstanceMutexName = "HolyLoggerApplication";
 
-        // Set at startup when the active profile's file was missing and factory defaults were loaded
-        // instead. MainWindow reports it once it exists, so the message has a proper owner window.
+        // Set at startup when the active profile's file was missing (the settings stay as they
+        // were). MainWindow reports it once it exists, so the message has a proper owner window.
         internal static string MissingProfileAtStartup { get; private set; }
 
         // Hands back the single-instance mutex so a RELAUNCH can start before this process has finished
@@ -344,8 +344,8 @@ namespace HolyLogger
             SessionEnding += (s, args) => { IsWindowsSessionEnding = true; Log.Warn("Windows session ending: " + args.ReasonSessionEnding); };
 
             // Load the active profile FIRST: it is the source of truth at startup, and everything below
-            // (theme, then every window) reads the settings it writes. A missing profile falls back to
-            // factory defaults; tell the operator rather than letting the setup silently change.
+            // (theme, then every window) reads the settings it writes. A missing profile changes
+            // nothing: the settings stay as they were, and the operator is told.
             try { MissingProfileAtStartup = ProfileManager.ApplyActiveProfileAtStartup(); }
             catch (System.Exception swallowed) { Log.Swallow(swallowed); }
             Log.Step("app: profile applied");

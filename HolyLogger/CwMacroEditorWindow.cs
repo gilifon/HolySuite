@@ -3041,12 +3041,18 @@ namespace HolyLogger
 
         // At start, once, after the settings have been upgraded: the file into the settings (or the settings
         // into a new file), and from then on every save of the settings writes the file again.
+        //
+        // A PROFILE IN USE WINS (profile sync, 2026-12-22). The profile was applied a moment before this
+        // (App, ApplyActiveProfileAtStartup), and the file then put the OLD macros back over it - so
+        // macros that came from his other computer, or from a profile he switched to, were lost at every
+        // start. With a profile in use, its macros are kept and the file is written from them.
         internal static void Start()
         {
             try
             {
                 string path = FilePath;
-                if (System.IO.File.Exists(path))
+                bool profileInUse = ProfileManager.Exists(ProfileManager.ActiveProfile);
+                if (!profileInUse && System.IO.File.Exists(path))
                 {
                     var values = Newtonsoft.Json.JsonConvert.DeserializeObject<Dictionary<string, string>>(
                                      System.IO.File.ReadAllText(path, Encoding.UTF8));

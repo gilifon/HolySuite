@@ -69,8 +69,17 @@ namespace HolyLogger
         // Both changed: ask him (once), and he answers through Decide.
         public Action<Conflict> Ask = c => { };
 
+        // THE EXTRAS (2026-12-22): the move kit sent with every profile (ProfileManager.SyncKitText), and
+        // the mark of what in it is worth sending again for (SyncKitMark). Null in the tests that do not
+        // need them. The hidden copy after a close cannot make a kit (it never opens the database), so
+        // the last one made is kept in KitCachePath and it sends that.
+        public Func<Dictionary<string, string>, string> Kit;
+        public Func<string> KitMark;
+        public string KitCachePath;
+
         public const string Ext = ".profile";
-        const string MoveKitKey = "~MoveKit";
+        const string MoveKitKey = ProfileManager.MoveKitKey;
+        string _mark;   // the extras' mark, this look
 
         public sealed class Conflict
         {
@@ -86,6 +95,7 @@ namespace HolyLogger
             public bool Mine, Deleted;
             public string Choice;      // "mine" / "theirs": his answer to a question
             public long ChoiceFor;     // ... about this number on Drive
+            public string KitMark;     // the extras' mark when this profile was last sent or taken
         }
 
         sealed class StateFile
@@ -149,13 +159,15 @@ namespace HolyLogger
             return all;
         }
 
-        // What travels: the profile without this computer's own settings, the number, and a move kit.
+        // What travels: the profile without this computer's own settings, the number, a move kit, the
+        // extras (sent beside it, never part of what counts as a change) and the recordings' places.
         internal static Dictionary<string, string> Travelling(Dictionary<string, string> d)
         {
             var t = new Dictionary<string, string>(StringComparer.Ordinal);
             foreach (var kv in d)
-                if (!ProfileManager.ComputerOnly.Contains(kv.Key) && kv.Key != ProfileManager.SyncNumberKey && kv.Key != MoveKitKey)
-                    t[kv.Key] = kv.Value;
+                if (!ProfileManager.ComputerOnly.Contains(kv.Key) && kv.Key != ProfileManager.SyncNumberKey
+                    && kv.Key != MoveKitKey && kv.Key != ProfileManager.SyncKitKey)
+                    t[kv.Key] = kv.Key == ProfileParts.AudioKey ? ProfileParts.WithoutFiles(kv.Value) : kv.Value;
             return t;
         }
 
@@ -249,6 +261,13 @@ namespace HolyLogger
                         catch (Exception swallowed) { Log.Swallow(swallowed); }
                     }
 
+                _mark = null;
+                if (KitMark != null && !SendOnly)
+                {
+                    try { _mark = KitMark(); }
+                    catch (Exception swallowed) { Log.Swallow(swallowed); }
+                }
+
                 var names = new HashSet<string>(local.Keys, StringComparer.OrdinalIgnoreCase);
                 names.UnionWith(remote.Keys);
                 names.UnionWith(state.Profiles.Keys);
@@ -318,7 +337,10 @@ namespace HolyLogger
                     { AskOnce(name, r); return e; }
                     return Take(name, l, r);
                 }
-                if (localChanged) return Upload(name, l, h, Math.Max(r.Num, e.Number) + 1, r, e);
+                // The extras changed (an eQSL account, a recording): sent again with them. Every profile once
+                // when this version first runs, then the one in use.
+                bool extras = _mark != null && !e.Deleted && e.KitMark != _mark && (e.KitMark == null || IsActive(name));
+                if (localChanged || extras) return Upload(name, l, h, Math.Max(r.Num, e.Number) + 1, r, e);
                 return e;
             }
 
@@ -339,7 +361,20 @@ namespace HolyLogger
         {
             var t = Travelling(l);
             t[ProfileManager.SyncNumberKey] = n.ToString();
+            string kit = null;
+            try
+            {
+                if (Kit != null && !SendOnly)
+                {
+                    kit = Kit(l);
+                    if (!string.IsNullOrEmpty(KitCachePath) && kit != null) File.WriteAllText(KitCachePath, kit);
+                }
+                else if (!string.IsNullOrEmpty(KitCachePath) && File.Exists(KitCachePath)) kit = File.ReadAllText(KitCachePath);
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+            if (!string.IsNullOrEmpty(kit)) t[ProfileManager.SyncKitKey] = kit;
             Entry done = Send(name, JsonConvert.SerializeObject(t, Formatting.Indented), n, false, r, e, h);
+            done.KitMark = _mark ?? e?.KitMark;
             // the number is a line in the file here too
             try
             {
@@ -387,16 +422,22 @@ namespace HolyLogger
 
         Entry Take(string name, Dictionary<string, string> l, Remote r)
         {
-            var w = Travelling(Download(r));
+            var rd = Download(r);
+            var w = Travelling(rd);
             if (l != null)
                 foreach (var kv in l)   // this computer's own ports, cards and folders, and a move kit not applied yet
                     if (ProfileManager.ComputerOnly.Contains(kv.Key) || kv.Key == MoveKitKey) w[kv.Key] = kv.Value;
+            // the recordings stay where they are on this computer; new ones come with the extras
+            if (l != null && w.TryGetValue(ProfileParts.AudioKey, out string audio) && l.TryGetValue(ProfileParts.AudioKey, out string mine))
+                w[ProfileParts.AudioKey] = ProfileParts.WithFilesOf(audio, mine);
+            // the extras become a move kit: used once, at the start where this profile is the one in use
+            if (rd.TryGetValue(ProfileManager.SyncKitKey, out string kit) && !string.IsNullOrWhiteSpace(kit)) w[MoveKitKey] = kit;
             w[ProfileManager.SyncNumberKey] = r.Num.ToString();
             KeepOld(name);
             WriteLocal(name, w);
             Log.Warn("Profile sync: \"" + name + "\" taken from " + r.Machine + " (number " + r.Num + ").");
             if (IsActive(name)) ActiveTakenFromOther(name, r.Machine);
-            return new Entry { Number = r.Num, Tag = r.Tag, Hash = HashOf(w), FileId = r.File.Id };
+            return new Entry { Number = r.Num, Tag = r.Tag, Hash = HashOf(w), FileId = r.File.Id, KitMark = _mark };
         }
 
         void DeleteLocal(string name)
@@ -465,6 +506,7 @@ namespace HolyLogger
                 Account = GoogleDrive.Email ?? "",
                 Drive = GoogleDrive.ProfilesDrive,
                 SendOnly = sendOnly,
+                KitCachePath = Path.Combine(Path.GetDirectoryName(ProfileManager.ProfilesFolder), "profile-sync-kit.json"),
             };
             if (!sendOnly)
             {
@@ -480,6 +522,8 @@ namespace HolyLogger
                         "Profiles", HolyMsgType.Info, Application.Current?.MainWindow));
                 };
                 c.Ask = AskWhichToKeep;
+                c.Kit = l => OnUi(() => ProfileManager.SyncKitText(l));
+                c.KitMark = () => OnUi(() => ProfileManager.SyncKitMark());
             }
             return _core = c;
         }

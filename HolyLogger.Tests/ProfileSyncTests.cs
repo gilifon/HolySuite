@@ -293,5 +293,60 @@ namespace HolyLogger.Tests
             a.Core.Account = "other@example.com";
             Check.Equal(true, a.Core.HasUnsent());
         }
+
+        [Test] public static void The_extras_go_with_the_profile_and_wait_as_a_move_kit()
+        {
+            Two(out var a, out var b, out var drive);
+            string mark = "m1";
+            a.Core.Kit = l => "{\"Settings\":{\"CwKeyerWpm\":\"25\"}}";
+            a.Core.KitMark = () => mark;
+            b.Core.KitMark = () => "laptop";
+            a.Write("Main", Profile("4X0A", "COM7"));
+            a.Core.Tick(); b.Core.Tick();
+            Check.Equal(true, b.Read("Main")[ProfileManager.MoveKitKey].Contains("25"), "kept for the next start");
+            Check.Equal(false, a.Read("Main").ContainsKey(ProfileManager.SyncKitKey), "never in the file here");
+            b.Core.Tick();
+            Check.Equal("1", drive.List().Single().Props["num"], "taking it is not a change");
+
+            // an eQSL account added at home: the profile in use goes again, with the new extras
+            a.Active = "Main";
+            mark = "m2";
+            a.Core.Tick(); b.Core.Tick();
+            Check.Equal("2", drive.List().Single().Props["num"]);
+            a.Core.Tick();
+            Check.Equal("2", drive.List().Single().Props["num"], "once");
+            Check.Equal(0, a.Asked.Count + b.Asked.Count);
+        }
+
+        [Test] public static void Every_profile_goes_once_more_when_this_version_first_runs()
+        {
+            Two(out var a, out _, out var drive);
+            a.Write("One", Profile("4X0A", "COM7"));
+            a.Write("Two", Profile("4X0B", "COM7"));
+            a.Core.Tick();   // an older look, with no extras
+            a.Core.Kit = l => "{}";
+            a.Core.KitMark = () => "m";
+            a.Core.Tick();
+            Check.Equal(true, drive.List().All(f => f.Props["num"] == "2"), "both sent again");
+        }
+
+        [Test] public static void The_recordings_keep_their_places_on_each_computer()
+        {
+            Two(out var a, out var b, out _);
+            var p = Profile("4X0A", "COM7");
+            p[ProfileParts.AudioKey] = "{\"UsePc\":true,\"MessageFiles\":[\"C:\\\\home\\\\cq.wav\"]}";
+            a.Write("Main", p);
+            a.Core.Tick(); b.Core.Tick();
+            var q = b.Read("Main");
+            q[ProfileParts.AudioKey] = "{\"UsePc\":true,\"MessageFiles\":[\"D:\\\\laptop\\\\cq.wav\"]}";
+            b.Write("Main", q);
+            b.Core.Tick();
+            Check.Equal(false, b.Core.HasUnsent(), "another place is not a change");
+
+            a.Set("Main", ProfileParts.AudioKey, "{\"UsePc\":false,\"MessageFiles\":[\"C:\\\\home\\\\cq.wav\"]}");
+            a.Core.Tick(); b.Core.Tick();
+            string got = b.Read("Main")[ProfileParts.AudioKey];
+            Check.Equal(true, got.Contains("laptop") && got.Contains("false"), got);
+        }
     }
 }

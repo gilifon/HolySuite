@@ -3,6 +3,22 @@ using System.Windows;
 
 namespace HolyLogger
 {
+    // Visible for the profile in use: its "(Active)" in the list. The list is filled again (Refresh) after
+    // every switch, stop, rename or delete, so the mark follows.
+    public sealed class ActiveProfileMark : System.Windows.Data.IValueConverter
+    {
+        public object Convert(object value, Type targetType, object parameter, System.Globalization.CultureInfo culture)
+        {
+            return string.Equals(value as string, ProfileManager.ActiveProfile, StringComparison.OrdinalIgnoreCase)
+                ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        public object ConvertBack(object value, Type targetType, object parameter, System.Globalization.CultureInfo culture)
+        {
+            throw new NotSupportedException();
+        }
+    }
+
     // The configuration manager: create, switch, rename, delete, import and export profiles.
     // See ProfileManager for what a profile contains and what is deliberately left out of one.
     public partial class ProfilesWindow : Window
@@ -84,14 +100,23 @@ namespace HolyLogger
             if (Selected != null) SwitchTo(Selected);
         }
 
-        // Applying a profile touches everything, so confirm first: the restart must never be a surprise.
+        // Applying a profile touches everything, so say it first: the restart must never be a surprise.
+        // OK and Cancel, short (his request, 2026-12-22). The warning is added only when there is something
+        // to lose: changes not stored in the active profile, or settings that are in no profile at all.
         private void SwitchTo(string name)
         {
+            string lose = "";
+            if (string.IsNullOrWhiteSpace(ProfileManager.ActiveProfile))
+                lose = "\n\nYour current settings are not in any active profile, so they will be replaced. " +
+                       "To keep them, press Cancel and save them as a NEW profile first.";
+            else if (ProfileManager.CurrentDiffersFromActive())
+                lose = $"\n\nYou have changes that are not stored in \"{ProfileManager.ActiveProfile}\", and they will be lost. " +
+                       "To keep them, press Cancel and store them first.";
+
             bool ok = HolyMessageBox.ShowConfirm(
-                $"Switch to the profile \"{name}\"?\n\n" +
-                "HolyLogger will close and reopen so the whole setup is rebuilt.\n\n" +
-                "Anything you changed since your last save is NOT kept unless you saved it to a profile first.",
-                "Switch profile", HolyMsgType.Warning, this);
+                $"HolyLogger will close and start again with the profile \"{name}\"." + lose,
+                "Activate profile", lose.Length > 0 ? HolyMsgType.Warning : HolyMsgType.Info, this,
+                yesText: "OK", noText: "Cancel");
             if (!ok) return;
 
             if (!ProfileManager.Apply(name))
@@ -132,7 +157,7 @@ namespace HolyLogger
             string name = Selected;
             if (name == null) return;
             if (!HolyMessageBox.ShowConfirm(
-                    $"Overwrite the profile \"{name}\" with the current setup?",
+                    $"Store the current settings in the profile \"{name}\"?\n\nWhat it held before is replaced.",
                     "Profiles", HolyMsgType.Warning, this))
                 return;
 
@@ -173,7 +198,9 @@ namespace HolyLogger
         {
             string name = Selected;
             if (name == null) return;
-            if (!HolyMessageBox.ShowConfirm($"Delete the profile \"{name}\"?\n\nThis cannot be undone.",
+            // With Google Drive Sync on, the profile goes from his other computers too (ProfileSync).
+            string everywhere = GoogleDrive.Registered && GoogleDrive.SignedIn ? "\n\nIt is also deleted on your other computers." : "";
+            if (!HolyMessageBox.ShowConfirm($"Delete the profile \"{name}\"?{everywhere}\n\nThis cannot be undone.",
                                             "Profiles", HolyMsgType.Warning, this))
                 return;
 
@@ -213,17 +240,30 @@ namespace HolyLogger
             string name = Selected;
             if (name == null) return;
 
+            // FOR WHOM? (his request, 2026-12-22) The full export holds his passwords, readable by anyone who
+            // opens the file - right for his own laptop, wrong for a friend's mailbox.
+            int who = HolyMessageBox.ShowChoice(
+                "Who is this file for?\n\n" +
+                "My other computer: everything goes, also your callsign and your passwords. Do not give this file to anyone.\n\n" +
+                "A friend: your colors, macros, windows and the rest go. Your callsign, passwords, COM ports and recordings do not.",
+                "Export profile", HolyMsgType.Info, this,
+                "My other computer", "A friend", "Cancel");
+            if (who == 0) return;
+            bool friend = who == 2;
+
             var dlg = new Microsoft.Win32.SaveFileDialog
             {
                 Title = "Export profile",
-                FileName = name + ".json",
+                FileName = name + (friend ? " - for a friend" : "") + ".json",
                 Filter = "Profile files (*.json)|*.json"
             };
             if (dlg.ShowDialog(this) != true) return;
 
-            if (ProfileManager.ExportTo(name, dlg.FileName))
+            if (friend ? ProfileManager.ExportForFriend(name, dlg.FileName) : ProfileManager.ExportTo(name, dlg.FileName))
                 HolyMessageBox.ShowSuccess(
-                    $"The profile \"{name}\" was exported successfully.\n\n{dlg.FileName}",
+                    $"The profile \"{name}\" was exported successfully.\n\n{dlg.FileName}\n\n" +
+                    (friend ? "If you typed your name or callsign inside a macro, your friend will see it there."
+                            : "This file holds your passwords. Keep it to yourself."),
                     "Profile Manager", this);
             else
                 ProfileFailed("The profile could not be exported.",
@@ -270,28 +310,6 @@ namespace HolyLogger
                 return null;
             }
             return name;
-        }
-
-        // Destructive and wide-reaching, so spell out exactly what goes and what is kept before doing it.
-        private void BTN_Factory_Click(object sender, RoutedEventArgs e)
-        {
-            bool ok = HolyMessageBox.ShowConfirm(
-                "Put EVERY setting back to how HolyLogger ships?\n\n" +
-                "This also clears your station callsign, locator and the logins for LoTW, QRZ, eQSL and " +
-                "Club Log, so you would need to enter them again.\n\n" +
-                "Your logs and QSOs are NOT touched, and the log you are working in does not change. " +
-                "Saved profiles are not deleted.\n\n" +
-                "HolyLogger will restart.",
-                "Restore factory defaults", HolyMsgType.Warning, this);
-            if (!ok) return;
-
-            if (!ProfileManager.RestoreFactoryDefaults())
-            {
-                ProfileFailed("The factory defaults could not be restored.",
-                              "Your settings are exactly as they were - nothing was cleared.");
-                return;
-            }
-            ProfileManager.RestartApplication();
         }
 
         private void BtnClose_Click(object sender, RoutedEventArgs e) => Close();

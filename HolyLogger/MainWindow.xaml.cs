@@ -956,17 +956,15 @@ namespace HolyLogger
             // nobody can see yet). When it lands, OnLotwUserListReady puts the marks right.
             LoadLotwUserListInBackground();
 
-            // The active profile's file was gone at startup, so factory defaults were loaded. Say so
-            // once the main window exists (it owns the dialog) instead of letting the whole setup
-            // change without explanation.
+            // The active profile's file was gone at startup; the settings stayed as they were. Say so
+            // once the main window exists (it owns the dialog).
             if (!string.IsNullOrWhiteSpace(App.MissingProfileAtStartup))
             {
                 string missing = App.MissingProfileAtStartup;
                 Dispatcher.BeginInvoke(new Action(() =>
                     HolyMessageBox.ShowWarning(
-                        $"The profile \"{missing}\" could not be found, so HolyLogger started with the " +
-                        "factory default settings.\n\n" +
-                        "Your logs and QSOs are not affected.",
+                        $"The profile \"{missing}\" could not be found.\n\n" +
+                        "HolyLogger started with the settings and macros you had last time. Your logs and QSOs are not affected.",
                         "Profile not found", this)), DispatcherPriority.ApplicationIdle);
             }
 

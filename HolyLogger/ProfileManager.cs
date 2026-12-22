@@ -349,11 +349,11 @@ namespace HolyLogger
         // holds. Anything changed last session and not saved into it is deliberately NOT carried over -
         // the operator is asked about that when closing.
         //
-        // If the active profile is GONE (file deleted, moved, drive unavailable) we fall back to factory
-        // defaults rather than silently continuing on the leftover live config: that leftover is a stale
-        // mix belonging to a profile that no longer exists, and starting from a known state is easier to
-        // reason about. Returns the name of the missing profile so the caller can say what happened, or
-        // null when nothing needed reporting.
+        // If the active profile is GONE (file deleted, moved, drive unavailable) the settings stay as they
+        // were when HolyLogger last closed, and no profile is in use. Until 2026-12-22 every setting was
+        // reset here, and with them the CW macros a man had spent evenings on (his ruling: never lose what
+        // the user typed; the "Restore factory defaults" button went for the same reason). Returns the
+        // name of the missing profile so the caller can say so, or null when there is nothing to report.
         public static string ApplyActiveProfileAtStartup()
         {
             string name = ActiveProfile;
@@ -361,7 +361,7 @@ namespace HolyLogger
 
             if (!Exists(name))
             {
-                RestoreFactoryDefaults();   // also clears ActiveProfile
+                StopUsing();   // changes no setting
                 return name;
             }
 
@@ -391,7 +391,14 @@ namespace HolyLogger
             try
             {
                 var values = JsonConvert.DeserializeObject<Dictionary<string, string>>(File.ReadAllText(PathFor(name)));
-                if (values != null && ProfileParts.AddMissing(values))
+                if (values == null) return;
+                bool added = ProfileParts.AddMissing(values);
+                // The same for ordinary settings (2026-12-22): a profile from his other computer comes without
+                // the ports and sound cards, one from a friend without the callsign and logins. This
+                // computer's own go in quietly; without it every close asked "you changed settings".
+                foreach (var kv in CaptureCurrent())
+                    if (!values.ContainsKey(kv.Key) && !string.IsNullOrEmpty(kv.Value)) { values[kv.Key] = kv.Value; added = true; }
+                if (added)
                     File.WriteAllText(PathFor(name), JsonConvert.SerializeObject(values, Formatting.Indented));
             }
             catch (Exception swallowed) { Log.Swallow(swallowed); }
@@ -535,39 +542,6 @@ namespace HolyLogger
             catch (Exception ex) { return Failed(ex); }
         }
 
-        // Puts every setting back to the default declared in Settings.Designer.cs - the escape hatch when
-        // a setup has been wrecked and there is no profile to fall back to.
-        //
-        // The SAME list that is left out of a profile is left out here: the active log must not change
-        // (that would move where QSOs are written), the upgrade/migration flags must not be rewound, and
-        // resetting the LoTW caches would only force a slow re-download for no benefit.
-        public static bool RestoreFactoryDefaults()
-        {
-            LastError = null;
-            try
-            {
-                var s = Properties.Settings.Default;
-                foreach (System.Configuration.SettingsProperty prop in s.Properties)
-                {
-                    if (Excluded.Contains(prop.Name) || IsWindowLayoutSetting(prop.Name)) continue;
-                    try
-                    {
-                        object def = prop.DefaultValue;
-                        s[prop.Name] = def is string text
-                            ? System.ComponentModel.TypeDescriptor.GetConverter(prop.PropertyType)
-                                    .ConvertFromInvariantString(text)
-                            : def;
-                    }
-                    catch (Exception swallowed) { Log.Swallow(swallowed); }   // skip one bad setting, keep going
-                }
-
-                s.ActiveProfile = string.Empty;   // the setup no longer matches any saved profile
-                s.Save();
-                return true;
-            }
-            catch (Exception ex) { return Failed(ex); }
-        }
-
         // ── STOP USING THE PROFILE, KEEP EVERYTHING ─────────────────────────────────────────────
         //
         // Asked for 2026-11-16: the only ways out of a profile were Delete (lose the profile) and
@@ -647,6 +621,97 @@ namespace HolyLogger
             catch (Exception ex) { return Failed(ex); }
         }
 
+        // ── AN EXPORT FOR A FRIEND (his request, 2026-12-22) ────────────────────────────────────
+        //
+        // The ordinary export is for HIS other computer: it holds his callsign and every password, as
+        // plain text. A friend gets the look and the way of working - colors, macros, windows, columns,
+        // cluster - and nothing that says who sent it, opens an account, or belongs to this computer.
+        //
+        // What is left out is simply missing from the file, and Apply leaves a missing setting alone: the
+        // friend keeps his own callsign, logins and ports. A setting this version does not know is left
+        // out too - nobody here can say whether it is private.
+        private static readonly HashSet<string> Personal = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            // who and where he is
+            "my_callsign", "my_locator", "my_square", "Operator", "CabrilloHeaderStore",
+            "SupportSenderName", "SupportSenderEmail",
+            // logins and keys, and what is sent to them by itself
+            "qrz_username", "qrz_password", "qrz_api_key", "QrzMoreKeys", "qrz_logbook_key_valid", "qrz_logbook_auto_push",
+            "EqslUsername", "EqslPassword", "EqslQthNickname", "EqslLastSelectedCallsign", "EqslAutoUpload",
+            "ClublogEmail", "ClublogPassword", "ClublogAutoUpload",
+            "LotwWebUser", "LotwWebPassword", "LotwTqslPassword", "LotwStationLocation", "LotwCallsignLocations",
+            "LotwUploadOnExitMode", "EqslUploadOnExitMode", "QrzUploadOnExitMode", "ClublogUploadOnExitMode",
+            "AiApiKey", "AiApiKeyOpenRouter",
+            // the contest he is in and what he sends in it
+            "ContestSettingsStore", "ContestSendValues", "ContestMyZoneOverride", "ContestName", "ActiveContestId", "ContestMode",
+            "selectedEvent", "selectedMode", "selectedBand", "selectedOperator", "selectedPower", "selectedOverlay",
+            // where he was last
+            "LastMyPotaRef", "LastMyWwffRef", "LastMyCastleRef", "LastActivityProgram", "BandStacks", "LastExportFolder",
+            // his equipment and his network
+            "UdpBroadcastJson", "RotatorEnabled", "RotatorStartsHamlib", "RotatorModel", "RotatorSpeed",
+        };
+
+        // A safety net for a setting added later: a name that sounds like a login is private, listed or not.
+        private static readonly string[] SoundsPersonal =
+            { "password", "username", "webuser", "email", "apikey", "api_key", "token", "secret", "PersonalInfo", "MoreKeys" };
+
+        internal static bool ForFriendsToo(string setting)
+        {
+            return IsKnownSetting(setting) && !Excluded.Contains(setting) && MayGoToAFriend(setting);
+        }
+
+        private static bool MayGoToAFriend(string setting)
+        {
+            return !Personal.Contains(setting) && !ComputerOnly.Contains(setting)
+                && !SoundsPersonal.Any(w => setting.IndexOf(w, StringComparison.OrdinalIgnoreCase) >= 0);
+        }
+
+        // The profile as a friend gets it. Of the parts, the programs of the {RUN} macro stay here (they
+        // are programs on this disk), and the Msg buttons go without recordings, sound cards or PTT port.
+        internal static Dictionary<string, string> FriendCopy(Dictionary<string, string> profile)
+        {
+            var copy = new Dictionary<string, string>();
+            foreach (var kv in profile)
+                if (ForFriendsToo(kv.Key) || kv.Key == ProfileParts.StandardTextsKey || kv.Key == ProfileParts.ContestRadioKey)
+                    copy[kv.Key] = kv.Value;
+            if (profile.TryGetValue(ProfileParts.AudioKey, out string audio) && !string.IsNullOrWhiteSpace(audio))
+            {
+                try
+                {
+                    var o = JObject.Parse(audio);
+                    foreach (string own in new[] { "MessageFiles", "InputDevice", "RadioDevice", "SpeakerDevice", "PttPort",
+                                                   "LastFolder", "QsoFolder", "PendingRadioRestore" }) o.Remove(own);
+                    copy[ProfileParts.AudioKey] = o.ToString(Formatting.None);
+                }
+                catch (Exception swallowed) { Log.Swallow(swallowed); }   // cannot be read: it stays here
+            }
+            return copy;
+        }
+
+        public static bool ExportForFriend(string name, string targetFile)
+        {
+            LastError = null;
+            if (!Exists(name)) return Failed("The profile file is not in the Profiles folder any more.");
+            try
+            {
+                var values = JsonConvert.DeserializeObject<Dictionary<string, string>>(
+                    File.ReadAllText(PathFor(name))) ?? new Dictionary<string, string>();
+                ProfileParts.AddMissing(values);
+                var all = BuildMoveKit(new Dictionary<string, string>());   // no profile = no recordings
+                // a new kit, filled with only what may go: no eQSL accounts, no Club Log key
+                var kit = new MoveKit
+                {
+                    Settings = all.Settings.Where(kv => MayGoToAFriend(kv.Key)).ToDictionary(kv => kv.Key, kv => kv.Value),
+                    ContestRadioCommands = all.ContestRadioCommands,
+                };
+                var copy = FriendCopy(values);
+                copy[MoveKitKey] = JsonConvert.SerializeObject(kit);
+                File.WriteAllText(targetFile, JsonConvert.SerializeObject(copy, Formatting.Indented));
+                return true;
+            }
+            catch (Exception ex) { return Failed(ex); }
+        }
+
         // ── THE MOVE KIT: EVERYTHING ELSE HE NEEDS ON A SECOND COMPUTER ─────────────────────────
         //
         // The operator's rule (2026-11-16): export the profile on the main computer, load it on the
@@ -667,7 +732,7 @@ namespace HolyLogger
         //
         // Never carried: the log itself, which log is active, the Google Drive sign-in, downloaded
         // caches, and the bookkeeping flags - see Excluded.
-        private const string MoveKitKey = "~MoveKit";
+        internal const string MoveKitKey = "~MoveKit";
 
         // Settings left out of profiles that DO belong to his setup, so they travel to a new computer.
         // Window and column layout is matched by IsWindowLayoutSetting on top of these.
@@ -801,6 +866,59 @@ namespace HolyLogger
         // taken out of the profile file so it is never applied again. An account already in this
         // computer's table (same station callsign) gets the main computer's username and password; one
         // that is only here is left alone.
+        // ── THE EXTRAS THAT GO WITH A SYNCED PROFILE (his wish, 2026-12-22) ──────────────────────
+        //
+        // "Put in the profile as many parameters as possible that will let the user feel that he is
+        // actually working on the same setup that he worked on the other computer." So a profile sent
+        // to Google Drive (ProfileSync) carries the move kit as well - what an exported profile takes
+        // to a new computer: the eQSL accounts, the Club Log key, the Msg recordings themselves, the
+        // column widths and order, the CW speed, the waterfall height and the rest of CarriedOnMove.
+        //
+        // The other computer puts it in the profile file as a move kit, so it is used exactly as an
+        // imported one: at the start where that profile is the one in use, once.
+        //
+        // NOT carried, on purpose: where the windows are (his screens are not the laptop's screens),
+        // and anything that is a place on this disk (the last export folder, ComputerOnly).
+        internal const string SyncKitKey = "~SyncKit";
+
+        internal static string SyncKitText(Dictionary<string, string> profile)
+        {
+            var kit = BuildMoveKit(profile);
+            foreach (string k in kit.Settings.Keys.ToList())
+                if (IsWindowLayoutSetting(k) && !IsColumnLayoutSetting(k) || ComputerOnly.Contains(k)
+                    || string.Equals(k, "LastExportFolder", StringComparison.OrdinalIgnoreCase))
+                    kit.Settings.Remove(k);
+            return JsonConvert.SerializeObject(kit);
+        }
+
+        // What, in the extras, is worth sending the profile again for: the eQSL accounts, the Club Log
+        // key and which recording is on which Msg button. NOT the CW speed or a column width - they move
+        // all the time and only go along when the profile is sent anyway.
+        internal static string SyncKitMark()
+        {
+            var sb = new System.Text.StringBuilder();
+            try
+            {
+                foreach (var a in (DataAccess.GetInstance()?.GetEqslAccounts() ?? new List<EqslAccount>()).OrderBy(a => a.Callsign, StringComparer.Ordinal))
+                    sb.Append(a.Callsign).Append('|').Append(a.Username).Append('|').Append(a.Password).Append('\n');
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+            try { if (File.Exists(ClublogKey.UserKeyPath)) sb.Append(File.ReadAllText(ClublogKey.UserKeyPath)); }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+            for (int n = 1; n <= AudioMessages.Count; n++)
+            {
+                try
+                {
+                    string path = AudioMessages.FilePath(n);
+                    if (path.Length > 0 && File.Exists(path))
+                        sb.Append('\n').Append(n).Append('|').Append(Path.GetFileName(path)).Append('|').Append(new FileInfo(path).Length);
+                }
+                catch (Exception swallowed) { Log.Swallow(swallowed); }
+            }
+            using (var sha = System.Security.Cryptography.SHA256.Create())
+                return Convert.ToBase64String(sha.ComputeHash(System.Text.Encoding.UTF8.GetBytes(sb.ToString())));
+        }
+
         public static void FinishMoveKit()
         {
             string name = _moveKitProfile;
@@ -1020,6 +1138,31 @@ namespace HolyLogger
             foreach (string own in new[] { "LastFolder", "QsoFolder", "PendingRadioRestore" }) o.Remove(own);
             JsonConvert.PopulateObject(o.ToString(), cfg,
                 new JsonSerializerSettings { ObjectCreationHandling = ObjectCreationHandling.Replace });
+        }
+
+        // WHICH FILE IS ON EACH MSG BUTTON IS A PLACE ON THIS DISK (profile sync, 2026-12-22): the home PC's
+        // C:\Users\...\cq.wav means nothing on the laptop. The copy on Google Drive leaves the places
+        // out; the recordings themselves go with it (ProfileManager.SyncKitText) and get places of their
+        // own on the other computer.
+        internal static string WithoutFiles(string audioText)
+        {
+            if (string.IsNullOrWhiteSpace(audioText)) return audioText;
+            try { var o = JObject.Parse(audioText); o.Remove("MessageFiles"); return o.ToString(Formatting.None); }
+            catch (Exception) { return audioText; }
+        }
+
+        // The setup from another computer, with this computer's own places for the recordings.
+        internal static string WithFilesOf(string audioText, string localAudioText)
+        {
+            if (string.IsNullOrWhiteSpace(audioText) || string.IsNullOrWhiteSpace(localAudioText)) return audioText;
+            try
+            {
+                var o = JObject.Parse(audioText);
+                var files = JObject.Parse(localAudioText)["MessageFiles"];
+                if (files != null) o["MessageFiles"] = files.DeepClone(); else o.Remove("MessageFiles");
+                return o.ToString(Formatting.None);
+            }
+            catch (Exception) { return audioText; }
         }
 
         // ── The recordings, for an exported profile ──
