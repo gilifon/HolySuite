@@ -1624,10 +1624,14 @@ namespace HolyLogger
                         + "The lock keeps the same comment for the next QSOs.",
                         TB_Comment, LockComment_Btn),
                     new WizardSpotlight.Part("Is the other station on an island, a summit or in a park?\n"
-                        + "Type its IOTA, SOTA, POTA or WWFF reference here.",
+                        + "Type its IOTA, SOTA, POTA or WWFF reference here. Or press the small arrow in an empty box "
+                        + "and pick it from the list.",
                         TB_Iota, TB_SotaRef, TB_PotaRef, TB_WwffRef),
-                    new WizardSpotlight.Part("Activity is for any other program, like castles or lighthouses, and its reference.\n"
-                        + "If you are in a WWFF park yourself, choose WWFF, and the box beside it is for your own park.",
+                    // MY OWN activation, not the other station's (his rule, 2026-12-22: it goes out as MY_SIG).
+                    new WizardSpotlight.Part("Activity is for you, when you are in a park, a castle, a lighthouse or another special place yourself.\n"
+                        + "Choose the program here, and write your own reference in the box beside it. "
+                        + "For WWFF, POTA and COTA, the small arrow in that box opens a list.\n"
+                        + "The box turns red when it needs a look, for example when your park is far from your locator.",
                         CB_ActivitySig, TB_ActivitySigInfo),
                     new WizardSpotlight.Part("Add saves the QSO in your log.\n"
                         + "F1 does the same, while the CW Keyer is closed.", AddBtn),
@@ -1641,7 +1645,7 @@ namespace HolyLogger
                         MatrixC.IsVisible ? (FrameworkElement)MatrixC : TB_DXCallsign),
                     new WizardSpotlight.Part("This is the log table, with your QSOs.\n"
                         + "Double-click a QSO to change it in the boxes above. Add becomes Update, and Clear becomes Exit.\n"
-                        + "Right-click a QSO to open its QRZ.com page, copy it, export it or delete it.",
+                        + "Right-click a QSO to open its QRZ.com page, edit it, copy it, export it or delete it.",
                         QSODataGrid),
                     new WizardSpotlight.Part("Qso/Hour shows how many QSOs you made in the last 60 minutes.\n"
                         + "It changes when you save or delete a QSO, and by itself every minute.\n"
@@ -2146,7 +2150,7 @@ namespace HolyLogger
                     });
                     if (name == "View") { AddWindowLayoutPart(parts, it); AddSpottedPart(parts, it); }
                     if (name == "Help") AddSupportParts(parts, it);
-                    if (name == "File") AddLogManagerPart(parts, it);
+                    if (name == "File") { AddLogManagerPart(parts, it); AddProfileManagerPart(parts, it); }
                     if (name == "Tools") AddToolsWindowParts(parts, it);
                 }
                 if (parts.Count == 0) { lost?.Invoke(); return; }
@@ -2290,9 +2294,49 @@ namespace HolyLogger
                                         + "Red means they are only on this computer.\nPress it to set up Google Drive Sync.\n"
                                         + "The cloud on the main window shows it too. Blue with turning arrows means it is syncing now.\n"
                                         // Profile sync (2026-12-21): his profiles go with the logs, but in files of their own.
-                                        + "Your profiles are kept in step on all your computers too. "
+                                        + "Your profiles are kept in step on all your computers too, with your macros, your recorded messages and your eQSL accounts. "
                                         + "COM ports, sound cards and folders stay as they are on each computer.",
                                         win.Btn_Sync),
+                    };
+                });
+        }
+
+        // THE PROFILE MANAGER, SHOWN (2026-12-22, when its buttons were made new), after the Log Manager
+        // and the same way. A click on File > Profile Manager during the tour comes here too.
+        private void AddProfileManagerPart(List<WizardSpotlight.Part> parts, MenuItem file)
+        {
+            AddGuidedWindowPart(parts, file, ProfilesMenuItem, "The Profile Manager opens.",
+                () =>
+                {
+                    // Without blocking (the menu item opens it as a dialog), so the bubble's buttons work.
+                    var w = new ProfilesWindow(this);
+                    w.Show();
+                    return (w, true);
+                },
+                w =>
+                {
+                    var win = (ProfilesWindow)w;
+                    return new[]
+                    {
+                                    new WizardSpotlight.Part("This is the Profile Manager. A profile is your whole setup, saved under a name. "
+                                        + "It holds your settings, your logins and your macros.\n"
+                                        + "The profile in use has the word Active beside it.",
+                                        win.LB_Profiles),
+                                    new WizardSpotlight.Part("The green button activates the selected profile. HolyLogger closes and starts again with that setup.\n"
+                                        + "The button below it stops using the active profile. Your settings stay as they are, and the profile is kept.",
+                                        win.BTN_Switch, win.BTN_StopUsing),
+                                    new WizardSpotlight.Part("Save your current settings as a new profile. It becomes the active profile.\n"
+                                        + "Or store them in the selected profile. This replaces what that profile held before.",
+                                        win.BTN_SaveAs, win.BTN_Update),
+                                    new WizardSpotlight.Part("Rename the selected profile, or delete it. Your logs are not touched.\n"
+                                        + "When Google Drive Sync is on, a deleted profile is also deleted on your other computers.",
+                                        win.BTN_Rename, win.BTN_Delete),
+                                    new WizardSpotlight.Part("Export saves the selected profile to a file. HolyLogger asks who the file is for.\n"
+                                        + "The file for your other computer holds everything, also your passwords, so keep it to yourself.\n"
+                                        + "The file for a friend has your colors and macros, but not your callsign and not your passwords.",
+                                        win.BTN_Export),
+                                    new WizardSpotlight.Part("Import loads a profile from such a file. HolyLogger then asks if you want to activate it.",
+                                        win.BTN_Import),
                     };
                 });
         }
@@ -3913,11 +3957,13 @@ namespace HolyLogger
                 {
                     Title = "Main Window Menus",
                     // KEEP IN STEP with the tour's parts (TourMenus) and the windows' own parts
-                    // (AddLogManagerPart, AddToolsWindowParts): '>' = under the one above, '*' = a part
+                    // (AddLogManagerPart, AddProfileManagerPart, AddToolsWindowParts): '>' = under the one above, '*' = a part
                     // of the window it opens.
                     Subs = new[] { "File", ">Log Manager",
                                    ">>*Your logs", ">>*New log", ">>*Import", ">>*Activate & Open, Callsigns",
                                    ">>*Deleted Logs, Copy, Search, Log Fixer", ">>*Export", ">>*Database sync",
+                                   ">Profile Manager",
+                                   ">>*Your profiles", ">>*Activate or stop", ">>*Save and store", ">>*Rename and delete", ">>*Export", ">>*Import",
                                    "View", ">Window Layout", ">Who Spotted Me",
                                    ">>*Sources and colours", ">>*Who heard you", ">>*The map", ">>*Frequency, CW and CALL", "Tools", ">Upload queues", ">Log Workshop",
                                    ">>*Search boxes", ">>*Confirmed on", ">>*Uploaded to", ">>*Dates and Search",
@@ -4149,6 +4195,32 @@ namespace HolyLogger
                             new WizardSpotlight.Part("Press Spectrum width manager and choose your radio scope's width for each mode.\n"
                                 + "Close it, then press OK.",
                                 p.Btn_SpectrumWidths),
+                        };
+                    }, Done())) }
+                },
+                // THE ANTENNA ROTATOR (2026-12-22). Settings only for now: the page itself says that turning is not
+                // ready, and so does the last part. When it is, change both.
+                new Step
+                {
+                    Title = "Antenna Rotator",
+                    Subs = new[] { "I have a rotator", "Your rotator", "Hamlib already runs", "Turn by itself" },
+                    Text = "The motor that turns your antenna.\n\nNo rotator? Click the next step in the list.",
+                    Buttons = new (string, Action)[] { ("Open Antenna Rotator Settings", () => _main.OpenOptionsTour(o => o.RotatorItem, o =>
+                    {
+                        var r = o.RotatorHostInstance.Content as OptionsUserControls.RotatorSettingsControl;
+                        if (r == null) return new[] { new WizardSpotlight.Part("Tell HolyLogger here which rotator you have.", o.RotatorHostInstance) };
+                        return new[]
+                        {
+                            new WizardSpotlight.Part("If you have an antenna rotator, tick this.", r.WizUse),
+                            new WizardSpotlight.Part("Choose your rotator from the list. HolyLogger then asks for its COM port and speed, or for "
+                                + "its network address.",
+                                r.WizOwn),
+                            new WizardSpotlight.Part("Does another program of yours already use Hamlib for the rotator? Choose this, and "
+                                + "HolyLogger uses the same one. If you are not sure, leave it.",
+                                r.WizRunning),
+                            new WizardSpotlight.Part("Tick this if you want the antenna to turn by itself when you type a callsign.\n"
+                                + "Turning the antenna is not ready yet. Your settings are kept for it.",
+                                r.WizTurn),
                         };
                     }, Done())) }
                 },

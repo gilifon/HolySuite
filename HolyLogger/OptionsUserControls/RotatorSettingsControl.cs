@@ -69,6 +69,13 @@ namespace HolyLogger.OptionsUserControls
 
         private bool _loading;
 
+        // What the Setup Wizard's "Antenna Rotator" step lights up, part by part.
+        internal FrameworkElement[] WizUse => new FrameworkElement[] { _useRotator };
+        internal FrameworkElement[] WizOwn => new FrameworkElement[] { _startsHamlib, _ownPanel };
+        internal FrameworkElement[] WizRunning => new FrameworkElement[] { _hamlibRuns, _runningPanel };
+        internal FrameworkElement[] WizTurn => new FrameworkElement[] { _turnOnCall, _notReady };
+        private readonly TextBlock _notReady;
+
         public RotatorSettingsControl()
         {
             Width = 700;
@@ -149,9 +156,9 @@ namespace HolyLogger.OptionsUserControls
             };
             _body.Children.Add(_turnOnCall);
 
-            var notReady = Note("Turning the antenna is not ready yet. Your settings are kept for it.");
-            notReady.Foreground = new SolidColorBrush(Color.FromRgb(0xB0, 0x5A, 0x00));
-            root.Children.Add(notReady);
+            _notReady = Note("Turning the antenna is not ready yet. Your settings are kept for it.");
+            _notReady.Foreground = new SolidColorBrush(Color.FromRgb(0xB0, 0x5A, 0x00));
+            root.Children.Add(_notReady);
 
             // ---- fill in, then listen ----
             LoadFromSettings();
