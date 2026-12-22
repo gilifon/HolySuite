@@ -58,6 +58,30 @@ namespace HolyLogger.Tests
             Check.False(extra.ToLowerInvariant().Contains("my_pota_ref"), "not kept twice in the carried fields");
         }
 
+        [Test] public static void My_gma_summit_goes_out_as_my_sig_and_comes_back()
+        {
+            QSO q = Q("W1AW", "120000");
+            q.Sig = "GMA";
+            q.SigInfo = "DA/BW-001";
+            q.STX = "K07YZ";
+            string adif = Services.GenerateAdif(new[] { q });
+            Check.True(adif.Contains("<my_sig:3>GMA<my_sig_info:9>DA/BW-001"), "my own activation, MY_SIG");
+            Check.False(adif.Contains("<sig_info:"), "not as the other station's SIG_INFO");
+            Check.False(adif.Contains("<my_sig:5>K07YZ"), "written once, the program wins");
+
+            string record = "<call:4>W1AW<qso_date:8>20261222<time_on:6>120000<band:3>20m<mode:3>SSB"
+                          + "<station_callsign:7>4X0TEST<my_sig:3>GMA<my_sig_info:9>DA/BW-001";
+            QSO back = new HolyLogParser().ParseRawQSO(record);
+            Check.Equal("GMA", back.Sig, "program read back");
+            Check.Equal("DA/BW-001", back.SigInfo, "reference read back");
+            string extra = HolyLogParser.ExtraAdifFields(record) ?? "";
+            Check.False(extra.ToLowerInvariant().Contains("my_sig"), "not kept twice in the carried fields");
+
+            QSO contest = Q("W1AW", "120100");
+            contest.STX = "K07YZ";
+            Check.True(Services.GenerateAdif(new[] { contest }).Contains("<my_sig:5>K07YZ"), "a contest QSO comes out as before");
+        }
+
         [Test] public static void My_pota_park_survives_import_and_copy()
         {
             long log;

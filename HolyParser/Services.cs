@@ -205,19 +205,24 @@ namespace HolyParser
                 // exchange there instead. The program wins when there is one; with no program
                 // entered - every QSO logged before this existed, and every contest QSO - the file comes
                 // out byte for byte as it always did.
-                bool sigTakenByActivity = !string.IsNullOrWhiteSpace(qso.Sig);
-                if (sigTakenByActivity)
+                // THE ACTIVITY ROW IS MY OWN ACTIVATION (GMA, castles, mills, lighthouses...), so it goes
+                // out as MY_SIG / MY_SIG_INFO - his rule, 2026-12-22, as WWFF and POTA go out as
+                // MY_WWFF_REF and MY_POTA_REF. It used to go out as SIG / SIG_INFO, ADIF's fields for
+                // the OTHER station. my_sig can be written once, so the program wins over the old line
+                // that put the contest exchange there; a contest QSO has no program and is unchanged.
+                bool mySigTakenByActivity = !string.IsNullOrWhiteSpace(qso.Sig);
+                if (mySigTakenByActivity)
                 {
                     string sig = qso.Sig.Trim();
-                    adif.AppendFormat("<sig:{0}>{1}", sig.Length, sig);
+                    adif.AppendFormat("<my_sig:{0}>{1}", sig.Length, sig);
                     if (!string.IsNullOrWhiteSpace(qso.SigInfo))
                     {
                         string info = qso.SigInfo.Trim();
-                        adif.AppendFormat("<sig_info:{0}>{1}", info.Length, info);
+                        adif.AppendFormat("<my_sig_info:{0}>{1}", info.Length, info);
                     }
                 }
-                if (!sigTakenByActivity && !string.IsNullOrWhiteSpace(qso.SRX)) adif.AppendFormat("<sig:{0}>{1}", qso.SRX.Length, qso.SRX);
-                if (!string.IsNullOrWhiteSpace(qso.STX)) adif.AppendFormat("<my_sig:{0}>{1}", qso.STX.Length, qso.STX);
+                if (!string.IsNullOrWhiteSpace(qso.SRX)) adif.AppendFormat("<sig:{0}>{1}", qso.SRX.Length, qso.SRX);
+                if (!mySigTakenByActivity && !string.IsNullOrWhiteSpace(qso.STX)) adif.AppendFormat("<my_sig:{0}>{1}", qso.STX.Length, qso.STX);
 
                 // ===== PROPOSED contest_id tag — pending Holyland score-processor approval (2026-06) =====
                 // Additive only: identifies which contest this log is for, e.g. <contest_id:8>HOLYLAND.

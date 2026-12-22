@@ -130,6 +130,17 @@ namespace HolyParser
                 sig = null;
             }
             qso_row.Sig = sig;
+
+            // MY OWN ACTIVATION: my_sig with my_sig_info, as HolyLogger writes it now (and other loggers
+            // do). It wins over sig, which is the other station's. my_sig with no my_sig_info is the
+            // contest exchange older HolyLogger files put there, not a program, and is left alone.
+            string mySig = Trimmed(AdifValue(row, "my_sig"));
+            string mySigInfo = Trimmed(AdifValue(row, "my_sig_info"));
+            if (!string.IsNullOrWhiteSpace(mySig) && !string.IsNullOrWhiteSpace(mySigInfo))
+            {
+                qso_row.Sig = mySig;
+                qso_row.SigInfo = mySigInfo;
+            }
         }
 
         // ── What the file held but the log could not take ────────────────────────────────────────
@@ -1011,7 +1022,7 @@ namespace HolyParser
             "band", "mode", "submode", "comment", "dxcc", "freq", "srx_string", "stx_string",
             "srx", "stx", "name", "country", "gridsquare", "my_gridsquare", "prop_mode",
             "sat_name", "soapbox", "lotw_qsl_sent", "cqz", "ituz",
-            "iota", "sota_ref", "pota_ref", "wwff_ref", "my_wwff_ref", "my_pota_ref", "sig", "sig_info",
+            "iota", "sota_ref", "pota_ref", "wwff_ref", "my_wwff_ref", "my_pota_ref", "sig", "sig_info", "my_sig", "my_sig_info",
             "lotw_qsl_rcvd", "lotw_qslrdate", "eqsl_qsl_rcvd", "eqsl_qslrdate", "qsl_rcvd", "state",
             "qth",
             // The award / QSL record, each in a column of its own since 8.8.4.
