@@ -487,6 +487,14 @@ namespace HolyLogger
                 return new Trouble("There is no " + device + " on this computer now. Most likely the cable is not connected, or it is another port.");
             try { using (var port = new System.IO.Ports.SerialPort(device)) port.Open(); }
             catch (UnauthorizedAccessException) { return new Trouble(device + " is used by another program. Most likely it is not the rotator's port, or the other program must be closed."); }
+            catch (IOException ex)
+            {
+                // The friend's COM11, 2026-12-23: "A device attached to the system is not functioning", 160 times -
+                // and he was told that the control box is off, so he tried one rotator after another.
+                Log.Warn("ROTATOR: Windows cannot open " + device + ": " + ex.Message);
+                return new Trouble("Windows cannot open " + device + ". Most likely the USB cable or its driver has a problem. "
+                    + "Unplug the USB cable, plug it in again and test again. If it does not help, restart the computer.");
+            }
             catch (Exception swallowed) { Log.Swallow(swallowed); }
             return new IOException("Hamlib could not open the rotator on " + device + ".");
         }
