@@ -4204,7 +4204,7 @@ namespace HolyLogger
                 new Step
                 {
                     Title = "Antenna Rotator",
-                    Subs = new[] { "I have a rotator", "Your rotator", "Turn by itself", "Test the connection" },
+                    Subs = new[] { "I have a rotator", "Your rotator", "Limited azimuth", "Turn by itself", "Test the connection" },
                     Text = "The motor that turns your antenna.\n\nNo rotator? Click the next step in the list.",
                     Buttons = new (string, Action)[] { ("Open Antenna Rotator Settings", () => _main.OpenOptionsTour(o => o.RotatorItem, o =>
                     {
@@ -4216,6 +4216,9 @@ namespace HolyLogger
                             new WizardSpotlight.Part("Choose your rotator from the list. HolyLogger then asks for its COM port and speed, or for "
                                 + "its network address.",
                                 r.WizOwn),
+                            new WizardSpotlight.Part("Write the direction your antenna must never pass, so the cables are safe. "
+                                + "If north is the middle of your rotator's turn, it is 180.",
+                                r.WizLimit),
                             new WizardSpotlight.Part("Tick this if you want the antenna to turn by itself when you type a callsign.\n"
                                 + "Turning the antenna is not ready yet. Your settings are kept for it.",
                                 r.WizTurn),

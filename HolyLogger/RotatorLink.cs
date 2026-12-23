@@ -56,6 +56,53 @@ namespace HolyLogger
             return n;
         }
 
+        // LIMITED AZIMUTH (his request, 2026-12-23): the direction the antenna must never pass, from either side -
+        // going round and round would tear the cables. One full turn lies between its two sides, with the
+        // middle opposite. A rotator that can turn more than a full turn (450 degrees) is held to one turn too.
+        public static int Limit { get { return Whole(Properties.Settings.Default.RotatorLimit); } }
+        public static int Whole(int degrees) { return (degrees % 360 + 360) % 360; }
+        public static void LimitChanged()
+        {
+            try { Changed?.Invoke(); } catch (Exception swallowed) { Log.Swallow(swallowed); }
+        }
+
+        // THE PRETEND ROTATOR CAN BE TURNED BY HAND (his request, 2026-12-23: "only for simulation, later on
+        // it will really control the controllers"). When the rotctld on this computer says it is Hamlib's
+        // "Dummy rotator", the yellow circle on the Polar map can be dragged and the antenna is shown where it
+        // was let go. NOTHING IS SENT, to anything; with a real rotator there is no dragging at all.
+        private static volatile bool _pretend;
+        private static double? _draggedTo;
+        public static bool Pretend { get { return _pretend; } }
+        public static void DragPretend(double azimuth)
+        {
+            if (!_pretend) return;
+            azimuth = (azimuth % 360 + 360) % 360;
+            lock (Gate) _draggedTo = azimuth;
+            Publish(azimuth, null);
+        }
+
+        // Asked on a line of its own, closed at once: whatever a real one answers cannot disturb the reading.
+        private static bool IsPretend(Setup s)
+        {
+            if (s.Own || s.Address != "127.0.0.1") return false;
+            try
+            {
+                using (var ask = Open(s.Address, s.Port, 2000))
+                {
+                    var st = ask.GetStream();
+                    st.Write(new[] { (byte)'_', (byte)'\n' }, 0, 2);
+                    return ReadLine(st).StartsWith("Dummy rotator", StringComparison.Ordinal);
+                }
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); return false; }
+        }
+
+        private static double Direction(TcpClient link)
+        {
+            double azimuth = AskDirection(link);
+            lock (Gate) return _pretend && _draggedTo.HasValue ? _draggedTo.Value : azimuth;
+        }
+
         // A failure whose words are for the operator.
         private sealed class Trouble : IOException { public Trouble(string text) : base(text) { } }
 
@@ -159,7 +206,7 @@ namespace HolyLogger
                         waiting = null;
                         now = want;
                         if (now == null) Publish(null, "Choose your rotator and its port first.", true);
-                        else { link = Connect(now, ref hamlib); Publish(AskDirection(link), null); }
+                        else { link = Connect(now, ref hamlib); Publish(Direction(link), null); }
                     }
                     else if (wantKey != nowKey)
                     {
@@ -179,7 +226,7 @@ namespace HolyLogger
                         if (now != null)
                         {
                             if (link == null) link = Connect(now, ref hamlib);
-                            Publish(AskDirection(link), null);
+                            Publish(Direction(link), null);
                             misses = 0;
                         }
                     }
@@ -218,6 +265,7 @@ namespace HolyLogger
 
         private static void Drop(ref TcpClient link, ref Process hamlib)
         {
+            _pretend = false;
             if (link != null) { try { link.Close(); } catch (Exception swallowed) { Log.Swallow(swallowed); } link = null; }
             if (hamlib != null)
             {
@@ -232,6 +280,8 @@ namespace HolyLogger
 
         private static TcpClient Connect(Setup s, ref Process hamlib)
         {
+            _pretend = IsPretend(s);
+            if (!_pretend) lock (Gate) _draggedTo = null;
             if (!s.Own) return Open(s.Address, s.Port, 3000);
 
             // A free port, not Hamlib's usual 4533: another program's rotctld may sit there.

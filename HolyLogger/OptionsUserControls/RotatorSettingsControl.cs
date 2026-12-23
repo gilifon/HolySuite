@@ -65,6 +65,9 @@ namespace HolyLogger.OptionsUserControls
         private readonly TextBox _hamlibAddress;
         private readonly TextBox _hamlibPort;
         private readonly CheckBox _turnOnCall;
+        private readonly TextBox _limit;
+        private readonly StackPanel _limitPanel;
+        internal FrameworkElement[] WizLimit => new FrameworkElement[] { _limitPanel };
 
         private bool _loading;
 
@@ -204,6 +207,18 @@ namespace HolyLogger.OptionsUserControls
             _runningPanel.Children.Add(Row("Port", _hamlibPort));
             _runningPanel.Children.Add(Note("This computer is 127.0.0.1. The usual port is 4533."));
 
+            // ---- where the antenna must stop ----
+            _limit = new TextBox { Width = 60, MaxLength = 4 };
+            var limitRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 6, 0, 4) };
+            limitRow.Children.Add(new TextBlock { Text = "Limited azimuth", Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center });
+            limitRow.Children.Add(_limit);
+            limitRow.Children.Add(new TextBlock { Text = "degrees", Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center });
+            _limitPanel = new StackPanel();
+            _limitPanel.Children.Add(limitRow);
+            _limitPanel.Children.Add(Note("The antenna never passes this direction, from either side, so the cables are safe. "
+                + "If north is the middle of your rotator's turn, write 180. If south is the middle, write 0."));
+            _body.Children.Add(_limitPanel);
+
             // ---- what the antenna does ----
             _turnOnCall = new CheckBox
             {
@@ -262,6 +277,7 @@ namespace HolyLogger.OptionsUserControls
             _networkAddress.LostFocus += (s, e) => Save();
             _hamlibAddress.LostFocus += (s, e) => Save();
             _hamlibPort.LostFocus += (s, e) => Save();
+            _limit.LostFocus += (s, e) => Save();
             _turnOnCall.Click += (s, e) => Save();
             _comPort.DropDownOpened += (s, e) => FillComPorts((string)_comPort.SelectedItem);
         }
@@ -284,6 +300,7 @@ namespace HolyLogger.OptionsUserControls
             _hamlibAddress.Text = st.RotatorHamlibAddress;
             _hamlibPort.Text = st.RotatorHamlibPort.ToString();
             _turnOnCall.IsChecked = st.RotatorTurnOnCall;
+            _limit.Text = RotatorLink.Limit.ToString();
 
             FillComPorts(st.RotatorPort);
             _speed.Items.Clear();
@@ -316,6 +333,11 @@ namespace HolyLogger.OptionsUserControls
             st.RotatorStartsHamlib = _shared.IsChecked != true;
             st.RotatorTurnOnCall = _turnOnCall.IsChecked == true;
 
+            int limit;
+            bool newLimit = int.TryParse(_limit.Text.Trim(), out limit) && Math.Abs(limit) <= 360 && RotatorLink.Whole(limit) != RotatorLink.Limit;
+            if (newLimit) st.RotatorLimit = RotatorLink.Whole(limit);
+            _limit.Text = RotatorLink.Limit.ToString();      // -180 shows as 180; not a direction: the old one again
+
             var m = _model.SelectedItem as RotatorModel;
             st.RotatorModel = m == null ? 0 : m.Number;
             if (_cableRow.Visibility == Visibility.Visible)
@@ -337,6 +359,7 @@ namespace HolyLogger.OptionsUserControls
                 _hamlibPort.Text = st.RotatorHamlibPort.ToString();
 
             st.Save();
+            if (newLimit) RotatorLink.LimitChanged();
         }
 
         private void UpdateEnabled()
