@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
@@ -6,6 +7,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
 
 namespace HolyLogger
@@ -97,10 +99,154 @@ namespace HolyLogger
             catch (Exception swallowed) { Log.Swallow(swallowed); return false; }
         }
 
-        private static double Direction(TcpClient link)
+        private static double Direction(TcpClient link, Setup s)
         {
-            double azimuth = AskDirection(link);
+            double azimuth = s.Own ? AskOwn(link, s) : AskDirection(link);
             lock (Gate) return _pretend && _draggedTo.HasValue ? _draggedTo.Value : azimuth;
+        }
+
+        // THE ROTATOR HOLYLOGGER ITSELF IS CONNECTED TO (2026-12-23, a friend's GS-232A did not connect).
+        //
+        // PATIENT AT FIRST: opening the port restarts many home-made controllers (an Arduino), and they are
+        // silent for some seconds. Giving up at once and opening the port again would restart them forever.
+        //
+        // ONLY AZIMUTH: Hamlib asks every GS-232 for azimuth AND elevation ("C2") and refuses an answer with
+        // azimuth alone - its "azimuth" models too (tried with Hamlib 4.7.2, 2026-12-23). So when that does
+        // not work, the azimuth alone is asked ("C"), through the same rotctld. Both only read.
+        private static bool _known;                 // this connection has given a direction
+        private static bool _asksC;                 // ...and it was the answer to "C"
+
+        private static double AskOwn(TcpClient link, Setup s)
+        {
+            for (int round = 1; ; round++)
+            {
+                try
+                {
+                    double azimuth;
+                    if (_asksC) return AskAzimuthOnly(link);
+                    try { azimuth = AskDirection(link); }
+                    catch (NoDirection) when (SpeaksGs232(s.Model))
+                    {
+                        azimuth = AskAzimuthOnly(link);
+                        _asksC = true;
+                    }
+                    // "GS-232 Generic" makes 0 of an answer with azimuth alone: 0 is checked once.
+                    if (s.Model == 602 && azimuth == 0 && !_known && !_asksC)
+                        try { azimuth = AskAzimuthOnly(link); _asksC = true; } catch (NoDirection) { }
+                    if (!_known)
+                    {
+                        _known = true;
+                        Log.Warn("ROTATOR: it works, first direction " + azimuth.ToString("0.#", CultureInfo.InvariantCulture)
+                            + (_asksC ? ", asked for azimuth only (C)" : ""));
+                        LogTalk();
+                    }
+                    return azimuth;
+                }
+                catch (NoDirection) when (!_known && round < 3)
+                {
+                    if (_stop.WaitOne(1000)) throw;
+                }
+            }
+        }
+
+        // The GS-232 family in Hamlib's list, without its elevation-only ones.
+        private static bool SpeaksGs232(int model)
+        {
+            return model == 601 || model == 602 || model == 603 || model == 606 || model == 609 || model == 611;
+        }
+
+        // "w C": Hamlib sends C and gives back whatever comes, with line ends of its own or none.
+        private static double AskAzimuthOnly(TcpClient link)
+        {
+            var s = link.GetStream();
+            s.Write(new[] { (byte)'w', (byte)' ', (byte)'C', (byte)'\n' }, 0, 4);
+            var got = new StringBuilder();
+            var clock = Stopwatch.StartNew();
+            long last = 0;
+            while (clock.ElapsedMilliseconds < 4000 && (got.Length == 0 || clock.ElapsedMilliseconds - last < 300))
+            {
+                if (!s.DataAvailable) { if (_stop.WaitOne(20)) break; continue; }
+                int b = s.ReadByte();
+                if (b < 0) throw new IOException("Hamlib closed the connection.");
+                if (got.Length < 200) got.Append((char)b);
+                last = clock.ElapsedMilliseconds;
+            }
+            double azimuth;
+            if (!TryAzimuthOnly(got.ToString(), out azimuth))
+                throw new NoDirection("asked for azimuth only (C), answered \"" + got.ToString().Trim() + "\"");
+            return azimuth;
+        }
+
+        // "+0123" (GS-232A) or "AZ=123" (GS-232B). Nothing else is taken for a direction.
+        internal static bool TryAzimuthOnly(string answer, out double azimuth)
+        {
+            azimuth = 0;
+            var m = Regex.Match(answer ?? "", @"(?:^|[\r\n])\s*(?:\+0|AZ=)(\d{3})(?!\d)");
+            if (!m.Success) return false;
+            int degrees = int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture);
+            if (degrees > 450) return false;
+            azimuth = degrees % 360;
+            return true;
+        }
+
+        // The rotator is there or not, but it gave no direction.
+        private sealed class NoDirection : IOException { public NoDirection(string text) : base(text) { } }
+
+        // ------------------------------------------------------------------ for the log
+        //
+        // WHAT WAS SAID ON THE CABLE (his request, 2026-12-23): Hamlib tells every byte it sends and gets.
+        // The last lines are kept, and written to holylogger.log when it first works and when it fails - not
+        // for ever: a rotator that is switched off fails every few seconds.
+        private static readonly Queue<string> Talk = new Queue<string>();
+        private const int TalkLines = 70;
+        private const int TalksPerRun = 25;
+        private static int _talks;
+        private static int _talkFails;              // failures written since the last new setup or test
+
+        private static void Hear(object sender, DataReceivedEventArgs e)
+        {
+            string line = e.Data == null ? "" : e.Data.TrimEnd();
+            if (line.Length == 0 || line.StartsWith("rot_register") || line.StartsWith("Report bugs")) return;
+            lock (Talk)
+            {
+                Talk.Enqueue(line.Length > 200 ? line.Substring(0, 200) : line);
+                if (Talk.Count > TalkLines) Talk.Dequeue();
+            }
+        }
+
+        private static void LogTalk()
+        {
+            if (_talks >= TalksPerRun) return;
+            Thread.Sleep(150);                      // its last lines are still on their way
+            string all;
+            lock (Talk) { all = string.Join(Environment.NewLine + "      ", Talk); Talk.Clear(); }
+            if (all.Length == 0) return;
+            _talks++;
+            Log.Warn("ROTATOR: Hamlib says:" + Environment.NewLine + "      " + all + Environment.NewLine + "     ");
+        }
+
+        private static void LogSetup(Setup s)
+        {
+            try
+            {
+                if (s == null)
+                {
+                    var st = Properties.Settings.Default;
+                    Log.Warn("ROTATOR: not all is chosen: rotator " + st.RotatorModel + ", port \"" + st.RotatorPort + "\", ticked: " + st.RotatorEnabled);
+                    return;
+                }
+                if (!s.Own) { Log.Warn("ROTATOR: connecting to another program's Hamlib at " + s.Address + ":" + s.Port); return; }
+                var names = OptionsUserControls.GeneralSettingsControl.FriendlyPortNames();
+                var ports = new List<string>();
+                foreach (string p in System.IO.Ports.SerialPort.GetPortNames())
+                {
+                    string name;
+                    ports.Add(p + (names.TryGetValue(p, out name) ? " " + name : ""));
+                }
+                Log.Warn("ROTATOR: connecting, Hamlib model " + s.Model + ", port " + s.Device + ", speed " + s.Speed
+                    + ". Ports on this computer: " + (ports.Count == 0 ? "none" : string.Join(", ", ports)));
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
         }
 
         // A failure whose words are for the operator.
@@ -205,8 +351,10 @@ namespace HolyLogger
                         misses = 0;
                         waiting = null;
                         now = want;
+                        _talkFails = 0;
+                        LogSetup(now);
                         if (now == null) Publish(null, "Choose your rotator and its port first.", true);
-                        else { link = Connect(now, ref hamlib); Publish(Direction(link), null); }
+                        else { link = Connect(now, ref hamlib); Publish(Direction(link, now), null); }
                     }
                     else if (wantKey != nowKey)
                     {
@@ -218,7 +366,7 @@ namespace HolyLogger
                         // choice, and passing over a wrong COM port in the list must not open it -
                         // it may be the radio's.
                         if (waiting != wantKey) { waiting = wantKey; wait = 3000; }
-                        else { now = want; wait = 0; }
+                        else { now = want; wait = 0; if (now != null) { _talkFails = 0; LogSetup(now); } }
                     }
                     else
                     {
@@ -226,14 +374,15 @@ namespace HolyLogger
                         if (now != null)
                         {
                             if (link == null) link = Connect(now, ref hamlib);
-                            Publish(Direction(link), null);
+                            Publish(Direction(link, now), null);
                             misses = 0;
                         }
                     }
                 }
                 catch (Exception ex)
                 {
-                    if (++misses == 1) Log.Warn("ROTATOR: " + ex.Message);
+                    if (++misses == 1 || testing) Log.Warn("ROTATOR: " + (testing ? "test failed: " : "") + ex.GetType().Name + ": " + ex.Message);
+                    if (_talkFails < 3) { _talkFails++; LogTalk(); }
                     Drop(ref link, ref hamlib);
                     // One lost answer is not a lost rotator: the line stays for a few tries.
                     if (testing || misses >= MissesAllowed || _azimuth == null)
@@ -266,6 +415,7 @@ namespace HolyLogger
         private static void Drop(ref TcpClient link, ref Process hamlib)
         {
             _pretend = false;
+            _known = _asksC = false;
             if (link != null) { try { link.Close(); } catch (Exception swallowed) { Log.Swallow(swallowed); } link = null; }
             if (hamlib != null)
             {
@@ -292,15 +442,30 @@ namespace HolyLogger
 
             string folder = OptionsUserControls.RotatorSettingsControl.HamlibFolder;
             string args = "-m " + s.Model + " -r \"" + s.Device + "\"" + (s.Speed > 0 ? " -s " + s.Speed : "")
-                        + " -T 127.0.0.1 -t " + port;      // 127.0.0.1: rotctld has no password
-            hamlib = Process.Start(new ProcessStartInfo(Path.Combine(folder, "rotctld.exe"), args)
+                        + " -T 127.0.0.1 -t " + port + " -vvvvv";      // 127.0.0.1: rotctld has no password
+            lock (Talk) Talk.Clear();
+            try
             {
-                UseShellExecute = false,
-                CreateNoWindow = true,
-                WorkingDirectory = folder,
-            });
+                hamlib = Process.Start(new ProcessStartInfo(Path.Combine(folder, "rotctld.exe"), args)
+                {
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                    WorkingDirectory = folder,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true,
+                });
+            }
+            catch (System.ComponentModel.Win32Exception ex)
+            {
+                Log.Warn("ROTATOR: rotctld.exe did not start: " + ex.Message);
+                throw new Trouble("The part of HolyLogger that talks to the rotator could not start. Most likely an antivirus program blocks it, or HolyLogger must be installed again.");
+            }
             _ourHamlib = hamlib.Id;
             KeepWithUs(hamlib);
+            hamlib.OutputDataReceived += Hear;      // always read: a full pipe would stop Hamlib
+            hamlib.ErrorDataReceived += Hear;
+            hamlib.BeginOutputReadLine();
+            hamlib.BeginErrorReadLine();
 
             // It listens a moment after it starts, or ends at once when the rotator's port cannot be opened.
             for (int i = 0; ; i++)
@@ -347,7 +512,7 @@ namespace HolyLogger
             s.Write(new[] { (byte)'p', (byte)'\n' }, 0, 2);
             string first = ReadLine(s);
             double azimuth;
-            if (!TryAzimuth(first, out azimuth)) throw new IOException("Hamlib answered \"" + first + "\".");
+            if (!TryAzimuth(first, out azimuth)) throw new NoDirection("Hamlib answered \"" + first + "\".");
             ReadLine(s);                                            // the elevation, not used
             return azimuth;
         }

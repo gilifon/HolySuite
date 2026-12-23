@@ -127,7 +127,7 @@ namespace HolyLogger.OptionsUserControls
         private void ShowStatus()
         {
             bool testing = RotatorLink.TestsDone < _testNumber;
-            string text = _useRotator.IsChecked != true ? "" : testing ? "Testing..." : RotatorLink.Status;
+            string text = _useRotator.IsChecked != true ? "" : testing ? "Testing... This can take up to 25 seconds." : RotatorLink.Status;
             bool failed = !testing && RotatorLink.Failed, works = !testing && !failed && RotatorLink.Azimuth.HasValue;
             // Connected through the other program: said, with the reason and the way out. The boxes for the
             // expert are then not needed; they come back when it does not answer.

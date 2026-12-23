@@ -477,7 +477,7 @@ namespace HolyLogger.OptionsUserControls
 
         // "COM7" -> "USB-SERIAL CH340": the names Device Manager shows, read from where Windows keeps
         // them. Every serial device leaves "Device Parameters\PortName" under its entry in Enum.
-        static Dictionary<string, string> FriendlyPortNames()
+        internal static Dictionary<string, string> FriendlyPortNames()
         {
             var found = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             try
