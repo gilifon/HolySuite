@@ -548,6 +548,9 @@ namespace HolyLogger
             _mapWindow = new MapWindow(this, MapPinArea);
             var map = _mapWindow.Map;
             map.RadiusChanged += OnMapRadiusChanged;
+            // The line that shows where the antenna looks. The direction is read on a thread of its own.
+            RotatorLink.Changed += () => Dispatcher.BeginInvoke(new Action(() => _mapWindow?.Map.ShowRotorLine()));
+            RotatorLink.Start();
             map.SpotTuneRequested += OnMapSpotTuneRequested;
             map.SpotHovered += OnMapSpotHovered;
             map.SpotHoverEnded += OnMapSpotHoverEnded;

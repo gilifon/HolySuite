@@ -317,6 +317,7 @@
       <DependentUpon>GeneralSettingsControl.xaml</DependentUpon>
     </Compile>
     <Compile Include="OptionsUserControls\RotatorSettingsControl.cs" />
+    <Compile Include="RotatorLink.cs" />
     <Compile Include="OptionsUserControls\SatelliteControl.xaml.cs">
       <DependentUpon>SatelliteControl.xaml</DependentUpon>
     </Compile>

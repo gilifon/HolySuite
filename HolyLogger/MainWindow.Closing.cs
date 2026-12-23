@@ -322,6 +322,9 @@ namespace HolyLogger
             try { PutBackRadioInputNow(); } catch (System.Exception swallowed) { Log.Swallow(swallowed); }
             try { CloseRttyKeyer(); } catch (System.Exception swallowed) { Log.Swallow(swallowed); }   // and the RTTY one, transmit off
 
+            // The antenna rotator's COM port is given back.
+            try { RotatorLink.Stop(); } catch (System.Exception swallowed) { Log.Swallow(swallowed); }
+
             // The last changes into this computer's sync diary before the program goes. A hidden copy sends
             // it to Google Drive, so this does not wait for the internet (SyncDiary.Stop).
             try { SyncDiary.Stop(); } catch (System.Exception swallowed) { Log.Swallow(swallowed); }

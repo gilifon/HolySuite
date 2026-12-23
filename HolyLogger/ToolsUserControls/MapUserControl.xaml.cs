@@ -275,6 +275,90 @@ namespace HolyLogger.ToolsUserControls
             catch (System.Exception swallowed) { Log.Swallow(swallowed); }
         }
 
+        // WHERE THE ANTENNA LOOKS (his idea, 2026-12-23): a line on the Polar map from home in the
+        // rotator's direction, always there while a rotator is set up and answers - see RotatorLink.
+        // No rotator chosen in Options, or no answer from it: no line and no number.
+        //
+        // Home is in the middle of this map, so a direction is a straight line. It goes a little past
+        // the round map, as far as the window has room: into the corners freely, straight up and
+        // sideways in a square window hardly at all. THE GLOBE IS NOT MADE SMALLER FOR IT (his word).
+        // With the map moved off home the straight line would be wrong, so the great circle is drawn
+        // instead, inside the globe only.
+        //
+        // Added from here, like the pin, so the two Polar pages cannot drift apart. The page redraws
+        // its line and dots by drawOverlays - for a drag, a zoom, a new size - so the line rides on it.
+        public void ShowRotorLine()
+        {
+            if (!_isPolar) return;
+            try
+            {
+                if (MapBrowser.Document == null) return;
+                MapBrowser.InvokeScript("eval", new object[] { RotorLineScript(RotatorLink.Azimuth) });
+            }
+            catch (System.Exception swallowed) { Log.Swallow(swallowed); }
+        }
+
+        internal static string RotorLineScript(double? azimuth)
+        {
+            string az = azimuth.HasValue ? azimuth.Value.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) : "null";
+            return @"
+(function() {
+    if (typeof drawOverlays !== 'function' || typeof projection === 'undefined') return;
+    window.hlRotorAz = " + az + @";
+    // THE SAME DIRECTION IN NUMBERS, just under the icons, where 'AZ --' was (his place for it), in the line's yellow.
+    var box = document.getElementById('hl-rotor-az');
+    if (!box) {
+        box = document.createElement('div');
+        box.id = 'hl-rotor-az';
+        box.title = 'Where your antenna looks now';
+        var bs = box.style;
+        bs.position = 'absolute'; bs.top = '30px'; bs.right = '4px'; bs.zIndex = '1000';
+        bs.background = '#FFD600'; bs.color = '#222222'; bs.border = '1px solid #222222'; bs.borderRadius = '10px';
+        bs.padding = '0 7px'; bs.font = 'bold 16px sans-serif'; bs.whiteSpace = 'nowrap'; bs.cursor = 'default';
+        document.body.appendChild(box);
+    }
+    box.style.display = window.hlRotorAz === null ? 'none' : 'block';
+    if (window.hlRotorAz !== null) box.innerHTML = 'ANT ' + (Math.round(window.hlRotorAz) % 360) + '&deg;';
+    if (!window.hlRotorDraw) {
+        var g = svg.append('g').attr('id', 'hl-rotor').style('pointer-events', 'none');
+        window.hlRotorDraw = function() {
+            g.selectAll('*').remove();
+            var az = window.hlRotorAz;
+            if (az === null) return;
+            var a = az * Math.PI / 180, d, clip = null;
+            if (Math.abs(viewCenterLat - centerLat) < 1e-6 && Math.abs(viewCenterLon - centerLon) < 1e-6) {
+                var sx = Math.sin(a), sy = -Math.cos(a);
+                var room = Math.min(Math.abs(sx) < 1e-9 ? 1e9 : (W / 2 - 2) / Math.abs(sx),
+                                    Math.abs(sy) < 1e-9 ? 1e9 : (H / 2 - 2) / Math.abs(sy));
+                var len = Math.min(mapR + 18, room);
+                d = 'M' + cx + ',' + cy + 'L' + (cx + len * sx) + ',' + (cy + len * sy);
+            } else {
+                var r = Math.PI / 180, la = centerLat * r, pts = [];
+                for (var k = 0; k <= 179; k++) {
+                    var c = k * r;
+                    var lat = Math.asin(Math.max(-1, Math.min(1, Math.sin(la) * Math.cos(c) + Math.cos(la) * Math.sin(c) * Math.cos(a))));
+                    var lon = centerLon * r + Math.atan2(Math.sin(a) * Math.sin(c) * Math.cos(la), Math.cos(c) - Math.sin(la) * Math.sin(lat));
+                    pts.push([lon / r, lat / r]);
+                }
+                d = path({ type: 'LineString', coordinates: pts });
+                clip = 'url(#globe-clip)';
+            }
+            // Yellow on a dark edge: seen on the sea, on every country colour and on the area around.
+            var under = [['#222222', 6], ['#FFD600', 3]];
+            for (var i = 0; i < under.length; i++) {
+                var p = g.append('path').attr('d', d).attr('fill', 'none').attr('stroke', under[i][0])
+                    .attr('stroke-width', under[i][1]).attr('stroke-linecap', 'round');
+                if (clip) p.attr('clip-path', clip);
+            }
+        };
+        var before = drawOverlays;
+        window.drawOverlays = function() { before(); window.hlRotorDraw(); };
+    }
+    window.hlRotorDraw();
+})();
+";
+        }
+
         public bool IsPolarProjection => _isPolar;
         public bool Is4X => _is4X;
 
@@ -533,6 +617,7 @@ namespace HolyLogger.ToolsUserControls
                 SuppressScriptErrors();
                 InjectPinButton();
                 ApplyBackground();
+                ShowRotorLine();
                 if (_isClusterMode)
                     _clusterMapLoaded = true;
                 else if (_isPolar || _is4X)

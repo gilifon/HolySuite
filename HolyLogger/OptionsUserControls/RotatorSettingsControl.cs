@@ -11,7 +11,7 @@ using System.Windows.Media;
 
 namespace HolyLogger.OptionsUserControls
 {
-    // TOOLS > OPTIONS > ANTENNA ROTATOR. SETTINGS ONLY - nothing here turns an antenna yet.
+    // TOOLS > OPTIONS > ANTENNA ROTATOR. Nothing here turns an antenna yet; RotatorLink reads where it looks.
     //
     // His decision, 2026-12-21: first the settings page, the turning comes later. The way to the
     // rotator is Hamlib (his friend's advice, checked in Hamlib's own rotctld manual, 4.7.2):
@@ -75,6 +75,14 @@ namespace HolyLogger.OptionsUserControls
         internal FrameworkElement[] WizRunning => new FrameworkElement[] { _hamlibRuns, _runningPanel };
         internal FrameworkElement[] WizTurn => new FrameworkElement[] { _turnOnCall, _notReady };
         private readonly TextBlock _notReady;
+        private readonly TextBlock _status;
+
+        private void ShowStatus()
+        {
+            string text = _useRotator.IsChecked == true ? RotatorLink.Status : "";
+            _status.Text = text;
+            _status.Visibility = text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+        }
 
         public RotatorSettingsControl()
         {
@@ -156,7 +164,14 @@ namespace HolyLogger.OptionsUserControls
             };
             _body.Children.Add(_turnOnCall);
 
-            _notReady = Note("Turning the antenna is not ready yet. Your settings are kept for it.");
+            // What the rotator answers right now - the way to see that the choices above are right.
+            _status = new TextBlock { TextWrapping = TextWrapping.Wrap, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 4, 10, 8) };
+            root.Children.Add(_status);
+            var look = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+            look.Tick += (s, e) => ShowStatus();
+            IsVisibleChanged += (s, e) => { if (IsVisible) { ShowStatus(); look.Start(); } else look.Stop(); };
+
+            _notReady = Note("The Polar map shows a yellow line where your antenna looks. Turning the antenna from HolyLogger is not ready yet.");
             _notReady.Foreground = new SolidColorBrush(Color.FromRgb(0xB0, 0x5A, 0x00));
             root.Children.Add(_notReady);
 
