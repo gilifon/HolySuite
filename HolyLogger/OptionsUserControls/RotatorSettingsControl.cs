@@ -57,6 +57,8 @@ namespace HolyLogger.OptionsUserControls
         private readonly StackPanel _runningPanel;
         private readonly ComboBox _model;
         private readonly TextBlock _modelNote;
+        private readonly TextBlock _choose;
+        private readonly StackPanel _modelRow;
         private readonly StackPanel _cableRow;
         private readonly ComboBox _comPort;
         private readonly ComboBox _speed;
@@ -73,6 +75,7 @@ namespace HolyLogger.OptionsUserControls
 
         // What the Setup Wizard's "Antenna Rotator" step lights up, part by part.
         internal FrameworkElement[] WizUse => new FrameworkElement[] { _useRotator };
+        internal FrameworkElement[] WizShared => new FrameworkElement[] { _shared, _found, _runningPanel };
         internal FrameworkElement[] WizOwn => new FrameworkElement[] { _ownPanel };
         internal FrameworkElement[] WizTurn => new FrameworkElement[] { _turnOnCall, _notReady };
         private readonly TextBlock _notReady;
@@ -164,12 +167,55 @@ namespace HolyLogger.OptionsUserControls
             _body = new StackPanel { Margin = new Thickness(24, 0, 0, 0) };
             root.Children.Add(_body);
 
+            // ---- FOR THE FEW: a rotctld that already runs for another program ----
+            //
+            // ONE TICK, ABOVE THE ROTATOR. An ordinary user never meets the word Hamlib: it is said only
+            // after the tick, to somebody who knows it (2026-12-23). The tick used to be last on the page
+            // and hid the rotator, its port and its speed - so nobody saw that there are rotators to choose
+            // from. Now they always stay in sight and are only gray while the tick is on (his request).
+            _shared = new CheckBox
+            {
+                Content = "Another program already controls my rotator",
+                Margin = new Thickness(0, 0, 0, 8),
+            };
+            _runningPanel = new StackPanel { Margin = new Thickness(24, 0, 0, 6) };
+            _hamlibAddress = new TextBox { Width = 240 };
+            _hamlibPort = new TextBox { Width = 80 };
+            _runningPanel.Children.Add(Note("For users of Hamlib (rotctld). The other program must already be running."));
+            _runningPanel.Children.Add(Row("Computer", _hamlibAddress));
+            _runningPanel.Children.Add(Row("Port", _hamlibPort));
+            _runningPanel.Children.Add(Note("This computer is 127.0.0.1. The usual port is 4533."));
+            _body.Children.Add(_shared);
+            _found = new Border
+            {
+                Child = new TextBlock
+                {
+                    Text = "HolyLogger uses the rotator program that already runs on this computer. This is the best way, "
+                         + "because two programs cannot share one rotator cable. You have nothing more to do.",
+                    TextWrapping = TextWrapping.Wrap,
+                    Foreground = Brushes.Black,
+                },
+                Background = new SolidColorBrush(Color.FromRgb(0xE6, 0xF0, 0xFB)),
+                BorderBrush = new SolidColorBrush(Color.FromRgb(0x7A, 0xA7, 0xD9)),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(6),
+                Padding = new Thickness(12, 8, 12, 8),
+                Margin = new Thickness(0, 0, 10, 8),
+                Visibility = Visibility.Collapsed,
+            };
+            _body.Children.Add(_found);
+            _body.Children.Add(_runningPanel);
+
             // ---- the rotator ----
             _ownPanel = new StackPanel { Margin = new Thickness(0, 0, 0, 6) };
             _body.Children.Add(_ownPanel);
 
             _model = new ComboBox { Width = 380, IsEditable = false };
-            _ownPanel.Children.Add(Row("Rotator", _model));
+            _choose = Note("");
+            _choose.Margin = new Thickness(0, 0, 10, 8);
+            _ownPanel.Children.Add(_choose);
+            _modelRow = Row("Rotator", _model);
+            _ownPanel.Children.Add(_modelRow);
             _modelNote = Note("");
             _modelNote.Margin = new Thickness(0, 0, 0, 6);
             _ownPanel.Children.Add(_modelNote);
@@ -187,25 +233,6 @@ namespace HolyLogger.OptionsUserControls
             _networkRow = Row("Address", _networkAddress);
             _networkRow.Children.Add(new TextBlock { Text = "computer:port", Opacity = 0.7, Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center });
             _ownPanel.Children.Add(_networkRow);
-
-            // ---- FOR THE FEW: a rotctld that already runs for another program ----
-            //
-            // THE LAST THING ON THE PAGE, AND ONE TICK. It was one of two choices at the top, "I already
-            // run Hamlib for another program" - "not clear for user, too complicated" (his words,
-            // 2026-12-23). An ordinary user picks a rotator and a port and never meets the word Hamlib:
-            // it is said only after the tick, to somebody who knows it.
-            _shared = new CheckBox
-            {
-                Content = "Another program already controls my rotator",
-                Margin = new Thickness(0, 0, 0, 8),
-            };
-            _runningPanel = new StackPanel { Margin = new Thickness(24, 0, 0, 6) };
-            _hamlibAddress = new TextBox { Width = 240 };
-            _hamlibPort = new TextBox { Width = 80 };
-            _runningPanel.Children.Add(Note("For users of Hamlib (rotctld). The other program must already be running."));
-            _runningPanel.Children.Add(Row("Computer", _hamlibAddress));
-            _runningPanel.Children.Add(Row("Port", _hamlibPort));
-            _runningPanel.Children.Add(Note("This computer is 127.0.0.1. The usual port is 4533."));
 
             // ---- where the antenna must stop ----
             _limit = new TextBox { Width = 60, MaxLength = 4 };
@@ -226,27 +253,6 @@ namespace HolyLogger.OptionsUserControls
                 Margin = new Thickness(0, 6, 0, 10),
             };
             _body.Children.Add(_turnOnCall);
-            _body.Children.Add(_shared);
-            _found = new Border
-            {
-                Child = new TextBlock
-                {
-                    Text = "HolyLogger uses the rotator program that already runs on this computer. This is the best way, "
-                         + "because two programs cannot share one rotator cable. You have nothing more to do.\n"
-                         + "To connect HolyLogger straight to the rotator, close that program and take off this tick.",
-                    TextWrapping = TextWrapping.Wrap,
-                    Foreground = Brushes.Black,
-                },
-                Background = new SolidColorBrush(Color.FromRgb(0xE6, 0xF0, 0xFB)),
-                BorderBrush = new SolidColorBrush(Color.FromRgb(0x7A, 0xA7, 0xD9)),
-                BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(6),
-                Padding = new Thickness(12, 8, 12, 8),
-                Margin = new Thickness(0, 0, 10, 8),
-                Visibility = Visibility.Collapsed,
-            };
-            _body.Children.Add(_found);
-            _body.Children.Add(_runningPanel);
 
             // ---- DOES IT WORK? (his request, 2026-12-23) ----
             // The button connects afresh and asks the rotator where it looks. Green: it answered. Red: it did
@@ -310,7 +316,6 @@ namespace HolyLogger.OptionsUserControls
             _model.Items.Clear();
             if (models == null)
             {
-                _model.IsEnabled = false;
                 _modelNote.Text = "The rotator list could not be read. Most likely some of HolyLogger's "
                                 + "files are missing - install HolyLogger again.";
             }
@@ -367,10 +372,32 @@ namespace HolyLogger.OptionsUserControls
             bool on = _useRotator.IsChecked == true;
             _body.IsEnabled = on;
             _body.Opacity = on ? 1.0 : 0.5;
-            // Only the boxes that count are shown.
             bool shared = _shared.IsChecked == true;
-            _ownPanel.Visibility = shared ? Visibility.Collapsed : Visibility.Visible;
+            ShowOwnRotator(shared);
             if (!shared) _runningPanel.Visibility = Visibility.Collapsed;   // else: ShowStatus
+        }
+
+        // The rotator, its port and its speed: always in sight, gray while the other program is in charge.
+        // The line above them says how many rotators there are, and how to get to them.
+        private void ShowOwnRotator(bool shared)
+        {
+            bool list = _models != null, chosen = _model.SelectedItem != null;
+            Gray(_modelRow, shared || !list);
+            Gray(_cableRow, shared || !chosen);
+            Gray(_networkRow, shared || !chosen);
+            _modelNote.Visibility = !list || (chosen && !shared) ? Visibility.Visible : Visibility.Collapsed;
+            _choose.Visibility = list ? Visibility.Visible : Visibility.Collapsed;
+            if (!list) return;
+            _choose.Text = shared
+                ? "HolyLogger can also control the rotator by itself, and knows " + _models.Count + " kinds of rotators. "
+                  + "To choose yours, close the other program and take off the tick above."
+                : "Choose your rotator. HolyLogger knows " + _models.Count + " kinds.";
+        }
+
+        private void Gray(FrameworkElement row, bool gray)
+        {
+            row.IsEnabled = !gray;
+            row.Opacity = gray && _body.IsEnabled ? 0.5 : 1.0;      // the whole page gray: once is enough
         }
 
         // ------------------------------------------------------------------ the rotator chosen
@@ -381,6 +408,7 @@ namespace HolyLogger.OptionsUserControls
             var m = _model.SelectedItem as RotatorModel;
             // A new rotator starts from Hamlib's own port and speed for it, not the last one's.
             ShowModelRows(m == null ? 0 : m.Number, null, 0, true);
+            ShowOwnRotator(_shared.IsChecked == true);
         }
 
         // Shows the COM port + speed row for a cable rotator, the address row for a network one.
@@ -391,7 +419,8 @@ namespace HolyLogger.OptionsUserControls
         // threw "a different thread owns it" (seen in the test harness, 2026-12-21).
         private void ShowModelRows(int model, string savedPort, int savedSpeed, bool saveAfter)
         {
-            _cableRow.Visibility = Visibility.Collapsed;
+            // No rotator chosen yet: port and speed are seen all the same, gray (ShowOwnRotator).
+            _cableRow.Visibility = model <= 0 ? Visibility.Visible : Visibility.Collapsed;
             _networkRow.Visibility = Visibility.Collapsed;
             if (model <= 0) { if (saveAfter) Save(); return; }
 
