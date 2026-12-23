@@ -4199,12 +4199,12 @@ namespace HolyLogger
                         };
                     }, Done())) }
                 },
-                // THE ANTENNA ROTATOR (2026-12-22). Settings only for now: the page itself says that turning is not
+                // THE ANTENNA ROTATOR (2026-12-22). No turning yet: the page itself says that turning is not
                 // ready, and so does the last part. When it is, change both.
                 new Step
                 {
                     Title = "Antenna Rotator",
-                    Subs = new[] { "I have a rotator", "Your rotator", "Hamlib already runs", "Turn by itself" },
+                    Subs = new[] { "I have a rotator", "Your rotator", "Turn by itself", "Test the connection" },
                     Text = "The motor that turns your antenna.\n\nNo rotator? Click the next step in the list.",
                     Buttons = new (string, Action)[] { ("Open Antenna Rotator Settings", () => _main.OpenOptionsTour(o => o.RotatorItem, o =>
                     {
@@ -4216,12 +4216,11 @@ namespace HolyLogger
                             new WizardSpotlight.Part("Choose your rotator from the list. HolyLogger then asks for its COM port and speed, or for "
                                 + "its network address.",
                                 r.WizOwn),
-                            new WizardSpotlight.Part("Does another program of yours already use Hamlib for the rotator? Choose this, and "
-                                + "HolyLogger uses the same one. If you are not sure, leave it.",
-                                r.WizRunning),
                             new WizardSpotlight.Part("Tick this if you want the antenna to turn by itself when you type a callsign.\n"
                                 + "Turning the antenna is not ready yet. Your settings are kept for it.",
                                 r.WizTurn),
+                            new WizardSpotlight.Part("Press this to see if HolyLogger talks to your rotator. Green: it works. Red: it tells you what to check.",
+                                r.WizTest),
                         };
                     }, Done())) }
                 },

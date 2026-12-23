@@ -39,6 +39,25 @@ namespace HolyLogger
 
         // One plain sentence for the Options page. Empty when no rotator is set up.
         public static string Status { get; private set; } = "";
+        // Not answering, as far as the last try knows. With an Azimuth: it works. Neither: still trying.
+        public static bool Failed { get; private set; }
+
+        // THE TEST BUTTON in Options (his request, 2026-12-23): the settings are taken as they are now, with
+        // no waiting, everything is connected afresh and the rotator is asked. The answer to test number n is
+        // in Status once TestsDone reaches n.
+        private static readonly AutoResetEvent Wake = new AutoResetEvent(false);
+        private static int _testsAsked;
+        private static volatile int _testsDone;
+        public static int TestsDone { get { return _testsDone; } }
+        public static int TestNow()
+        {
+            int n = Interlocked.Increment(ref _testsAsked);
+            Wake.Set();
+            return n;
+        }
+
+        // A failure whose words are for the operator.
+        private sealed class Trouble : IOException { public Trouble(string text) : base(text) { } }
 
         // Raised on the background thread, only when the direction shown would change.
         public static event Action Changed;
@@ -60,6 +79,35 @@ namespace HolyLogger
             _stop.Set();
             t.Join(1500);
             _thread = null;
+        }
+
+        // ANOTHER PROGRAM ALREADY RUNS HAMLIB FOR A ROTATOR ON THIS COMPUTER: a rotctld that is not ours,
+        // and somebody listening on Hamlib's usual port. One on another
+        // port is not found; its owner chose that port and can type it in Options.
+        public const int UsualPort = 4533;
+        private static volatile int _ourHamlib;
+
+        public static bool OtherHamlibRuns()
+        {
+            try
+            {
+                bool other = false;
+                foreach (var p in Process.GetProcessesByName("rotctld"))
+                    using (p) if (p.Id != _ourHamlib) other = true;
+                if (!other) return false;
+                foreach (var at in System.Net.NetworkInformation.IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpListeners())
+                    if (at.Port == UsualPort) return true;
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+            return false;
+        }
+
+        // ...and it really has a rotator: it gives a direction. Asked only; nothing is turned.
+        public static bool OtherHamlibAnswers()
+        {
+            if (!OtherHamlibRuns()) return false;
+            try { using (var link = Open("127.0.0.1", UsualPort, 2000)) { AskDirection(link); return true; } }
+            catch (Exception swallowed) { Log.Swallow(swallowed); return false; }
         }
 
         // ------------------------------------------------------------------ what is set up
@@ -98,11 +146,22 @@ namespace HolyLogger
             while (true)
             {
                 int wait = AskEveryMs;
+                int test = Volatile.Read(ref _testsAsked);
+                bool testing = test != _testsDone;
                 try
                 {
                     Setup want = ReadSetup();
                     string wantKey = want == null ? "" : want.Key, nowKey = now == null ? "" : now.Key;
-                    if (wantKey != nowKey)
+                    if (testing)
+                    {
+                        Drop(ref link, ref hamlib);
+                        misses = 0;
+                        waiting = null;
+                        now = want;
+                        if (now == null) Publish(null, "Choose your rotator and its port first.", true);
+                        else { link = Connect(now, ref hamlib); Publish(AskDirection(link), null); }
+                    }
+                    else if (wantKey != nowKey)
                     {
                         Drop(ref link, ref hamlib);
                         Publish(null, want == null ? "" : "Connecting to the rotator...");
@@ -130,18 +189,19 @@ namespace HolyLogger
                     if (++misses == 1) Log.Warn("ROTATOR: " + ex.Message);
                     Drop(ref link, ref hamlib);
                     // One lost answer is not a lost rotator: the line stays for a few tries.
-                    if (misses >= MissesAllowed || _azimuth == null)
-                        Publish(null, now != null && !now.Own
-                            ? "Hamlib does not answer. Most likely it is not running, or the computer or port here is wrong."
-                            : "The rotator does not answer. Most likely its control box is off, or the port or speed here is wrong.");
+                    if (testing || misses >= MissesAllowed || _azimuth == null)
+                        Publish(null, ex is Trouble ? ex.Message : now != null && !now.Own
+                            ? "The other program does not answer. Most likely it is not running, or the computer or port here is wrong."
+                            : "The rotator does not answer. Most likely its control box is off, or the rotator, port or speed chosen here is wrong.", true);
                     wait = RetryMs;
                 }
-                if (_stop.WaitOne(wait)) break;
+                if (testing) _testsDone = test;
+                if (WaitHandle.WaitAny(new WaitHandle[] { _stop, Wake }, wait) == 0) break;
             }
             Drop(ref link, ref hamlib);
         }
 
-        private static void Publish(double? azimuth, string status)
+        private static void Publish(double? azimuth, string status, bool failed = false)
         {
             bool changed;
             lock (Gate)
@@ -150,7 +210,8 @@ namespace HolyLogger
                     || (azimuth.HasValue && Math.Abs(azimuth.Value - _azimuth.Value) >= 0.5);
                 if (changed) _azimuth = azimuth;
             }
-            Status = status ?? "Your antenna looks to " + Math.Round(azimuth ?? 0) % 360 + "\u00B0 now.";
+            Failed = failed;
+            Status = status ?? "It works. Your antenna looks to " + Math.Round(azimuth ?? 0) % 360 + "\u00B0 now.";
             if (!changed) return;
             try { Changed?.Invoke(); } catch (Exception swallowed) { Log.Swallow(swallowed); }
         }
@@ -161,6 +222,7 @@ namespace HolyLogger
             if (hamlib != null)
             {
                 try { if (!hamlib.HasExited) { hamlib.Kill(); hamlib.WaitForExit(1000); } } catch (Exception swallowed) { Log.Swallow(swallowed); }
+                _ourHamlib = 0;
                 hamlib.Dispose();
                 hamlib = null;
             }
@@ -187,16 +249,31 @@ namespace HolyLogger
                 CreateNoWindow = true,
                 WorkingDirectory = folder,
             });
+            _ourHamlib = hamlib.Id;
             KeepWithUs(hamlib);
 
             // It listens a moment after it starts, or ends at once when the rotator's port cannot be opened.
             for (int i = 0; ; i++)
             {
                 if (_stop.WaitOne(250)) throw new OperationCanceledException("closing");
-                if (hamlib.HasExited) throw new IOException("Hamlib could not open the rotator on " + s.Device + ".");
+                if (hamlib.HasExited) throw WhyNotOpen(s.Device);
                 try { return Open("127.0.0.1", port, 1000); }
                 catch (Exception) when (i < 20) { }
             }
+        }
+
+        // WHY THE ROTATOR'S PORT DID NOT OPEN. Hamlib only ends; Windows is asked for the reason: no such
+        // port, or taken by another program. A free port means it was the rotator that kept silent.
+        private static Exception WhyNotOpen(string device)
+        {
+            if (!device.StartsWith("COM", StringComparison.OrdinalIgnoreCase))
+                return new Trouble(device + " could not be reached. Most likely the address is wrong, or nothing runs there.");
+            if (Array.FindIndex(System.IO.Ports.SerialPort.GetPortNames(), p => string.Equals(p, device, StringComparison.OrdinalIgnoreCase)) < 0)
+                return new Trouble("There is no " + device + " on this computer now. Most likely the cable is not connected, or it is another port.");
+            try { using (var port = new System.IO.Ports.SerialPort(device)) port.Open(); }
+            catch (UnauthorizedAccessException) { return new Trouble(device + " is used by another program. Most likely it is not the rotator's port, or the other program must be closed."); }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+            return new IOException("Hamlib could not open the rotator on " + device + ".");
         }
 
         private static TcpClient Open(string address, int port, int ms)
