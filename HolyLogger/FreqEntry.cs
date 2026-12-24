@@ -85,6 +85,17 @@ namespace HolyLogger
               + long.Parse(Hz, CultureInfo.InvariantCulture)
             : 0;
 
+        /// <summary>What the box reads as it stands, in Hz: no guessing, and the empty places count as 0.</summary>
+        public long ShownHz
+        {
+            get
+            {
+                if (IsEmpty) return 0;
+                string digits = NoDot ? Mhz : Mhz + Khz.PadRight(3, '0') + Hz.PadRight(3, '0');
+                return long.TryParse(digits, NumberStyles.None, CultureInfo.InvariantCulture, out long hz) ? hz : 0;
+            }
+        }
+
         /// <summary>True when no dot was typed: the number is still one plain run of digits.</summary>
         public bool NoDot => Group == 0;
 
@@ -259,7 +270,10 @@ namespace HolyLogger
         }
 
         /// <summary>What has been typed: no frequency, a frequency, or a mistake to explain.</summary>
-        public FreqCheck Check()
+        /// <param name="plainIsHz">Satellite mode: a run of digits with no dot is the Hz it reads as on
+        /// the screen, never kHz or MHz (his rule, 2026-12-24): the other frequency stands beside it, and
+        /// the two must agree digit for digit.</param>
+        public FreqCheck Check(bool plainIsHz = false)
         {
             if (IsEmpty) return FreqCheck.Empty();
 
@@ -292,7 +306,8 @@ namespace HolyLogger
                 return FreqCheck.Error("0 is not a frequency." + Environment.NewLine + Environment.NewLine
                                        + "Example: " + Example);
 
-            if (NoDot)
+            if (NoDot && plainIsHz) value = mhzPart;
+            else if (NoDot)
             {
                 // One run of digits: Hz, kHz or MHz, whichever lands in a band.
                 var readings = new[] { mhzPart, mhzPart * 1000, mhzPart * 1000000 }

@@ -160,7 +160,8 @@ namespace HolyLogger
         // only reaches it if the window-wide Esc stands aside.
         private bool IsEditingFrequency()
         {
-            return TB_FreqNoCat != null && TB_FreqNoCat.IsKeyboardFocused;
+            return (TB_FreqNoCat != null && TB_FreqNoCat.IsKeyboardFocused)
+                   || (SatRxTyping && TB_SatRx.IsKeyboardFocused);   // satellite mode's receive frequency
         }
 
         // Central handler for the application-wide function keys. Returns true if the key was handled.

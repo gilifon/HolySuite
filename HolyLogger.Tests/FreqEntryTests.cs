@@ -243,21 +243,36 @@ namespace HolyLogger.Tests
             Check.False(FreqEntry.TryParsePasted("", out hz), "nothing");
         }
 
-        [Test] public static void Satellite_receive_is_counted_from_the_final_transmit_frequency()
+        [Test] public static void Satellite_frequencies_always_differ_by_the_shift()
         {
-            Check.Near(10489.7, MainWindow.SatelliteReceiveMhz(2400.2, 1968, 8089.5), 0.0000001, "QO-100");
-            Check.Near(435.0, MainWindow.SatelliteReceiveMhz(145.9, 0, 289.1), 0.0000001, "no transverter");
-            Check.Near(145.9, MainWindow.SatelliteReceiveMhz(435.0, 0, -289.1), 0.0000001, "down below up");
-            Check.Near(0, MainWindow.SatelliteReceiveMhz(432.2, 1968, 8089.5), 0, "the radio's own dial");
-            Check.Near(0, MainWindow.SatelliteReceiveMhz(0, 1968, 8089.5), 0, "no frequency");
+            Check.Equal(10489700000L, MainWindow.SatelliteReceiveHz(2400200000L, 8089.5), "QO-100");
+            Check.Equal(8089502400L, MainWindow.SatelliteReceiveHz(2400L, 8089.5), "2400 is 2400 Hz");
+            Check.Equal(145900000L, MainWindow.SatelliteReceiveHz(435000000L, -289.1), "down below up");
+            Check.Equal(0L, MainWindow.SatelliteReceiveHz(0, 8089.5), "no frequency");
+            Check.Equal(2400200000L, MainWindow.SatelliteTransmitHz(10489700000L, 8089.5), "back up");
+            Check.Equal(0L, MainWindow.SatelliteTransmitHz(8089500000L, 8089.5), "nothing left");
+            Check.Equal(435000000L, MainWindow.SatelliteTransmitHz(145900000L, -289.1), "back up, down below up");
         }
 
-        [Test] public static void Satellite_receive_follows_the_typing_before_Enter()
+        [Test] public static void In_satellite_mode_a_number_is_the_Hz_it_reads_as()
         {
-            Check.Equal(2400200000L, MainWindow.SettledHz(Typed("2400200000").Check()), "no dot");
-            Check.Equal(2400200000L, MainWindow.SettledHz(Typed("2400.200").Check()), "with a dot");
-            Check.Equal(0L, MainWindow.SettledHz(Typed("2400.2").Check()), "part typed");
-            Check.Equal(0L, MainWindow.SettledHz(Typed("").Check()), "empty");
+            Check.Equal(2400L, Typed("2400").ShownHz, "no dot");
+            Check.Equal(2400000000L, Typed("2400.").ShownHz, "a dot: MHz");
+            Check.Equal(2400200000L, Typed("2400.2").ShownHz, "empty places are 0");
+            Check.Equal(0L, Typed("").ShownHz, "empty");
+            Check.Equal(2400L, Typed("2400").Check(plainIsHz: true).Hz, "Enter does not make it MHz");
+            Check.Equal(FreqCheckKind.OutOfBand, Typed("2400").Check(plainIsHz: true).Kind, "but asks");
+            Check.Equal(FreqCheckKind.Ok, Typed("2400200000").Check(plainIsHz: true).Kind, "in full");
+            Check.Equal(2400000000L, OkHz("2400"), "outside satellite mode: MHz, as before");
+        }
+
+        [Test] public static void Satellite_receive_frequency_typed()
+        {
+            Check.Equal(FreqCheckKind.Ok, MainWindow.CheckSatelliteRx(Typed("10489700000"), 8089.5).Kind, "in full");
+            Check.Equal(FreqCheckKind.Ok, MainWindow.CheckSatelliteRx(Typed("10.489.700.000"), 8089.5).Kind, "all points");
+            Check.Equal(FreqCheckKind.Error, MainWindow.CheckSatelliteRx(Typed("10489"), 8089.5).Kind, "10489 Hz is below the shift");
+            Check.Equal(FreqCheckKind.OutOfBand, MainWindow.CheckSatelliteRx(Typed("12000000000"), 8089.5).Kind, "transmit in no band");
+            Check.Equal(FreqCheckKind.Empty, MainWindow.CheckSatelliteRx(Typed(""), 8089.5).Kind, "empty");
         }
 
         [Test] public static void Band_table_gives_the_same_bands_as_before()

@@ -43,6 +43,14 @@ namespace HolyLogger
     {
         private void FreqLed_PreviewMouseWheel(object sender, System.Windows.Input.MouseWheelEventArgs e)
         {
+            _ledZoneX = e.GetPosition(FreqLedLive).X;
+            TuneRigByWheel(e, _ledWheel, LedStepUnderPointer(_ledZoneX.Value));
+        }
+
+        // offsetKhz: how far the display under the pointer stands above the radio's dial. 0 but for the
+        // satellite receive frequency (SatRx_PreviewMouseWheel): the steps are counted on what is shown.
+        private void TuneRigByWheel(System.Windows.Input.MouseWheelEventArgs e, FrequencyWheel wheel, double step, double offsetKhz = 0)
+        {
             // NOT HANDLED UNTIL THERE IS SOMETHING TO DO. Marking the event handled first meant that in
             // Manual mode, or with CAT off, the wheel was swallowed here and never reached whatever it
             // would otherwise have scrolled - the wheel simply stopped working on the window.
@@ -66,14 +74,19 @@ namespace HolyLogger
             double lowKhz = band != null ? band.LowKhz : 0;
             double highKhz = band != null ? band.HighKhz : 0;
 
-            _ledZoneX = e.GetPosition(FreqLedLive).X;
-
-            double? target = _ledWheel.Next(khz, e.Delta,
-                                            LedStepUnderPointer(_ledZoneX.Value), lowKhz, highKhz);
+            double? target = NextWithOffset(wheel, khz, e.Delta, step, lowKhz, highKhz, offsetKhz);
             if (target == null) return;
 
             e.Handled = true;   // the radio is being tuned: the wheel belongs to us for this notch
             QueueWheelTune(LimitWheelForIAmDx(target.Value));
+        }
+
+        private static double? NextWithOffset(FrequencyWheel wheel, double khz, int delta, double step,
+                                              double lowKhz, double highKhz, double offsetKhz)
+        {
+            double? target = wheel.Next(khz + offsetKhz, delta, step, lowKhz > 0 ? lowKhz + offsetKhz : 0,
+                                        highKhz > 0 ? highKhz + offsetKhz : 0);
+            return target == null ? (double?)null : Math.Round(target.Value - offsetKhz, 3);
         }
 
         // In manual mode (and whenever CAT is off) the LED is hidden and this white box stands in its
@@ -87,13 +100,8 @@ namespace HolyLogger
             if (TB_FreqNoCat == null) return;
 
             // An empty or half-typed box has no frequency to step from: only a settled one (no '_').
+            if (!NoCatWheelReady()) return;
             string shown = TB_FreqNoCat.Text ?? string.Empty;
-            if (!_noCatEntry.IsComplete || shown.IndexOf('_') >= 0) return;
-            double khz = _noCatEntry.Value / 1000.0;
-
-            var band = RadioPanelPresets.BandFor(khz);
-            double lowKhz = band != null ? band.LowKhz : 0;
-            double highKhz = band != null ? band.HighKhz : 0;
 
             // MHz.kHz.Hz: the LAST dot divides kHz from Hz, as on the LED - 1 kHz to its left, 0.1 kHz
             // to its right.
@@ -109,8 +117,31 @@ namespace HolyLogger
                 catch (Exception swallowed) { Log.Swallow(swallowed); }
             }
 
-            double? target = _noCatWheel.Next(khz, e.Delta, step, lowKhz, highKhz);
-            if (target == null) return;
+            if (!MoveNoCatByWheel(e, _noCatWheel, step)) return;
+
+            // The digits just moved under the pointer; the band moves with them.
+            _noCatZoneX = e.GetPosition(TB_FreqNoCat).X;
+            ShowNoCatWheelZone();
+        }
+
+        // A settled frequency - or, in satellite mode, one typed in full: there the digits are what they
+        // read as before Enter too.
+        private bool NoCatWheelReady()
+        {
+            return (_noCatEntry.IsComplete || (SatelliteRxShowing && _noCatEntry.ShownHz > 0))
+                   && (TB_FreqNoCat.Text ?? string.Empty).IndexOf('_') < 0;
+        }
+
+        // offsetKhz as in TuneRigByWheel. False when there was nothing to move.
+        private bool MoveNoCatByWheel(System.Windows.Input.MouseWheelEventArgs e, FrequencyWheel wheel, double step, double offsetKhz = 0)
+        {
+            double khz = _noCatEntry.ShownHz / 1000.0;
+            var band = RadioPanelPresets.BandFor(khz);
+            double lowKhz = band != null ? band.LowKhz : 0;
+            double highKhz = band != null ? band.HighKhz : 0;
+
+            double? target = NextWithOffset(wheel, khz, e.Delta, step, lowKhz, highKhz, offsetKhz);
+            if (target == null) return false;
 
             e.Handled = true;
 
@@ -119,14 +150,11 @@ namespace HolyLogger
             // stays inside the band it started in.
             CommitFreqNoCat(askAboutBand: false);
 
-            // The digits just moved under the pointer; the band moves with them.
-            _noCatZoneX = e.GetPosition(TB_FreqNoCat).X;
-            ShowNoCatWheelZone();
-
             // NEVER THE RADIO. This box is on screen in Manual mode or with CAT off, and Manual means
             // the operator's number and the radio go their own ways: the radio's knob does not move
             // this box, so this box does not move the radio either. It used to tune the radio as well
             // when one was connected; he ruled that out (2026-11-26).
+            return true;
         }
 
         /// <summary>
@@ -140,29 +168,34 @@ namespace HolyLogger
         /// </summary>
         private bool LedTextBounds(out double start, out double split, out double end)
         {
+            return LedTextBounds(FreqLedLive, out start, out split, out end);
+        }
+
+        private bool LedTextBounds(TextBlock led, out double start, out double split, out double end)
+        {
             start = split = end = 0;
 
-            if (FreqLedLive == null) return false;
+            if (led == null) return false;
 
             // Read from the runs themselves: the display is built of Inlines, and TextBlock.Text does
             // not reliably give their text back (measured empty in a test window, 2026-10-01).
-            string text = string.Concat(LedRuns(FreqLedLive.Inlines).Select(r => r.Text));
+            string text = string.Concat(LedRuns(led.Inlines).Select(r => r.Text));
             // The LAST point: the display reads MHz.kHz.Hz, and the wheel divides at kHz/Hz.
             int dot = text.LastIndexOf('.');
             if (dot < 0) return false;
 
-            double dpi = VisualTreeHelper.GetDpi(FreqLedLive).PixelsPerDip;
-            var typeface = new Typeface(FreqLedLive.FontFamily, FreqLedLive.FontStyle,
-                                        FreqLedLive.FontWeight, FreqLedLive.FontStretch);
+            double dpi = VisualTreeHelper.GetDpi(led).PixelsPerDip;
+            var typeface = new Typeface(led.FontFamily, led.FontStyle,
+                                        led.FontWeight, led.FontStretch);
 
-            double whole = Measure(text, typeface, dpi);
+            double whole = Measure(text, typeface, led.FontSize, dpi);
             // The space after the point goes with it, as it does in the kHz run PaintLedDigits colours.
             int cut = dot + 1;
             while (cut < text.Length && text[cut] == ' ') cut++;
-            double uptoDot = Measure(text.Substring(0, cut), typeface, dpi);
+            double uptoDot = Measure(text.Substring(0, cut), typeface, led.FontSize, dpi);
 
             // Right-aligned: the text ends at the right edge, so it begins that far back from it.
-            start = FreqLedLive.ActualWidth - whole;
+            start = led.ActualWidth - whole;
             split = start + uptoDot;
             end = start + whole;
             return true;
@@ -198,10 +231,10 @@ namespace HolyLogger
             }
         }
 
-        private double Measure(string text, Typeface typeface, double pixelsPerDip)
+        private double Measure(string text, Typeface typeface, double fontSize, double pixelsPerDip)
         {
             var ft = new FormattedText(text, CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
-                                       typeface, FreqLedLive.FontSize, System.Windows.Media.Brushes.Black,
+                                       typeface, fontSize, System.Windows.Media.Brushes.Black,
                                        pixelsPerDip);
             // Spaces are drawn at half size on the LED (MainWindow.LedSpan), so measured that way too.
             for (int i = 0; i < text.Length; i++)
@@ -253,6 +286,7 @@ namespace HolyLogger
         {
             ShowLedWheelZone();
             ShowNoCatWheelZone();
+            ShowSatRxWheelZone();
         }
 
         /// <summary>
@@ -367,7 +401,7 @@ namespace HolyLogger
 
                 // Only a settled frequency has digits to step: not the empty places, not one being typed.
                 string text = TB_FreqNoCat.Text ?? string.Empty;
-                if (!_noCatEntry.IsComplete || text.IndexOf('_') >= 0)
+                if (!NoCatWheelReady())
                 {
                     FreqNoCatZoneMark.Visibility = Visibility.Collapsed;
                     return;
@@ -506,7 +540,11 @@ namespace HolyLogger
             // as soon as it arrives, so nothing here can survive being wrong.
             try
             {
-                TB_Frequency.Text = (frequencyHz / 1000000.0).ToString("###0.000000", CultureInfo.InvariantCulture);
+                // With the satellite shift, as ShowRigParams writes it: without it both displays jumped to
+                // the radio's own dial for a moment at every notch.
+                double shownMhz = frequencyHz / 1000000.0
+                                  + (Properties.Settings.Default.IsSatelliteMode ? Properties.Settings.Default.SatelliteShift : 0);
+                TB_Frequency.Text = shownMhz.ToString("###0.000000", CultureInfo.InvariantCulture);
                 UpdateFreqLed();
             }
             catch (Exception swallowed) { Log.Swallow(swallowed); }

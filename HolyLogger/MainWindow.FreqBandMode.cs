@@ -404,18 +404,13 @@ namespace HolyLogger
         private bool SatelliteRxShowing => Properties.Settings.Default.IsSatelliteMode && state != State.Edit;
 
         /// <summary>
-        /// The receive frequency in MHz, or 0 when there is none to show. A final transmit frequency is
-        /// always above the Tx shift; one that is not (432.200 typed in Manual mode) is the radio's own
-        /// dial, and adding the Rx shift to it would show a frequency that is simply wrong.
+        /// The receive frequency in Hz: the transmit frequency on the screen plus the shift, always, so
+        /// the two numbers agree whatever is typed (his rule, 2026-12-24). 0 = none: nothing to add to.
         /// </summary>
-        internal static double SatelliteReceiveMhz(double txMhz, double txShift, double rxShift)
+        internal static long SatelliteReceiveHz(long txHz, double rxShift)
         {
-            if (txMhz <= 0 || txMhz <= txShift) return 0;
-            return Math.Max(0, txMhz + rxShift);
+            return txHz <= 0 ? 0 : Math.Max(0, txHz + (long)Math.Round(rxShift * 1000000.0));
         }
-
-        /// <summary>The frequency typed so far, or 0 while it is not yet one inside a ham band.</summary>
-        internal static long SettledHz(FreqCheck check) => check.Kind == FreqCheckKind.Ok ? check.Hz : 0;
 
         private bool _satRxWasShowing;
 
@@ -444,38 +439,31 @@ namespace HolyLogger
             }
             if (!show) return;
 
-            // While he types, the number in the box counts already, before Enter (his call, 2026-12-24).
-            // A part-typed one gives dashes - not the receive frequency of the number before it, and no
-            // warning sign: he has not finished.
+            // While he types, the number in the box counts already, before Enter, exactly as it reads
+            // (his call, 2026-12-24). No warning sign yet: he has not finished.
             // IsFocused, not the keyboard focus: that one goes when he clicks another window, with the
             // number still standing in the box and not taken. The next report from OmniRig then cleared
             // the receive frequency under it (his picture, 2026-12-24).
             bool typing = FreqNoCatShowing && !_noCatFresh
                           && (TB_FreqNoCat.IsFocused || _noCatHasProblem);
-            double tx = (typing ? SettledHz(_noCatEntry.Check()) : StoredFrequencyHz) / 1000000.0;
-            double rx = SatelliteReceiveMhz(tx, Properties.Settings.Default.SatelliteShift, Properties.Settings.Default.SatelliteRxShift);
+            long tx = typing ? _noCatEntry.ShownHz : StoredFrequencyHz;
+            long rx = SatelliteReceiveHz(tx, Properties.Settings.Default.SatelliteRxShift);
             bool wrongBand = !typing && tx > 0 && string.IsNullOrWhiteSpace(HolyLogParser.convertMhzToBand(TB_Frequency.Text));
-            if (wrongBand) rx = 0;
 
             // To the Hz, like the transmit display beside it (his call, 2026-12-24).
-            // The warning sign is wider than the arrow: two dashes fewer beside it.
-            string text = (wrongBand ? "" : "--" + LedPoint) + "---" + LedPoint + "---" + LedPoint + "---";
-            if (rx > 0)
-            {
-                text = FreqEntry.Format((long)Math.Round(rx * 1000000.0)).Replace(".", LedPoint);
-            }
-            SatRxLive.Inlines.Clear();
-            SatRxLive.Inlines.Add(LedSpan(text, null));
+            ShowSatRx(rx, "--" + LedPoint + "---" + LedPoint + "---" + LedPoint + "---");
 
             SatRxArrow.Visibility = wrongBand ? Visibility.Collapsed : Visibility.Visible;
             SatRxWarning.Visibility = wrongBand ? Visibility.Visible : Visibility.Collapsed;
-            SatRxBezel.ToolTip = rx > 0
-                ? "The frequency you receive from the satellite"
+            SatRxBezel.ToolTip = rx > 0 && !wrongBand
+                ? "The frequency you receive from the satellite" + Environment.NewLine
+                  + (FreqNoCatShowing ? "Type it or roll the mouse wheel" : "Roll the mouse wheel to move the radio") + Environment.NewLine
+                  + "The transmit frequency moves with it"
                 : wrongBand
                     ? "Satellite mode is on." + Environment.NewLine
                       + "The transmit frequency is not in any ham band." + Environment.NewLine
                       + "Switch satellite mode off if you are not on the satellite."
-                    : "No receive frequency: the transmit frequency must be the final one, like 2.400.200.000";
+                    : "No frequency yet";
         }
 
         // "No live frequency" state — dashes on the LED, with the dim all-segments ghost behind.
@@ -516,6 +504,7 @@ namespace HolyLogger
             FreqLedBezel.Visibility = Visibility.Hidden;
             FreqNoCatBezel.Visibility = Visibility.Visible;
             FillFreqNoCatFromFrequency();   // pre-fill with any stored frequency
+            UpdateSatelliteRx();            // the receive frequency can be typed now
         }
 
         // Shows TB_Frequency (MHz) in the no-CAT box the way the LED reads it - 21.278.520 - or the
@@ -524,7 +513,8 @@ namespace HolyLogger
         private void FillFreqNoCatFromFrequency()
         {
             if (TB_FreqNoCat == null) return;
-            long hz = StoredFrequencyHz;
+            // While the satellite receive frequency is being typed: the transmit frequency that goes with it.
+            long hz = SatRxTyping ? SatRxTypedTxHz() : StoredFrequencyHz;
             if (hz > 0) _noCatEntry.Load(hz);
             else _noCatEntry.Clear();
             _noCatHasProblem = false;   // a new frequency from outside replaces whatever was wrong
@@ -538,8 +528,11 @@ namespace HolyLogger
             // Do NOT CommitFreqNoCat here: the rig's live frequency takes priority over whatever
             // the operator may have typed while offline. The rig will report its frequency via
             // ShowRigParams, which sets TB_Frequency directly.
+            if (FreqNoCatBezel.Visibility != Visibility.Visible) return;
             FreqNoCatBezel.Visibility = Visibility.Hidden;
             FreqLedBezel.Visibility = Visibility.Visible;
+            StopSatRxTyping();
+            UpdateSatelliteRx();   // and no typing in the receive frequency
         }
 
         // ---- THE NO-CAT BOX: NINE FIELDS --------------------------------------------------------
@@ -588,7 +581,9 @@ namespace HolyLogger
             if (TB_FreqNoCat == null) return;
 
             string text = !editing && _noCatEntry.IsComplete
-                ? FreqEntry.Format(_noCatEntry.Value)
+                ? (SatelliteRxShowing && _noCatEntry.Value < 1000000
+                    ? _noCatEntry.Value.ToString("#,0", CultureInfo.InvariantCulture).Replace(',', '.')   // 2.400, as typed
+                    : FreqEntry.Format(_noCatEntry.Value))
                 : _noCatEntry.EditingText();
 
             TB_FreqNoCat.FontSize = text.Length > 13 ? 20 : text.Length > 11 ? 22 : 26;
@@ -728,7 +723,7 @@ namespace HolyLogger
         {
             if (TB_FreqNoCat == null) return true;
 
-            FreqCheck check = _noCatEntry.Check();
+            FreqCheck check = _noCatEntry.Check(plainIsHz: SatelliteRxShowing);
             switch (check.Kind)
             {
                 case FreqCheckKind.Empty:
@@ -809,6 +804,7 @@ namespace HolyLogger
 
         private void AcceptFreqNoCat(long hz)
         {
+            StopSatRxTyping();   // the receive frequency comes from this one now
             _noCatEntry.Load(hz);
             SetWorkingFrequency((hz / 1000000.0).ToString("0.0#####", CultureInfo.InvariantCulture));
             _noCatHasProblem = false;
@@ -854,6 +850,7 @@ namespace HolyLogger
         private bool FreqNoCatReadyForAdd()
         {
             if (!FreqNoCatShowing) return true;
+            if (SatRxTyping) return CommitSatRx();
             if (!TB_FreqNoCat.IsKeyboardFocusWithin && !_noCatHasProblem) return true;
             return CommitFreqNoCat();
         }
@@ -888,6 +885,9 @@ namespace HolyLogger
 
         private void TB_FreqNoCat_LostFocus(object sender, RoutedEventArgs e)
         {
+            // The focus is going back to a receive frequency with a mistake in it, and this box is empty
+            // only because of that: nothing here to take.
+            if (_satRxHasProblem) return;
             CommitFreqNoCat(deferMessage: true);
         }
 
