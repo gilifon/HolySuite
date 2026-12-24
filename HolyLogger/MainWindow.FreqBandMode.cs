@@ -445,8 +445,11 @@ namespace HolyLogger
             // While he types, the number in the box counts already, before Enter (his call, 2026-12-24).
             // A part-typed one gives dashes - not the receive frequency of the number before it, and no
             // warning sign: he has not finished.
+            // IsFocused, not the keyboard focus: that one goes when he clicks another window, with the
+            // number still standing in the box and not taken. The next report from OmniRig then cleared
+            // the receive frequency under it (his picture, 2026-12-24).
             bool typing = FreqNoCatShowing && !_noCatFresh
-                          && (TB_FreqNoCat.IsKeyboardFocusWithin || _noCatHasProblem);
+                          && (TB_FreqNoCat.IsFocused || _noCatHasProblem);
             double tx = (typing ? SettledHz(_noCatEntry.Check()) : StoredFrequencyHz) / 1000000.0;
             double rx = SatelliteReceiveMhz(tx, Properties.Settings.Default.SatelliteShift, Properties.Settings.Default.SatelliteRxShift);
             bool wrongBand = !typing && tx > 0 && string.IsNullOrWhiteSpace(HolyLogParser.convertMhzToBand(TB_Frequency.Text));
