@@ -77,7 +77,9 @@ namespace HolyLogger.OptionsUserControls
         internal FrameworkElement[] WizUse => new FrameworkElement[] { _useRotator };
         internal FrameworkElement[] WizShared => new FrameworkElement[] { _shared, _found, _runningPanel };
         internal FrameworkElement[] WizOwn => new FrameworkElement[] { _ownPanel };
-        internal FrameworkElement[] WizTurn => new FrameworkElement[] { _turnOnCall, _gapPanel, _howTo };
+        internal FrameworkElement[] WizTurn => new FrameworkElement[] { _turnOnCall, _gapPanel };
+        internal FrameworkElement[] WizHowTo => new FrameworkElement[] { _howTo };
+        internal FrameworkElement[] WizAsk => new FrameworkElement[] { (FrameworkElement)_ask.Parent };
         private readonly TextBox _ask;
         private readonly TextBox _gap;
         private readonly StackPanel _gapPanel;

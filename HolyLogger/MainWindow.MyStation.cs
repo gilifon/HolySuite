@@ -1583,10 +1583,12 @@ namespace HolyLogger
                           + "Light red means you type it yourself.\n"
                           + "Right-click it to put the frequency on the Try Again list.",
                         FreqLedBezel, FreqNoCatBezel),
-                    new WizardSpotlight.Part("These are the band and the mode. The band follows the frequency.\n"
+                    new WizardSpotlight.Part(() => (SatRxBezel.IsVisible
+                            ? "Satellite mode is on, so the green number is the frequency you receive. The box beside it is the mode.\n"
+                            : "These are the band and the mode. The band follows the frequency.\n")
                         + "When Mode is light blue, the radio sets it.\n"
                         + "When Mode is light red, you choose it yourself.",
-                        TB_Band, CB_Band, CB_Mode),
+                        TB_Band, CB_Band, SatRxBezel, CB_Mode),
                     new WizardSpotlight.Part("Freq & Mode sets where the frequency and the mode come from.\n"
                         + "With CAT, they are read from the radio.\n"
                         + "With Manual, you type the frequency and choose the mode yourself. Manual turns light red, like "
@@ -1938,6 +1940,10 @@ namespace HolyLogger
                     new WizardSpotlight.Part(say("At the top right, the map button goes round Flat, Polar and 4X (the map of Israel).\n"
                         + "The pin beside it keeps the map here on the main window. Click it to let the map float.\n"
                         + "View > Map shows or hides the map."), MapPinArea) { Above = floating, Enter = () => mark("proj-btn,hl-pin-btn") },
+                    new WizardSpotlight.Part(say("If you have an antenna rotator, the Polar map shows where your antenna looks, with a yellow line and a "
+                        + "number.\n"
+                        + "Drag the yellow circle to turn the antenna. Or type a callsign and click its short path or its long path at the top left."),
+                        MapPinArea) { Above = floating, Enter = () => mark("hl-rotor-az,az-only") },
                 }, () => { close(); done?.Invoke(); }, () => { close(); lost?.Invoke(); });
                 if (opened) Dispatcher.BeginInvoke(go, System.Windows.Threading.DispatcherPriority.ContextIdle);
                 else go();
@@ -4004,7 +4010,7 @@ namespace HolyLogger
                 new Step
                 {
                     Title = "Map",
-                    Subs = new[] { "Path and spots", "Home and zoom", "Map kind and pin" },
+                    Subs = new[] { "Path and spots", "Home and zoom", "Map kind and pin", "Your antenna" },
                     Text = "The map on the main window: the path to the DX station and the cluster spots.",
                     Buttons = new (string, Action)[] { ("Show the Map", () =>
                     {
@@ -4154,6 +4160,7 @@ namespace HolyLogger
                 new Step
                 {
                     Title = "Satellite Mode",
+                    Subs = new[] { "Name and Tx shift", "Rx shift" },
                     Text = "For QSOs through a satellite.\n\nNo satellites? Click the next step in the list.",
                     Buttons = new (string, Action)[] { ("Open Satellite Settings", () => _main.OpenOptionsTour(o => o.SatelliteItem, o =>
                     {
@@ -4163,6 +4170,11 @@ namespace HolyLogger
                             new WizardSpotlight.Part("Tick Satellite Mode while you work through a satellite.\n"
                                 + "Then type the satellite's name and its Tx shift in MHz.",
                                 s.CBX_IsSatelliteMode, s.SatName_lbl, s.TB_SatelliteName, s.Shift_lbl, s.TB_SatelliteShift),
+                            new WizardSpotlight.Part("The Rx shift is how far the frequency you receive is above the final frequency you send. "
+                                + "For the QO-100 satellite, it is 8089.5.\n"
+                                + "While Satellite Mode is ticked, the main window shows both frequencies. The arrow up is what you send, and the green arrow down is what "
+                                + "you receive.",
+                                s.RxShift_lbl, s.TB_SatelliteRxShift),
                         };
                     }, Done())) }
                 },
@@ -4203,7 +4215,7 @@ namespace HolyLogger
                 new Step
                 {
                     Title = "Antenna Rotator",
-                    Subs = new[] { "I have a rotator", "Another program", "Your rotator", "Test the connection", "Limited azimuth", "Auto turn" },
+                    Subs = new[] { "I have a rotator", "Another program", "Your rotator", "How often to read", "Test the connection", "Limited azimuth", "Auto turn", "Turn it on the map" },
                     Text = "The motor that turns your antenna.\n\nNo rotator? Click the next step in the list.",
                     Buttons = new (string, Action)[] { ("Open Antenna Rotator Settings", () => _main.OpenOptionsTour(o => o.RotatorItem, o =>
                     {
@@ -4216,17 +4228,24 @@ namespace HolyLogger
                                 + "because you do not need them.",
                                 r.WizShared),
                             new WizardSpotlight.Part("Choose your rotator from the list. HolyLogger then asks for its COM port and speed, or for "
-                                + "its network address.",
+                                + "its network address.\n"
+                                + "To try it without an antenna, choose Virtual rotator.",
                                 r.WizOwn),
-                            new WizardSpotlight.Part("Press this to see if HolyLogger talks to your rotator. Green: it works. Red: it tells you what to check.",
+                            new WizardSpotlight.Part("This is how often HolyLogger asks the rotator where the antenna looks. 1 second is good for most "
+                                + "rotators. Write a bigger number only if yours does not answer well.",
+                                r.WizAsk),
+                            new WizardSpotlight.Part("Press this to see if HolyLogger talks to your rotator. Green means it works. Red means it does not, and the text tells you what to check.",
                                 r.WizTest),
                             new WizardSpotlight.Part("Write the direction your antenna must never pass, so the cables are safe. "
                                 + "If north is the middle of your rotator's turn, it is 180.",
                                 r.WizLimit),
                             new WizardSpotlight.Part("Tick this if you want the antenna to turn by itself when you type a callsign. "
-                                + "Below it, write how big the difference must be before it turns.\n"
-                                + "You can always turn it by hand: drag the yellow circle on the Polar map.",
+                                + "Below it, write how big the difference must be before it turns.",
                                 r.WizTurn),
+                            new WizardSpotlight.Part("You turn the antenna on the Polar map. The yellow line shows where it looks now.\n"
+                                + "Drag the yellow circle, and the antenna turns there. Or type a callsign and click its short path or its long path.\n"
+                                + "A red STOP button is on the map while the antenna turns.",
+                                r.WizHowTo),
                         };
                     }, Done())) }
                 },

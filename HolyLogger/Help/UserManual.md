@@ -407,6 +407,59 @@ The sounds play only while the Cluster window is open. The Alerts list rings for
 
 If several alerts come together, you hear one sound. The Alerts list comes first.
 
+# Antenna Rotator
+
+HolyLogger can show where your antenna looks, and turn it to the station you work. You set it up once in **Tools > Options > Antenna Rotator**, and use it on the Polar map.
+
+## Setting it up
+
+1. Turn on the control box of your rotator, and connect it to the computer.
+2. Open **Tools > Options > Antenna Rotator** and tick **I have an antenna rotator**.
+3. Choose your rotator from the list.
+4. If it is connected by a cable, choose its **Port** and its **Speed**. If it is reached over the network, type its address.
+5. Click **Test the connection**. The test can take up to 25 seconds.
+
+A green box means it works, and tells you where your antenna looks now. A red box tells you what is most likely wrong.
+
+**Read the antenna direction every** is how often HolyLogger asks the rotator, from 1 to 5 seconds. 1 is good for most rotators.
+
+No antenna to try it with? Choose **Virtual rotator** at the top of the list. It is not a real antenna, but you can see how everything works.
+
+## Another program already controls my rotator
+
+Two programs cannot share one rotator cable. If another program on this computer already shares your rotator through Hamlib (rotctld), and the rotator you set here does not work, HolyLogger uses that program by itself and tells you so in a blue box. You have nothing more to do.
+
+To control the rotator from HolyLogger instead, close the other program and take off the tick **Another program already controls my rotator**.
+
+## Limited azimuth
+
+Most rotators cannot turn round and round, because the cables would break. **Limited azimuth** is the direction your antenna must never pass, from either side. A short red bar marks it on the Polar map.
+
+- If north is the middle of your rotator's turn, write **180**.
+- If south is the middle, write **0**.
+
+Sometimes the short way crosses this direction. Then HolyLogger turns the antenna the long way round.
+
+## On the Polar map
+
+- **The yellow line** and the yellow number at the top right show where your antenna looks now.
+- **The yellow circle** is where you want the antenna.
+- **The pink line** shows the direction of the station you typed. The pink arc shows how far the antenna still has to turn.
+
+If you do not see them, click the map button at the top right of the map until you see the round map.
+
+## Turning the antenna
+
+There are three ways:
+
+- **Drag the yellow circle** and let it go. The antenna turns there. While you drag, the direction shows in numbers beside the circle.
+- **Click a direction.** Type a callsign, and two buttons show at the top left of the map. The yellow one is the short path, and the black one is the long path.
+- **Auto turn.** Tick it in **Tools > Options > Antenna Rotator**, and the antenna turns to the station by itself when you type its callsign. It does not turn for a small difference. You choose how small.
+
+While the antenna turns, a red **STOP** button is on the map. Click it to stop the antenna at once.
+
+If the antenna does not move, or turns the wrong way, HolyLogger stops it and tells you on the map what is most likely wrong.
+
 # LoTW and a callsign with a /
 
 LoTW needs its own certificate for every callsign you used on the air. 4Z5SL/1 is not 4Z5SL for LoTW, because the other station logged 4Z5SL/1. Without that certificate, HolyLogger leaves those QSOs in the LoTW queue and the upload report says "no TQSL certificate".
