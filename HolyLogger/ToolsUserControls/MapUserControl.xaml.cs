@@ -408,6 +408,7 @@ namespace HolyLogger.ToolsUserControls
         var letGo = function() {
             if (!window.hlRotorDragging) return;
             window.hlRotorDragging = false;
+            window.hlRotorDraw();                 // the number beside the circle goes away
             if (moved) try { window.external.RotorDragged(String(window.hlRotorGoal)); } catch (e1) {}
         };
         // The yellow circle lies on a sheet of its own above the boxes in the corners, or a box would cover it and
@@ -428,6 +429,7 @@ namespace HolyLogger.ToolsUserControls
                 last = window.hlRotorGoal === null ? window.hlRotorAz : window.hlRotorGoal;
                 side = 0; moved = false; hand = window.hlRotorPlace(last);
                 window.hlRotorDragging = true;
+                window.hlRotorDraw();
             });
         window.addEventListener('mousemove', function(e) {
             if (!window.hlRotorDragging) return;
@@ -507,6 +509,16 @@ namespace HolyLogger.ToolsUserControls
                 rounds.append('circle').attr('class', 'hl-rotor-handle').attr('cx', cx + out * wx).attr('cy', cy + out * wy)
                     .attr('r', 8).attr('fill', '#FFD600').attr('stroke', '#222222').attr('stroke-width', 1.5);
                 grip.attr('cx', cx + out * wx).attr('cy', cy + out * wy);
+                // THE DIRECTION IN NUMBERS, BESIDE THE CIRCLE, WHILE IT IS IN THE HAND (his request, 2026-12-24): drag until
+                // it says 267 and let go. On the map's side of the circle, so it is always whole.
+                if (window.hlRotorDragging) {
+                    var tx = cx + (out - 42) * wx, ty = cy + (out - 32) * wy;
+                    rounds.append('rect').attr('x', tx - 24).attr('y', ty - 13).attr('width', 48).attr('height', 26).attr('rx', 6)
+                        .attr('fill', '#FFD600').attr('stroke', '#222222').attr('stroke-width', 1.5);
+                    rounds.append('text').attr('id', 'hl-rotor-hand').attr('x', tx + 2).attr('y', ty + 6.5).attr('text-anchor', 'middle')
+                        .style('font', 'bold 18px sans-serif').attr('fill', '#222222')
+                        .text(Math.round(window.hlRotorGoal === null ? az : window.hlRotorGoal) % 360 + '\u00B0');
+                }
             }
             // The circle lies over the corners: a box it would cover steps down below it - it hid a digit of the
             // antenna's number (210 read as 10) and half of STOP.
