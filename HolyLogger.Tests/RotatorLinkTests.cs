@@ -30,7 +30,7 @@ namespace HolyLogger.Tests
         // An antenna and its control box, 6 degrees a second. wound: how far it really stands from the middle of
         // its turn, so more than 180 to either side is past the limited azimuth.
         // "stops": the box knows its own ends. "short": it always takes the shorter way, over the limit too.
-        static RotatorTurn.Act Turn(int limit, double from, double to, string box, out double wound, out double farthest, out double seconds)
+        static RotatorTurn.Act Turn(int limit, double from, double to, string box, out double wound, out double farthest, out double seconds, double every = 1)
         {
             var t = new RotatorTurn(limit);
             wound = from;
@@ -38,7 +38,7 @@ namespace HolyLogger.Tests
             double target = from;
             t.Read(System.Math.Round(RotatorTurn.AzimuthOf(wound, limit)) % 360);
             t.Order(to, 0);
-            for (seconds = 0; seconds < 200; seconds += 0.4)
+            for (seconds = 0; seconds < 300; seconds += every)
             {
                 double go;
                 var act = t.Next(seconds, out go);
@@ -48,7 +48,7 @@ namespace HolyLogger.Tests
                 if (box != "dead")
                 {
                     double way = box == "backwards" ? -1 : 1;
-                    wound += way * System.Math.Max(-2.4, System.Math.Min(2.4, target - wound));
+                    wound += way * System.Math.Max(-6 * every, System.Math.Min(6 * every, target - wound));
                 }
                 farthest = System.Math.Max(farthest, System.Math.Abs(wound));
                 t.Read(System.Math.Round(RotatorTurn.AzimuthOf(wound, limit)) % 360);
@@ -58,18 +58,19 @@ namespace HolyLogger.Tests
 
         [Test] public static void The_antenna_never_passes_the_limited_azimuth()
         {
+            foreach (double every in new[] { 1.0, 5.0 })          // seconds between readings, Options
             foreach (string box in new[] { "stops", "short" })
                 foreach (int limit in new[] { 0, 90, 180, 275 })
                     for (int from = -174; from <= 174; from += 12)
                         for (int to = 0; to < 360; to += 15)
                         {
                             double wound, farthest, seconds;
-                            var act = Turn(limit, from, to, box, out wound, out farthest, out seconds);
-                            string what = box + ", limit " + limit + ", from " + from + " to " + to + ": " + act + " at " + wound;
+                            var act = Turn(limit, from, to, box, out wound, out farthest, out seconds, every);
+                            string what = every + " s, " + box + ", limit " + limit + ", from " + from + " to " + to + ": " + act + " at " + wound;
                             Check.True(act == RotatorTurn.Act.Arrived, what);
                             Check.True(farthest <= 180, "passed the limit: " + what);
                             Check.True(System.Math.Abs(RotatorTurn.Short(RotatorTurn.AzimuthOf(wound, limit) - to)) <= 3, "not there: " + what);
-                            Check.True(seconds <= System.Math.Abs(RotatorTurn.PlaceOf(to, limit) - from) / 6 + 8, "stopped on the way: " + what);
+                            Check.True(seconds <= System.Math.Abs(RotatorTurn.PlaceOf(to, limit) - from) / 6 + 7 + 3 * every, "stopped on the way: " + what);
                         }
         }
 
@@ -120,6 +121,13 @@ namespace HolyLogger.Tests
                 }
                 Check.True(arrived && System.Math.Abs(at - asked) <= 1, off + ": asked " + asked + ", stands at " + at);
             }
+        }
+
+        [Test] public static void A_cable_with_a_CH340_is_told_about_its_driver()
+        {
+            Check.True(RotatorLink.CannotOpen("COM11", "USB-SERIAL CH340").Contains("Roll Back Driver"), "CH340");
+            Check.True(!RotatorLink.CannotOpen("COM16", "Silicon Labs Dual CP2105").Contains("CH340"), "another cable");
+            Check.True(!RotatorLink.CannotOpen("COM1", null).Contains("CH340"), "no name");
         }
 
         [Test] public static void Auto_turn_stays_below_the_gap()

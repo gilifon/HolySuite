@@ -1187,6 +1187,9 @@
     <Setting Name="RotatorLimit" Type="System.Int32" Scope="User">
       <Value Profile="(Default)">180</Value>
     </Setting>
+    <Setting Name="RotatorAskSeconds" Type="System.Int32" Scope="User">
+      <Value Profile="(Default)">1</Value>
+    </Setting>
     <Setting Name="RotatorGap" Type="System.Int32" Scope="User">
       <Value Profile="(Default)">10</Value>
     </Setting>

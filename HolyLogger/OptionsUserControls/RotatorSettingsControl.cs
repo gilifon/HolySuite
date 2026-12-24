@@ -78,6 +78,7 @@ namespace HolyLogger.OptionsUserControls
         internal FrameworkElement[] WizShared => new FrameworkElement[] { _shared, _found, _runningPanel };
         internal FrameworkElement[] WizOwn => new FrameworkElement[] { _ownPanel };
         internal FrameworkElement[] WizTurn => new FrameworkElement[] { _turnOnCall, _gapPanel, _howTo };
+        private readonly TextBox _ask;
         private readonly TextBox _gap;
         private readonly StackPanel _gapPanel;
         private readonly TextBlock _howTo;
@@ -240,6 +241,16 @@ namespace HolyLogger.OptionsUserControls
             _networkRow.Children.Add(new TextBlock { Text = "computer:port", Opacity = 0.7, Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center });
             _ownPanel.Children.Add(_networkRow);
 
+            // ---- how often the rotator is asked (his request, 2026-12-24) ----
+            _ask = new TextBox { Width = 60, MaxLength = 1 };
+            var askRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 4) };
+            askRow.Children.Add(new TextBlock { Text = "Read the antenna direction every", Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center });
+            askRow.Children.Add(_ask);
+            askRow.Children.Add(new TextBlock { Text = "seconds", Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center });
+            connection.Children.Add(askRow);
+            connection.Children.Add(Note("From " + RotatorLink.FastestAsk + " to " + RotatorLink.SlowestAsk + ". " + RotatorLink.FastestAsk
+                + " is good for most rotators. Write more only if yours does not answer well."));
+
             // ---- DOES IT WORK? (his request, 2026-12-23) ----
             // The button connects afresh and asks the rotator where it looks. Green: it answered. Red: it did
             // not, and what to do. The box stays and follows the antenna, tested or not.
@@ -301,6 +312,7 @@ namespace HolyLogger.OptionsUserControls
             _limit.LostFocus += (s, e) => Save();
             _turnOnCall.Click += (s, e) => { Save(); UpdateEnabled(); };
             _gap.LostFocus += (s, e) => Save();
+            _ask.LostFocus += (s, e) => Save();
             _comPort.DropDownOpened += (s, e) => FillComPorts((string)_comPort.SelectedItem);
         }
 
@@ -324,6 +336,7 @@ namespace HolyLogger.OptionsUserControls
             _turnOnCall.IsChecked = st.RotatorTurnOnCall;
             _limit.Text = RotatorLink.Limit.ToString();
             _gap.Text = st.RotatorGap.ToString();
+            _ask.Text = RotatorLink.AskSeconds.ToString();
 
             FillComPorts(st.RotatorPort);
             _speed.Items.Clear();
@@ -363,6 +376,10 @@ namespace HolyLogger.OptionsUserControls
             int gap;
             if (int.TryParse(_gap.Text.Trim(), out gap) && gap >= 0 && gap <= 180) st.RotatorGap = gap;
             _gap.Text = st.RotatorGap.ToString();            // not a number of degrees: the old one again
+
+            int ask;
+            if (int.TryParse(_ask.Text.Trim(), out ask) && ask >= RotatorLink.FastestAsk && ask <= RotatorLink.SlowestAsk) st.RotatorAskSeconds = ask;
+            _ask.Text = RotatorLink.AskSeconds.ToString();
 
             var m = _model.SelectedItem as RotatorModel;
             st.RotatorModel = m == null ? 0 : m.Number;

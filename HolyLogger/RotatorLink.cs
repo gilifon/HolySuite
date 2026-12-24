@@ -26,8 +26,11 @@ namespace HolyLogger
     // change in Options needs no restart.
     internal static class RotatorLink
     {
-        private const int AskEveryMs = 1000;        // a rotator turns a few degrees a second
-        private const int AskTurningMs = 400;       // ...and while HolyLogger turns it, watched closely
+        // HOW OFTEN THE DIRECTION IS ASKED (his decision, 2026-12-24): 1 to 5 seconds, set in Options, also while the
+        // antenna turns. Never faster than once a second: an old controller can get confused. Not slower than 5: an
+        // antenna that turns the wrong way would be noticed too late.
+        public const int FastestAsk = 1, SlowestAsk = 5;
+        public static int AskSeconds { get { return Math.Max(FastestAsk, Math.Min(SlowestAsk, Properties.Settings.Default.RotatorAskSeconds)); } }
         private const int RetryMs = 5000;           // after a failure
         private const int AnswerMs = 5000;          // longest wait for one answer
         private const int MissesAllowed = 3;        // failures in a row before the line is taken away
@@ -88,17 +91,17 @@ namespace HolyLogger
         public static double? Goal { get { lock (Gate) return _goal; } }
 
         // STOP IS ON THE MAP ONLY WHILE THE ANTENNA TURNS (his request, 2026-12-24): ordered from here, or seen to
-        // move - at least 2 degrees within 3 seconds, so a reading that trembles is not a turn.
+        // move - at least 2 degrees from one reading to the next or the one after, so a reading that trembles is not a turn.
         private static volatile bool _turning;
         private static double _movedTo = double.NaN, _movedAt;
         public static bool Turning { get { return _turning; } }
 
         private static void SeeTurning(double azimuth, double now)
         {
-            bool moving = _turning && now - _movedAt <= 2;
+            bool moving = _turning && now - _movedAt <= AskSeconds + 1;
             if (double.IsNaN(_movedTo) || Math.Abs(RotatorTurn.Short(azimuth - _movedTo)) >= 2)
             {
-                moving = !double.IsNaN(_movedTo) && now - _movedAt <= 3;
+                moving = !double.IsNaN(_movedTo) && now - _movedAt <= AskSeconds + 2;
                 _movedTo = azimuth;
                 _movedAt = now;
             }
@@ -494,7 +497,7 @@ namespace HolyLogger
 
             while (true)
             {
-                int wait = AskEveryMs;
+                int wait = AskSeconds * 1000;
                 int test = Volatile.Read(ref _testsAsked);
                 bool testing = test != _testsDone;
                 try
@@ -534,7 +537,6 @@ namespace HolyLogger
                             if (link == null) link = Connect(now, ref hamlib);
                             Round(link, now);
                             misses = 0;
-                            if (_turn.Turning) wait = AskTurningMs;
                         }
                     }
                 }
@@ -661,11 +663,24 @@ namespace HolyLogger
                 // The friend's COM11, 2026-12-23: "A device attached to the system is not functioning", 160 times -
                 // and he was told that the control box is off, so he tried one rotator after another.
                 Log.Warn("ROTATOR: Windows cannot open " + device + ": " + ex.Message);
-                return new TroubleException("Windows cannot open " + device + ". Most likely the USB cable or its driver has a problem. "
-                    + "Unplug the USB cable, plug it in again and test again. If it does not help, restart the computer.");
+                string name;
+                OptionsUserControls.GeneralSettingsControl.FriendlyPortNames().TryGetValue(device, out name);
+                return new TroubleException(CannotOpen(device, name));
             }
             catch (Exception swallowed) { Log.Swallow(swallowed); }
             return new IOException("Hamlib could not open the rotator on " + device + ".");
+        }
+
+        // THE CH340 CABLE (2026-12-24): his friend's opened only after he went back to an old driver. Arduino users write
+        // the same: newer CH340 drivers do not work with many cables, and driver 3.5 of 2019 does.
+        internal static string CannotOpen(string device, string cable)
+        {
+            if (cable != null && cable.IndexOf("CH34", StringComparison.OrdinalIgnoreCase) >= 0)
+                return "Windows cannot open " + device + ". Most likely the driver of this USB cable (CH340) is too new for it. "
+                    + "Open the Windows Device Manager, Ports, right-click the cable, Properties, Driver, and press Roll Back Driver. "
+                    + "If that button is gray, install the older CH340 driver, version 3.5. Then unplug the cable, plug it in again and test again.";
+            return "Windows cannot open " + device + ". Most likely the USB cable or its driver has a problem. "
+                + "Unplug the USB cable, plug it in again and test again. If it does not help, restart the computer.";
         }
 
         private static TcpClient Open(string address, int port, int ms)

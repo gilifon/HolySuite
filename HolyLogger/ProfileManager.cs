@@ -648,7 +648,7 @@ namespace HolyLogger
             // where he was last
             "LastMyPotaRef", "LastMyWwffRef", "LastMyCastleRef", "LastActivityProgram", "BandStacks", "LastExportFolder",
             // his equipment and his network
-            "UdpBroadcastJson", "RotatorEnabled", "RotatorStartsHamlib", "RotatorModel", "RotatorSpeed", "RotatorLimit",
+            "UdpBroadcastJson", "RotatorEnabled", "RotatorStartsHamlib", "RotatorModel", "RotatorSpeed", "RotatorLimit", "RotatorAskSeconds",
         };
 
         // A safety net for a setting added later: a name that sounds like a login is private, listed or not.
