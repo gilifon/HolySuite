@@ -40,6 +40,12 @@ namespace HolyLogger
         public bool Turning { get { return _want.HasValue; } }
         public double Place { get { return _place; } }
 
+        // IT SHOWS THE DIRECTION IT WAS SENT TO, now, at the last reading. Not yet Arrived: that waits to see it stand
+        // still, and until then it is watched. Only after it was seen away from there with the order given: an
+        // antenna dragged back to where it is just passing has not come to it yet.
+        public bool There { get; private set; }
+        private bool _wasAway;
+
         public static double Short(double d) { return ((d % 360) + 540) % 360 - 180; }          // -180 to 180
         public static double PlaceOf(double azimuth, int limit) { return Short(azimuth - limit - 180); }
         public static double AzimuthOf(double place, int limit) { return ((place + limit + 180) % 360 + 360) % 360; }
@@ -88,8 +94,12 @@ namespace HolyLogger
         public Act Next(double now, out double go)
         {
             go = 0;
+            There = false;
             if (!_want.HasValue) return Act.Nothing;
             double left = _want.Value - _place;
+            if (_sent != _want) _wasAway = false;
+            else if (Math.Abs(left) >= 1) _wasAway = true;
+            else There = _wasAway;
             if (Math.Abs(_place - _movedPlace) >= 1) { _movedPlace = _place; _movedAt = now; }
 
             // Arrived only when the order was given and it stands still. An antenna still on its way somewhere else

@@ -48,7 +48,7 @@ namespace HolyLogger.ToolsUserControls
             Properties.Settings.Default.Save();
         }
 
-        // The yellow circle was let go here: the order to turn the antenna.
+        // The yellow circle was let go here, or a direction of the station was clicked: the order to turn the antenna.
         public void RotorDragged(string azimuth)
         {
             double az;
@@ -441,7 +441,16 @@ namespace HolyLogger.ToolsUserControls
             g.selectAll('*').remove(); rounds.selectAll('*').remove();
             g.node().parentNode.appendChild(g.node());   // over the red distance ring, which is drawn anew too
             var az = window.hlRotorAz;
-            if (az === null) { window.hlRotorGrip.style('display', 'none'); return; }
+            if (az === null) {
+                window.hlRotorGrip.style('display', 'none');
+                var gone = document.getElementById('az-only');
+                if (gone && gone.getElementsByTagName('button').length) {      // plain numbers again
+                    var was = gone.textContent.match(/\d+/g);
+                    gone.innerHTML = 'AZ ' + was[0] + '&deg;<br>(' + was[1] + '&deg;)';
+                    gone.style.padding = gone.style.background = '';
+                }
+                return;
+            }
             var a = az * Math.PI / 180, d, clip = null;
             function stroke(d, color, width, cap, clip) {
                 // On a dark edge: seen on the sea, on every country colour and on the area around.
@@ -520,6 +529,29 @@ namespace HolyLogger.ToolsUserControls
                         .text(Math.round(window.hlRotorGoal === null ? az : window.hlRotorGoal) % 360 + '\u00B0');
                 }
             }
+            // THE STATION'S TWO DIRECTIONS ARE BUTTONS (his request, 2026-12-24): a click on the short path or on the long
+            // one turns the antenna there, Auto turn or not. Yellow like all that is the antenna's; without a
+            // rotator that answers they are plain numbers. Made only when the page wrote them anew - this runs
+            // at every reading, and a button changed between press and release would lose the click.
+            var two = document.getElementById('az-only');
+            if (two && to && !two.getElementsByTagName('button').length) {
+                var numbers = (two.textContent || '').match(/\d+/g);
+                if (numbers && numbers.length === 2) {
+                    two.innerHTML = '';
+                    for (var n = 0; n < 2; n++) (function(value, isLong) {
+                        var b = document.createElement('button'), bs = b.style;
+                        b.innerHTML = isLong ? '(' + value + '&deg;)' : 'AZ ' + value + '&deg;';
+                        b.title = 'Turn the antenna to ' + value + '\u00B0, the ' + (isLong ? 'long' : 'short') + ' path';
+                        bs.display = 'block'; bs.width = '100%'; bs.height = '21px'; bs.margin = isLong ? '2px 0 0 0' : '0'; bs.padding = '0 3px';
+                        bs.border = '1px solid ' + (isLong ? '#FFD600' : '#222222'); bs.borderRadius = '6px';
+                        bs.background = isLong ? '#000000' : '#FFD600'; bs.color = isLong ? '#FFD600' : '#222222';   // the long path is the reverse: yellow on black (his idea)
+                        bs.font = 'bold 16px/18px sans-serif'; bs.whiteSpace = 'nowrap'; bs.cursor = 'pointer';
+                        b.onclick = function() { try { window.external.RotorDragged(value); } catch (e4) {} };
+                        two.appendChild(b);
+                    })(numbers[n], n === 1);
+                    two.style.padding = '2px'; two.style.background = 'none';
+                }
+            }
             // The circle lies over the corners: a box it would cover steps down below it - it hid a digit of the
             // antenna's number (210 read as 10) and half of STOP.
             function stepAside(id, home) {
@@ -528,7 +560,9 @@ namespace HolyLogger.ToolsUserControls
                 var hit = !clip && x + 10 > el.offsetLeft && x - 10 < el.offsetLeft + el.offsetWidth && y + 10 > home && y - 10 < home + el.offsetHeight;
                 el.style.top = (hit ? Math.round(y + 11) : home) + 'px';
             }
-            stepAside('hl-rotor-az', 29); stepAside('hl-rotor-stop', 40);
+            stepAside('hl-rotor-az', 29);
+            // STOP is under the two directions when they are there.
+            stepAside('hl-rotor-stop', two && to ? two.offsetTop + two.offsetHeight + 1 : 40);
             // The station's red dot again: the lines lie over the page's own.
             var dot = to && !clip ? projection(to) : null;
             if (dot && isFinite(dot[0]) && isFinite(dot[1]))

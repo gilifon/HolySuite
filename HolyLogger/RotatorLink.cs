@@ -96,7 +96,9 @@ namespace HolyLogger
         private static double _movedTo = double.NaN, _movedAt;
         public static bool Turning { get { return _turning; } }
 
-        private static void SeeTurning(double azimuth, double now)
+        // there: it shows the direction it was sent to. STOP goes away with that very reading (his request, 2026-12-24);
+        // it used to wait two or three seconds more, until the antenna was seen to stand still.
+        private static void SeeTurning(double azimuth, double now, bool there)
         {
             bool moving = _turning && now - _movedAt <= AskSeconds + 1;
             if (double.IsNaN(_movedTo) || Math.Abs(RotatorTurn.Short(azimuth - _movedTo)) >= 2)
@@ -105,7 +107,8 @@ namespace HolyLogger
                 _movedTo = azimuth;
                 _movedAt = now;
             }
-            bool turning = moving || _turn.Turning;
+            if (there) { _movedTo = azimuth; _movedAt = now; }
+            bool turning = !there && (moving || _turn.Turning);
             lock (Gate) turning |= _order.HasValue;
             if (turning == _turning) return;
             _turning = turning;
@@ -177,7 +180,8 @@ namespace HolyLogger
             if (order.HasValue) _turn.Order(order.Value, now);
 
             bool turning = _turn.Turning;
-            switch (_turn.Next(now, out go))
+            var act = _turn.Next(now, out go);
+            switch (act)
             {
                 case RotatorTurn.Act.Go:
                     if (!SendTurn(link, go))
@@ -199,7 +203,7 @@ namespace HolyLogger
                     break;
             }
             Publish(azimuth, null);
-            SeeTurning(azimuth, now);
+            SeeTurning(azimuth, now, _turn.There || act == RotatorTurn.Act.Arrived);
         }
 
         private static void GiveUp(TcpClient link, string trouble, bool stop)

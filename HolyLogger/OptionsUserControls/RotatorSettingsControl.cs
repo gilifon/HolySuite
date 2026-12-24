@@ -295,7 +295,9 @@ namespace HolyLogger.OptionsUserControls
             azimuth.Children.Add(_gapPanel);
 
             _howTo = Note("On the Polar map, the yellow line shows where your antenna looks now. "
-                + "Drag the yellow circle to where you want the antenna, and it turns there. While it turns, a red STOP button is on the map.");
+                + "Drag the yellow circle to where you want the antenna, and it turns there. "
+                + "Or type a callsign and click one of its two directions on the map: the short path or the long path. "
+                + "While the antenna turns, a red STOP button is on the map.");
             azimuth.Children.Add(_howTo);
 
             // ---- fill in, then listen ----

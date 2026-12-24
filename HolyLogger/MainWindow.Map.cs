@@ -313,13 +313,15 @@ namespace HolyLogger
         private DispatcherTimer _antennaTimer;
         private string _antennaCall, _antennaTurnedFor;
         private double _antennaAz, _antennaTurnedTo;
-        private int _antennaHand;
+        private int _antennaHand, _antennaHandAtCall;
 
         private void TurnAntennaWhenSettled()
         {
             var st = Properties.Settings.Default;
             if (!st.RotatorEnabled || !st.RotatorTurnOnCall || state == State.Edit) return;
-            _antennaCall = (TB_DXCallsign.Text ?? string.Empty).Trim();
+            string call = (TB_DXCallsign.Text ?? string.Empty).Trim();
+            if (call != _antennaCall) _antennaHandAtCall = RotatorLink.ByHand;
+            _antennaCall = call;
             _antennaAz = Azimuth;
             if (_antennaTimer == null)
             {
@@ -341,9 +343,12 @@ namespace HolyLogger
 
             if (string.Equals(call, _antennaTurnedFor, StringComparison.OrdinalIgnoreCase)
                 && (_antennaHand != RotatorLink.ByHand || Math.Abs(RotatorTurn.Short(_antennaAz - _antennaTurnedTo)) <= 3)) return;
+            // The long path clicked at once, before the second and a half was over: his hand was first.
+            bool handWasFirst = !string.Equals(call, _antennaTurnedFor, StringComparison.OrdinalIgnoreCase) && _antennaHandAtCall != RotatorLink.ByHand;
             _antennaTurnedFor = call;
             _antennaTurnedTo = _antennaAz;
-            _antennaHand = RotatorLink.ByHand;
+            _antennaHand = handWasFirst ? _antennaHandAtCall : RotatorLink.ByHand;
+            if (handWasFirst) return;
             // Compared with where the antenna looks now - or, still turning, with where it is going to stop.
             double stands = RotatorLink.Turning ? RotatorLink.Goal ?? looks.Value : looks.Value;
             int gap = Properties.Settings.Default.RotatorGap;
@@ -358,7 +363,7 @@ namespace HolyLogger
         private void ClearAzimuthForTyping()
         {
             _antennaTimer?.Stop();
-            if (string.IsNullOrWhiteSpace(TB_DXCallsign.Text)) _antennaTurnedFor = null;
+            if (string.IsNullOrWhiteSpace(TB_DXCallsign.Text)) _antennaTurnedFor = _antennaCall = null;
             Azimuth = 0;
             _dxQsoInProgress = false;
         }

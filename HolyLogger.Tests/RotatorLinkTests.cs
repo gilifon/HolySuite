@@ -130,6 +130,30 @@ namespace HolyLogger.Tests
             Check.True(!RotatorLink.CannotOpen("COM1", null).Contains("CH340"), "no name");
         }
 
+        // STOP goes away with the reading that shows the target - but not when the circle was dragged back to an
+        // antenna that is only passing there.
+        [Test] public static void The_antenna_is_there_at_the_reading_that_shows_it()
+        {
+            var t = new RotatorTurn(180);
+            double go;
+            t.Read(0); t.Order(12, 0); t.Next(0, out go);
+            Check.True(!t.There, "just ordered");
+            t.Read(6); t.Next(1, out go);
+            Check.True(!t.There, "on the way");
+            t.Read(12);
+            Check.True(t.Next(2, out go) == RotatorTurn.Act.Nothing && t.There && t.Turning, "shows it, still watched");
+            Check.True(t.Next(3, out go) == RotatorTurn.Act.Arrived, "stands still");
+
+            t = new RotatorTurn(180);
+            t.Read(0); t.Order(120, 0); t.Next(0, out go);
+            t.Read(30); t.Order(30, 5); t.Next(5, out go);
+            Check.True(!t.There, "dragged back to it");
+            t.Read(33); t.Next(6, out go);
+            Check.True(!t.There, "ran past");
+            t.Read(30); t.Next(7, out go);
+            Check.True(t.There, "came back");
+        }
+
         [Test] public static void Auto_turn_stays_below_the_gap()
         {
             Check.True(!RotatorTurn.WorthTurning(59, 50, 10), "9 degrees");
