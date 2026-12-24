@@ -308,8 +308,8 @@ namespace HolyLogger.ToolsUserControls
         //
         // HOW FAR THE ANTENNA STILL HAS TO TURN (his idea, 2026-12-23): with a station typed, a second line
         // in the station's direction out to the edge, and an arc along the outside of the globe from it to
-        // the antenna's line. The arc shrinks as the antenna turns and is gone when it looks at the station
-        // (within 3 degrees: a rotator does not stop on the exact degree). It goes the way the antenna can go:
+        // the antenna's line. The arc shrinks as the antenna turns and is gone when it looks at the station,
+        // by the short path or the long one (within 3 degrees: a rotator does not stop on the exact degree). It goes the way the antenna can go:
         // never across the limited azimuth, marked by a short red bar - so it can be longer than half a turn.
         // The page leaves 4 pixels round the globe, so the arc lies on the edge and fills them.
         // Only with the map centred on home - elsewhere the edge of the globe is not a compass.
@@ -484,7 +484,11 @@ namespace HolyLogger.ToolsUserControls
                     var left = at - there;
                     var R = mapR + 1, far = edgeAt(Math.sin(s), -Math.cos(s));
                     stroke('M' + cx + ',' + cy + 'L' + (cx + far * Math.sin(s)) + ',' + (cy - far * Math.cos(s)), '#FF2FB3', 2, 'round');
-                    if (Math.abs(left) > 3)
+                    // Looking at the station the LONG WAY ROUND is there too (his words, 2026-12-24): no arc. Only passing
+                    // that direction on the way to another keeps it, or it would blink.
+                    var goes = window.hlRotorGoal === null ? az : window.hlRotorGoal;
+                    var longWay = Math.abs(turn(az - s / q - 180)) <= 3 && Math.abs(turn(goes - s / q - 180)) <= 3;
+                    if (Math.abs(left) > 3 && !longWay)
                         stroke('M' + (cx + R * Math.sin(s)) + ',' + (cy - R * Math.cos(s)) + 'A' + R + ',' + R + ' 0 ' + (Math.abs(left) > 180 ? 1 : 0) + ' '
                             + (left > 0 ? 1 : 0) + ' ' + (cx + R * sx) + ',' + (cy + R * sy), '#FF2FB3', 5, 'butt');
                     // The same circle as the antenna's, at the station's end - but under the boxes: it hid a digit of the Ant number.
