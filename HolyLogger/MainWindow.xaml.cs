@@ -1294,6 +1294,7 @@ namespace HolyLogger
         // on. Independent of the clock's own setting: the clock can be off and this must still show.
         private void UpdateSatelliteModeIcon()
         {
+            UpdateSatelliteRx();   // the receive display comes and goes with the dish
             if (SatModeIcon == null) return;
             if (!Properties.Settings.Default.IsSatelliteMode)
             {

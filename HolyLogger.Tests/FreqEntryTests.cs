@@ -222,6 +222,15 @@ namespace HolyLogger.Tests
             Check.False(FreqEntry.TryParsePasted("", out hz), "nothing");
         }
 
+        [Test] public static void Satellite_receive_is_counted_from_the_final_transmit_frequency()
+        {
+            Check.Near(10489.7, MainWindow.SatelliteReceiveMhz(2400.2, 1968, 8089.5), 0.0000001, "QO-100");
+            Check.Near(435.0, MainWindow.SatelliteReceiveMhz(145.9, 0, 289.1), 0.0000001, "no transverter");
+            Check.Near(145.9, MainWindow.SatelliteReceiveMhz(435.0, 0, -289.1), 0.0000001, "down below up");
+            Check.Near(0, MainWindow.SatelliteReceiveMhz(432.2, 1968, 8089.5), 0, "the radio's own dial");
+            Check.Near(0, MainWindow.SatelliteReceiveMhz(0, 1968, 8089.5), 0, "no frequency");
+        }
+
         [Test] public static void Band_table_gives_the_same_bands_as_before()
         {
             Check.Equal("40M", HolyParser.HolyLogParser.convertMhzToBand("7.3"), "upper edge");

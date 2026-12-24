@@ -258,7 +258,7 @@ namespace HolyLogger
             // still save whatever he likes.
             bool wrongBand = !FrequencyIsEmpty
                              && string.IsNullOrWhiteSpace(HolyLogParser.convertMhzToBand(TB_Frequency.Text));
-            BandWarningOverlay.Visibility = wrongBand ? Visibility.Visible : Visibility.Collapsed;
+            BandWarningOverlay.Visibility = wrongBand && !SatelliteRxShowing ? Visibility.Visible : Visibility.Collapsed;
             if (!wrongBand) return;
 
             // THE MARK HAS TO BE ABLE TO ANSWER "why?". It used to carry a tooltip and IsHitTestVisible
@@ -326,6 +326,7 @@ namespace HolyLogger
         private void UpdateFreqLed()
         {
             if (FreqLedLive == null || FreqLedGhost == null) return;
+            UpdateSatelliteRx();
 
             // The LED display is only valid when the frequency comes live from the rig — i.e. CAT is
             // enabled AND the selected rig is online. Whenever it isn't (CAT disabled, no rig defined,
@@ -390,6 +391,79 @@ namespace HolyLogger
 
             // The digits may have shifted under a mouse that never moved.
             RefreshFreqZoneMarks();
+        }
+
+        // ---- SATELLITE MODE: UP AND DOWN ---------------------------------------------------------
+        //
+        // The big display is what goes UP to the satellite (the radio's dial plus the Tx shift). What
+        // comes DOWN is the Rx shift above that, and is shown in place of the band.
+
+        // Not while an old QSO is being edited: its frequency may be from HF, and its band has to show.
+        private bool SatelliteRxShowing => Properties.Settings.Default.IsSatelliteMode && state != State.Edit;
+
+        /// <summary>
+        /// The receive frequency in MHz, or 0 when there is none to show. A final transmit frequency is
+        /// always above the Tx shift; one that is not (432.200 typed in Manual mode) is the radio's own
+        /// dial, and adding the Rx shift to it would show a frequency that is simply wrong.
+        /// </summary>
+        internal static double SatelliteReceiveMhz(double txMhz, double txShift, double rxShift)
+        {
+            if (txMhz <= 0 || txMhz <= txShift) return 0;
+            return Math.Max(0, txMhz + rxShift);
+        }
+
+        private bool _satRxWasShowing;
+
+        private void UpdateSatelliteRx()
+        {
+            if (SatRxBezel == null || SatRxLive == null || FreqLedLive == null) return;
+
+            bool show = SatelliteRxShowing;
+            if (show != _satRxWasShowing)
+            {
+                _satRxWasShowing = show;
+                Visibility satellite = show ? Visibility.Visible : Visibility.Collapsed;
+                Visibility normal = show ? Visibility.Collapsed : Visibility.Visible;
+                SatRxBezel.Visibility = satellite;
+                SatUpLed.Visibility = satellite;
+                SatUpNoCat.Visibility = satellite;
+                LBL_Band.Visibility = normal;
+                LBL_Mode.Visibility = normal;
+                // 2400.200.000 with the arrow does not fit the display at its usual 21.
+                FreqLedLive.FontSize = FreqLedGhost.FontSize = show ? 18 : 21;
+                UpdateBandPickAvailability();
+                UpdateBandWarningIcon();
+                // The half spaces on the LED are sized when it is written, so write it again. This
+                // comes back here once and stops: _satRxWasShowing is already set.
+                UpdateFreqLed();
+            }
+            if (!show) return;
+
+            double tx = StoredFrequencyHz / 1000000.0;
+            double rx = SatelliteReceiveMhz(tx, Properties.Settings.Default.SatelliteShift, Properties.Settings.Default.SatelliteRxShift);
+            bool wrongBand = tx > 0 && string.IsNullOrWhiteSpace(HolyLogParser.convertMhzToBand(TB_Frequency.Text));
+            if (wrongBand) rx = 0;
+
+            string text = "-----" + LedPoint + "---";
+            if (rx > 0)
+            {
+                // Cut, not rounded: the kHz then turn over together with those of the transmit display.
+                long khz = (long)Math.Round(rx * 1000000.0) / 1000;
+                text = (khz / 1000).ToString(CultureInfo.InvariantCulture) + LedPoint
+                       + (khz % 1000).ToString("D3", CultureInfo.InvariantCulture);
+            }
+            SatRxLive.Inlines.Clear();
+            SatRxLive.Inlines.Add(LedSpan(text, null));
+
+            SatRxArrow.Visibility = wrongBand ? Visibility.Collapsed : Visibility.Visible;
+            SatRxWarning.Visibility = wrongBand ? Visibility.Visible : Visibility.Collapsed;
+            SatRxBezel.ToolTip = rx > 0
+                ? "The frequency you receive from the satellite"
+                : wrongBand
+                    ? "Satellite mode is on." + Environment.NewLine
+                      + "The transmit frequency is not in any ham band." + Environment.NewLine
+                      + "Switch satellite mode off if you are not on the satellite."
+                    : "No receive frequency: the transmit frequency must be the final one, like 2400.200";
         }
 
         // "No live frequency" state — dashes on the LED, with the dim all-segments ghost behind.
@@ -927,8 +1001,10 @@ namespace HolyLogger
             // Shut the list BEFORE hiding the box it hangs off: picking a band fills the frequency, and
             // that swaps this control away while its own selection is still being handled.
             if (!pickable) CB_Band.IsDropDownOpen = false;
-            CB_Band.Visibility = pickable ? Visibility.Visible : Visibility.Collapsed;
-            TB_Band.Visibility = pickable ? Visibility.Collapsed : Visibility.Visible;
+            // In satellite mode the receive frequency stands here instead (UpdateSatelliteRx).
+            bool room = !SatelliteRxShowing;
+            CB_Band.Visibility = room && pickable ? Visibility.Visible : Visibility.Collapsed;
+            TB_Band.Visibility = room && !pickable ? Visibility.Visible : Visibility.Collapsed;
         }
 
         // A band chosen from the list. Writing TB_Band.Text is most of the job: everything downstream

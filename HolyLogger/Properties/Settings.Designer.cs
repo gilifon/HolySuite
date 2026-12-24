@@ -842,6 +842,18 @@ namespace HolyLogger.Properties {
         
         [global::System.Configuration.UserScopedSettingAttribute()]
         [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
+        [global::System.Configuration.DefaultSettingValueAttribute("8089.5")]
+        public double SatelliteRxShift {
+            get {
+                return ((double)(this["SatelliteRxShift"]));
+            }
+            set {
+                this["SatelliteRxShift"] = value;
+            }
+        }
+        
+        [global::System.Configuration.UserScopedSettingAttribute()]
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
         [global::System.Configuration.DefaultSettingValueAttribute("True")]
         public bool SelectedOmniRig1 {
             get {

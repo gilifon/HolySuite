@@ -4,7 +4,7 @@
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" 
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008" 
              xmlns:local="clr-namespace:HolyLogger.OptionsUserControls"
-             mc:Ignorable="d" Height="110" Width="360">
+             mc:Ignorable="d" Height="180" Width="360">
     <Grid ShowGridLines="false" VerticalAlignment="Stretch" HorizontalAlignment="Stretch">
         <Grid.RowDefinitions>
             <RowDefinition Height="*" />
@@ -14,6 +14,11 @@
         <TextBox x:Name="TB_SatelliteName" HorizontalAlignment="Left" Margin="171,36,0,0" VerticalAlignment="Top" Width="181" FontSize="16" IsEnabled="{Binding Default.IsSatelliteMode, Source={StaticResource Settings}, Mode=OneWay}" Text="{Binding Default.SatelliteName, Source={StaticResource Settings}, Mode=TwoWay}" />
         <Label x:Name="SatName_lbl" Content="Satellite Name" HorizontalAlignment="Left" Margin="0,31,0,0" VerticalAlignment="Top" FontSize="16"/>
         <Label x:Name="Shift_lbl" Content="Satellite Tx Shift (MHz)" HorizontalAlignment="Left" Margin="0,67,0,0" VerticalAlignment="Top" FontSize="16"/>
-        <TextBox x:Name="TB_SatelliteShift" HorizontalAlignment="Left" Margin="171,72,0,0" VerticalAlignment="Top" Width="181" FontSize="16" IsEnabled="{Binding Default.IsSatelliteMode, Source={StaticResource Settings}, Mode=OneWay}" Text="{Binding Default.SatelliteShift, Mode=TwoWay, Source={StaticResource Settings}}" />
+        <TextBox x:Name="TB_SatelliteShift" TextChanged="Shift_TextChanged" HorizontalAlignment="Left" Margin="171,72,0,0" VerticalAlignment="Top" Width="181" FontSize="16" IsEnabled="{Binding Default.IsSatelliteMode, Source={StaticResource Settings}, Mode=OneWay}" Text="{Binding Default.SatelliteShift, Mode=TwoWay, Source={StaticResource Settings}}" />
+        <!-- Counted from the FINAL transmit frequency, not from the radio's dial: QO-100 answers
+             8089.5 MHz above the 2400 MHz uplink, whatever the transverter does. -->
+        <Label x:Name="RxShift_lbl" Content="Satellite Rx Shift (MHz)" HorizontalAlignment="Left" Margin="0,103,0,0" VerticalAlignment="Top" FontSize="16"/>
+        <TextBox x:Name="TB_SatelliteRxShift" TextChanged="Shift_TextChanged" HorizontalAlignment="Left" Margin="171,108,0,0" VerticalAlignment="Top" Width="181" FontSize="16" IsEnabled="{Binding Default.IsSatelliteMode, Source={StaticResource Settings}, Mode=OneWay}" Text="{Binding Default.SatelliteRxShift, Mode=TwoWay, Source={StaticResource Settings}}" />
+        <TextBlock Text="Rx is this much above the final Tx frequency." HorizontalAlignment="Left" Margin="5,142,0,0" VerticalAlignment="Top" FontSize="16"/>
     </Grid>
 </UserControl>

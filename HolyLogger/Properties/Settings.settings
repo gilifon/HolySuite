@@ -206,6 +206,9 @@
     <Setting Name="SatelliteShift" Type="System.Double" Scope="User">
       <Value Profile="(Default)">1968</Value>
     </Setting>
+    <Setting Name="SatelliteRxShift" Type="System.Double" Scope="User">
+      <Value Profile="(Default)">8089.5</Value>
+    </Setting>
     <Setting Name="SelectedOmniRig1" Type="System.Boolean" Scope="User">
       <Value Profile="(Default)">True</Value>
     </Setting>

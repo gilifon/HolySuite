@@ -903,6 +903,7 @@ namespace HolyLogger
             // Editing an existing QSO means the radio is no longer setting the mode, so the combo has to
             // be the operator's for as long as the edit lasts - and locked again the moment it ends.
             UpdateModeComboLock();
+            UpdateSatelliteRx();   // an old QSO being edited shows its band, not a receive frequency
         }
 
         // Kept as a name the rest of the window already calls, but it no longer writes anything

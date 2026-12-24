@@ -33,5 +33,21 @@ namespace HolyLogger.OptionsUserControls
             HasChanged = true;
         }
 
+        // Typed by him, not filled in from the settings: the main window then works the frequency out again.
+        private void Shift_TextChanged(object sender, TextChangedEventArgs e)
+        {
+            if (((TextBox)sender).IsKeyboardFocusWithin) HasChanged = true;
+        }
+
+        // A box gives its value over only when the focus leaves it, and closing the window does not
+        // take the focus away - so a shift typed last would be lost. OptionsWindow calls this on close.
+        public void SaveAll()
+        {
+            foreach (TextBox box in new[] { TB_SatelliteName, TB_SatelliteShift, TB_SatelliteRxShift })
+            {
+                BindingExpression bound = box.GetBindingExpression(TextBox.TextProperty);
+                if (bound != null && bound.IsDirty) { bound.UpdateSource(); HasChanged = true; }
+            }
+        }
     }
 }

@@ -1782,6 +1782,10 @@
                                    IsHitTestVisible="False"/>
                         <TextBlock x:Name="FreqLedLive" FontFamily="./Fonts/#DSEG7 Classic" FontWeight="Bold"
                                    FontSize="21" VerticalAlignment="Center" TextAlignment="Right"/>
+                        <!-- Satellite mode only: up = the frequency that goes up to the satellite. -->
+                        <Path x:Name="SatUpLed" Data="M0,10 L5,0 L10,10 Z" Fill="#FF6B5E" Width="10" Height="10"
+                              HorizontalAlignment="Left" VerticalAlignment="Center"
+                              IsHitTestVisible="False" Visibility="Collapsed"/>
                     </Grid>
                 </Border>
                 <Border x:Name="FreqNoCatBezel" local:RightClickHint.Marked="True" Margin="0,1,2,1"
@@ -1809,6 +1813,9 @@
                                  CommandManager.PreviewExecuted="TB_FreqNoCat_PreviewExecuted"
                                  KeyDown="TB_FreqNoCat_KeyDown" LostFocus="TB_FreqNoCat_LostFocus"
                                  GotFocus="TB_FreqNoCat_GotFocus"/>
+                        <Path x:Name="SatUpNoCat" Data="M0,10 L5,0 L10,10 Z" Fill="#B71C1C" Width="10" Height="10"
+                              HorizontalAlignment="Left" VerticalAlignment="Center" Margin="3,0,0,0"
+                              IsHitTestVisible="False" Visibility="Collapsed"/>
                     </Grid>
                 </Border>
             </Grid>
@@ -1953,7 +1960,7 @@
             </Border.Style>
             <TextBlock Text="Fill me" Style="{StaticResource FieldHintText}"/>
         </Border>
-        <Label Content="Mode" HorizontalAlignment="Left" Margin="479,48,0,0" VerticalAlignment="Top" Grid.Row="1" FontSize="16"  ToolTip="Select the working mode"/>
+        <Label x:Name="LBL_Mode" Content="Mode" HorizontalAlignment="Left" Margin="479,48,0,0" VerticalAlignment="Top" Grid.Row="1" FontSize="16"  ToolTip="Select the working mode"/>
         <ComboBox x:Name="CB_Mode" Text="{Binding Default.Mode, Source={StaticResource Settings}}" HorizontalAlignment="Left" Margin="526,49,0,0" Grid.Row="1" VerticalAlignment="Top" Width="53" FontSize="16" Height="28" TabIndex="7" SelectionChanged="CB_Mode_SelectionChanged" BorderBrush="#FFABADB3" Background="{DynamicResource ControlBg}" Foreground="{DynamicResource TextBrush}"
                   Template="{StaticResource FlatComboTemplate}">
             <ComboBoxItem x:Name="op_cw" Content="CW"/>
@@ -1976,7 +1983,7 @@
              The strip from the kHz label to the map is packed: the free space was 6px here, 7px before
              the Mode label, 2px before Spot and 10px before the map, and the two 10px chevrons plus the
              10px each box grew to keep its text come out of exactly those. -->
-        <Label Content="Band" HorizontalAlignment="Left" Margin="377,48,0,0" VerticalAlignment="Top" Grid.Row="1" FontSize="16" />
+        <Label x:Name="LBL_Band" Content="Band" HorizontalAlignment="Left" Margin="377,48,0,0" VerticalAlignment="Top" Grid.Row="1" FontSize="16" />
         <!--<Label Content="Score" HorizontalAlignment="Left" Margin="500,12,0,0" VerticalAlignment="Top" Grid.Row="1" FontSize="16" />
         <Label Content="{Binding Score, RelativeSource={RelativeSource AncestorType={x:Type Window}, Mode=FindAncestor}}" HorizontalAlignment="Left" Margin="564,12,0,0" VerticalAlignment="Top" Grid.Row="1" FontSize="16" />-->
 
@@ -2031,6 +2038,23 @@
                   Template="{StaticResource FlatComboTemplate}"
                   SelectionChanged="CB_Band_SelectionChanged" DropDownOpened="CB_Band_DropDownOpened"
                   ToolTip="No frequency — choose the band this QSO was on"/>
+        <!-- SATELLITE MODE: THE RECEIVE FREQUENCY (his design, 2026-12-24). It takes the place of the word
+             Band, the band box and the word Mode; the mode box itself stays. Smaller than the transmit
+             display beside it, green, with an arrow down, so up and down are told apart at a glance.
+             To the kHz only: at size 16 the Hz do not fit. See UpdateSatelliteRx. -->
+        <Border x:Name="SatRxBezel" Grid.Row="1" Margin="378,47,0,0" Width="145" Height="30"
+                HorizontalAlignment="Left" VerticalAlignment="Top" Visibility="Collapsed"
+                Background="#080808" CornerRadius="4" BorderBrush="#3A3A3A" BorderThickness="1">
+            <Grid Margin="5,1,5,1">
+                <Path x:Name="SatRxArrow" Data="M0,0 L10,0 L5,10 Z" Fill="#5BE36B" Width="10" Height="10"
+                      HorizontalAlignment="Left" VerticalAlignment="Center"/>
+                <!-- Stands where the band box's own warning would: this frequency is in no ham band. -->
+                <TextBlock x:Name="SatRxWarning" Text="&#x26A0;" Foreground="#FF6B5E" FontSize="18" FontWeight="Bold"
+                           HorizontalAlignment="Left" VerticalAlignment="Center" Visibility="Collapsed"/>
+                <TextBlock x:Name="SatRxLive" FontFamily="./Fonts/#DSEG7 Classic" FontWeight="Bold" FontSize="16"
+                           Foreground="#5BE36B" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+            </Grid>
+        </Border>
         <!-- Red attention glyph laid over the band box when a frequency has been entered that maps to no
              amateur band (so TB_Band is blank). TB_Band.Text stays the program's real band answer; this
              is a purely visual cue that the frequency needs fixing, and it never blocks the click. -->
