@@ -198,7 +198,7 @@ When you are signed in to Google Drive Sync, your profiles go to your other comp
 
 - A profile you save, change, rename or delete on one computer changes on the others too, within a few minutes.
 - Each computer chooses for itself which profile is active.
-- If the active profile was changed on another computer, HolyLogger tells you and uses the new one the next time it starts.
+- If the active profile was changed on another computer, the changes come in by themselves. You see them the next time HolyLogger starts.
 - If the same profile was changed on two computers, HolyLogger asks which one to keep.
 
 The profile brings your settings, logins, CW macros, Msg recordings, eQSL accounts, column widths and CW speed. The COM ports, sound cards, folders and window places stay as they are on each computer.

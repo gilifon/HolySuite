@@ -267,7 +267,7 @@ namespace HolyLogger
 
         // The current configuration as name -> value. SerializedValue is the same string form user.config
         // stores, so it round-trips every type (bool, int, double, string) without per-type handling.
-        private static Dictionary<string, string> CaptureCurrent()
+        internal static Dictionary<string, string> CaptureCurrent()
         {
             var values = new Dictionary<string, string>();
             foreach (System.Configuration.SettingsPropertyValue v in Properties.Settings.Default.PropertyValues)
@@ -343,6 +343,42 @@ namespace HolyLogger
                 File.WriteAllText(PathFor(name), JsonConvert.SerializeObject(saved, Formatting.Indented));
             }
             catch (Exception swallowed) { Log.Swallow(swallowed); }
+        }
+
+        // ── THE ACTIVE PROFILE CAME FROM ANOTHER COMPUTER WHILE HOLYLOGGER RAN (2026-12-24) ──
+        // `since` = the settings as they ran when it came. What he changed here after that, and the new
+        // file does not already say, is his; the rest of what runs is only the old profile.
+        internal static List<string> ChangedHereSince(Dictionary<string, string> since, Dictionary<string, string> now, Dictionary<string, string> file)
+        {
+            Func<Dictionary<string, string>, string, string> v = (d, k) => d != null && d.TryGetValue(k, out string x) ? x ?? "" : "";
+            return now.Keys.Where(k => v(now, k) != v(since, k) && v(now, k) != v(file, k)).ToList();
+        }
+
+        public static List<string> WhatChangedHereSince(Dictionary<string, string> since)
+        {
+            if (since == null || string.IsNullOrWhiteSpace(ActiveProfile) || !Exists(ActiveProfile)) return new List<string>();
+            return ChangedHereSince(since, CaptureCurrent(), ReadFile(ActiveProfile));
+        }
+
+        // Only these go into the profile; everything else stays as the other computer made it.
+        public static bool SaveOnly(string name, List<string> settings)
+        {
+            LastError = null;
+            try
+            {
+                var file = ReadFile(name);
+                var now = CaptureCurrent();
+                foreach (string k in settings) if (now.TryGetValue(k, out string value)) file[k] = value;
+                File.WriteAllText(PathFor(name), JsonConvert.SerializeObject(file, Formatting.Indented));
+                return true;
+            }
+            catch (Exception ex) { return Failed(ex); }
+        }
+
+        private static Dictionary<string, string> ReadFile(string name)
+        {
+            return JsonConvert.DeserializeObject<Dictionary<string, string>>(File.ReadAllText(PathFor(name)))
+                   ?? new Dictionary<string, string>();
         }
 
         // Loads the active profile at startup, so the program always begins from what that profile
@@ -751,7 +787,7 @@ namespace HolyLogger
             public List<MsgRecording> Recordings { get; set; }   // the Msg buttons' sound files themselves
         }
 
-        private static MoveKit BuildMoveKit(Dictionary<string, string> profile)
+        private static MoveKit BuildMoveKit(Dictionary<string, string> profile, List<EqslAccount> accounts = null)
         {
             var kit = new MoveKit { Settings = new Dictionary<string, string>() };
             foreach (System.Configuration.SettingsPropertyValue v in Properties.Settings.Default.PropertyValues)
@@ -760,7 +796,7 @@ namespace HolyLogger
                     kit.Settings[v.Name] = v.SerializedValue?.ToString() ?? string.Empty;
             }
 
-            try { kit.EqslAccounts = DataAccess.GetInstance().GetEqslAccounts(); }
+            try { kit.EqslAccounts = accounts ?? DataAccess.GetInstance().GetEqslAccounts(); }
             catch (Exception swallowed) { Log.Swallow(swallowed); }
 
             kit.ContestRadioCommands = Contests.ContestRadioCommands.ReadFileText();
@@ -881,9 +917,9 @@ namespace HolyLogger
         // and anything that is a place on this disk (the last export folder, ComputerOnly).
         internal const string SyncKitKey = "~SyncKit";
 
-        internal static string SyncKitText(Dictionary<string, string> profile)
+        internal static string SyncKitText(Dictionary<string, string> profile, List<EqslAccount> accounts)
         {
-            var kit = BuildMoveKit(profile);
+            var kit = BuildMoveKit(profile, accounts);
             foreach (string k in kit.Settings.Keys.ToList())
                 if (IsWindowLayoutSetting(k) && !IsColumnLayoutSetting(k) || ComputerOnly.Contains(k)
                     || string.Equals(k, "LastExportFolder", StringComparison.OrdinalIgnoreCase))
@@ -894,12 +930,15 @@ namespace HolyLogger
         // What, in the extras, is worth sending the profile again for: the eQSL accounts, the Club Log
         // key and which recording is on which Msg button. NOT the CW speed or a column width - they move
         // all the time and only go along when the profile is sent anyway.
-        internal static string SyncKitMark()
+        //
+        // The accounts are read BEFORE going to the window's thread (ProfileSync.Core) and handed in: read
+        // there, the window stood still every minute until a big sync let the database go (2026-12-24).
+        internal static string SyncKitMark(List<EqslAccount> accounts)
         {
             var sb = new System.Text.StringBuilder();
             try
             {
-                foreach (var a in (DataAccess.GetInstance()?.GetEqslAccounts() ?? new List<EqslAccount>()).OrderBy(a => a.Callsign, StringComparer.Ordinal))
+                foreach (var a in (accounts ?? new List<EqslAccount>()).OrderBy(a => a.Callsign, StringComparer.Ordinal))
                     sb.Append(a.Callsign).Append('|').Append(a.Username).Append('|').Append(a.Password).Append('\n');
             }
             catch (Exception swallowed) { Log.Swallow(swallowed); }

@@ -493,7 +493,19 @@ namespace HolyLogger
 
         // Set when the active profile was replaced from another computer while HolyLogger runs: the
         // running settings are the old ones, so closing must not offer to save them over the new profile.
+        // NO MESSAGE (his decision, 2026-12-24): it comes in quietly, and the next start uses it. A friend
+        // read "HolyLogger will use the new one" as being moved to the other computer's profile.
         public static volatile bool ActiveTakenFromOther;
+
+        // The settings as they ran at that moment. What differs from them at closing was changed here since,
+        // and is offered to be kept (MainWindow.GuardUnsavedProfile) - never lost without a word.
+        public static volatile Dictionary<string, string> RunningWhenTaken;
+
+        static void NoteTaken()
+        {
+            if (RunningWhenTaken == null) RunningWhenTaken = OnUi(() => ProfileManager.CaptureCurrent());
+            ActiveTakenFromOther = true;
+        }
 
         static ProfileSyncCore Core(bool sendOnly)
         {
@@ -513,20 +525,18 @@ namespace HolyLogger
                 c.IsActive = n => string.Equals(OnUi(() => ProfileManager.ActiveProfile), n, StringComparison.OrdinalIgnoreCase);
                 c.ActiveHasUnsavedChanges = () => !ActiveTakenFromOther && OnUi(() => ProfileManager.WhatDiffersFromActive().Count > 0);
                 c.BeforeActiveDeleted = n => OnUi(() => ProfileManager.StopUsing());
-                c.ActiveTakenFromOther = (n, machine) =>
-                {
-                    ActiveTakenFromOther = true;
-                    Post(() => HolyMessageBox.Show(
-                        "The profile \"" + n + "\" was changed on " + Other(machine) + ".\n\n" +
-                        "HolyLogger will use the new one the next time it starts.",
-                        "Profiles", HolyMsgType.Info, Application.Current?.MainWindow));
-                };
+                c.ActiveTakenFromOther = (n, machine) => NoteTaken();
                 c.Ask = AskWhichToKeep;
-                c.Kit = l => OnUi(() => ProfileManager.SyncKitText(l));
-                c.KitMark = () => OnUi(() => ProfileManager.SyncKitMark());
+                // the database first, on this thread: the window must not wait for it (2026-12-24)
+                c.Kit = l => { var a = Accounts(); return OnUi(() => ProfileManager.SyncKitText(l, a)); };
+                c.KitMark = () => { var a = Accounts(); return OnUi(() => ProfileManager.SyncKitMark(a)); };
             }
             return _core = c;
         }
+
+        // Cannot be read = an error, never "no accounts": the look then leaves the extras alone (Tick), and
+        // an upload sends the profile without them, as for any other fault in making them (Upload).
+        static List<EqslAccount> Accounts() { return DataAccess.GetInstance().GetEqslAccounts(); }
 
         static string Other(string machine) { return string.IsNullOrWhiteSpace(machine) ? "your other computer" : machine; }
 
@@ -558,7 +568,7 @@ namespace HolyLogger
                 // the active profile on this computer is what runs now, saved or not
                 if (mine && c.Active && string.Equals(ProfileManager.ActiveProfile, c.Name, StringComparison.OrdinalIgnoreCase))
                     ProfileManager.Save(c.Name);
-                if (!mine) ActiveTakenFromOther |= c.Active;
+                if (!mine && c.Active) NoteTaken();
                 core.Decide(c.Name, c.RemoteNumber, mine);
                 Task.Run(() => TickSafe());
             });

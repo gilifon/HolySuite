@@ -37,7 +37,13 @@ namespace HolyLogger.Tests
         public static DataAccess New()
         {
             Directory.CreateDirectory(Folder);
-            string file = Path.Combine(Folder, "test-" + Guid.NewGuid().ToString("N") + ".db");
+            return OpenCopy(Path.Combine(Folder, "test-" + Guid.NewGuid().ToString("N") + ".db"));
+        }
+
+        // The same on a file that is there already: a COPY of a database, never the operator's own.
+        public static DataAccess OpenCopy(string file)
+        {
+            if (file.IndexOf("4Z1KD", StringComparison.OrdinalIgnoreCase) >= 0) throw new Exception("not a copy: " + file);
 
             Type t = typeof(DataAccess);
             var dal = (DataAccess)FormatterServices.GetUninitializedObject(t);

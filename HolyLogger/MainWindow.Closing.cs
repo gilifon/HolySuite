@@ -51,10 +51,11 @@ namespace HolyLogger
             try
             {
                 // The active profile came from another computer while HolyLogger ran (ProfileSync): what
-                // runs now is the OLD profile, and saving it would undo the other computer's change.
-                if (ProfileSync.ActiveTakenFromOther) return true;
-
-                var changed = ProfileManager.WhatDiffersFromActive();
+                // runs now is the OLD profile, and saving it would undo the other computer's change. Only
+                // what he changed here since then is asked about, and only that is saved.
+                bool fromOther = ProfileSync.ActiveTakenFromOther;
+                var changed = fromOther ? ProfileManager.WhatChangedHereSince(ProfileSync.RunningWhenTaken)
+                                        : ProfileManager.WhatDiffersFromActive();
                 if (changed.Count == 0) return true;
 
                 // ── WHICH SETTINGS, BY NAME ─────────────────────────────────────────────────────
@@ -80,7 +81,7 @@ namespace HolyLogger
                     "NO  - discard them; HolyLogger will start from the profile as it was saved.",
                     "Unsaved profile changes", HolyMsgType.Warning, this);
 
-                if (save && !ProfileManager.Save(name))
+                if (save && !(fromOther ? ProfileManager.SaveOnly(name, changed) : ProfileManager.Save(name)))
                     HolyMessageBox.ShowError(
                         $"The profile \"{name}\" could not be saved.\n\n"
                         + (string.IsNullOrWhiteSpace(ProfileManager.LastError)

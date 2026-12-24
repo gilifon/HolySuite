@@ -254,6 +254,35 @@ namespace HolyLogger.Tests
             Check.Equal("4X0B", b.Read("Main")["MyCall"]);
         }
 
+        // The new profile came in quietly: at closing, only what was changed here since then is his.
+        [Test] public static void Only_what_was_changed_here_after_it_came_is_offered_at_closing()
+        {
+            Func<string, string, string, string, Dictionary<string, string>> P = (color, sound, call, wpm) => new Dictionary<string, string>
+                { ["Color"] = color, ["Sound"] = sound, ["Call"] = call, ["Wpm"] = wpm };
+            var ranThen = P("blue", "on", "4X0A", "20");
+            var file = P("green", "on", "4X0B", "25");           // color, call and speed changed over there
+            Check.Equal("", string.Join(",", ProfileManager.ChangedHereSince(ranThen, P("blue", "on", "4X0A", "20"), file)), "nothing touched here: no question");
+            Check.Equal("Sound", string.Join(",", ProfileManager.ChangedHereSince(ranThen, P("blue", "off", "4X0A", "20"), file)), "only his own change");
+            Check.Equal("", string.Join(",", ProfileManager.ChangedHereSince(ranThen, P("blue", "on", "4X0A", "25"), file)), "the same change on both");
+        }
+
+        // Another profile changed on the laptop never touches which one is in use here (a friend's report, 2026-12-24).
+        [Test] public static void A_different_profile_changed_elsewhere_says_nothing_and_switches_nothing()
+        {
+            Two(out var a, out var b, out _);
+            a.Write("Home", Profile("4X0A", "COM7"));
+            a.Core.Tick(); b.Core.Tick();
+            a.Active = "Home";
+            b.Write("Field", Profile("4X0A/P", "COM3"));
+            b.Active = "Field";
+            b.Core.Tick(); b.Set("Field", "MyCall", "4X0A/M"); b.Core.Tick();
+            a.Core.Tick();
+            Check.Equal("4X0A/M", a.Read("Field")["MyCall"], "the laptop's profile is here too");
+            Check.Equal("Home", a.Active);
+            Check.Equal("4X0A", a.Read("Home")["MyCall"]);
+            Check.Equal(0, a.Taken.Count + a.Asked.Count, "nothing told, nothing asked");
+        }
+
         [Test] public static void The_active_profile_with_unsaved_changes_is_asked_about()
         {
             Two(out var a, out var b, out _);

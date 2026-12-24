@@ -4056,6 +4056,11 @@ Environment.NewLine +
                     "[kind] nvarchar(10) NOT NULL, " +
                     "[row_id] INTEGER NOT NULL) WITHOUT ROWID", con))
                     cmd.ExecuteNonQuery();
+                // "Is this row joined already?" - asked for every arriving QSO (SameQsoSql) and by the
+                // trigger below for every deleted one.
+                using (var cmd = new SQLiteCommand(
+                    "CREATE INDEX IF NOT EXISTS idx_sync_alias_row ON sync_alias(kind, row_id)", con))
+                    cmd.ExecuteNonQuery();
                 foreach (string t in SyncTables)
                     using (var cmd = new SQLiteCommand(
                         "CREATE TRIGGER IF NOT EXISTS trg_" + t + "_alias_del AFTER DELETE ON " + t +
@@ -4664,6 +4669,16 @@ Environment.NewLine +
 
         // A QSO in the same log here that the duplicate rule calls the same as the arriving one, and that
         // is not already the match for another computer's QSO; null if none.
+        //
+        // BY THE CALLSIGN, NOT THROUGH THE WHOLE LOG (2026-12-24). It read every QSO of the log for each
+        // arriving one: 1,000 QSOs took 4 minutes on a laptop, and longer with every one that came in.
+        // idx_qso_dx_trim and idx_sync_alias_row answer it at once, with the same rows in the same order.
+        // The + keeps SQLite from choosing the index on log_id, which is the slow way.
+        // Not a constant, so that the test can put the old search back and compare (SyncSearchTests).
+        internal static string SameQsoSql =
+            "SELECT Id, dx_callsign, date, time, band, mode FROM qso WHERE +log_id = @l AND trim(dx_callsign) = @c COLLATE NOCASE " +
+            "AND NOT EXISTS (SELECT 1 FROM sync_alias a WHERE a.kind = 'qso' AND a.row_id = qso.Id) ORDER BY Id";
+
         private long? SameQsoHere(Dictionary<string, object> fields, SQLiteTransaction tx)
         {
             long? lid = fields.TryGetValue("log", out object ls) ? LocalIdOfSync("logs", Convert.ToString(ls), tx) : null;
@@ -4671,9 +4686,7 @@ Environment.NewLine +
             Func<string, string> F = k => fields.TryGetValue(k, out object v) && v != null ? Convert.ToString(v) : "";
             string want = MatchKey(new QSO { DXCall = F("dx_callsign"), Date = F("date"), Time = F("time"), Band = F("band"), Mode = F("mode") });
             if (want == null) return null;
-            using (var cmd = new SQLiteCommand(
-                "SELECT Id, dx_callsign, date, time, band, mode FROM qso WHERE log_id = @l AND trim(dx_callsign) = @c COLLATE NOCASE " +
-                "AND Id NOT IN (SELECT row_id FROM sync_alias WHERE kind = 'qso') ORDER BY Id", con, tx))
+            using (var cmd = new SQLiteCommand(SameQsoSql, con, tx))
             {
                 cmd.Parameters.AddWithValue("@l", lid.Value);
                 cmd.Parameters.AddWithValue("@c", F("dx_callsign").Trim());
@@ -4837,6 +4850,11 @@ Environment.NewLine +
                 //    simply not used.
                 using (var cmd = new SQLiteCommand(
                     "CREATE INDEX IF NOT EXISTS idx_qso_dx_callsign ON qso(dx_callsign COLLATE NOCASE)", con))
+                    cmd.ExecuteNonQuery();
+
+                //    The same for a sync, which compares without the spaces around the callsign (SameQsoSql).
+                using (var cmd = new SQLiteCommand(
+                    "CREATE INDEX IF NOT EXISTS idx_qso_dx_trim ON qso(trim(dx_callsign) COLLATE NOCASE)", con))
                     cmd.ExecuteNonQuery();
 
                 // 3. "How many are confirmed?" - asked once per service every time Statistics opens or
