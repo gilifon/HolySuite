@@ -4199,12 +4199,11 @@ namespace HolyLogger
                         };
                     }, Done())) }
                 },
-                // THE ANTENNA ROTATOR (2026-12-22). No turning yet: the page itself says that turning is not
-                // ready, and so does the last part. When it is, change both.
+                // THE ANTENNA ROTATOR (2026-12-22; the turning 2026-12-24).
                 new Step
                 {
                     Title = "Antenna Rotator",
-                    Subs = new[] { "I have a rotator", "Another program", "Your rotator", "Limited azimuth", "Turn by itself", "Test the connection" },
+                    Subs = new[] { "I have a rotator", "Another program", "Your rotator", "Test the connection", "Limited azimuth", "Auto turn" },
                     Text = "The motor that turns your antenna.\n\nNo rotator? Click the next step in the list.",
                     Buttons = new (string, Action)[] { ("Open Antenna Rotator Settings", () => _main.OpenOptionsTour(o => o.RotatorItem, o =>
                     {
@@ -4219,14 +4218,15 @@ namespace HolyLogger
                             new WizardSpotlight.Part("Choose your rotator from the list. HolyLogger then asks for its COM port and speed, or for "
                                 + "its network address.",
                                 r.WizOwn),
+                            new WizardSpotlight.Part("Press this to see if HolyLogger talks to your rotator. Green: it works. Red: it tells you what to check.",
+                                r.WizTest),
                             new WizardSpotlight.Part("Write the direction your antenna must never pass, so the cables are safe. "
                                 + "If north is the middle of your rotator's turn, it is 180.",
                                 r.WizLimit),
-                            new WizardSpotlight.Part("Tick this if you want the antenna to turn by itself when you type a callsign.\n"
-                                + "Turning the antenna is not ready yet. Your settings are kept for it.",
+                            new WizardSpotlight.Part("Tick this if you want the antenna to turn by itself when you type a callsign. "
+                                + "Below it, write how big the difference must be before it turns.\n"
+                                + "You can always turn it by hand: drag the yellow circle on the Polar map.",
                                 r.WizTurn),
-                            new WizardSpotlight.Part("Press this to see if HolyLogger talks to your rotator. Green: it works. Red: it tells you what to check.",
-                                r.WizTest),
                         };
                     }, Done())) }
                 },

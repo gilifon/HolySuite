@@ -11,7 +11,7 @@ using System.Windows.Media;
 
 namespace HolyLogger.OptionsUserControls
 {
-    // TOOLS > OPTIONS > ANTENNA ROTATOR. Nothing here turns an antenna yet; RotatorLink reads where it looks.
+    // TOOLS > OPTIONS > ANTENNA ROTATOR. The settings; RotatorLink does the reading and the turning.
     //
     // His decision, 2026-12-21: first the settings page, the turning comes later. The way to the
     // rotator is Hamlib (his friend's advice, checked in Hamlib's own rotctld manual, 4.7.2):
@@ -26,9 +26,9 @@ namespace HolyLogger.OptionsUserControls
     // serial_speed, a network one does not). A newer Hamlib brings its new rotators with it.
     public class RotatorSettingsControl : UserControl
     {
-        // Model 1 is Hamlib's pretend rotator and model 2 is "talk to a rotctld that already runs" -
-        // the second choice on this page, not a rotator to pick.
-        private const int DummyModel = 1;
+        // Model 1 is Hamlib's pretend rotator - its place in the list is taken by HolyLogger's own virtual one -
+        // and model 2 is "talk to a rotctld that already runs", the second choice on this page.
+        private const int DummyModel = RotatorLink.VirtualModel;
         private const int NetRotctlModel = 2;
 
         private static readonly int[] Speeds = { 1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200 };
@@ -77,8 +77,10 @@ namespace HolyLogger.OptionsUserControls
         internal FrameworkElement[] WizUse => new FrameworkElement[] { _useRotator };
         internal FrameworkElement[] WizShared => new FrameworkElement[] { _shared, _found, _runningPanel };
         internal FrameworkElement[] WizOwn => new FrameworkElement[] { _ownPanel };
-        internal FrameworkElement[] WizTurn => new FrameworkElement[] { _turnOnCall, _notReady };
-        private readonly TextBlock _notReady;
+        internal FrameworkElement[] WizTurn => new FrameworkElement[] { _turnOnCall, _gapPanel, _howTo };
+        private readonly TextBox _gap;
+        private readonly StackPanel _gapPanel;
+        private readonly TextBlock _howTo;
         private readonly TextBlock _status;
         private readonly Border _statusBox;
         private readonly Button _test;
@@ -164,8 +166,12 @@ namespace HolyLogger.OptionsUserControls
             _useRotator = new CheckBox { Content = "I have an antenna rotator", Margin = new Thickness(0, 4, 0, 10) };
             root.Children.Add(_useRotator);
 
-            _body = new StackPanel { Margin = new Thickness(24, 0, 0, 0) };
+            // TWO QUESTIONS, TWO FRAMES (his request, 2026-12-24): can HolyLogger talk to the controller - and,
+            // once it can, how the antenna is to be turned.
+            _body = new StackPanel();
             root.Children.Add(_body);
+            var connection = Frame("Connection to the rotator");
+            var azimuth = Frame("Azimuth");
 
             // ---- FOR THE FEW: a rotctld that already runs for another program ----
             //
@@ -185,7 +191,7 @@ namespace HolyLogger.OptionsUserControls
             _runningPanel.Children.Add(Row("Computer", _hamlibAddress));
             _runningPanel.Children.Add(Row("Port", _hamlibPort));
             _runningPanel.Children.Add(Note("This computer is 127.0.0.1. The usual port is 4533."));
-            _body.Children.Add(_shared);
+            connection.Children.Add(_shared);
             _found = new Border
             {
                 Child = new TextBlock
@@ -203,12 +209,12 @@ namespace HolyLogger.OptionsUserControls
                 Margin = new Thickness(0, 0, 10, 8),
                 Visibility = Visibility.Collapsed,
             };
-            _body.Children.Add(_found);
-            _body.Children.Add(_runningPanel);
+            connection.Children.Add(_found);
+            connection.Children.Add(_runningPanel);
 
             // ---- the rotator ----
             _ownPanel = new StackPanel { Margin = new Thickness(0, 0, 0, 6) };
-            _body.Children.Add(_ownPanel);
+            connection.Children.Add(_ownPanel);
 
             _model = new ComboBox { Width = 380, IsEditable = false };
             _choose = Note("");
@@ -234,6 +240,20 @@ namespace HolyLogger.OptionsUserControls
             _networkRow.Children.Add(new TextBlock { Text = "computer:port", Opacity = 0.7, Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center });
             _ownPanel.Children.Add(_networkRow);
 
+            // ---- DOES IT WORK? (his request, 2026-12-23) ----
+            // The button connects afresh and asks the rotator where it looks. Green: it answered. Red: it did
+            // not, and what to do. The box stays and follows the antenna, tested or not.
+            _test = new Button { Content = "Test the connection", Padding = new Thickness(16, 4, 16, 4), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 4, 0, 8) };
+            _test.Click += (s, e) => { Save(); _testNumber = RotatorLink.TestNow(); ShowStatus(); };
+            connection.Children.Add(_test);
+            _status = new TextBlock { TextWrapping = TextWrapping.Wrap, FontWeight = FontWeights.SemiBold, Foreground = Brushes.Black };
+            _statusBox = new Border { Child = _status, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6), Padding = new Thickness(12, 8, 12, 8), Margin = new Thickness(0, 0, 10, 10) };
+            connection.Children.Add(_statusBox);
+            var look = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) };
+            int ticks = 0;
+            look.Tick += (s, e) => { ShowStatus(); if (++ticks % 5 == 0) LookForTheOtherProgram(); };
+            IsVisibleChanged += (s, e) => { if (IsVisible) { ShowStatus(); LookForTheOtherProgram(); look.Start(); } else look.Stop(); };
+
             // ---- where the antenna must stop ----
             _limit = new TextBox { Width = 60, MaxLength = 4 };
             var limitRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 6, 0, 4) };
@@ -244,33 +264,28 @@ namespace HolyLogger.OptionsUserControls
             _limitPanel.Children.Add(limitRow);
             _limitPanel.Children.Add(Note("The antenna never passes this direction, from either side, so the cables are safe. "
                 + "If north is the middle of your rotator's turn, write 180. If south is the middle, write 0."));
-            _body.Children.Add(_limitPanel);
+            azimuth.Children.Add(_limitPanel);
 
             // ---- what the antenna does ----
             _turnOnCall = new CheckBox
             {
-                Content = "Turn the antenna by itself when I type a callsign",
-                Margin = new Thickness(0, 6, 0, 10),
+                Content = "Auto turn: turn the antenna to the station when I type its callsign",
+                Margin = new Thickness(0, 6, 0, 6),
             };
-            _body.Children.Add(_turnOnCall);
+            azimuth.Children.Add(_turnOnCall);
+            _gap = new TextBox { Width = 60, MaxLength = 3 };
+            var gapRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 4) };
+            gapRow.Children.Add(new TextBlock { Text = "Do not turn if the difference is less than", Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center });
+            gapRow.Children.Add(_gap);
+            gapRow.Children.Add(new TextBlock { Text = "degrees", Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center });
+            _gapPanel = new StackPanel { Margin = new Thickness(24, 0, 0, 6) };
+            _gapPanel.Children.Add(gapRow);
+            _gapPanel.Children.Add(Note("The difference is between the station's direction and where your antenna looks now."));
+            azimuth.Children.Add(_gapPanel);
 
-            // ---- DOES IT WORK? (his request, 2026-12-23) ----
-            // The button connects afresh and asks the rotator where it looks. Green: it answered. Red: it did
-            // not, and what to do. The box stays and follows the antenna, tested or not.
-            _test = new Button { Content = "Test the connection", Padding = new Thickness(16, 4, 16, 4), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 4, 0, 8) };
-            _test.Click += (s, e) => { Save(); _testNumber = RotatorLink.TestNow(); ShowStatus(); };
-            _body.Children.Add(_test);
-            _status = new TextBlock { TextWrapping = TextWrapping.Wrap, FontWeight = FontWeights.SemiBold, Foreground = Brushes.Black };
-            _statusBox = new Border { Child = _status, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6), Padding = new Thickness(12, 8, 12, 8), Margin = new Thickness(0, 0, 10, 10) };
-            _body.Children.Add(_statusBox);
-            var look = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) };
-            int ticks = 0;
-            look.Tick += (s, e) => { ShowStatus(); if (++ticks % 5 == 0) LookForTheOtherProgram(); };
-            IsVisibleChanged += (s, e) => { if (IsVisible) { ShowStatus(); LookForTheOtherProgram(); look.Start(); } else look.Stop(); };
-
-            _notReady = Note("The Polar map shows a yellow line where your antenna looks. Turning the antenna from HolyLogger is not ready yet.");
-            _notReady.Foreground = new SolidColorBrush(Color.FromRgb(0xB0, 0x5A, 0x00));
-            root.Children.Add(_notReady);
+            _howTo = Note("On the Polar map, the yellow line shows where your antenna looks now. "
+                + "Drag the yellow circle to where you want the antenna, and it turns there. While it turns, a red STOP button is on the map.");
+            azimuth.Children.Add(_howTo);
 
             // ---- fill in, then listen ----
             LoadFromSettings();
@@ -284,7 +299,8 @@ namespace HolyLogger.OptionsUserControls
             _hamlibAddress.LostFocus += (s, e) => Save();
             _hamlibPort.LostFocus += (s, e) => Save();
             _limit.LostFocus += (s, e) => Save();
-            _turnOnCall.Click += (s, e) => Save();
+            _turnOnCall.Click += (s, e) => { Save(); UpdateEnabled(); };
+            _gap.LostFocus += (s, e) => Save();
             _comPort.DropDownOpened += (s, e) => FillComPorts((string)_comPort.SelectedItem);
         }
 
@@ -307,6 +323,7 @@ namespace HolyLogger.OptionsUserControls
             _hamlibPort.Text = st.RotatorHamlibPort.ToString();
             _turnOnCall.IsChecked = st.RotatorTurnOnCall;
             _limit.Text = RotatorLink.Limit.ToString();
+            _gap.Text = st.RotatorGap.ToString();
 
             FillComPorts(st.RotatorPort);
             _speed.Items.Clear();
@@ -343,6 +360,10 @@ namespace HolyLogger.OptionsUserControls
             if (newLimit) st.RotatorLimit = RotatorLink.Whole(limit);
             _limit.Text = RotatorLink.Limit.ToString();      // -180 shows as 180; not a direction: the old one again
 
+            int gap;
+            if (int.TryParse(_gap.Text.Trim(), out gap) && gap >= 0 && gap <= 180) st.RotatorGap = gap;
+            _gap.Text = st.RotatorGap.ToString();            // not a number of degrees: the old one again
+
             var m = _model.SelectedItem as RotatorModel;
             st.RotatorModel = m == null ? 0 : m.Number;
             if (_cableRow.Visibility == Visibility.Visible)
@@ -372,6 +393,7 @@ namespace HolyLogger.OptionsUserControls
             bool on = _useRotator.IsChecked == true;
             _body.IsEnabled = on;
             _body.Opacity = on ? 1.0 : 0.5;
+            Gray(_gapPanel, _turnOnCall.IsChecked != true);
             bool shared = _shared.IsChecked == true;
             ShowOwnRotator(shared);
             if (!shared) _runningPanel.Visibility = Visibility.Collapsed;   // else: ShowStatus
@@ -389,9 +411,9 @@ namespace HolyLogger.OptionsUserControls
             _choose.Visibility = list ? Visibility.Visible : Visibility.Collapsed;
             if (!list) return;
             _choose.Text = shared
-                ? "HolyLogger can also control the rotator by itself, and knows " + _models.Count + " kinds of rotators. "
+                ? "HolyLogger can also control the rotator by itself, and knows " + (_models.Count - 1) + " kinds of rotators. "
                   + "To choose yours, close the other program and take off the tick above."
-                : "Choose your rotator. HolyLogger knows " + _models.Count + " kinds.";
+                : "Choose your rotator. HolyLogger knows " + (_models.Count - 1) + " kinds.";
         }
 
         private void Gray(FrameworkElement row, bool gray)
@@ -423,6 +445,12 @@ namespace HolyLogger.OptionsUserControls
             _cableRow.Visibility = model <= 0 ? Visibility.Visible : Visibility.Collapsed;
             _networkRow.Visibility = Visibility.Collapsed;
             if (model <= 0) { if (saveAfter) Save(); return; }
+            if (model == RotatorLink.VirtualModel)
+            {
+                _modelNote.Text = "This is not a real antenna. It lets you see how the turning works, and needs no cable.";
+                if (saveAfter) Save();
+                return;
+            }
 
             ModelInfo info;
             if (!_info.TryGetValue(model, out info))
@@ -546,6 +574,7 @@ namespace HolyLogger.OptionsUserControls
             if (list.Count == 0) return null;
             _models = list.OrderBy(m => m.Maker, StringComparer.OrdinalIgnoreCase)
                           .ThenBy(m => m.Name, StringComparer.OrdinalIgnoreCase).ToList();
+            _models.Insert(0, new RotatorModel { Number = RotatorLink.VirtualModel, Maker = "Virtual rotator", Name = "(to try it, no antenna needed)" });
             return _models;
         }
 
@@ -612,6 +641,23 @@ namespace HolyLogger.OptionsUserControls
         }
 
         // ------------------------------------------------------------------ small helpers
+
+        // A framed section of the page with its name on top. Returns the place for what goes in it.
+        private StackPanel Frame(string title)
+        {
+            var inside = new StackPanel();
+            inside.Children.Add(new TextBlock { Text = title, FontWeight = FontWeights.Bold, Margin = new Thickness(0, 0, 0, 8) });
+            _body.Children.Add(new Border
+            {
+                Child = inside,
+                BorderBrush = new SolidColorBrush(Color.FromRgb(0x7A, 0xA7, 0xD9)),
+                BorderThickness = new Thickness(1.5),
+                CornerRadius = new CornerRadius(6),
+                Padding = new Thickness(14, 8, 4, 4),
+                Margin = new Thickness(0, 0, 10, 12),
+            });
+            return inside;
+        }
 
         private static TextBlock Note(string text)
         {

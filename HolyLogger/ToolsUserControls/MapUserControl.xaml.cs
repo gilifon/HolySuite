@@ -48,21 +48,18 @@ namespace HolyLogger.ToolsUserControls
             Properties.Settings.Default.Save();
         }
 
-        // The yellow circle was pressed: written down, to see why a drag does nothing on somebody's computer.
-        public void RotorPressed(string canDrag, string button)
-        {
-            Log.Warn("ROTATOR: yellow circle pressed, can be dragged: " + canDrag + ", button " + button);
-        }
-
-        // The yellow circle was let go here. Only the pretend rotator takes it - see RotatorLink.DragPretend.
+        // The yellow circle was let go here: the order to turn the antenna.
         public void RotorDragged(string azimuth)
         {
             double az;
             if (double.TryParse(azimuth, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out az))
-            {
-                Log.Warn("ROTATOR: yellow circle let go at " + azimuth);
-                RotatorLink.DragPretend(az);
-            }
+                RotatorLink.TurnTo(az, true);
+        }
+
+        // The red STOP button.
+        public void RotorStop()
+        {
+            RotatorLink.StopTurning();
         }
 
         public void TuneToSpot(string freq, string mode)
@@ -297,9 +294,12 @@ namespace HolyLogger.ToolsUserControls
         // No rotator chosen in Options, or no answer from it: no line and no number.
         //
         // Home is in the middle of this map, so a direction is a straight line. THE GLOBE IS NOT MADE
-        // SMALLER FOR IT (his word). It ends in a YELLOW CIRCLE on the globe's edge (his idea, 2026-12-23):
-        // the handle that will later be dragged to turn the antenna by hand. Dragging works for the pretend
-        // rotator only - see RotatorLink.DragPretend.
+        // SMALLER FOR IT (his word).
+        //
+        // THE YELLOW CIRCLE IS SOMETHING ELSE (his words, 2026-12-24): it lies on the globe's edge where the operator
+        // WANTS the antenna. Dragged, or sent to a typed callsign, it is the order to turn; the line then comes
+        // after it. With nothing wanted it rests at the line. STOP is there only while the antenna turns, in the free corner on the left: under the
+        // antenna's number, on the right, it would lie on the globe.
         // With the map moved off home the straight line would be wrong, so the great circle is drawn
         // instead, inside the globe only.
         //
@@ -319,21 +319,51 @@ namespace HolyLogger.ToolsUserControls
             try
             {
                 if (MapBrowser.Document == null) return;
-                MapBrowser.InvokeScript("eval", new object[] { RotorLineScript(RotatorLink.Azimuth, RotatorLink.Pretend, RotatorLink.Limit) });
+                MapBrowser.InvokeScript("eval", new object[] { RotorLineScript(RotatorLink.Azimuth, RotatorLink.Goal, RotatorLink.Limit, RotatorLink.Turning, RotatorLink.Trouble, RotatorLink.Troubles) });
             }
             catch (System.Exception swallowed) { Log.Swallow(swallowed); }
         }
 
-        internal static string RotorLineScript(double? azimuth, bool canDrag, int limit)
+        internal static string RotorLineScript(double? azimuth, double? goal, int limit, bool turning, string trouble, int troubles)
         {
-            string az = azimuth.HasValue ? azimuth.Value.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) : "null";
+            Func<double?, string> number = d => d.HasValue ? d.Value.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) : "null";
             return @"
 (function() {
     if (typeof drawOverlays !== 'function' || typeof projection === 'undefined') return;
-    window.hlRotorCanDrag = " + (canDrag ? "true" : "false") + @";
     window.hlRotorStop = " + limit + @";
-    if (window.hlRotorDragging) return;   // the hand is stronger than the reading
-    window.hlRotorAz = " + az + @";
+    window.hlRotorAz = " + number(azimuth) + @";
+    if (window.hlRotorAz === null) window.hlRotorDragging = false;
+    if (!window.hlRotorDragging) window.hlRotorGoal = " + number(goal) + @";      // the hand is stronger
+    // A TURN THAT WENT WRONG is told on the map, once, until it is clicked away or 20 seconds have passed.
+    // A page loaded later does not tell an old one again: it only takes note of its number.
+    var told = " + troubles + @";
+    if (window.hlRotorTold === undefined) window.hlRotorTold = told;
+    if (told !== window.hlRotorTold) {
+        window.hlRotorTold = told;
+        var old = document.getElementById('hl-rotor-note');
+        if (old) old.parentNode.removeChild(old);
+        var note = document.createElement('div'), ns = note.style;
+        note.id = 'hl-rotor-note';
+        note.appendChild(document.createTextNode('" + trouble + @"'));
+        ns.position = 'absolute'; ns.left = '10%'; ns.right = '10%'; ns.top = '35%'; ns.zIndex = '1600'; ns.padding = '10px';
+        ns.background = '#FFF7E8'; ns.color = '#222222'; ns.border = '3px solid #D7263D'; ns.borderRadius = '8px';
+        ns.font = 'bold 16px/21px sans-serif'; ns.textAlign = 'center'; ns.cursor = 'pointer';
+        var away = function() { if (note.parentNode) note.parentNode.removeChild(note); };
+        note.onclick = away; setTimeout(away, 20000);
+        document.body.appendChild(note);
+    }
+    var stop = document.getElementById('hl-rotor-stop');
+    if (!stop) {
+        stop = document.createElement('button');
+        stop.id = 'hl-rotor-stop'; stop.innerHTML = 'STOP'; stop.title = 'Stop the antenna now';
+        stop.onclick = function() { try { window.external.RotorStop(); } catch (e3) {} };
+        var ss = stop.style;
+        ss.position = 'absolute'; ss.top = '40px'; ss.left = '2px'; ss.zIndex = '1000'; ss.padding = '0 2px'; ss.height = '21px';
+        ss.background = '#D50000'; ss.color = '#ffffff'; ss.border = '1px solid #222222'; ss.borderRadius = '6px';
+        ss.font = 'bold 16px/18px sans-serif'; ss.cursor = 'pointer';
+        document.body.appendChild(stop);
+    }
+    stop.style.display = window.hlRotorAz !== null && " + (turning ? "true" : "false") + @" ? 'block' : 'none';
     // THE SAME DIRECTION IN NUMBERS, just under the icons, where 'AZ --' was (his place for it), in the line's yellow.
     var box = document.getElementById('hl-rotor-az');
     if (!box) {
@@ -353,13 +383,13 @@ namespace HolyLogger.ToolsUserControls
     };
     window.hlRotorNumber();
     if (!window.hlRotorDraw) {
-        // DRAGGING THE YELLOW CIRCLE: the line and the number follow the mouse; let go, and the program is told.
+        // DRAGGING THE YELLOW CIRCLE: only the circle follows the mouse. Let go, and the antenna is ordered there.
         //
         // THE LIMITED AZIMUTH IS NEVER PASSED. A direction is counted from the middle of the rotator's turn,
-        // -180 to +180; hand counts on past the ends, the antenna waits at the end until the hand is back.
+        // -180 to +180; hand counts on past the ends, the circle waits at the end until the hand is back.
         // Exactly at the limit both ends are the same direction: side remembers which one it is, and when
-        // that is not known the first move tells.
-        var hand = 0, last = 0, side = 0;
+        // that is not known the first move tells. The circle itself stops at 178 - see RotatorTurn.End.
+        var hand = 0, last = 0, side = 0, moved = false;
         function turn(d) { return ((d % 360) + 540) % 360 - 180; }          // the short way, -180 to 180
         window.hlRotorPlace = function(az) {
             var p = turn(az - window.hlRotorStop - 180);
@@ -369,16 +399,16 @@ namespace HolyLogger.ToolsUserControls
             var now = Math.atan2(e.clientX - cx, cy - e.clientY) * 180 / Math.PI, d = turn(now - last);
             if (!d) return;
             if (Math.abs(hand) >= 179.5 && !side) hand = d > 0 ? -180 : 180;
-            last = now; hand += d;
-            var p = Math.max(-180, Math.min(180, hand));
-            side = p >= 179.5 ? 1 : p <= -179.5 ? -1 : 0;
-            window.hlRotorAz = (Math.round(window.hlRotorStop + 180 + p) + 720) % 360;
-            window.hlRotorNumber(); window.hlRotorDraw();
+            last = now; hand += d; moved = true;
+            var p = Math.max(-178, Math.min(178, hand));
+            side = p >= 178 ? 1 : p <= -178 ? -1 : 0;
+            window.hlRotorGoal = (Math.round(window.hlRotorStop + 180 + p) + 720) % 360;
+            window.hlRotorDraw();
         };
         var letGo = function() {
             if (!window.hlRotorDragging) return;
             window.hlRotorDragging = false;
-            try { window.external.RotorDragged(String(window.hlRotorAz)); } catch (e1) {}
+            if (moved) try { window.external.RotorDragged(String(window.hlRotorGoal)); } catch (e1) {}
         };
         // The yellow circle lies on a sheet of its own above the boxes in the corners, or a box would cover it and
         // take the mouse. The sheet itself lets every click through.
@@ -393,10 +423,10 @@ namespace HolyLogger.ToolsUserControls
             .style('pointer-events', 'all').style('cursor', 'pointer').style('display', 'none')
             .on('mousedown', function() {
                 var e = d3.event;
-                try { window.external.RotorPressed(String(window.hlRotorCanDrag), String(e.button)); } catch (e2) {}
-                if (!window.hlRotorCanDrag || e.button) return;
+                if (e.button || window.hlRotorAz === null) return;
                 e.preventDefault(); e.stopPropagation();      // or the map would be dragged too
-                last = window.hlRotorAz; hand = window.hlRotorPlace(last);
+                last = window.hlRotorGoal === null ? window.hlRotorAz : window.hlRotorGoal;
+                side = 0; moved = false; hand = window.hlRotorPlace(last);
                 window.hlRotorDragging = true;
             });
         window.addEventListener('mousemove', function(e) {
@@ -431,17 +461,16 @@ namespace HolyLogger.ToolsUserControls
                    : (typeof hasDxReference !== 'undefined' && hasDxReference ? [dxLon, dxLat] : null);
             if (Math.abs(viewCenterLat - centerLat) < 1e-6 && Math.abs(viewCenterLon - centerLon) < 1e-6) {
                 var sx = Math.sin(a), sy = -Math.cos(a);
-                var len = edgeAt(sx, sy);
                 var st = window.hlRotorStop * Math.PI / 180, bx = Math.sin(st), by = -Math.cos(st);
                 stroke('M' + (cx + (mapR - 10) * bx) + ',' + (cy + (mapR - 10) * by) + 'L' + (cx + (mapR + 4) * bx) + ',' + (cy + (mapR + 4) * by), '#E00000', 4, 'butt');
-                d = 'M' + cx + ',' + cy + 'L' + (cx + len * sx) + ',' + (cy + len * sy);
+                d = 'M' + cx + ',' + cy + 'L' + (cx + mapR * sx) + ',' + (cy + mapR * sy);
                 if (to) {
                     var q = Math.PI / 180, la1 = centerLat * q, la2 = to[1] * q, dl = (to[0] - centerLon) * q;
                     var s = Math.atan2(Math.sin(dl) * Math.cos(la2),
                                        Math.cos(la1) * Math.sin(la2) - Math.sin(la1) * Math.cos(la2) * Math.cos(dl));
-                    var at = window.hlRotorPlace(az), want = ((s / q - window.hlRotorStop - 180) % 360 + 540) % 360 - 180;
-                    if (Math.abs(want) > 179.5) want = at < 0 ? -180 : 180;
-                    var left = at - want;
+                    var at = window.hlRotorPlace(az), there = ((s / q - window.hlRotorStop - 180) % 360 + 540) % 360 - 180;
+                    if (Math.abs(there) > 179.5) there = at < 0 ? -180 : 180;
+                    var left = at - there;
                     var R = mapR + 1, far = edgeAt(Math.sin(s), -Math.cos(s));
                     stroke('M' + cx + ',' + cy + 'L' + (cx + far * Math.sin(s)) + ',' + (cy - far * Math.cos(s)), '#FF2FB3', 2, 'round');
                     if (Math.abs(left) > 3)
@@ -462,12 +491,32 @@ namespace HolyLogger.ToolsUserControls
                 d = path({ type: 'LineString', coordinates: pts });
                 clip = 'url(#globe-clip)';
             }
+            var want = (window.hlRotorGoal === null ? az : window.hlRotorGoal) * Math.PI / 180;
+            var wx = Math.sin(want), wy = -Math.cos(want), out = edgeAt(wx, wy);
+            // A BROKEN YELLOW LINE FROM HOME TO THE CIRCLE (his request, 2026-12-24): what the antenna is dragged to is
+            // seen on the map itself. Under the antenna's own line, which covers it on arrival.
+            if (!clip) {
+                var way = 'M' + cx + ',' + cy + 'L' + (cx + out * wx) + ',' + (cy + out * wy);
+                g.append('path').attr('d', way).attr('stroke', '#222222').attr('stroke-width', 5).attr('stroke-dasharray', '11,7');
+                g.append('path').attr('d', way).attr('stroke', '#FFD600').attr('stroke-width', 3).attr('stroke-dasharray', '9,9').attr('stroke-dashoffset', -1);
+            }
             stroke(d, '#FFD600', 3, 'round', clip);
-            if (!clip) rounds.append('circle').attr('class', 'hl-rotor-handle').attr('cx', cx + len * sx).attr('cy', cy + len * sy)
-                .attr('r', 8).attr('fill', '#FFD600').attr('stroke', '#222222').attr('stroke-width', 1.5);
             var grip = window.hlRotorGrip;
-            if (!clip) grip.attr('cx', cx + len * sx).attr('cy', cy + len * sy);
-            grip.style('display', !clip && window.hlRotorCanDrag ? null : 'none');
+            grip.style('display', clip ? 'none' : null);
+            if (!clip) {
+                rounds.append('circle').attr('class', 'hl-rotor-handle').attr('cx', cx + out * wx).attr('cy', cy + out * wy)
+                    .attr('r', 8).attr('fill', '#FFD600').attr('stroke', '#222222').attr('stroke-width', 1.5);
+                grip.attr('cx', cx + out * wx).attr('cy', cy + out * wy);
+            }
+            // The circle lies over the corners: a box it would cover steps down below it - it hid a digit of the
+            // antenna's number (210 read as 10) and half of STOP.
+            function stepAside(id, home) {
+                var el = document.getElementById(id); if (!el) return;
+                var x = cx + out * wx, y = cy + out * wy;
+                var hit = !clip && x + 10 > el.offsetLeft && x - 10 < el.offsetLeft + el.offsetWidth && y + 10 > home && y - 10 < home + el.offsetHeight;
+                el.style.top = (hit ? Math.round(y + 11) : home) + 'px';
+            }
+            stepAside('hl-rotor-az', 29); stepAside('hl-rotor-stop', 40);
             // The station's red dot again: the lines lie over the page's own.
             var dot = to && !clip ? projection(to) : null;
             if (dot && isFinite(dot[0]) && isFinite(dot[1]))

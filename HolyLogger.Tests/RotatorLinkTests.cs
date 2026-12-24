@@ -24,5 +24,110 @@ namespace HolyLogger.Tests
             foreach (string s in new[] { null, "", "\n", "?>\r\n", "RPRT -5\n", "+01234\r\n", "+0999\r\n", "FA00014250000;", "EL=012" })
                 Check.True(Azimuth(s) == null, "not a direction: " + s);
         }
+
+        // ---------------------------------------------------------------- turning (2026-12-24)
+
+        // An antenna and its control box, 6 degrees a second. wound: how far it really stands from the middle of
+        // its turn, so more than 180 to either side is past the limited azimuth.
+        // "stops": the box knows its own ends. "short": it always takes the shorter way, over the limit too.
+        static RotatorTurn.Act Turn(int limit, double from, double to, string box, out double wound, out double farthest, out double seconds)
+        {
+            var t = new RotatorTurn(limit);
+            wound = from;
+            farthest = System.Math.Abs(from);
+            double target = from;
+            t.Read(System.Math.Round(RotatorTurn.AzimuthOf(wound, limit)) % 360);
+            t.Order(to, 0);
+            for (seconds = 0; seconds < 200; seconds += 0.4)
+            {
+                double go;
+                var act = t.Next(seconds, out go);
+                if (act == RotatorTurn.Act.Go)
+                    target = box == "stops" ? RotatorTurn.PlaceOf(go, limit) : wound + RotatorTurn.Short(go - RotatorTurn.AzimuthOf(wound, limit));
+                else if (act != RotatorTurn.Act.Nothing) return act;
+                if (box != "dead")
+                {
+                    double way = box == "backwards" ? -1 : 1;
+                    wound += way * System.Math.Max(-2.4, System.Math.Min(2.4, target - wound));
+                }
+                farthest = System.Math.Max(farthest, System.Math.Abs(wound));
+                t.Read(System.Math.Round(RotatorTurn.AzimuthOf(wound, limit)) % 360);
+            }
+            return RotatorTurn.Act.Nothing;
+        }
+
+        [Test] public static void The_antenna_never_passes_the_limited_azimuth()
+        {
+            foreach (string box in new[] { "stops", "short" })
+                foreach (int limit in new[] { 0, 90, 180, 275 })
+                    for (int from = -174; from <= 174; from += 12)
+                        for (int to = 0; to < 360; to += 15)
+                        {
+                            double wound, farthest, seconds;
+                            var act = Turn(limit, from, to, box, out wound, out farthest, out seconds);
+                            string what = box + ", limit " + limit + ", from " + from + " to " + to + ": " + act + " at " + wound;
+                            Check.True(act == RotatorTurn.Act.Arrived, what);
+                            Check.True(farthest <= 180, "passed the limit: " + what);
+                            Check.True(System.Math.Abs(RotatorTurn.Short(RotatorTurn.AzimuthOf(wound, limit) - to)) <= 3, "not there: " + what);
+                            Check.True(seconds <= System.Math.Abs(RotatorTurn.PlaceOf(to, limit) - from) / 6 + 8, "stopped on the way: " + what);
+                        }
+        }
+
+        [Test] public static void A_direction_at_the_limit_is_held_off_it()
+        {
+            Check.True(RotatorTurn.Allowed(179, 180) == 178, "179");
+            Check.True(RotatorTurn.Allowed(181, 180) == 182, "181");
+            Check.True(RotatorTurn.Allowed(90, 180) == 90, "90");
+            Check.True(RotatorTurn.Allowed(1, 0) == 2 && RotatorTurn.Allowed(359, 0) == 358, "limit 0");
+        }
+
+        // It coasted to 181, then is sent to 90: back the way it came, not once more round.
+        [Test] public static void A_hair_past_the_limit_is_not_the_other_end()
+        {
+            var t = new RotatorTurn(180);
+            double go;
+            t.Read(176); t.Read(179); t.Read(181);
+            t.Order(90, 0);
+            Check.True(t.Next(0, out go) == RotatorTurn.Act.Go && go == 90, "to " + go);
+        }
+
+        [Test] public static void An_antenna_that_does_not_obey_is_given_up()
+        {
+            double wound, farthest, seconds;
+            Check.True(Turn(180, 0, 90, "dead", out wound, out farthest, out seconds) == RotatorTurn.Act.DoesNotMove && seconds < 16, "dead");
+            Check.True(Turn(180, 0, 90, "backwards", out wound, out farthest, out seconds) == RotatorTurn.Act.WrongWay && wound > -20, "backwards");
+        }
+
+        // HIS BUG, 2026-12-24: the antenna on its way to a far circle, and the circle dragged back to the antenna.
+        // It counted as already there, so the controller was never told, and went on to the first place.
+        [Test] public static void The_circle_dragged_back_to_a_turning_antenna_stops_it_there()
+        {
+            foreach (int off in new[] { 0, 1, -1, 4, -4, 30, -30 })
+            {
+                var t = new RotatorTurn(180);
+                double at = 0, target = 0, go, asked = 0;
+                t.Read(0); t.Order(120, 0);
+                bool arrived = false;
+                for (double now = 0; now < 60; now += 0.4)
+                {
+                    if (System.Math.Abs(now - 8) < 0.01) { asked = System.Math.Round(at) + off; t.Order(asked, now); }
+                    var act = t.Next(now, out go);
+                    if (act == RotatorTurn.Act.Go) target = RotatorTurn.PlaceOf(go, 180);
+                    Check.True(act != RotatorTurn.Act.WrongWay && act != RotatorTurn.Act.DoesNotMove, off + ": " + act);
+                    arrived |= act == RotatorTurn.Act.Arrived;
+                    at += System.Math.Max(-2.4, System.Math.Min(2.4, target - at));
+                    t.Read((System.Math.Round(at) + 360) % 360);
+                }
+                Check.True(arrived && System.Math.Abs(at - asked) <= 1, off + ": asked " + asked + ", stands at " + at);
+            }
+        }
+
+        [Test] public static void Auto_turn_stays_below_the_gap()
+        {
+            Check.True(!RotatorTurn.WorthTurning(59, 50, 10), "9 degrees");
+            Check.True(RotatorTurn.WorthTurning(60, 50, 10) && RotatorTurn.WorthTurning(40, 50, 10), "10 degrees");
+            Check.True(!RotatorTurn.WorthTurning(355, 3, 10) && RotatorTurn.WorthTurning(350, 5, 10), "across north");
+            Check.True(!RotatorTurn.WorthTurning(50, 50, 0) && RotatorTurn.WorthTurning(52, 50, 0), "no gap");
+        }
     }
 }

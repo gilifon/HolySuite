@@ -289,6 +289,7 @@ namespace HolyLogger
                         _homeMapTimer?.Stop();   // this map replaces the one that was waiting
                         MapControl.ShowMap(ll.Lat, ll.Long, autoFitRadius, Azimuth, homell.Lat, homell.Long, spotterLat, spotterLon);
                     }
+                    TurnAntennaWhenSettled();
                 }
                 catch (Exception e)
                 {
@@ -302,8 +303,62 @@ namespace HolyLogger
             }
         }
 
+        // THE ANTENNA FOLLOWS THE CALLSIGN - only with the tick in Options > Antenna Rotator, off at first (his
+        // request, 2026-12-24). The yellow circle jumps to the station, and that is the order to turn.
+        //
+        // Not at every letter: a second and a half after the last change of the callsign or of its direction, and
+        // only for a whole callsign. Once for each station: the operator who then drags the circle elsewhere, or
+        // presses STOP, is not overruled - QRZ's answer often comes after him, with a slightly other direction.
+        // Not while a QSO from the log is edited.
+        private DispatcherTimer _antennaTimer;
+        private string _antennaCall, _antennaTurnedFor;
+        private double _antennaAz, _antennaTurnedTo;
+        private int _antennaHand;
+
+        private void TurnAntennaWhenSettled()
+        {
+            var st = Properties.Settings.Default;
+            if (!st.RotatorEnabled || !st.RotatorTurnOnCall || state == State.Edit) return;
+            _antennaCall = (TB_DXCallsign.Text ?? string.Empty).Trim();
+            _antennaAz = Azimuth;
+            if (_antennaTimer == null)
+            {
+                _antennaTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1.5) };
+                _antennaTimer.Tick += (s, e) => { _antennaTimer.Stop(); TurnAntennaToCall(); };
+            }
+            _antennaTimer.Stop();
+            _antennaTimer.Start();
+        }
+
+        private void TurnAntennaToCall()
+        {
+            string call = _antennaCall;
+            double? looks = RotatorLink.Azimuth;
+            if (looks == null || state == State.Edit || !Properties.Settings.Default.RotatorTurnOnCall) return;
+            if (!string.Equals(call, (TB_DXCallsign.Text ?? string.Empty).Trim(), StringComparison.OrdinalIgnoreCase)) return;
+            // The long special-event callsigns (LZ1771SDG) have no ordinary shape: a letter and a digit is enough for them.
+            if (!CallsignIdentity.LooksLikeCallsign(call) && !(call.Length >= 7 && CallsignIdentity.HasCallsignShape(call))) return;
+
+            if (string.Equals(call, _antennaTurnedFor, StringComparison.OrdinalIgnoreCase)
+                && (_antennaHand != RotatorLink.ByHand || Math.Abs(RotatorTurn.Short(_antennaAz - _antennaTurnedTo)) <= 3)) return;
+            _antennaTurnedFor = call;
+            _antennaTurnedTo = _antennaAz;
+            _antennaHand = RotatorLink.ByHand;
+            // Compared with where the antenna looks now - or, still turning, with where it is going to stop.
+            double stands = RotatorLink.Turning ? RotatorLink.Goal ?? looks.Value : looks.Value;
+            int gap = Properties.Settings.Default.RotatorGap;
+            if (!RotatorTurn.WorthTurning(_antennaAz, stands, gap))
+            {
+                Log.Warn("ROTATOR: auto turn: " + call + " is at " + Math.Round(_antennaAz) + ", the antenna at " + Math.Round(stands) + " - less than " + gap + " degrees, it stays");
+                return;
+            }
+            RotatorLink.TurnTo(_antennaAz, false);
+        }
+
         private void ClearAzimuthForTyping()
         {
+            _antennaTimer?.Stop();
+            if (string.IsNullOrWhiteSpace(TB_DXCallsign.Text)) _antennaTurnedFor = null;
             Azimuth = 0;
             _dxQsoInProgress = false;
         }

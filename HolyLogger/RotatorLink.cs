@@ -12,7 +12,7 @@ using System.Threading;
 
 namespace HolyLogger
 {
-    // WHERE THE ANTENNA LOOKS NOW. READS ONLY - nothing in here ever turns an antenna or stops one.
+    // WHERE THE ANTENNA LOOKS NOW, AND THE ORDERS TO TURN IT (turning: since 2026-12-24).
     //
     // His idea, 2026-12-23: a line on the Polar map, from home in the direction of the rotator, always
     // there. This is the half that knows the direction; MapUserControl.ShowRotorLine draws it.
@@ -27,6 +27,7 @@ namespace HolyLogger
     internal static class RotatorLink
     {
         private const int AskEveryMs = 1000;        // a rotator turns a few degrees a second
+        private const int AskTurningMs = 400;       // ...and while HolyLogger turns it, watched closely
         private const int RetryMs = 5000;           // after a failure
         private const int AnswerMs = 5000;          // longest wait for one answer
         private const int MissesAllowed = 3;        // failures in a row before the line is taken away
@@ -68,41 +69,184 @@ namespace HolyLogger
             try { Changed?.Invoke(); } catch (Exception swallowed) { Log.Swallow(swallowed); }
         }
 
-        // THE PRETEND ROTATOR CAN BE TURNED BY HAND (his request, 2026-12-23: "only for simulation, later on
-        // it will really control the controllers"). When the rotctld on this computer says it is Hamlib's
-        // "Dummy rotator", the yellow circle on the Polar map can be dragged and the antenna is shown where it
-        // was let go. NOTHING IS SENT, to anything; with a real rotator there is no dragging at all.
-        private static volatile bool _pretend;
-        private static double? _draggedTo;
-        public static bool Pretend { get { return _pretend; } }
-        public static void DragPretend(double azimuth)
+        // ------------------------------------------------------------------ turning the antenna
+        //
+        // TWO THINGS ON THE MAP (his words, 2026-12-24): the yellow LINE is where the antenna looks now, the yellow
+        // CIRCLE is where the operator wants it. Moving the circle is the order to turn. After STOP, or when the
+        // antenna is turned by its own control box, the circle goes back to the antenna: nothing is wanted then.
+        //
+        // Asked for on any thread; done by the one that talks to the rotator. How it goes there without passing
+        // the limited azimuth: RotatorTurn.
+        private static double? _goal;               // where the circle is; null: at the antenna
+        private static double? _order;              // not given to the rotator yet
+        private static volatile bool _stopAsked;
+        private static double _restsAt;             // where the antenna stood when it had arrived
+        private static double _elevation;           // of an antenna that also goes up: sent back as it was read
+        private static RotatorTurn _turn = new RotatorTurn(0);
+        private static readonly Stopwatch Clock = Stopwatch.StartNew();
+
+        public static double? Goal { get { lock (Gate) return _goal; } }
+
+        // STOP IS ON THE MAP ONLY WHILE THE ANTENNA TURNS (his request, 2026-12-24): ordered from here, or seen to
+        // move - at least 2 degrees within 3 seconds, so a reading that trembles is not a turn.
+        private static volatile bool _turning;
+        private static double _movedTo = double.NaN, _movedAt;
+        public static bool Turning { get { return _turning; } }
+
+        private static void SeeTurning(double azimuth, double now)
         {
-            if (!_pretend) return;
-            azimuth = (azimuth % 360 + 360) % 360;
-            lock (Gate) _draggedTo = azimuth;
-            Publish(azimuth, null);
+            bool moving = _turning && now - _movedAt <= 2;
+            if (double.IsNaN(_movedTo) || Math.Abs(RotatorTurn.Short(azimuth - _movedTo)) >= 2)
+            {
+                moving = !double.IsNaN(_movedTo) && now - _movedAt <= 3;
+                _movedTo = azimuth;
+                _movedAt = now;
+            }
+            bool turning = moving || _turn.Turning;
+            lock (Gate) turning |= _order.HasValue;
+            if (turning == _turning) return;
+            _turning = turning;
+            Tell();
         }
 
-        // Asked on a line of its own, closed at once: whatever a real one answers cannot disturb the reading.
-        private static bool IsPretend(Setup s)
+        // One plain sentence when a turn went wrong, for the map; the number grows with every new one.
+        public static string Trouble { get; private set; } = "";
+        public static int Troubles { get; private set; }
+
+        // How many times the operator himself moved the circle or pressed STOP.
+        public static int ByHand { get; private set; }
+
+        public static void TurnTo(double azimuth, bool byHand)
         {
-            if (s.Own || s.Address != "127.0.0.1") return false;
-            try
+            if (byHand) ByHand++;
+            lock (Gate)
             {
-                using (var ask = Open(s.Address, s.Port, 2000))
-                {
-                    var st = ask.GetStream();
-                    st.Write(new[] { (byte)'_', (byte)'\n' }, 0, 2);
-                    return ReadLine(st).StartsWith("Dummy rotator", StringComparison.Ordinal);
-                }
+                if (_azimuth == null) return;
+                _goal = _order = RotatorTurn.Allowed(azimuth, Limit);
+                _stopAsked = false;
+                _turning = true;
             }
-            catch (Exception swallowed) { Log.Swallow(swallowed); return false; }
+            Log.Warn("ROTATOR: turn to " + Text(azimuth) + (byHand ? ", the circle was moved" : ", for the callsign") + "; the antenna looks to " + Text(Azimuth ?? 0));
+            Wake.Set();
+            Tell();
+        }
+
+        public static void StopTurning()
+        {
+            ByHand++;
+            lock (Gate) { _order = null; _goal = null; _stopAsked = true; }
+            Log.Warn("ROTATOR: STOP pressed");
+            Wake.Set();
+            Tell();
+        }
+
+        private static string Text(double degrees) { return degrees.ToString("0.#", CultureInfo.InvariantCulture); }
+
+        private static void Tell()
+        {
+            try { Changed?.Invoke(); } catch (Exception swallowed) { Log.Swallow(swallowed); }
         }
 
         private static double Direction(TcpClient link, Setup s)
         {
-            double azimuth = s.Own ? AskOwn(link, s) : AskDirection(link);
-            lock (Gate) return _pretend && _draggedTo.HasValue ? _draggedTo.Value : azimuth;
+            return s.Own ? AskOwn(link, s) : AskDirection(link);
+        }
+
+        // One round with a rotator that answers: STOP first, then where it looks, then the next order.
+        private static void Round(TcpClient link, Setup s)
+        {
+            if (_turn.Limit != Limit)
+            {
+                if (_turn.Turning) { _stopAsked = true; lock (Gate) if (_order == null) _goal = null; }
+                _turn = new RotatorTurn(Limit);
+            }
+            if (_stopAsked)
+            {
+                _turn.Cancel();
+                SendStop(link);
+                _stopAsked = false;
+            }
+            double azimuth = Direction(link, s), now = Clock.Elapsed.TotalSeconds, go;
+            _turn.Read(azimuth);
+
+            double? order;
+            lock (Gate) { order = _order; _order = null; }
+            if (order.HasValue) _turn.Order(order.Value, now);
+
+            bool turning = _turn.Turning;
+            switch (_turn.Next(now, out go))
+            {
+                case RotatorTurn.Act.Go:
+                    if (!SendTurn(link, go))
+                        GiveUp(link, "The rotator did not take the order to turn. Most likely another rotator must be chosen in Options.", false);
+                    break;
+                case RotatorTurn.Act.Arrived:
+                    Log.Warn("ROTATOR: arrived, the antenna looks to " + Text(azimuth));
+                    _restsAt = azimuth;
+                    break;
+                case RotatorTurn.Act.DoesNotMove:
+                    GiveUp(link, "The antenna does not turn. Most likely the control box is off, or something blocks the antenna.", true);
+                    break;
+                case RotatorTurn.Act.WrongWay:
+                    GiveUp(link, "The antenna turned the wrong way and was stopped. Most likely the Limited azimuth in Options is not right for your rotator.", true);
+                    break;
+                case RotatorTurn.Act.Nothing:
+                    // At rest, and it moves all the same: somebody turns it at its control box. The circle goes along.
+                    if (!turning) lock (Gate) if (_order == null && _goal.HasValue && Math.Abs(RotatorTurn.Short(azimuth - _restsAt)) > 5) _goal = null;
+                    break;
+            }
+            Publish(azimuth, null);
+            SeeTurning(azimuth, now);
+        }
+
+        private static void GiveUp(TcpClient link, string trouble, bool stop)
+        {
+            _turn.Cancel();
+            lock (Gate) if (_order == null) _goal = null;
+            Log.Warn("ROTATOR: " + trouble);
+            LogTalk();
+            Trouble = trouble;
+            Troubles++;
+            if (stop) SendStop(link);
+            Tell();
+        }
+
+        // Hamlib's "P <azimuth> <elevation>". A rotator that counts -180 to 180 refuses 200 (RPRT -1) and takes -160.
+        // One that knows only azimuth has no such order: it gets the GS-232's own "M200".
+        private static bool SendTurn(TcpClient link, double azimuth)
+        {
+            int whole = (int)Math.Round(azimuth) % 360;
+            if (_asksC)
+            {
+                SendRaw(link, "M" + whole.ToString("000", CultureInfo.InvariantCulture), 500);
+                return true;
+            }
+            int answer = Order(link, "P " + whole + " " + _elevation.ToString("0.0", CultureInfo.InvariantCulture));
+            if (answer == -1 && whole >= 180) answer = Order(link, "P " + (whole - 360) + " " + _elevation.ToString("0.0", CultureInfo.InvariantCulture));
+            // Refused, or not known to this rotator. Anything else (no reply to the order) shows itself: it turns or not.
+            return answer != -1 && answer != -4 && answer != -11;
+        }
+
+        private static void SendStop(TcpClient link)
+        {
+            if (_asksC) { SendRaw(link, "S", 500); return; }
+            int answer = Order(link, "S");
+            double? here = Azimuth;
+            if ((answer == -4 || answer == -11) && here.HasValue) SendTurn(link, here.Value);   // no stop: "stay here"
+        }
+
+        // Returns the number of Hamlib's "RPRT n": 0 is done.
+        private static int Order(TcpClient link, string order)
+        {
+            var s = link.GetStream();
+            var bytes = Encoding.ASCII.GetBytes(order + "\n");
+            s.Write(bytes, 0, bytes.Length);
+            string line = ReadLine(s);
+            int n;
+            if (!line.StartsWith("RPRT ", StringComparison.Ordinal) || !int.TryParse(line.Substring(5), out n))
+                throw new IOException("Hamlib answered \"" + line + "\" to \"" + order + "\".");
+            Log.Warn("ROTATOR: " + order + " -> " + line);
+            return n;
         }
 
         // THE ROTATOR HOLYLOGGER ITSELF IS CONNECTED TO (2026-12-23, a friend's GS-232A did not connect).
@@ -156,14 +300,15 @@ namespace HolyLogger
         }
 
         // "w C": Hamlib sends C and gives back whatever comes, with line ends of its own or none.
-        private static double AskAzimuthOnly(TcpClient link)
+        private static string SendRaw(TcpClient link, string command, int longest)
         {
             var s = link.GetStream();
-            s.Write(new[] { (byte)'w', (byte)' ', (byte)'C', (byte)'\n' }, 0, 4);
+            var bytes = Encoding.ASCII.GetBytes("w " + command + "\n");
+            s.Write(bytes, 0, bytes.Length);
             var got = new StringBuilder();
             var clock = Stopwatch.StartNew();
             long last = 0;
-            while (clock.ElapsedMilliseconds < 4000 && (got.Length == 0 || clock.ElapsedMilliseconds - last < 300))
+            while (clock.ElapsedMilliseconds < longest && (got.Length == 0 || clock.ElapsedMilliseconds - last < 300))
             {
                 if (!s.DataAvailable) { if (_stop.WaitOne(20)) break; continue; }
                 int b = s.ReadByte();
@@ -171,9 +316,15 @@ namespace HolyLogger
                 if (got.Length < 200) got.Append((char)b);
                 last = clock.ElapsedMilliseconds;
             }
+            return got.ToString();
+        }
+
+        private static double AskAzimuthOnly(TcpClient link)
+        {
+            string got = SendRaw(link, "C", 4000);
             double azimuth;
-            if (!TryAzimuthOnly(got.ToString(), out azimuth))
-                throw new NoDirection("asked for azimuth only (C), answered \"" + got.ToString().Trim() + "\"");
+            if (!TryAzimuthOnly(got, out azimuth))
+                throw new NoDirection("asked for azimuth only (C), answered \"" + got.Trim() + "\"");
             return azimuth;
         }
 
@@ -250,7 +401,7 @@ namespace HolyLogger
         }
 
         // A failure whose words are for the operator.
-        private sealed class Trouble : IOException { public Trouble(string text) : base(text) { } }
+        private sealed class TroubleException : IOException { public TroubleException(string text) : base(text) { } }
 
         // Raised on the background thread, only when the direction shown would change.
         public static event Action Changed;
@@ -313,6 +464,10 @@ namespace HolyLogger
             public string Key { get { return Own + "|" + Model + "|" + Device + "|" + Speed + "|" + Address + "|" + Port; } }
         }
 
+        // Hamlib's number 1 is its own pretend rotator; here it stands for ours - see VirtualRotator.
+        public const int VirtualModel = 1;
+        private static VirtualRotator _virtual;
+
         // Null when there is no rotator, or not everything is filled in yet.
         private static Setup ReadSetup()
         {
@@ -321,6 +476,7 @@ namespace HolyLogger
             if (!st.RotatorStartsHamlib)
                 return string.IsNullOrWhiteSpace(st.RotatorHamlibAddress) ? null
                     : new Setup { Address = st.RotatorHamlibAddress.Trim(), Port = st.RotatorHamlibPort };
+            if (st.RotatorModel == VirtualModel) return new Setup { Own = true, Model = VirtualModel };
             string device = (st.RotatorPort ?? "").Trim();
             if (st.RotatorModel <= 0 || device.Length == 0 || device.IndexOf('"') >= 0) return null;
             return new Setup { Own = true, Model = st.RotatorModel, Device = device, Speed = st.RotatorSpeed };
@@ -354,7 +510,7 @@ namespace HolyLogger
                         _talkFails = 0;
                         LogSetup(now);
                         if (now == null) Publish(null, "Choose your rotator and its port first.", true);
-                        else { link = Connect(now, ref hamlib); Publish(Direction(link, now), null); }
+                        else { link = Connect(now, ref hamlib); Round(link, now); }
                     }
                     else if (wantKey != nowKey)
                     {
@@ -362,6 +518,8 @@ namespace HolyLogger
                         Publish(null, want == null ? "" : "Connecting to the rotator...");
                         misses = 0;
                         now = null;
+                        _turn = new RotatorTurn(Limit);
+                        _stopAsked = false;
                         // TAKEN ONLY WHEN IT HAS STOPPED CHANGING: the Options page saves at every
                         // choice, and passing over a wrong COM port in the list must not open it -
                         // it may be the radio's.
@@ -374,8 +532,9 @@ namespace HolyLogger
                         if (now != null)
                         {
                             if (link == null) link = Connect(now, ref hamlib);
-                            Publish(Direction(link, now), null);
+                            Round(link, now);
                             misses = 0;
+                            if (_turn.Turning) wait = AskTurningMs;
                         }
                     }
                 }
@@ -386,7 +545,7 @@ namespace HolyLogger
                     Drop(ref link, ref hamlib);
                     // One lost answer is not a lost rotator: the line stays for a few tries.
                     if (testing || misses >= MissesAllowed || _azimuth == null)
-                        Publish(null, ex is Trouble ? ex.Message : now != null && !now.Own
+                        Publish(null, ex is TroubleException ? ex.Message : now != null && !now.Own
                             ? "The other program does not answer. Most likely it is not running, or the computer or port here is wrong."
                             : "The rotator does not answer. Most likely its control box is off, or the rotator, port or speed chosen here is wrong.", true);
                     wait = RetryMs;
@@ -414,7 +573,10 @@ namespace HolyLogger
 
         private static void Drop(ref TcpClient link, ref Process hamlib)
         {
-            _pretend = false;
+            _turn.Cancel();
+            lock (Gate) { _goal = null; _order = null; }
+            _movedTo = double.NaN;
+            if (_turning) { _turning = false; Tell(); }
             _known = _asksC = false;
             if (link != null) { try { link.Close(); } catch (Exception swallowed) { Log.Swallow(swallowed); } link = null; }
             if (hamlib != null)
@@ -424,14 +586,13 @@ namespace HolyLogger
                 hamlib.Dispose();
                 hamlib = null;
             }
+            if (_virtual != null) { _virtual.Dispose(); _virtual = null; }
         }
 
         // ------------------------------------------------------------------ Hamlib
 
         private static TcpClient Connect(Setup s, ref Process hamlib)
         {
-            _pretend = IsPretend(s);
-            if (!_pretend) lock (Gate) _draggedTo = null;
             if (!s.Own) return Open(s.Address, s.Port, 3000);
 
             // A free port, not Hamlib's usual 4533: another program's rotctld may sit there.
@@ -441,7 +602,15 @@ namespace HolyLogger
             free.Stop();
 
             string folder = OptionsUserControls.RotatorSettingsControl.HamlibFolder;
-            string args = "-m " + s.Model + " -r \"" + s.Device + "\"" + (s.Speed > 0 ? " -s " + s.Speed : "")
+            int model = s.Model;
+            string device = s.Device;
+            if (model == VirtualModel)
+            {
+                _virtual = new VirtualRotator();
+                model = 603;                        // Hamlib's number for the GS-232B
+                device = "127.0.0.1:" + _virtual.Port;
+            }
+            string args = "-m " + model + " -r \"" + device + "\"" + (s.Speed > 0 ? " -s " + s.Speed : "")
                         + " -T 127.0.0.1 -t " + port + " -vvvvv";      // 127.0.0.1: rotctld has no password
             lock (Talk) Talk.Clear();
             try
@@ -458,7 +627,7 @@ namespace HolyLogger
             catch (System.ComponentModel.Win32Exception ex)
             {
                 Log.Warn("ROTATOR: rotctld.exe did not start: " + ex.Message);
-                throw new Trouble("The part of HolyLogger that talks to the rotator could not start. Most likely an antivirus program blocks it, or HolyLogger must be installed again.");
+                throw new TroubleException("The part of HolyLogger that talks to the rotator could not start. Most likely an antivirus program blocks it, or HolyLogger must be installed again.");
             }
             _ourHamlib = hamlib.Id;
             KeepWithUs(hamlib);
@@ -471,7 +640,7 @@ namespace HolyLogger
             for (int i = 0; ; i++)
             {
                 if (_stop.WaitOne(250)) throw new OperationCanceledException("closing");
-                if (hamlib.HasExited) throw WhyNotOpen(s.Device);
+                if (hamlib.HasExited) throw WhyNotOpen(device);
                 try { return Open("127.0.0.1", port, 1000); }
                 catch (Exception) when (i < 20) { }
             }
@@ -482,17 +651,17 @@ namespace HolyLogger
         private static Exception WhyNotOpen(string device)
         {
             if (!device.StartsWith("COM", StringComparison.OrdinalIgnoreCase))
-                return new Trouble(device + " could not be reached. Most likely the address is wrong, or nothing runs there.");
+                return new TroubleException(device + " could not be reached. Most likely the address is wrong, or nothing runs there.");
             if (Array.FindIndex(System.IO.Ports.SerialPort.GetPortNames(), p => string.Equals(p, device, StringComparison.OrdinalIgnoreCase)) < 0)
-                return new Trouble("There is no " + device + " on this computer now. Most likely the cable is not connected, or it is another port.");
+                return new TroubleException("There is no " + device + " on this computer now. Most likely the cable is not connected, or it is another port.");
             try { using (var port = new System.IO.Ports.SerialPort(device)) port.Open(); }
-            catch (UnauthorizedAccessException) { return new Trouble(device + " is used by another program. Most likely it is not the rotator's port, or the other program must be closed."); }
+            catch (UnauthorizedAccessException) { return new TroubleException(device + " is used by another program. Most likely it is not the rotator's port, or the other program must be closed."); }
             catch (IOException ex)
             {
                 // The friend's COM11, 2026-12-23: "A device attached to the system is not functioning", 160 times -
                 // and he was told that the control box is off, so he tried one rotator after another.
                 Log.Warn("ROTATOR: Windows cannot open " + device + ": " + ex.Message);
-                return new Trouble("Windows cannot open " + device + ". Most likely the USB cable or its driver has a problem. "
+                return new TroubleException("Windows cannot open " + device + ". Most likely the USB cable or its driver has a problem. "
                     + "Unplug the USB cable, plug it in again and test again. If it does not help, restart the computer.");
             }
             catch (Exception swallowed) { Log.Swallow(swallowed); }
@@ -521,7 +690,8 @@ namespace HolyLogger
             string first = ReadLine(s);
             double azimuth;
             if (!TryAzimuth(first, out azimuth)) throw new NoDirection("Hamlib answered \"" + first + "\".");
-            ReadLine(s);                                            // the elevation, not used
+            double up;
+            _elevation = double.TryParse(ReadLine(s), NumberStyles.Float, CultureInfo.InvariantCulture, out up) && up > 0 && up <= 180 ? up : 0;
             return azimuth;
         }
 
