@@ -231,6 +231,14 @@ namespace HolyLogger.Tests
             Check.Near(0, MainWindow.SatelliteReceiveMhz(0, 1968, 8089.5), 0, "no frequency");
         }
 
+        [Test] public static void Satellite_receive_follows_the_typing_before_Enter()
+        {
+            Check.Equal(2400200000L, MainWindow.SettledHz(Typed("2400200000").Check()), "no dot");
+            Check.Equal(2400200000L, MainWindow.SettledHz(Typed("2400.200").Check()), "with a dot");
+            Check.Equal(0L, MainWindow.SettledHz(Typed("2400.2").Check()), "part typed");
+            Check.Equal(0L, MainWindow.SettledHz(Typed("").Check()), "empty");
+        }
+
         [Test] public static void Band_table_gives_the_same_bands_as_before()
         {
             Check.Equal("40M", HolyParser.HolyLogParser.convertMhzToBand("7.3"), "upper edge");

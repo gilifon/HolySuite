@@ -412,6 +412,9 @@ namespace HolyLogger
             return Math.Max(0, txMhz + rxShift);
         }
 
+        /// <summary>The frequency typed so far, or 0 while it is not yet one inside a ham band.</summary>
+        internal static long SettledHz(FreqCheck check) => check.Kind == FreqCheckKind.Ok ? check.Hz : 0;
+
         private bool _satRxWasShowing;
 
         private void UpdateSatelliteRx()
@@ -439,9 +442,14 @@ namespace HolyLogger
             }
             if (!show) return;
 
-            double tx = StoredFrequencyHz / 1000000.0;
+            // While he types, the number in the box counts already, before Enter (his call, 2026-12-24).
+            // A part-typed one gives dashes - not the receive frequency of the number before it, and no
+            // warning sign: he has not finished.
+            bool typing = FreqNoCatShowing && !_noCatFresh
+                          && (TB_FreqNoCat.IsKeyboardFocusWithin || _noCatHasProblem);
+            double tx = (typing ? SettledHz(_noCatEntry.Check()) : StoredFrequencyHz) / 1000000.0;
             double rx = SatelliteReceiveMhz(tx, Properties.Settings.Default.SatelliteShift, Properties.Settings.Default.SatelliteRxShift);
-            bool wrongBand = tx > 0 && string.IsNullOrWhiteSpace(HolyLogParser.convertMhzToBand(TB_Frequency.Text));
+            bool wrongBand = !typing && tx > 0 && string.IsNullOrWhiteSpace(HolyLogParser.convertMhzToBand(TB_Frequency.Text));
             if (wrongBand) rx = 0;
 
             string text = "-----" + LedPoint + "---";
@@ -607,6 +615,7 @@ namespace HolyLogger
             }
 
             UpdateBandPickAvailability();
+            UpdateSatelliteRx();
             RefreshFreqZoneMarks();
         }
 
@@ -726,6 +735,7 @@ namespace HolyLogger
                     _noCatFresh = true;
                     _freqNoCatBeforeEdit = 0;   // "no frequency" is now the committed state
                     RenderFreqNoCat(false);
+                    UpdateSatelliteRx();
                     return true;
 
                 case FreqCheckKind.Error:
@@ -804,6 +814,7 @@ namespace HolyLogger
             // Committed: THIS is now what the box held before any further editing, so Escape after
             // pressing Enter goes back to what was just entered rather than to something older.
             _freqNoCatBeforeEdit = hz;
+            UpdateSatelliteRx();   // no longer typing: the warning sign may show now
         }
 
         private bool FreqNoCatShowing =>
