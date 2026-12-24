@@ -371,11 +371,13 @@ namespace HolyLogger
             //
             // A half space each side of each point (LedPoint): in DSEG7 the point has NO width - it is
             // drawn centred on the edge of the digit before it, squeezed into the gap, and could
-            // hardly be seen. The half spaces open about 4 px and put the point in the middle of it,
-            // at size 21 1296.200.000 and up no longer fit the box - accepted, rare (his call).
+            // hardly be seen. The half spaces open about 4 px and put the point in the middle of it.
+            // From 1 GHz up there is a third point, 2.400.200.000 (his call, 2026-12-24), and size 21 no
+            // longer fits the box: 18 there, as in satellite mode.
             long hz = (long)Math.Round(mhz * 1000000.0);
-            string intPart = (hz / 1000000).ToString(CultureInfo.InvariantCulture) + LedPoint
-                             + (hz / 1000 % 1000).ToString("D3", CultureInfo.InvariantCulture);  // MHz.kHz
+            FreqLedLive.FontSize = FreqLedGhost.FontSize = SatelliteRxShowing || hz >= 1000000000 ? 18 : 21;
+            string settled = FreqEntry.Format(hz);
+            string intPart = settled.Substring(0, settled.Length - 4).Replace(".", LedPoint);  // MHz.kHz
             string fracPart = (hz % 1000).ToString("D3", CultureInfo.InvariantCulture); // Hz
             string full = intPart + LedPoint + fracPart;
 
@@ -432,7 +434,7 @@ namespace HolyLogger
                 SatUpNoCat.Visibility = satellite;
                 LBL_Band.Visibility = normal;
                 LBL_Mode.Visibility = normal;
-                // 2400.200.000 with the arrow does not fit the display at its usual 21.
+                // 2.400.200.000 with the arrow does not fit the display at its usual 21.
                 FreqLedLive.FontSize = FreqLedGhost.FontSize = show ? 18 : 21;
                 UpdateBandPickAvailability();
                 UpdateBandWarningIcon();
@@ -455,13 +457,12 @@ namespace HolyLogger
             bool wrongBand = !typing && tx > 0 && string.IsNullOrWhiteSpace(HolyLogParser.convertMhzToBand(TB_Frequency.Text));
             if (wrongBand) rx = 0;
 
-            string text = "-----" + LedPoint + "---";
+            // To the Hz, like the transmit display beside it (his call, 2026-12-24).
+            // The warning sign is wider than the arrow: two dashes fewer beside it.
+            string text = (wrongBand ? "" : "--" + LedPoint) + "---" + LedPoint + "---" + LedPoint + "---";
             if (rx > 0)
             {
-                // Cut, not rounded: the kHz then turn over together with those of the transmit display.
-                long khz = (long)Math.Round(rx * 1000000.0) / 1000;
-                text = (khz / 1000).ToString(CultureInfo.InvariantCulture) + LedPoint
-                       + (khz % 1000).ToString("D3", CultureInfo.InvariantCulture);
+                text = FreqEntry.Format((long)Math.Round(rx * 1000000.0)).Replace(".", LedPoint);
             }
             SatRxLive.Inlines.Clear();
             SatRxLive.Inlines.Add(LedSpan(text, null));
@@ -474,7 +475,7 @@ namespace HolyLogger
                     ? "Satellite mode is on." + Environment.NewLine
                       + "The transmit frequency is not in any ham band." + Environment.NewLine
                       + "Switch satellite mode off if you are not on the satellite."
-                    : "No receive frequency: the transmit frequency must be the final one, like 2400.200";
+                    : "No receive frequency: the transmit frequency must be the final one, like 2.400.200.000";
         }
 
         // "No live frequency" state — dashes on the LED, with the dim all-segments ghost behind.
@@ -580,8 +581,8 @@ namespace HolyLogger
         }
 
         // Being typed: every place drawn and the caret where the next digit goes. Settled: the way the
-        // LED reads, 21.264.000. Above 11 characters (2.400.000.000, 10489.500.000) the font steps down
-        // so the number still fits the box.
+        // LED reads, 21.264.000. Above 11 characters (2.400.000.000), and again above 13
+        // (10.489.500.000), the font steps down so the number still fits the box.
         private void RenderFreqNoCat(bool editing)
         {
             if (TB_FreqNoCat == null) return;
@@ -590,7 +591,7 @@ namespace HolyLogger
                 ? FreqEntry.Format(_noCatEntry.Value)
                 : _noCatEntry.EditingText();
 
-            TB_FreqNoCat.FontSize = text.Length > 11 ? 22 : 26;
+            TB_FreqNoCat.FontSize = text.Length > 13 ? 20 : text.Length > 11 ? 22 : 26;
             TB_FreqNoCat.Text = text;
             TB_FreqNoCat.CaretIndex = editing ? Math.Min(_noCatEntry.CaretIndex(), text.Length) : text.Length;
         }

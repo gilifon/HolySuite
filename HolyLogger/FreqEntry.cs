@@ -146,6 +146,22 @@ namespace HolyLogger
 
             // In Hz because kHz filled up: this is the dot after the kHz, typed out of habit.
             if (Hz.Length == 0 && _autoAdvanced) { _autoAdvanced = false; return true; }
+
+            // A THIRD DOT: 2.400.200.000 typed the way it is shown, so the first digits were GHz and
+            // every group moves up one. Only when that lands in a band and the number as it stands does
+            // not: 21.264.000 with a dot after it stays 21 MHz, and 10.116.000 stays 30M.
+            if (Hz.Length == 3 && Khz.Length == 3 && (Mhz.Length == 1 || Mhz.Length == 2) && Mhz[0] != '0')
+            {
+                long asMhz = Value;
+                if (BandOf(asMhz) == null && BandOf(asMhz * 1000) != null)
+                {
+                    Mhz += Khz;
+                    Khz = Hz;
+                    Hz = string.Empty;
+                    _autoAdvanced = false;
+                    return true;
+                }
+            }
             return false;
         }
 
@@ -210,14 +226,20 @@ namespace HolyLogger
 
         private string MhzShown()
         {
-            return Mhz.Length >= 3 ? Mhz : Mhz.PadLeft(3, '_');
+            return Mhz.Length >= 3 ? WithGhzPoint(Mhz) : Mhz.PadLeft(3, '_');
         }
 
-        /// <summary>A frequency the way the LED shows it: 21.264.000.</summary>
+        // From 1 GHz up the MHz have a point of their own: 2.400 (his call, 2026-12-24).
+        private static string WithGhzPoint(string mhz)
+        {
+            return mhz.Length > 3 ? mhz.Insert(mhz.Length - 3, ".") : mhz;
+        }
+
+        /// <summary>A frequency the way the LED shows it: 21.264.000, 2.400.200.000.</summary>
         public static string Format(long hz)
         {
             if (hz < 0) hz = 0;
-            return (hz / 1000000).ToString(CultureInfo.InvariantCulture) + "."
+            return WithGhzPoint((hz / 1000000).ToString(CultureInfo.InvariantCulture)) + "."
                    + (hz / 1000 % 1000).ToString("D3", CultureInfo.InvariantCulture) + "."
                    + (hz % 1000).ToString("D3", CultureInfo.InvariantCulture);
         }
@@ -354,7 +376,12 @@ namespace HolyLogger
                      + long.Parse(parts[2], CultureInfo.InvariantCulture);
                 return hz > 0;
             }
-            if (parts.Length > 3) return false;
+            if (parts.Length == 4)   // GHz.MHz.kHz.Hz, the way the box shows it: 2.400.200.000
+            {
+                if (parts[1].Length != 3 || parts[2].Length != 3 || parts[3].Length != 3) return false;
+                return long.TryParse(string.Concat(parts), NumberStyles.None, CultureInfo.InvariantCulture, out hz) && hz > 0;
+            }
+            if (parts.Length > 4) return false;
 
             if (!double.TryParse(number, NumberStyles.Float, CultureInfo.InvariantCulture, out double v) || v <= 0)
                 return false;

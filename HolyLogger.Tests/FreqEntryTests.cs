@@ -45,7 +45,7 @@ namespace HolyLogger.Tests
             Check.Equal("_21.264.___", Typed("21.264").EditingText());
             Check.Equal("_21.264.5__", Typed("21.2645").EditingText());
             Check.Equal("144.300.000", Typed("144.300000").EditingText());
-            Check.Equal("2400.___.___", Typed("2400.").EditingText());
+            Check.Equal("2.400.___.___", Typed("2400.").EditingText());
         }
 
         [Test] public static void Without_a_dot_digits_come_in_from_the_right_like_a_calculator()
@@ -185,6 +185,27 @@ namespace HolyLogger.Tests
             Check.False(e.Backspace(), "nothing left");
         }
 
+        [Test] public static void From_1_GHz_up_there_is_a_third_point()
+        {
+            Check.Equal("999.000.000", FreqEntry.Format(999000000L));
+            Check.Equal("1.296.200.000", FreqEntry.Format(1296200000L));
+            Check.Equal("10.489.700.000", FreqEntry.Format(10489700000L));
+            Check.Equal("2.400.2__.___", Typed("2400.2").EditingText());
+            Check.Equal(7, Typed("2400.2").CaretIndex(), "caret after the last digit");
+        }
+
+        [Test] public static void Typed_with_all_the_points_as_it_is_shown()
+        {
+            Check.Equal(2400200000L, OkHz("2.400.200.000"), "13cm");
+            Check.Equal(2400200000L, OkHz("2.400.200."), "13cm, no Hz");
+            Check.Equal(10489700000L, OkHz("10.489.700.000"), "3cm");
+            Check.Equal(1296200000L, OkHz("1.296.200.000"), "23cm");
+            Check.Equal(21264000L, OkHz("21.264.000."), "15m keeps its MHz");
+            Check.Equal(10116000L, OkHz("10.116.000."), "30m keeps its MHz");
+            Check.True(FreqEntry.TryParsePasted("2.400.200.000", out long hz) && hz == 2400200000L, "pasted");
+            Check.False(FreqEntry.TryParsePasted("2.40.200.000", out hz), "pasted, a short group");
+        }
+
         [Test] public static void Too_many_digits_are_refused()
         {
             var e = Typed("10489500000");
@@ -205,7 +226,7 @@ namespace HolyLogger.Tests
             Check.True(e.IsComplete, "complete");
             Check.Equal(21278520L, e.Value, "value");
             Check.Equal("21.278.520", FreqEntry.Format(e.Value));
-            Check.Equal("2400.075.000", FreqEntry.Format(2400075000L));
+            Check.Equal("2.400.075.000", FreqEntry.Format(2400075000L));
             Check.Equal(FreqCheckKind.Ok, e.Check().Kind, "a loaded frequency checks out");
         }
 
