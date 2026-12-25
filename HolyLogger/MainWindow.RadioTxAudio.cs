@@ -32,6 +32,7 @@ namespace HolyLogger
         // ONLY WHEN THE SOUND GOES IN BY THE RADIO'S OWN USB - the card to the radio is the radio's
         // "USB Audio CODEC". Any other card means an interface box into MIC, ACC or the rear DATA jack,
         // which is right for those radios, and HolyLogger cannot see which, so nothing is touched.
+        // The one exception is the FT-891 (AnyCard, below).
         //
         // EACH FROM THE MAKER'S OWN DOCUMENT (copies in his Downloads\Radio Manuals):
         //   IC-7300    Full Manual A7292-4EX-5: 1A 05 0066 "MOD input connector during DATA OFF"
@@ -69,9 +70,11 @@ namespace HolyLogger
         //              two. So for a message the menu is set to USB and the radio keyed with TX1;.
         //   Kenwood radios are told apart by their ID; answer (same documents): 021 TS-590S, 022 TS-990S,
         //   023 TS-590SG, 024 TS-890S - OmniRig has one file for both TS-590s and none for the TS-890S.
-        // Left out: FT-891. Its CAT Reference calls its USB a "USB to Dual UART Bridge" (COM ports only), its
-        // Operating Manual (p. 13) says audio can go in and out over it too - the two disagree, and its menu has
-        // only SSB MIC SELECT = MIC/REAR (11-05), no USB choice. Not added until a real FT-891 shows which.
+        //   FT-891     CAT Reference (1609-A0), menu table: 1105 SSB MIC SELECT (0: MIC 1: REAR), one digit. REAR is
+        //              the DATA jack: its CAT Reference calls its USB a "USB to Dual UART Bridge" (COM ports only),
+        //              so the sound comes through an interface box into that jack, whatever the card is called.
+        //              Hence AnyCard; and SsbOnly, so CW and data are never touched (his request, 2026-12-24).
+        //              Not yet tried on a real FT-891.
         //   IC-7850/7851 Instruction Manual (IC-7850_7851_ENG_IM_3), CI-V command table: 1A 05 0063 "MOD input
         //              connector during DATA OFF" (00=MIC, 01=ACC-A, 02=ACC-B, 03=MIC/ACC-A, 04=MIC/ACC-B,
         //              05=ACC-A/ACC-B, 06=MIC/ACC-A/ACC-B, 07=S/P DIF, 08=USB, 09=LAN, 10=MIC/USB).
@@ -107,6 +110,8 @@ namespace HolyLogger
             public TxAudioItem[] Items;
             public int KenwoodId;     // Kenwood: the radio's ID; answer that picks this entry (0 = not Kenwood)
             public string KeyCommand; // keys the radio with this instead of OmniRig's transmit (TS-590: TX1;)
+            public bool AnyCard;      // set whatever the sound card is called: its sound comes by an interface box
+            public bool SsbOnly;      // set only while the radio is in SSB
             public string IcomCmd = "1A 05";   // the command its menu items sit under (IC-7200: 1A 03)
         }
 
@@ -188,6 +193,11 @@ namespace HolyLogger
                                   Values = new[] { "MIC", "REAR" }, Good = new[] { 1 }, SetTo = "REAR", UsbOnly = 1 },
                 new TxAudioItem { Path = "MENU > RADIO SETTING > MODE SSB > REAR SELECT", Ask = "EX010114;",
                                   Values = new[] { "DATA", "USB" }, Good = new[] { 1 }, SetTo = "USB", UsbOnly = 1 } } },
+            new TxAudioRadio { Key = "FT891", Name = "FT-891", Icom = false, AnyCard = true, SsbOnly = true,
+                Note = "While SSB MIC SELECT is REAR, the microphone does not work in SSB.",
+                Items = new[] {
+                new TxAudioItem { Path = "MENU 11-05 SSB MIC SELECT", Ask = "EX1105;",
+                                  Values = new[] { "MIC", "REAR" }, Good = new[] { 1 }, SetTo = "REAR", UsbOnly = 1 } } },
             new TxAudioRadio { Key = "FT991A", Name = "FT-991A", Icom = false,
                 Note = "While SSB MIC SELECT is REAR, the microphone does not work in SSB.",
                 Items = new[] {
@@ -305,8 +315,14 @@ namespace HolyLogger
                     return true;
                 }
 
+                if (radio.SsbOnly && !IsVoiceMessageModeActive())
+                {
+                    Log.Warn(VoiceMsgTag + "radio input: not touched - the " + radio.Name + " is not in SSB");
+                    return true;
+                }
+
                 string card = AudioMessages.Settings.RadioDevice ?? string.Empty;
-                if (card.IndexOf("USB Audio CODEC", StringComparison.OrdinalIgnoreCase) < 0)
+                if (!radio.AnyCard && card.IndexOf("USB Audio CODEC", StringComparison.OrdinalIgnoreCase) < 0)
                 {
                     Log.Warn(VoiceMsgTag + "radio input: not touched - the card to the radio (" + (card.Length == 0 ? "none" : card)
                              + ") is not the radio's own USB sound");
