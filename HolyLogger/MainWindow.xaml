@@ -950,6 +950,19 @@
                             <Image Source="Images/OmniRigIcon.gif" Stretch="UniformToFill" Width="16" Height="16"/>
                         </MenuItem.Icon>
                     </MenuItem>
+                    <MenuItem x:Name="RadioSetupMenuItem" Header="Radio Setup" ToolTip="The settings of the radio chosen in Options &gt; General" Click="RadioSetupMenuItem_Click">
+                        <MenuItem.Icon>
+                            <!-- Three sliders: many settings on one page. -->
+                            <Viewbox Width="16" Height="16">
+                                <Canvas Width="24" Height="24">
+                                    <Path Data="M 5,3 L 5,21 M 12,3 L 12,21 M 19,3 L 19,21" Stroke="{DynamicResource TextBrush}" StrokeThickness="1.8"/>
+                                    <Rectangle Canvas.Left="2" Canvas.Top="6" Width="6" Height="4" RadiusX="1" RadiusY="1" Fill="{DynamicResource TextBrush}"/>
+                                    <Rectangle Canvas.Left="9" Canvas.Top="14" Width="6" Height="4" RadiusX="1" RadiusY="1" Fill="{DynamicResource TextBrush}"/>
+                                    <Rectangle Canvas.Left="16" Canvas.Top="9" Width="6" Height="4" RadiusX="1" RadiusY="1" Fill="{DynamicResource TextBrush}"/>
+                                </Canvas>
+                            </Viewbox>
+                        </MenuItem.Icon>
+                    </MenuItem>
                     <!-- The four SSB messages: record them on this PC, or play the radio's own memory. -->
                     <MenuItem x:Name="AudioMessagesMenuItem" Header="Audio Messages" Click="AudioMessagesMenuItem_Click"
                               ToolTip="Record the four SSB messages on this PC, and choose where the Msg buttons play from"/>

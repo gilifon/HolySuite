@@ -1,5 +1,11 @@
 == 10.0.32 ==
 
+New
+- Tools, Radio Setup: the settings of your radio on one page, set from the computer.
+- Radio Setup works with the FT-710, FT-891, IC-7300, IC-7300MK2 and IC-7610.
+- Setup Profiles: save all the settings of the radio under a name, and send them back with one click.
+- Audio Messages from this PC: the FT-891 is set for them in SSB, and set back when the message ends.
+
 Fixed
 - Google Drive Sync: a big log from another computer comes in much faster, and no longer slows down on the way.
 - Google Drive Sync: the window no longer freezes for a few seconds every minute while a big log comes in.

@@ -902,6 +902,9 @@
     <Compile Include="EqslUpload.cs" />
     <Compile Include="UdpMessages.cs" />
     <Compile Include="VoiceRadio.cs" />
+    <Compile Include="RadioSetup.cs" />
+    <Compile Include="RadioSetupModels.cs" />
+    <Compile Include="RadioSetupWindow.cs" />
     <Compile Include="RadioName.cs" />
     <Compile Include="CwRadio.cs" />
     <Compile Include="QsoTableConverters.cs" />
@@ -927,6 +930,10 @@
       <SubType>Code</SubType>
     </Compile>
     <Compile Include="MainWindow.RigUndo.cs">
+      <DependentUpon>MainWindow.xaml</DependentUpon>
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="MainWindow.RadioSetup.cs">
       <DependentUpon>MainWindow.xaml</DependentUpon>
       <SubType>Code</SubType>
     </Compile>
