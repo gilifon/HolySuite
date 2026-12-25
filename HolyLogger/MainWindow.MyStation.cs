@@ -1585,6 +1585,9 @@ namespace HolyLogger
                         FreqLedBezel, FreqNoCatBezel),
                     new WizardSpotlight.Part(() => (SatRxBezel.IsVisible
                             ? "Satellite mode is on, so the green number is the frequency you receive. The box beside it is the mode.\n"
+                              + (FreqNoCatBezel.IsVisible
+                                  ? "Type the green number, or roll the mouse wheel over it. The frequency you send changes with it.\n"
+                                  : "Roll the mouse wheel over the green number to tune the radio. The frequency you send changes with it.\n")
                             : "These are the band and the mode. The band follows the frequency.\n")
                         + "When Mode is light blue, the radio sets it.\n"
                         + "When Mode is light red, you choose it yourself.",
@@ -4173,7 +4176,8 @@ namespace HolyLogger
                             new WizardSpotlight.Part("The Rx shift is how far the frequency you receive is above the final frequency you send. "
                                 + "For the QO-100 satellite, it is 8089.5.\n"
                                 + "While Satellite Mode is ticked, the main window shows both frequencies. The arrow up is what you send, and the green arrow down is what "
-                                + "you receive.",
+                                + "you receive.\n"
+                                + "You can change either one, and the other changes with it.",
                                 s.RxShift_lbl, s.TB_SatelliteRxShift),
                         };
                     }, Done())) }

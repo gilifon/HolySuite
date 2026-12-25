@@ -460,6 +460,38 @@ While the antenna turns, a red **STOP** button is on the map. Click it to stop t
 
 If the antenna does not move, or turns the wrong way, HolyLogger stops it and tells you on the map what is most likely wrong.
 
+# Satellite Mode
+
+Satellite Mode is for QSOs through a satellite. While it is on, HolyLogger shows both the frequency you send and the frequency you receive, and marks every QSO you save as a satellite QSO.
+
+## Setting it up
+
+1. Open **Tools > Options > Satellite Mode** and tick **Satellite Mode**.
+2. Type the **Satellite Name**. It is saved with every QSO.
+3. Type the **Satellite Tx Shift (MHz)**. HolyLogger adds it to the frequency it reads from your radio, to get the final frequency you send. For example, if your radio is on 432 MHz and you send on 2400 MHz, write **1968**. If your radio already shows the frequency you send, write **0**.
+4. Type the **Satellite Rx Shift (MHz)**. This is how far the frequency you receive is above the final frequency you send. For the QO-100 satellite, write **8089.5**.
+
+## On the main window
+
+- **The arrow up** marks the frequency you send. This is the frequency saved in your log.
+- **The green arrow down** marks the frequency you receive. It takes the place of the band.
+- **The dish** beside the clock shows that Satellite Mode is on. Click it to open the satellite settings.
+
+A red **!** in place of the green arrow means that the frequency you send is not in any ham band. If you are not working through the satellite, turn Satellite Mode off.
+
+## Changing the frequency
+
+You can change either frequency, and the other one changes with it.
+
+- **With the mouse wheel.** Roll it over the number. A yellow band shows which digits will change. When HolyLogger is connected to your radio, this tunes the radio.
+- **By typing.** This works when Freq & Mode is on Manual, or when no radio is connected. Click the number, type the new frequency and press **Enter**. Press **Esc** to go back to the frequency that was there.
+
+## When you finish
+
+Take off the tick **Satellite Mode**. If you leave it on, your next QSOs are saved as satellite QSOs too, and the Tx shift is still added to the frequency of your radio.
+
+When you open a contest that is not worked through satellites, HolyLogger turns Satellite Mode off by itself.
+
 # LoTW and a callsign with a /
 
 LoTW needs its own certificate for every callsign you used on the air. 4Z5SL/1 is not 4Z5SL for LoTW, because the other station logged 4Z5SL/1. Without that certificate, HolyLogger leaves those QSOs in the LoTW queue and the upload report says "no TQSL certificate".
