@@ -1616,8 +1616,12 @@ namespace HolyLogger
                         + (contest ? "The boxes here are the ones of your contest."
                                    : "In a contest log, the boxes of that contest come here."),
                         contest ? (FrameworkElement)ContestRxPanel : TB_Exchange),
-                    new WizardSpotlight.Part("RST is the signal report. S is the one you send, and R is the one you get.",
+                    new WizardSpotlight.Part("RST is the signal report. S is the one you send, and R is the one you get."
+                        + (contest ? ""
+                           : SMeter.IsVisible ? "\nThe bar below them is the S meter of your radio: green up to S9, red over S9. The value is beside it."
+                           : "\nWith CAT on, many radios also show their S meter here, as a bar. The list of radios is in Help > User Manual, under S Meter."),
                         contest ? new FrameworkElement[] { ContestRxPanel, ContestTxPanel }
+                                : SMeter.IsVisible ? new FrameworkElement[] { L_RstSLabel, TB_RSTSent, L_RstRLabel, TB_RSTRcvd, SMeter }
                                 : new FrameworkElement[] { L_RstSLabel, TB_RSTSent, L_RstRLabel, TB_RSTRcvd }),
                     new WizardSpotlight.Part("QTH is the town of the station.", L_QTHLabel, TB_QTH),
                     new WizardSpotlight.Part("These are the station's name, its entity with the entity's number, and its state.\n"

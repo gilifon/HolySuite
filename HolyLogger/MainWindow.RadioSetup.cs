@@ -11,6 +11,7 @@ namespace HolyLogger
     public partial class MainWindow
     {
         RadioSetupWindow _radioSetupWindow;
+        RadioSetupLink _radioSetupLink;
 
         // THE RADIO HOLYLOGGER WORKS WITH - the rig chosen in Options > General (his request, 2026-12-25).
         private void RadioSetupMenuItem_Click(object sender, RoutedEventArgs e)
@@ -44,7 +45,7 @@ namespace HolyLogger
             var window = new RadioSetupWindow(link, () => StopTransmissionFromEsc()) { Owner = this };
             WindowBounds.Attach(window, "RadioSetup" + model.Key);
             window.Closed += (s, a) => { if (_radioSetupWindow == window) _radioSetupWindow = null; };
-            _radioSetupWindow = window;
+            _radioSetupWindow = window; _radioSetupLink = link;
             window.Show();
             var running = link.Run();
         }
@@ -89,35 +90,123 @@ namespace HolyLogger
             if (answer != null) listener(CwRadio.ReplyBytes(command), answer);
         }
 
-        // Yaesu: the answer without its ";". Icom: the command and its value, "14 01 01 28". "?" when the radio
-        // refused the question, null when it did not answer.
-        async Task<string> AskSetupRadio(SetupModel model, string question)
+        // One question at a time: the main window's S meter and the Radio Setup window both ask here.
+        readonly System.Threading.SemaphoreSlim _setupAskGate = new System.Threading.SemaphoreSlim(1, 1);
+
+        Task<string> AskSetupRadio(SetupModel model, string question)
         {
-            if (SetupRadioProblem(model) != null) return null;
+            return AskRadio(model.Icom, question, () => SetupRadioProblem(model) == null);
+        }
+
+        async Task<string> AskRadio(bool icom, string question, Func<bool> ready)
+        {
+            await _setupAskGate.WaitAsync();
+            try { return ready() ? await AskRadioNow(icom, question) : null; }
+            finally { _setupAskGate.Release(); }
+        }
+
+        // Yaesu and Kenwood: the answer without its ";". Icom: the command and its value, "14 01 01 28". An older
+        // Yaesu's five bytes, "00 00 00 00 E7|1": the bytes that came. "?" when the radio refused the question, null
+        // when it did not answer.
+        async Task<string> AskRadioNow(bool icom, string question)
+        {
             var done = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
             int bar = question.IndexOf('|'), length = 0;
-            string plain = bar < 0 ? question : question.Substring(0, bar), whole = SetupCommand(model, plain);
+            string plain = bar < 0 ? question : question.Substring(0, bar);
+            string whole = icom ? "FE FE " + CwRadio.GetIcomCivAddress(NormalizeRigType(Rig.RigType)) + " E0 " + plain + " FD" : plain;
             byte[] sent = ParseCustomCommand(whole);
-            if (model.Icom)
+            if (bar >= 0) length = int.Parse(question.Substring(bar + 1), CultureInfo.InvariantCulture);
+            if (icom)
             {
                 // The echo of the question when the radio echoes, then FE FE E0 <radio>, the command, the value, FD.
-                int value = int.Parse(question.Substring(bar + 1), CultureInfo.InvariantCulture);
                 bool echo = IcomEchoesCommands(NormalizeRigType(Rig.RigType)) != false;
-                length = (echo ? sent.Length : 0) + sent.Length + value;
+                length += (echo ? sent.Length : 0) + sent.Length;
             }
             _setupReply = (command, answer) =>
             {
                 if (command != null && !command.SequenceEqual(sent)) return;
-                string a = model.Icom ? SetupAnswers.Icom(answer, sent) : SetupAnswers.Yaesu(answer, plain.TrimEnd(';'), command != null);
+                // Bare bytes do not say what they answer, so they are taken only when OmniRig does.
+                string a = icom ? SetupAnswers.Icom(answer, sent)
+                         : bar >= 0 ? (command != null && answer.Length == length ? BitConverter.ToString(answer).Replace("-", " ") : null)
+                         : SetupAnswers.Yaesu(answer, plain.TrimEnd(';'), command != null);
                 if (a != null) done.TrySetResult(a);
             };
             try
             {
-                if (!SendToRig(Rig, whole, length, model.Icom ? "" : ";")) return null;
+                if (!SendToRig(Rig, whole, length, bar >= 0 ? "" : ";")) return null;
                 var first = await Task.WhenAny(done.Task, Task.Delay(1500));
                 return first == done.Task ? done.Task.Result : null;
             }
             finally { _setupReply = null; }
+        }
+
+        // ── THE S METER ON THE MAIN WINDOW (his request, 2026-12-25) ──
+        //
+        // OmniRig has no S meter of its own, so the radio is asked for it, about five times a second. No bar for a radio
+        // that cannot tell it (SMeterRadio) or does not answer, nor in a contest: the RST boxes it stands under are not there.
+        // It shows together with the main window (his request, 2026-12-25), before OmniRig has started and while the radio
+        // is off: empty then. The radio chosen in OmniRig is read from OmniRig's own file until OmniRig itself is up.
+        string _sMeterSilentRig;        // the radio that did not answer
+        string _sMeterRigFromFile;
+
+        string SMeterRig()
+        {
+            if (!Properties.Settings.Default.EnableOmniRigCAT) return null;
+            string rig = null;
+            try { if (Rig != null) rig = NormalizeRigType(Rig.RigType); }
+            catch (Exception ex) { Log.Swallow(ex); }
+            if (!string.IsNullOrEmpty(rig)) return rig;
+            if (_sMeterRigFromFile == null) _sMeterRigFromFile = NormalizeRigType(ReadOmniRigRigTypeFromFile(Properties.Settings.Default.SelectedOmniRig2));
+            return _sMeterRigFromFile;
+        }
+
+        SMeterRadio ShowSMeter()
+        {
+            if (SMeter == null) return null;
+            string rig = Contests.ContestService.Active != null ? null : SMeterRig();
+            SMeterRadio radio = rig == null ? null : SMeterRadio.For(rig);
+            if (radio != null && radio.Icom && CwRadio.GetIcomCivAddress(rig) == null) radio = null;
+            SMeter.Visibility = radio == null || rig == _sMeterSilentRig ? Visibility.Collapsed : Visibility.Visible;
+            return radio;
+        }
+
+        async Task RunSMeter()
+        {
+            int missed = 0;
+            while (!Dispatcher.HasShutdownStarted)
+            {
+                int wait = 1000;
+                try
+                {
+                    SMeterRadio radio = ShowSMeter();
+                    if (radio != null && WindowState != WindowState.Minimized)
+                    {
+                        wait = 150;
+                        string rig = SMeterRig();
+                        if (!IsCatLive()) { SMeter.Show(radio, -1); missed = 0; wait = 300; }
+                        else if (CwDecodeWindow.KeyerTransmitting || CwDecodeWindow.RadioTransmitting) SMeter.Show(radio, -1);
+                        // A question in the middle of a CW message competes with it. Nor while the radio's sound settings are read.
+                        else if (DateTime.UtcNow - lastCwSendUtc < TimeSpan.FromSeconds(3)
+                              || _txAudioChecking || _txAudioGate.CurrentCount == 0 || _pcSoundReply != null) { }
+                        // The Radio Setup window reads the meter already: its number is used, and the radio is asked once.
+                        else if (_radioSetupWindow != null && _radioSetupWindow.Model == RadioSetupModels.For(rig) && _radioSetupWindow.WindowState != WindowState.Minimized)
+                            SMeter.Show(radio, _radioSetupLink.Connected && !_radioSetupLink.State.Transmitting ? _radioSetupLink.State.Meter : -1);
+                        else
+                        {
+                            int? v = radio.ValueIn(await AskRadio(radio.Icom, radio.Ask, () => IsCatLive() && NormalizeRigType(Rig.RigType) == rig));
+                            if (v.HasValue) { missed = 0; _sMeterSilentRig = null; SMeter.Show(radio, v.Value); }
+                            else
+                            {
+                                // An unanswered question holds OmniRig up, so a silent radio is asked seldom, and its bar goes.
+                                if (++missed >= 3) { _sMeterSilentRig = rig; SMeter.Show(radio, -1); }
+                                wait = missed >= 3 ? 15000 : 1000;
+                            }
+                        }
+                    }
+                }
+                catch (Exception ex) { Log.Swallow(ex); }
+                await Task.Delay(wait);
+            }
         }
     }
 }

@@ -123,7 +123,7 @@
                          Foreground="{TemplateBinding Foreground}"
                          CaretBrush="{TemplateBinding Foreground}"
                          HorizontalContentAlignment="Left" VerticalContentAlignment="Center"
-                         VerticalAlignment="Center"/>
+                         VerticalAlignment="Center" Margin="0,-3"/>
                 <Path Grid.Column="1" Data="M 0,0 L 8,0 L 4,4.5 Z" Fill="{TemplateBinding Foreground}"
                       HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,1,2,0"
                       IsHitTestVisible="False" SnapsToDevicePixels="True"/>
@@ -146,7 +146,7 @@
                          Foreground="{TemplateBinding Foreground}"
                          CaretBrush="{TemplateBinding Foreground}"
                          HorizontalContentAlignment="Left" VerticalContentAlignment="Center"
-                         VerticalAlignment="Center"/>
+                         VerticalAlignment="Center" Margin="0,-3"/>
             </Border>
         </ControlTemplate>
         <Style x:Key="RaisedActionButtonStyle" TargetType="Button">
@@ -2285,17 +2285,19 @@
              contest is active this replaces the single Exchange box; otherwise it's hidden. -->
         <StackPanel x:Name="ContestRxPanel" Orientation="Horizontal" HorizontalAlignment="Left"
                     VerticalAlignment="Top" Margin="101,122,0,0" Grid.Row="1" Visibility="Collapsed"/>
-        <TextBlock x:Name="L_RstSLabel" HorizontalAlignment="Left" Margin="226,124,0,0" VerticalAlignment="Top" Grid.Row="1" Width="40" TextAlignment="Center" FontSize="14" LineHeight="13" LineStackingStrategy="BlockLineHeight"><Run Text="RST"/><LineBreak/><Run Text="S" FontWeight="Bold"/></TextBlock>
+        <TextBlock x:Name="L_RstSLabel" HorizontalAlignment="Left" Margin="226,122,0,0" VerticalAlignment="Top" Grid.Row="1" Width="40" TextAlignment="Center" FontSize="14" LineHeight="13" LineStackingStrategy="BlockLineHeight"><Run Text="RST"/><LineBreak/><Run Text="S" FontWeight="Bold"/></TextBlock>
         <!-- RST S / RST R. On voice these are drop-downs you can also type in, offering 59 down to 51;
              on CW and the data modes the report is always 599, so ResetRstForMode swaps in the plain
              typing template instead. The names still start with TB_ because every reference in the code
              does. -->
-        <ComboBox x:Name="TB_RSTSent" HorizontalAlignment="Left" Height="24" Margin="258,125,0,0" VerticalAlignment="Top" Width="42" Text="59" Grid.Row="1"
+        <ComboBox x:Name="TB_RSTSent" HorizontalAlignment="Left" Height="20" Margin="258,124,0,0" VerticalAlignment="Top" Width="42" Text="59" Grid.Row="1"
                   IsEditable="True" IsTextSearchEnabled="False" StaysOpenOnEdit="True"
                   Template="{StaticResource FlatEditableComboTemplate}"
                   Background="{DynamicResource ControlBg}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource InputBorder}" BorderThickness="1"
                   GotFocus="RST_GotFocus" DropDownClosed="RST_DropDownClosed" DropDownOpened="RST_DropDownOpened" PreviewTextInput="RST_PreviewTextInput" PreviewMouseLeftButtonUp="RST_PreviewMouseLeftButtonUp" FontSize="16" TabIndex="10" TextBoxBase.TextChanged="TB_RSTSent_TextChanged"/>
-        <local:SMeterControl x:Name="SMeter" HorizontalAlignment="Left" Margin="340,123,0,0" Grid.Row="1" VerticalAlignment="Top" Visibility="Collapsed"/>
+        <!-- THE RADIO'S S METER, under the two RST boxes (his request, 2026-12-25), for the radios in SMeterRadio -
+             see RunSMeter. Measured to the pixel (his request): the value begins under the R of RST, the bar ends under the H of QTH. The boxes went 24 -> 20 high and the Name / Country / State row 4px down to make its room. -->
+        <local:SMeterControl x:Name="SMeter" HorizontalAlignment="Left" Margin="235,145,0,0" Width="169" Height="22" Grid.Row="1" VerticalAlignment="Top" Visibility="Collapsed"/>
         <!-- RST R + QTH were pulled left off the x=349 RST R used to have, and the whole group is
              anchored on its RIGHT edge: TB_QTH ends at x=560, exactly under the Time box (496 + 64), so
              this row lines up with the Date/Time row above it. Move any of the four and the group has to
@@ -2314,8 +2316,8 @@
              S at 258-300, R label text from ~303, R at 327-369, QTH label still at 369. In a 42px box
              bold "+30" fits at size 15 (measured, 27.9 of 28px). -->
 
-        <TextBlock x:Name="L_RstRLabel" HorizontalAlignment="Left" Margin="295,124,0,0" VerticalAlignment="Top" Grid.Row="1" Width="40" TextAlignment="Center" FontSize="14" LineHeight="13" LineStackingStrategy="BlockLineHeight"><Run Text="RST"/><LineBreak/><Run Text="R" FontWeight="Bold"/></TextBlock>
-        <ComboBox x:Name="TB_RSTRcvd" HorizontalAlignment="Left" Height="24" Margin="327,125,0,0" VerticalAlignment="Top" Width="42" Text="59" Grid.Row="1"
+        <TextBlock x:Name="L_RstRLabel" HorizontalAlignment="Left" Margin="295,122,0,0" VerticalAlignment="Top" Grid.Row="1" Width="40" TextAlignment="Center" FontSize="14" LineHeight="13" LineStackingStrategy="BlockLineHeight"><Run Text="RST"/><LineBreak/><Run Text="R" FontWeight="Bold"/></TextBlock>
+        <ComboBox x:Name="TB_RSTRcvd" HorizontalAlignment="Left" Height="20" Margin="327,124,0,0" VerticalAlignment="Top" Width="42" Text="59" Grid.Row="1"
                   IsEditable="True" IsTextSearchEnabled="False" StaysOpenOnEdit="True"
                   Template="{StaticResource FlatEditableComboTemplate}"
                   Background="{DynamicResource ControlBg}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource InputBorder}" BorderThickness="1"
@@ -2420,10 +2422,10 @@
                 </Grid>
             </Button>
         </Grid>
-        <Label Content="Name" HorizontalAlignment="Left" Margin="6,159,0,0" VerticalAlignment="Top" Grid.Row="1" FontSize="16" />
-        <TextBox x:Name="TB_DX_Name" HorizontalAlignment="Left" Height="28" Margin="69,163,0,0" TextWrapping="NoWrap" VerticalAlignment="Top" Width="264" MaxLength="30" Grid.Row="1" Text="{Binding FName, RelativeSource={RelativeSource AncestorType={x:Type Window}, Mode=FindAncestor}}" IsEnabled="True" FontSize="16" TabIndex="15" TextChanged="TB_DX_Name_TextChanged" />
-        <Label x:Name="L_CountryLabel" Content="Country" HorizontalAlignment="Left" Margin="342,159,0,0" VerticalAlignment="Top" Grid.Row="1" FontSize="16" Visibility="Visible" />
-        <Image x:Name="Img_CountryFlag" HorizontalAlignment="Left" Margin="376,167,0,0" VerticalAlignment="Top" Grid.Row="1" Width="30" Height="20" Stretch="Uniform" Visibility="Collapsed" ToolTip="{Binding Country, RelativeSource={RelativeSource AncestorType={x:Type Window}, Mode=FindAncestor}}" />
+        <Label Content="Name" HorizontalAlignment="Left" Margin="6,163,0,0" VerticalAlignment="Top" Grid.Row="1" FontSize="16" />
+        <TextBox x:Name="TB_DX_Name" HorizontalAlignment="Left" Height="28" Margin="69,167,0,0" TextWrapping="NoWrap" VerticalAlignment="Top" Width="264" MaxLength="30" Grid.Row="1" Text="{Binding FName, RelativeSource={RelativeSource AncestorType={x:Type Window}, Mode=FindAncestor}}" IsEnabled="True" FontSize="16" TabIndex="15" TextChanged="TB_DX_Name_TextChanged" />
+        <Label x:Name="L_CountryLabel" Content="Country" HorizontalAlignment="Left" Margin="342,163,0,0" VerticalAlignment="Top" Grid.Row="1" FontSize="16" Visibility="Visible" />
+        <Image x:Name="Img_CountryFlag" HorizontalAlignment="Left" Margin="376,171,0,0" VerticalAlignment="Top" Grid.Row="1" Width="30" Height="20" Stretch="Uniform" Visibility="Collapsed" ToolTip="{Binding Country, RelativeSource={RelativeSource AncestorType={x:Type Window}, Mode=FindAncestor}}" />
         <!-- THE COUNTRY, TYPED AGAINST A LIST INSTEAD OF INTO THIN AIR.
              It was a plain text box, and whatever was typed there was saved with the QSO - so a
              half-typed name could be stored while the flag beside it and the number after it went on
@@ -2431,7 +2433,7 @@
              It is now the same editable list the Log Workshop uses: type and the countries whose name
              BEGINS with what has been typed are offered (or, for digits, whose entity number begins
              with them), and choosing one sets the name, the flag and the number together. -->
-        <ComboBox x:Name="CB_DXCC" HorizontalAlignment="Left" Height="28" Margin="411,163,0,0" VerticalAlignment="Top" Width="124" Grid.Row="1"
+        <ComboBox x:Name="CB_DXCC" HorizontalAlignment="Left" Height="28" Margin="411,167,0,0" VerticalAlignment="Top" Width="124" Grid.Row="1"
                   IsEditable="True" StaysOpenOnEdit="True" IsTextSearchEnabled="False" MaxDropDownHeight="280"
                   IsSynchronizedWithCurrentItem="False" TextSearch.TextPath="Name"
                   Text="{Binding Country, RelativeSource={RelativeSource AncestorType={x:Type Window}, Mode=FindAncestor}}"
@@ -2473,13 +2475,13 @@
              worked out from the callsign and the date, never typed. The Country box gives up 45px for
              this, so the longest names now end in an ellipsis; the flag and the tooltip still say which
              country it is, and the number itself is the least ambiguous answer on the row. -->
-        <TextBox x:Name="TB_DxccCode" HorizontalAlignment="Left" Height="28" Margin="539,163,0,0"
+        <TextBox x:Name="TB_DxccCode" HorizontalAlignment="Left" Height="28" Margin="539,167,0,0"
                  TextWrapping="NoWrap" VerticalAlignment="Top" Width="41" Grid.Row="1" FontSize="16"
                  IsReadOnly="True" IsTabStop="False" TextAlignment="Center"
                  Foreground="{DynamicResource MutedTextBrush}"
                  ToolTip="The ARRL DXCC entity number for this country — what an award is counted on" />
-        <Label Content="State" HorizontalAlignment="Left" Margin="580,159,0,0" VerticalAlignment="Top" Grid.Row="1" FontSize="16" />
-        <TextBox x:Name="TB_State" HorizontalAlignment="Left" Height="28" Margin="627,163,0,0" TextWrapping="NoWrap" VerticalAlignment="Top" Width="40" CharacterCasing="Upper" MaxLength="3" Grid.Row="1" FontSize="16" TabIndex="17" TextChanged="TB_State_TextChanged" />
+        <Label Content="State" HorizontalAlignment="Left" Margin="580,163,0,0" VerticalAlignment="Top" Grid.Row="1" FontSize="16" />
+        <TextBox x:Name="TB_State" HorizontalAlignment="Left" Height="28" Margin="627,167,0,0" TextWrapping="NoWrap" VerticalAlignment="Top" Width="40" CharacterCasing="Upper" MaxLength="3" Grid.Row="1" FontSize="16" TabIndex="17" TextChanged="TB_State_TextChanged" />
         <!-- Orphaned QRZ-photo frame: never populated by any code (Img_QRZPhoto is unreferenced),
              but its opaque #F5F7FA background at ZIndex 20 painted a white box over the map
              placeholder whenever the WebBrowser was hidden. Collapsed so it cannot bleed through. -->

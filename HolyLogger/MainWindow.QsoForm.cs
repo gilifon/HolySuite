@@ -1391,7 +1391,7 @@ namespace HolyLogger
             if (baseTop < 70) return -3;                    // Operator / Freq / Band / Mode row up
             if (baseTop < 120) return 40;                   // DX Callsign row down
             if (baseTop < 155) return 40;                   // Exchange row content (boxes) down
-            if (baseTop < 185) return 49;                   // Name / Country / State row down
+            if (baseTop < 185) return 45;                   // Name / Country / State row down
             if (baseTop < 230) return 47;                   // DX Locator / ITU / CQ / Comment row down
             return 0;                                       // activity row, X icons + log table — fixed
         }

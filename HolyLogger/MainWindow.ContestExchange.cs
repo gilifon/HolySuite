@@ -79,6 +79,7 @@ namespace HolyLogger
             // so the box would sit under it.
             if (TB_QTH != null) TB_QTH.Visibility = orig;
             if (L_QTHLabel != null) L_QTHLabel.Visibility = orig;
+            ShowSMeter();       // its place is under the RST boxes
             // The received label is two lines in both modes: "Exchange / (received)" outside a contest,
             // so an operator who meets a contester knows the box is for what the DX station SENT, and
             // "Exchange / received" inside one.

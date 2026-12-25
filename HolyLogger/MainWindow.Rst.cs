@@ -304,13 +304,6 @@ namespace HolyLogger
         private void TB_RSTSent_TextChanged(object sender, TextChangedEventArgs e)
         {
             RST_TextChanged(sender, e);
-            if (SMeter == null) return;
-            if (TB_RSTSent.Text.StartsWith("+"))
-                SMeter.SetSValue(9);
-            else if (TB_RSTSent.Text.Length >= 2 && int.TryParse(TB_RSTSent.Text[1].ToString(), out int s))
-                SMeter.SetSValue(s);
-            else
-                SMeter.SetSValue(0);
         }
     }
 }

@@ -460,6 +460,30 @@ While the antenna turns, a red **STOP** button is on the map. Click it to stop t
 
 If the antenna does not move, or turns the wrong way, HolyLogger stops it and tells you on the map what is most likely wrong.
 
+# S Meter
+
+The bar under the two **RST** boxes is the S meter of your radio. It shows how strong the signal is that you hear now.
+
+- **Green** is S1 to S9.
+- **Red** is over S9.
+- The value is written beside the bar: **S7**, or **+20** when the signal is 20 dB over S9.
+
+The bar is empty while you transmit, and when the radio is off. It is not shown in a contest log.
+
+## Radios with the S meter
+
+The bar shows only when CAT is on, and only for a radio that can send its S meter to the computer:
+
+- **Icom:** IC-703, IC-705, IC-706MKIIG, IC-718, IC-746, IC-746PRO, IC-756PRO, IC-756PROII, IC-756PROIII, IC-910, IC-7000, IC-7100, IC-7200, IC-7300, IC-7300MK2, IC-7410, IC-7600, IC-7610, IC-7700, IC-7760, IC-7800, IC-7850, IC-7851, IC-9100, IC-9700, IC-R75, IC-R8500, IC-R9500
+- **Yaesu:** FT-450, FT-710, FT-817, FT-818, FT-857, FT-891, FT-897, FT-950, FT-991, FT-991A, FT-2000, FTDX10, FTDX101, FTDX1200, FTDX3000, FTDX5000, FTDX9000
+- **Kenwood:** TS-480, TS-570, TS-590, TS-690, TS-850, TS-870, TS-890, TS-990, TS-2000
+- **Elecraft:** K2, K3, K4, KX2, KX3
+- **Xiegu:** G90, X-6200
+
+With any other radio there is no bar. If your radio is on the list and does not answer, the bar goes away, and comes back when the radio answers.
+
+The bar may be a little different from the meter on the radio, because not every maker says exactly where S9 is.
+
 # Satellite Mode
 
 Satellite Mode is for QSOs through a satellite. While it is on, HolyLogger shows both the frequency you send and the frequency you receive, and marks every QSO you save as a satellite QSO.
