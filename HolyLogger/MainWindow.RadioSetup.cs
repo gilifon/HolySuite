@@ -16,8 +16,10 @@ namespace HolyLogger
         // THE RADIO HOLYLOGGER WORKS WITH - the rig chosen in Options > General (his request, 2026-12-25).
         private void RadioSetupMenuItem_Click(object sender, RoutedEventArgs e)
         {
-            // The type is known from OmniRig even while the radio is off.
+            // The type is known from OmniRig even while the radio is off, and from OmniRig's file while OmniRig is not running:
+            // the window must open without a radio too, for its Find my radio.
             string rig = Rig == null ? null : NormalizeRigType(Rig.RigType);
+            if (string.IsNullOrWhiteSpace(rig)) rig = NormalizeRigType(ReadOmniRigRigTypeFromFile(Properties.Settings.Default.SelectedOmniRig2));
             if (string.IsNullOrWhiteSpace(rig))
             {
                 HolyMessageBox.ShowWarning("No radio is chosen.\n\nChoose it in Tools > Options > General.", "Radio Setup", this);
@@ -42,12 +44,62 @@ namespace HolyLogger
             }
 
             var link = new RadioSetupLink(model, q => AskSetupRadio(model, q), c => SendSetupRadio(model, c), () => SetupRadioProblem(model), SetupRadioMustWait);
-            var window = new RadioSetupWindow(link, () => StopTransmissionFromEsc()) { Owner = this };
+            var window = new RadioSetupWindow(link, () => StopTransmissionFromEsc(), FinderHost(model, rig)) { Owner = this };
             WindowBounds.Attach(window, "RadioSetup" + model.Key);
             window.Closed += (s, a) => { if (_radioSetupWindow == window) _radioSetupWindow = null; };
             _radioSetupWindow = window; _radioSetupLink = link;
             window.Show();
             var running = link.Run();
+        }
+
+        // ── FIND MY RADIO (his request, 2026-12-25), for the row in the Radio Setup window ──
+
+        RadioFinderHost FinderHost(SetupModel model, string rig)
+        {
+            bool rig2 = Properties.Settings.Default.SelectedOmniRig2;
+            Func<bool, Tuple<string, int, bool>> place = second =>
+            {
+                string port; int speed; bool rts;
+                OmniRigFile.Place(OmniRigFile.DefaultPath, second, out port, out speed, out rts);
+                return Tuple.Create(port, speed, rts);
+            };
+            return new RadioFinderHost
+            {
+                Finder = () => new RadioFinder(model, model.Icom ? CwRadio.GetIcomCivAddress(rig) : null, null),
+                Now = () => { var p = place(rig2); return Tuple.Create(p.Item1, p.Item2); },
+                Ports = () =>
+                {
+                    var now = place(rig2);
+                    bool other = HasRadio(ReadOmniRigRigTypeFromFile(!rig2));
+                    var st = Properties.Settings.Default;
+                    return RadioFinder.Order(System.IO.Ports.SerialPort.GetPortNames(), OptionsUserControls.GeneralSettingsControl.FriendlyPortNames(), now.Item1, now.Item3,
+                                             other ? place(!rig2).Item1 : null, st.RotatorEnabled ? st.RotatorPort : null);
+                },
+                Free = FreeCatPort,
+                AskAgain = text => HolyMessageBox.ShowConfirm(text, "Find my radio", HolyMsgType.Info, _radioSetupWindow ?? (Window)this, yesText: "Look again", noText: "Cancel"),
+                Tell = text => HolyMessageBox.ShowWarning(text, "Find my radio", _radioSetupWindow ?? (Window)this),
+                Save = (radio, speed) => OmniRigFile.Save(OmniRigFile.DefaultPath, rig2, radio.Port.Name, speed, radio.RtsHigh),
+                Start = async () =>
+                {
+                    if (_isShutdownCleanupDone || Dispatcher.HasShutdownStarted || !Properties.Settings.Default.EnableOmniRigCAT) return;
+                    await StartOmniRigAsync();
+                    UpdateStatus();
+                }
+            };
+        }
+
+        // OmniRig holds the COM port as long as it runs, and closes by itself when nobody uses it any more. When it does not,
+        // another program may be using it, so it is closed only when he says so.
+        async Task<string> FreeCatPort()
+        {
+            if (_omniRigStarting != null) await _omniRigStarting;
+            StopOmniRig();
+            for (int i = 0; i < 25 && OmniRigStart.Look().Running; i++) await Task.Delay(100);
+            if (!OmniRigStart.Look().Running) return null;
+            if (!HolyMessageBox.ShowConfirm("HolyLogger must close OmniRig to look for the radio.\n\nAnother program that uses OmniRig will lose the radio until you start that program again.",
+                                            "Radio Setup", HolyMsgType.Warning, _radioSetupWindow ?? (Window)this, yesText: "Close OmniRig", noText: "Cancel")) return "";
+            await Task.Run(() => OmniRigStart.CloseRunning());
+            return OmniRigStart.Look().Running ? "OmniRig could not be closed. Close it, then try again." : null;
         }
 
         // Why this radio cannot be reached now, or null.

@@ -290,6 +290,19 @@ namespace HolyLogger.Tests
             Check.Equal("06 03 01", w("IC-7610", "Filter", 1));
         }
 
+        [Test] public static void The_S_meter_shows_the_number_that_is_written_beside_it()
+        {
+            foreach (var m in RadioSetupModels.All)
+                foreach (var mark in m.SignalScale.Marks)
+                {
+                    string shown = m.Signal(mark.Value), want = mark.Place < 0.501 ? "S" + Math.Round(mark.Place * 18) : "S9+" + Math.Round((mark.Place - 0.5) * 120);
+                    Check.Equal(want, shown, m.Name + " " + mark.Value);
+                    Check.True(Math.Abs(m.SignalScale.PlaceOf(mark.Value) - mark.Place) < 0.0001, m.Name + " place " + mark.Value);
+                }
+            Check.Equal("S9", RadioSetupModels.All.First(m => m.Name == "IC-7610").Signal(120));
+            Check.True(Math.Abs(RadioSetupModels.All.First(m => m.Name == "IC-7610").SwrScale.PlaceOf(64) - 0.4) < 0.0001, "SWR between 1.5 and 2");
+        }
+
         [Test] public static void CIV_Transceive_is_part_of_a_Setup_Profile()
         {
             foreach (var m in RadioSetupModels.All.Where(x => x.Icom)) Check.Equal(true, m.Find("Transceive").InProfile);
@@ -513,6 +526,173 @@ namespace HolyLogger.Tests
                 Done(link.Turn());
                 Check.True(link.Connected, "and found again");
             }
+        }
+
+        // ── Find my radio ──
+
+        // A radio on a cable: it hears only its own speed, and on Yaesu's own CAT port only with RTS high.
+        internal sealed class PretendCable
+        {
+            public string Port = "COM9", Name = "FT-891", Address = "98"; public int Speed = 4800;
+            public bool Auto, NeedsRts, KeepsSpeed, Echo; public string[] Busy = new string[0];
+            public Dictionary<string, int> Menus = new Dictionary<string, int>();
+            public string SpeedMenu = "EX0506";
+            public readonly List<string> Opened = new List<string>(), Sets = new List<string>(); public int Open_;
+
+            sealed class Line : ICatPort
+            {
+                public PretendCable C; public bool Here;
+                public void Dispose() { C.Open_--; }
+                public byte[] Ask(byte[] q, int waitMs, Func<byte[], bool> enough)
+                {
+                    if (!Here) return new byte[0];
+                    if (C.Name.StartsWith("IC"))
+                    {
+                        byte me = Convert.ToByte(C.Address, 16);
+                        var a = new List<byte>(); if (C.Echo) a.AddRange(q);
+                        if (q[2] == me || q[2] == 0) a.AddRange(new byte[] { 0xFE, 0xFE, 0xE0, me, 0x19, 0x00, me, 0xFD });
+                        return a.ToArray();
+                    }
+                    string answer = "";
+                    foreach (string c in System.Text.Encoding.ASCII.GetString(q).Split(';'))
+                    {
+                        if (c == "ID") answer += (C.Name == "FT-710" ? "ID0800" : C.Name == "FT-891" ? "ID0650" : "ID0570") + ";";
+                        else if (C.Menus.ContainsKey(c)) answer += c + C.Menus[c] + ";";
+                        else if (c.Length > 1 && C.Menus.ContainsKey(c.Substring(0, c.Length - 1)))
+                        {
+                            string menu = c.Substring(0, c.Length - 1);
+                            C.Sets.Add(c); C.Menus[menu] = c[c.Length - 1] - '0';
+                            if (menu == C.SpeedMenu && !C.KeepsSpeed) C.Speed = SetupModel.YaesuSpeeds[C.Menus[menu]];
+                        }
+                        else if (c != "") throw new Exception("not a question for the search: " + c);
+                    }
+                    return System.Text.Encoding.ASCII.GetBytes(answer);
+                }
+            }
+
+            public ICatPort Open(string port, int speed, bool rts)
+            {
+                Check.Equal(0, Open_, "one port at a time");
+                if (Busy.Contains(port)) throw new UnauthorizedAccessException();
+                Opened.Add(port + " " + speed); Open_++;
+                return new Line { C = this, Here = port == Port && (Auto || speed == Speed) && (rts || !NeedsRts) };
+            }
+
+            public RadioFinder Finder(string model) { return new RadioFinder(RadioSetupModels.All.First(m => m.Name == model), null, Open) { WaitMs = 0, SettleMs = 0 }; }
+        }
+
+        static List<CatPortInfo> Ports(params string[] nameAndDevice)
+        {
+            return nameAndDevice.Select(n => new CatPortInfo { Name = n.Split('|')[0], Device = n.Contains("|") ? n.Split('|')[1] : "" }).ToList();
+        }
+        static FoundRadio Find(RadioFinder f, List<CatPortInfo> ports, int now = 0) { return f.Find(ports, now, (p, s) => { }, System.Threading.CancellationToken.None); }
+
+        [Test] public static void Find_my_radio_finds_each_radio_at_every_speed()
+        {
+            foreach (string name in Names)
+            {
+                var model = RadioSetupModels.All.First(m => m.Name == name);
+                Check.True(model.FindSpeeds.OrderBy(s => s).SequenceEqual(model.Speeds), name + ": every speed is tried");
+                foreach (int speed in model.Speeds)
+                    foreach (bool echo in new[] { false, true })
+                    {
+                        var c = new PretendCable { Name = name, Speed = speed, Address = model.CivAddress, NeedsRts = !model.Icom, Echo = echo, Busy = new[] { "COM3" } };
+                        var f = c.Finder(name);
+                        var r = Find(f, Ports("COM3", "COM4", "COM9|Silicon Labs Dual CP2105 USB to UART Bridge: Enhanced COM Port"));
+                        Check.True(r != null && r.Other == null, name + " found at " + speed);
+                        Check.Equal("COM9", r.Port.Name); Check.Equal(speed, r.Speed); Check.Equal(!model.Icom, r.RtsHigh);
+                        Check.Equal("COM3", string.Join(",", f.Busy)); Check.Equal(0, c.Sets.Count, "nothing is set by the search"); Check.Equal(0, c.Open_, "closed again");
+                    }
+            }
+            // What OmniRig has now is tried first, and a speed no radio can have is not.
+            var now = new PretendCable { Speed = 9600 };
+            Find(now.Finder("FT-891"), Ports("COM9"), 9600); Check.Equal("COM9 9600", now.Opened[0]);
+            now.Opened.Clear(); Find(now.Finder("FT-891"), Ports("COM9"), 256000); Check.Equal("COM9 38400", now.Opened[0]);
+        }
+
+        [Test] public static void A_connected_radio_is_known_without_a_search()
+        {
+            var c = new PretendCable();
+            var r = c.Finder("FT-891").AsConnected(Ports("COM4", "COM9|Enhanced COM Port"), "COM9", 38400);
+            Check.Equal("COM9 38400 True 4", r.Port.Name + " " + r.Speed + " " + r.RtsHigh + " " + r.Speeds.Length);
+            Check.Equal("19200", string.Join(",", c.Finder("IC-7610").AsConnected(Ports("COM9"), "COM9", 19200).Speeds));
+            Check.True(c.Finder("FT-891").AsConnected(Ports("COM4"), "COM9", 38400) == null, "its port is gone");
+            Check.Equal(0, c.Opened.Count, "no port was opened");
+        }
+
+        [Test] public static void Find_my_radio_tells_another_radio_from_ours()
+        {
+            var r = Find(new PretendCable { Name = "IC-7610", Address = "88", Speed = 19200, Echo = true }.Finder("IC-7610"), Ports("COM9"));
+            Check.Equal("address 88", r.Other);
+            Check.Equal("ID0570", Find(new PretendCable { Name = "FTDX101" }.Finder("FT-891"), Ports("COM9")).Other);
+            var ports = Ports("COM9"); ports[0].OtherRig = true;
+            Check.True(Find(new PretendCable { Name = "FTDX101" }.Finder("FT-891"), ports) == null, "OmniRig's other radio is no news");
+            Check.True(Find(new PretendCable { Port = "COM1" }.Finder("FT-891"), Ports("COM9")) == null, "nobody there");
+            // Only our own question back: an echo is not a radio.
+            Check.True(RadioFinder.IcomFrom(new byte[] { 0xFE, 0xFE, 0x98, 0xE0, 0x19, 0x00, 0xFD }) == null, "echo");
+        }
+
+        [Test] public static void A_new_speed_goes_to_the_radio_and_only_a_heard_one_counts()
+        {
+            var c = new PretendCable { Menus = { ["EX0506"] = 0 } };
+            var f = c.Finder("FT-891"); var r = Find(f, Ports("COM9"));
+            f.AskSpeeds(r, (p, s) => { }, System.Threading.CancellationToken.None); Check.Equal("4800,9600,19200,38400", string.Join(",", r.Speeds));
+            Check.Equal(SpeedChange.Done, f.Change(r, 38400)); Check.Equal(38400, c.Speed); Check.Equal("EX05063", string.Join(",", c.Sets));
+
+            c = new PretendCable { KeepsSpeed = true, Menus = { ["EX0506"] = 0 } };
+            f = c.Finder("FT-891"); r = Find(f, Ports("COM9"));
+            Check.Equal(SpeedChange.Stayed, f.Change(r, 38400)); Check.Equal("EX05063,EX05060", string.Join(",", c.Sets), "put back");
+
+            // FT-710: the port's own menu, by its speed, then by its name in Windows; not known: nothing is changed.
+            Func<string, int, int, PretendCable> ft710 = (menu, one, two) => new PretendCable { Name = "FT-710", Speed = 38400, SpeedMenu = menu, Menus = { ["EX030105"] = one, ["EX030108"] = two, ["EX030110"] = 3 } };
+            foreach (var t in new[] { Tuple.Create("EX030105", 3, 0, "Enhanced"), Tuple.Create("EX030108", 3, 3, "Standard"), Tuple.Create("EX030105", 3, 3, "Enhanced") })
+            {
+                c = ft710(t.Item1, t.Item2, t.Item3); f = c.Finder("FT-710"); r = Find(f, Ports("COM9|" + t.Item4 + " COM Port"));
+                Check.Equal(SpeedChange.Done, f.Change(r, 115200)); Check.Equal(t.Item1 + "4", string.Join(",", c.Sets));
+            }
+            c = ft710("EX030105", 3, 3); f = c.Finder("FT-710"); r = Find(f, Ports("COM9"));
+            Check.Equal(SpeedChange.Stayed, f.Change(r, 115200)); Check.Equal(0, c.Sets.Count);
+
+            // Icom: on Auto it follows, else it stays. Nothing is ever sent to it but the question.
+            foreach (bool auto in new[] { true, false })
+            {
+                c = new PretendCable { Name = "IC-7610", Speed = 19200, Auto = auto }; f = c.Finder("IC-7610"); r = Find(f, Ports("COM9"));
+                Check.Equal(auto ? SpeedChange.Done : SpeedChange.Stayed, f.Change(r, 115200));
+                // And only what it answers at is offered.
+                f.AskSpeeds(r, (p, s) => { }, System.Threading.CancellationToken.None);
+                Check.Equal(auto ? "4800,9600,19200,38400,57600,115200" : "19200", string.Join(",", r.Speeds));
+            }
+            c.Port = "COM1"; Check.Equal(SpeedChange.Lost, f.Change(r, 115200));
+        }
+
+        [Test] public static void The_likely_port_is_asked_first_and_some_never()
+        {
+            var devices = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["COM3"] = "Intel(R) Active Management Technology - SOL", ["COM5"] = "Standard Serial over Bluetooth link",
+                ["COM8"] = "Silicon Labs Dual CP2105 USB to UART Bridge: Standard COM Port", ["COM12"] = "Silicon Labs Dual CP2105 USB to UART Bridge: Enhanced COM Port", ["COM16"] = "USB-SERIAL CH340" };
+            var o = RadioFinder.Order(new[] { "COM16", "COM1", "COM3", "COM5", "COM7", "COM8", "COM12", "COM9", "COM9" }, devices, "com9", true, "COM16", "COM7");
+            Check.Equal("COM9,COM12,COM8,COM1,COM16", string.Join(",", o.Select(p => p.Name)));
+            Check.True(o[0].RtsHigh && !o[1].RtsHigh && o[4].OtherRig, "what OmniRig does on them");
+        }
+
+        [Test] public static void OmniRigs_file_gets_the_port_and_the_speed_and_keeps_the_rest()
+        {
+            const string old = "[General]\r\nSetBothModes=1\r\n[RIG1]\r\nRigType=IC-7610\r\nPort=9\r\nBaudRate=8\r\nRtsMode=0\r\nPollMs=500\r\n[RIG2]\r\nRigType=FT-891\r\nPort=16\r\nBaudRate=5\r\nRtsMode=0\r\n";
+            string file = Path.Combine(Path.GetTempPath(), "OmniRig-" + Guid.NewGuid().ToString("N") + ".ini");
+            string port; int speed; bool rts;
+            try
+            {
+                File.WriteAllText(file, old);
+                OmniRigFile.Place(file, false, out port, out speed, out rts); Check.Equal("COM9 19200", port + " " + speed);
+                Check.True(OmniRigFile.Save(file, true, "COM4", 38400, true) == null, "saved");
+                OmniRigFile.Place(file, true, out port, out speed, out rts); Check.Equal("COM4 38400 True", port + " " + speed + " " + rts);
+                string now = File.ReadAllText(file);
+                Check.True(now.StartsWith(old.Substring(0, old.IndexOf("[RIG2]"))) && now.Contains("RigType=FT-891\r\n") && now.EndsWith("Parity=0\r\nStopBits=0\r\n"), "the rest stays: " + now);
+                Check.True(OmniRigFile.Save(file, true, "COM21", 38400, true).Contains("COM20"), "COM21 is refused"); Check.Equal(now, File.ReadAllText(file));
+                File.Delete(file);
+                OmniRigFile.Place(file, false, out port, out speed, out rts); Check.True(port == null && speed == 0, "no file");
+                Check.True(OmniRigFile.Save(file, false, "COM9", 115200, false) == null, "a new file"); Check.True(File.ReadAllText(file).StartsWith("[RIG1]\r\nPort=9\r\nBaudRate=12\r\n"), "a new file");
+            }
+            finally { File.Delete(file); }
         }
     }
 }

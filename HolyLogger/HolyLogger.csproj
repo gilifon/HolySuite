@@ -902,6 +902,8 @@
     <Compile Include="EqslUpload.cs" />
     <Compile Include="UdpMessages.cs" />
     <Compile Include="VoiceRadio.cs" />
+    <Compile Include="RadioConnectionRow.cs" />
+    <Compile Include="RadioFinder.cs" />
     <Compile Include="RadioSetup.cs" />
     <Compile Include="RadioSetupModels.cs" />
     <Compile Include="RadioSetupWindow.cs" />

@@ -142,12 +142,14 @@ namespace HolyLogger
             if (meter != null && meter.Length >= 6 && int.TryParse(meter.Substring(3, 3), out v)) s.Meter = v;
         }
 
+        // Yaesu's books give the range only (0 to 255), not where S9 is: these places are close, not exact.
+        static readonly int[] YaesuS = { 0, 12, 27, 40, 55, 65, 80, 95, 112, 130 }, YaesuOver = { 150, 172, 190, 220, 240, 255 };
         static string YaesuSignal(int meter)
         {
-            int[] s = { 0, 12, 27, 40, 55, 65, 80, 95, 112, 130 }, over = { 150, 172, 190, 220, 240, 255 };
-            int plus = over.Count(v => meter >= v) * 10;
-            return plus > 0 ? "S9+" + plus : "S" + (s.Count(v => meter >= v) - 1);
+            int plus = YaesuOver.Count(v => meter >= v) * 10;
+            return plus > 0 ? "S9+" + plus : "S" + (YaesuS.Count(v => meter >= v) - 1);
         }
+        static MeterScale YaesuSwr() { return new MeterScale { Marks = new[] { new MeterMark(0, 0, "low"), new MeterMark(255, 1, "high") } }; }
 
         // The clarifier's switch and offset, read from IF on both.
         static SetupItem YClarifier(Func<int, SetupState, string[]> write)
@@ -287,14 +289,15 @@ namespace HolyLogger
             var m = new SetupModel
             {
                 Name = "FT-891", Key = "FT891", IdAsk = "ID;", IdGood = a => a == "ID0650",
-                Modes = YaesuModes.Values.ToArray(), Signal = YaesuSignal,
+                Speeds = new[] { 4800, 9600, 19200, 38400 }, FindSpeeds = new[] { 38400, 4800, 19200, 9600 }, SpeedMenus = new[] { "EX0506" },
+                Modes = YaesuModes.Values.ToArray(), Signal = YaesuSignal, SignalScale = SetupModel.SMeterScale(YaesuS, YaesuOver), SwrScale = YaesuSwr(),
                 ReadInfo = (ask, s) => YaesuInfo(ask, s, YaesuModes),
                 WriteMode = (mode, s) => new[] { "MD0" + YaesuModeCode(YaesuModes, mode) + ";" },
                 VoiceSilentHint = "The message was not transmitted. On the radio: F, REC SETTING, turn PB on.",
                 Equalizer = YEqualizer(n => "EX" + (1501 + n), 1),
                 Groups = new[]
                 {
-                    new SetupGroup { Title = "Receive", Column = 0, Parts = new object[] {
+                    new SetupGroup { Title = "Receive", Column = 2, Parts = new object[] {
                         YSlide("Volume", "Volume", "AG0", 3, 0, 255).With(i => { i.Step = 5; i.Near = 4; i.Show = v => Percent((int)Math.Round(v * 100 / 255.0)); }),
                         YSlide("RfGain", "RF gain", "RG0", 3, 0, 30).With(i => i.OlderMax = 100),
                         YAgc(),
@@ -304,7 +307,7 @@ namespace HolyLogger
                         YSlide("ReductionLevel", "Noise reduction level", "RL0", 2, 1, 15),
                         YSwitch("Blanker", "Noise blanker", "NB0").Tip("For clicks and ignition noise"),
                         YSwitch("Reduction", "Noise reduction", "NR0").Tip("For steady hiss") } },
-                    new SetupGroup { Title = "Radio", Column = 0, Parts = new object[] {
+                    new SetupGroup { Title = "Radio", Column = 1, Parts = new object[] {
                         YClarifierHz((v, s) => v == 0 ? new[] { "RC;" } : new[] { "RC;", (v < 0 ? "RD" : "RU") + Math.Abs(v).ToString("0000") + ";" }),
                         YClarifier((v, s) => new[] { "CF0" + v + "0;" }),
                         new SetupAction { Text = "Clarifier to 0", Send = new[] { "RC;" }, Tip = "Sets the clarifier back to 0" },
@@ -325,7 +328,7 @@ namespace HolyLogger
                         YSwitch("AutoNotch", "Auto notch", "BC0").Tip("Takes out whistles by itself"),
                         YSwitch("Notch", "Notch", "BP00", 3).Tip("Takes out one tone, at the frequency above"),
                         YSwitch("Contour", "Contour", "CO00", 4).Tip("Softens or lifts one part of the sound") } },
-                    new SetupGroup { Title = "CW", Column = 1, Parts = new object[] {
+                    new SetupGroup { Title = "CW", Column = 3, Parts = new object[] {
                         YSlide("CwSpeed", "Speed", "KS", 3, 4, 60).With(i => i.Show = v => v + " WPM"),
                         YSlide("CwPitch", "Pitch", "KP", 2, 0, 75).With(i => i.Show = v => Hz(300 + v * 10)),
                         YSlide("PeakFreq", "Peak filter tone", "CO03", 4, 0, 50).Only(IsCw).With(i => i.Show = v => SignedHz(v * 10 - 250)),
@@ -333,7 +336,7 @@ namespace HolyLogger
                         YSwitch("BreakIn", "Break-in", "BI").Tip("Must be on for CW to go out"),
                         YSwitch("Peak", "Peak filter", "CO02", 4).Only(IsCw).Tip("Lifts one tone. CW only"),
                         new SetupAction { Text = "Zero in", Send = new[] { "ZI;" }, Tip = "Tunes the station to your pitch. CW only", When = s => IsCw(s.Mode) } } },
-                    new SetupGroup { Title = "Transmit", Column = 2, Parts = new object[] {
+                    new SetupGroup { Title = "Transmit", Column = 0, Parts = new object[] {
                         YSlide("Power", "Power", "PC", 3, 5, 100).With(i => i.Show = v => v + " W"),
                         YSlide("MicGain", "Mic gain", "MG", 3, 0, 100).Only(x => !IsCw(x)),
                         YSlide("ProcessorLevel", "Processor level", "PL", 3, 0, 100).Only(IsSsb),
@@ -399,14 +402,15 @@ namespace HolyLogger
             var m = new SetupModel
             {
                 Name = "FT-710", Key = "FT710", IdAsk = "ID;", IdGood = a => a == "ID0800",
-                Modes = Ft710Modes.Values.ToArray(), Signal = YaesuSignal,
+                Speeds = SetupModel.YaesuSpeeds, FindSpeeds = new[] { 38400, 115200, 4800, 19200, 9600 }, SpeedMenus = new[] { "EX030105", "EX030108", "EX030110" },
+                Modes = Ft710Modes.Values.ToArray(), Signal = YaesuSignal, SignalScale = SetupModel.SMeterScale(YaesuS, YaesuOver), SwrScale = YaesuSwr(),
                 ReadInfo = (ask, s) => YaesuInfo(ask, s, Ft710Modes),
                 WriteMode = (mode, s) => new[] { "MD0" + YaesuModeCode(Ft710Modes, mode) + ";" },
                 VoiceSilentHint = "The message played but was not transmitted.",
                 Equalizer = YEqualizer(n => "EX0303" + (2 + n).ToString("00"), 0),
                 Groups = new[]
                 {
-                    new SetupGroup { Title = "Receive", Column = 0, Parts = new object[] {
+                    new SetupGroup { Title = "Receive", Column = 2, Parts = new object[] {
                         YSlide("Volume", "Volume", "AG0", 3, 0, 255).With(i => { i.Step = 5; i.Near = 4; i.Show = v => Percent((int)Math.Round(v * 100 / 255.0)); }),
                         YSlide("RfGain", "RF gain", "RG0", 3, 0, 255).With(i => { i.Step = 5; i.Near = 4; i.Show = v => Percent((int)Math.Round(v * 100 / 255.0)); }),
                         YAgc(),
@@ -416,7 +420,7 @@ namespace HolyLogger
                         YSlide("ReductionLevel", "Noise reduction level", "RL0", 2, 1, 15),
                         YSwitch("Blanker", "Noise blanker", "NB0").Tip("For clicks and ignition noise"),
                         YSwitch("Reduction", "Noise reduction", "NR0").Tip("For steady hiss") } },
-                    new SetupGroup { Title = "Radio", Column = 0, Parts = new object[] {
+                    new SetupGroup { Title = "Radio", Column = 1, Parts = new object[] {
                         YClarifierHz((v, s) => new[] { "CF001" + (v < 0 ? "-" : "+") + Math.Abs(v).ToString("0000") + ";" }),
                         YClarifier((v, s) => new[] { "CF000" + v + (s.TxClarifier ? "1" : "0") + "000;" }),
                         new SetupAction { Text = "Clarifier to 0", Sets = new Dictionary<string, int> { ["ClarifierHz"] = 0 }, Tip = "Sets the clarifier back to 0" },
@@ -436,7 +440,7 @@ namespace HolyLogger
                         YSwitch("AutoNotch", "Auto notch", "BC0").Tip("Takes out whistles by itself"),
                         YSwitch("Notch", "Notch", "BP00", 3).Tip("Takes out one tone, at the frequency above"),
                         YSwitch("Contour", "Contour", "CO00", 4).Tip("Softens or lifts one part of the sound") } },
-                    new SetupGroup { Title = "CW", Column = 1, Parts = new object[] {
+                    new SetupGroup { Title = "CW", Column = 3, Parts = new object[] {
                         YSlide("CwSpeed", "Speed", "KS", 3, 4, 60).With(i => i.Show = v => v + " WPM"),
                         YSlide("CwPitch", "Pitch", "KP", 2, 0, 75).With(i => i.Show = v => Hz(300 + v * 10)),
                         YSlide("BreakInDelay", "Break-in delay", "SD", 2, 0, 33).With(i => i.Show = Ft710Delay),
@@ -445,7 +449,7 @@ namespace HolyLogger
                         YSwitch("BreakIn", "Break-in", "BI").Tip("Must be on for CW to go out"),
                         YSwitch("Peak", "Peak filter", "CO02", 4).Only(IsCw).Tip("Lifts one tone. CW only"),
                         new SetupAction { Text = "Zero in", Send = new[] { "ZI0;" }, Tip = "Tunes the station to your pitch. CW only", When = s => IsCw(s.Mode) } } },
-                    new SetupGroup { Title = "Transmit", Column = 2, Parts = new object[] {
+                    new SetupGroup { Title = "Transmit", Column = 0, Parts = new object[] {
                         YSlide("Power", "Power", "PC", 3, 5, 100).With(i => i.Show = v => v + " W"),
                         YSlide("MicGain", "Mic gain", "MG", 3, 0, 100).Only(x => !IsCw(x)),
                         YSlide("AmcLevel", "AMC level", "AO", 3, 1, 100).Only(x => !IsCw(x)),
@@ -614,9 +618,13 @@ namespace HolyLogger
             var m2 = new SetupModel
             {
                 Name = name, Key = key, Icom = true, IdAsk = "19 00|1", IdGood = a => a.StartsWith("19 00 ", StringComparison.Ordinal),
+                Speeds = new[] { 4800, 9600, 19200, 38400, 57600, 115200 }, FindSpeeds = new[] { 19200, 115200, 9600, 38400, 57600, 4800 },
+                CivAddress = key == "IC7610" ? "98" : key == "IC7300MK2" ? "B6" : "94",
                 Modes = modes.ToArray(), WriteMode = (mode, s) => setMode(mode, 1),
                 // 0 = S0, 120 = S9, 241 = S9+60 dB, on all three.
                 Signal = v => v < 124 ? "S" + Math.Min(9, (int)Math.Round(v / 13.33)) : "S9+" + Math.Min(60, (int)Math.Round((v - 120) / 121.0 * 60)),
+                SignalScale = SetupModel.SMeterScale(Enumerable.Range(0, 10).Select(i => (int)Math.Round(i * 120 / 9.0)).ToArray(), Enumerable.Range(1, 6).Select(i => (int)Math.Round(120 + i * 121 / 6.0)).ToArray()),
+                SwrScale = new MeterScale { RedFrom = 0.75, Marks = new[] { new MeterMark(0, 0, "1"), new MeterMark(48, 0.3, "1.5"), new MeterMark(80, 0.5, "2"), new MeterMark(120, 0.75, "3"), new MeterMark(255, 1, null) } },
                 ReadInfo = async (ask, s) =>
                 {
                     string[] b = (await ask("1C 00|1") ?? "").Split(' ');
@@ -646,7 +654,7 @@ namespace HolyLogger
                 VoiceSilentHint = "The message was not transmitted.",
                 Groups = new[]
                 {
-                    new SetupGroup { Title = "Receive", Column = 0, Parts = new object[] {
+                    new SetupGroup { Title = "Receive", Column = 2, Parts = new object[] {
                         ILevel("Volume", "Volume", "01").Tip("Turning the radio's own knob takes over again"),
                         ILevel("RfGain", "RF gain", "02"),
                         ILevel("Squelch", "Squelch", "03"),
@@ -657,7 +665,8 @@ namespace HolyLogger
                         I(SetupKind.Slider, "BlankerWidth", "Blanker width", "1A 05 " + n.NbWidth, 2, 1, 100, v => (int)Math.Round((v - 1) * 255 / 99.0), v => 1 + (int)Math.Round(v * 99 / 255.0)).With(i => i.Near = 1),
                         ILevel("ReductionLevel", "Noise reduction level", "06", 100, 7),
                         ISwitch("Blanker", "Noise blanker", "16 22").Only(m => BaseMode(m) != "FM").Tip("For clicks and ignition noise"),
-                        ISwitch("Reduction", "Noise reduction", "16 40").Tip("For steady hiss") }).ToArray() },
+                        ISwitch("Reduction", "Noise reduction", "16 40").Tip("For steady hiss"),
+                        ITone("RxBass", "SSB sound: bass", n.RxBass), ITone("RxTreble", "SSB sound: treble", n.RxTreble) }).ToArray() },
                     new SetupGroup { Title = "Filters", Column = 1, Parts = new object[] {
                         filterItem, width,
                         IChoice("FilterShape", "Filter shape", "16 56", 0, "Sharp", "Soft").Only(hasWidth),
@@ -667,10 +676,9 @@ namespace HolyLogger
                         IMiddle("NotchPlace", "Notch place", "0D", Signed),
                         ISwitch("AutoNotch", "Auto notch", "16 41").Only(m => notchMode(m) || BaseMode(m) == "FM").Tip("Takes out whistles by itself"),
                         ISwitch("Notch", "Notch", "16 48").Only(m => BaseMode(m) != "FM").Tip("Takes out one tone, at the place above"),
-                        IChoice("NotchWidth", "Notch width", "16 57", 0, "Wide", "Mid", "Nar"),
-                        ITone("RxBass", "SSB sound: bass", n.RxBass), ITone("RxTreble", "SSB sound: treble", n.RxTreble) } },
-                    new SetupGroup { Title = "CW", Column = 2, Parts = cw.ToArray() },
-                    new SetupGroup { Title = "Transmit", Column = 3, Parts = new object[] {
+                        IChoice("NotchWidth", "Notch width", "16 57", 0, "Wide", "Mid", "Nar") } },
+                    new SetupGroup { Title = "CW", Column = 3, Parts = cw.ToArray() },
+                    new SetupGroup { Title = "Transmit", Column = 0, Parts = new object[] {
                         ILevel("Power", "Power", "0A"),
                         ILevel("MicGain", "Mic gain", "0B") }.Concat(transmit).Concat(new object[] {
                         ILevel("ProcessorLevel", "Compressor level", "0E", 10, 0),
@@ -684,7 +692,7 @@ namespace HolyLogger
                         ISwitch("Vox", "VOX", "16 46").Tip("The radio transmits when you speak"),
                         tuner,
                         new SetupAction { Text = "Tune now", Send = new[] { "1C 01 02" }, Transmits = true, When = s => !s.Transmitting, Tip = "TRANSMITS. Starts the antenna tuner" } }).ToArray() },
-                    new SetupGroup { Title = "Radio", Column = 2, Parts = new object[] {
+                    new SetupGroup { Title = "Radio", Column = 1, Parts = new object[] {
                         rit,
                         ISwitch("Clarifier", "RIT", "21 01").NotSaved().Tip("Moves only the receiver"),
                         new SetupAction { Text = "RIT to 0", Sets = new Dictionary<string, int> { ["ClarifierHz"] = 0 }, Tip = "Sets the RIT back to 0" },

@@ -24,8 +24,11 @@ namespace HolyLogger
         readonly Action _stopOthers;
         readonly List<Action> _refresh = new List<Action>();
         readonly List<FrameworkElement> _needRadio = new List<FrameworkElement>();
-        readonly TextBlock _status, _where, _onAir;
-        readonly ProgressBar _meter;
+        readonly TextBlock _status, _mode, _signal, _onAir;
+        readonly RadioConnectionRow _connection;
+        const double MeterWidth = 350;
+        readonly RadioMeter _meter;
+        readonly FrequencyLed _led;
         readonly ComboBox _profiles;
         readonly Button _send, _save, _delete;
         ComboBox _pause;
@@ -38,50 +41,79 @@ namespace HolyLogger
 
         public SetupModel Model { get { return _model; } }
 
-        public RadioSetupWindow(RadioSetupLink radio, Action stopOthers)
+        // For the Setup Wizard's tour (MainWindow.TourRadioSetup). WizVoice is null when the radio has no voice messages.
+        internal readonly FrameworkElement[] WizSettings, WizProfiles, WizNow;
+        internal readonly FrameworkElement WizStop, WizVoice;
+        internal FrameworkElement WizConnection { get { return _connection; } }
+
+        public RadioSetupWindow(RadioSetupLink radio, Action stopOthers, RadioFinderHost finder)
         {
             _radio = radio; _model = radio.Model; _files = new SetupProfiles(_model); _stopOthers = stopOthers;
             int count = _model.Groups.Max(g => g.Column) + 1;
             Title = "Radio Setup - " + _model.Name;
-            Width = count * 370 + 30; Height = 990; MinWidth = count * 350 + 25; MinHeight = 500;
+            Width = Math.Max(count * 370 + 30, 1420); Height = 990; MinWidth = Math.Max(count * 350 + 25, 1400);   // 1400: the whole top line
+             MinHeight = 500;
             FontSize = 16;
             SetResourceReference(BackgroundProperty, "WindowBg");
             SetResourceReference(ForegroundProperty, "TextBrush");
 
-            var root = new DockPanel { Margin = new Thickness(12) };
+            var root = new DockPanel { Margin = new Thickness(12, 8, 12, 8) };
 
-            // ── the Setup Profiles, and Stop ──
-            var top = new DockPanel { Margin = new Thickness(0, 0, 0, 8) };
+            // ── the Setup Profiles and their buttons, Stop transmitting, and the radio's name at the right ──
+            var top = new DockPanel { Margin = new Thickness(0, 0, 0, 2) };
             DockPanel.SetDock(top, Dock.Top);
-            var stop = MakeButton("STOP", StopAll, "Back to receive now", 120);
-            stop.FontWeight = FontWeights.Bold; stop.Background = Red; stop.Foreground = Brushes.White; stop.Height = 40;
-            DockPanel.SetDock(stop, Dock.Right);
-            top.Children.Add(stop);
+            var name = Text(_model.Name); name.FontWeight = FontWeights.Bold; name.Margin = new Thickness(0, 0, 6, 0);
+            name.SetResourceReference(TextBlock.ForegroundProperty, "AccentBrush");
+            name.FontSize = 26; name.HorizontalAlignment = HorizontalAlignment.Right;
+            // As wide as the S meter's bar below, so the frequency begins exactly above the bar's beginning.
+            var right = new Grid { Width = MeterWidth - RadioMeter.Left + 6 };
+            _led = new FrequencyLed { Width = 162, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center };
+            right.Children.Add(_led);
+            // Its foot level with the foot of the digits.
+            var hz = Text("Hz"); hz.FontWeight = FontWeights.Bold; hz.HorizontalAlignment = HorizontalAlignment.Left; hz.VerticalAlignment = VerticalAlignment.Bottom;
+            hz.Margin = new Thickness(_led.Width + 4, 0, 0, 9);
+            right.Children.Add(hz);
+            right.Children.Add(name);
+            DockPanel.SetDock(right, Dock.Right);
+            top.Children.Add(right);
             var label = Text("Setup Profile"); label.FontWeight = FontWeights.Bold; label.Margin = new Thickness(0, 0, 8, 0);
             top.Children.Add(label);
-            _delete = MakeButton("Delete", DeleteProfile, "Delete the chosen Setup Profile", 90);
-            var saveAs = MakeButton("Save as...", () => SaveProfile(null), "Save the radio's settings as a new Setup Profile", 110);
-            _save = MakeButton("Save", () => SaveProfile(Chosen), "Save the radio's settings into the chosen Setup Profile", 80);
-            _send = MakeButton("Send to radio", SendProfile, "Set the radio as in the chosen Setup Profile", 140);
-            _send.FontWeight = FontWeights.Bold;
-            foreach (var b in new[] { _delete, saveAs, _save, _send }) { DockPanel.SetDock(b, Dock.Right); b.Height = 40; top.Children.Add(b); }
-            _needRadio.Add(saveAs);
-            _profiles = new ComboBox { FontSize = 16, Height = 40, VerticalContentAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 4, 0) };
+            _profiles = new ComboBox { Width = 200, FontSize = 16, Height = 40, VerticalContentAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 4, 0) };
             _profiles.SelectionChanged += (s, e) => ShowProfileButtons();
             top.Children.Add(_profiles);
+            _send = MakeButton("Send to radio", SendProfile, "Set the radio as in the chosen Setup Profile", 130);
+            _send.FontWeight = FontWeights.Bold;
+            _save = MakeButton("Save", () => SaveProfile(Chosen), "Save the radio's settings into the chosen Setup Profile", 70);
+            var saveAs = MakeButton("Save as...", () => SaveProfile(null), "Save the radio's settings as a new Setup Profile", 100);
+            _delete = MakeButton("Delete", DeleteProfile, "Delete the chosen Setup Profile", 80);
+            // Always live, whatever the window believes: it is the way out of a stuck transmission.
+            var stop = MakeButton("Stop transmitting", StopAll, "Ends a voice message or tuning, and puts the radio back to receive", 150);
+            stop.FontWeight = FontWeights.Bold; stop.Background = Red; stop.Foreground = Brushes.White;
+            foreach (var b in new[] { _send, _save, saveAs, _delete, stop }) { b.Height = 40; top.Children.Add(b); }
+            stop.Margin = new Thickness(18, 2, 2, 2);
+            _needRadio.Add(saveAs);
+            _mode = Text(""); _mode.FontWeight = FontWeights.Bold; _mode.FontSize = 18; _mode.HorizontalAlignment = HorizontalAlignment.Right; _mode.Margin = new Thickness(0, 0, 10, 0);
+            top.Children.Add(_mode);
             root.Children.Add(top);
 
-            // ── where the radio is ──
-            var line = new DockPanel { Margin = new Thickness(0, 0, 0, 8) };
+            // ── at the left the connection and Find my radio; at the right the S meter, its end above the end of the last frame ──
+            var line = new DockPanel { Margin = new Thickness(0, 0, 6, 4) };
             DockPanel.SetDock(line, Dock.Top);
-            _onAir = new TextBlock { Text = " ON AIR ", FontWeight = FontWeights.Bold, Background = Red, Foreground = Brushes.White, Visibility = Visibility.Hidden, VerticalAlignment = VerticalAlignment.Center };
-            DockPanel.SetDock(_onAir, Dock.Right);
-            line.Children.Add(_onAir);
-            _meter = new ProgressBar { Width = 200, Height = 14, Maximum = 255, Margin = new Thickness(10, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center };
+            _meter = new RadioMeter { Width = MeterWidth, Height = 39 };
             DockPanel.SetDock(_meter, Dock.Right);
             line.Children.Add(_meter);
-            _where = Text(""); _where.FontWeight = FontWeights.Bold; _where.FontSize = 18;
-            line.Children.Add(_where);
+            // S6 beside the bar, "SWR" on transmit. Its end stands under the end of the mode above it.
+            _signal = Text(""); _signal.FontWeight = FontWeights.Bold; _signal.Margin = new Thickness(0, 0, 10 - RadioMeter.Left, 2);
+            DockPanel.SetDock(_signal, Dock.Right);
+            line.Children.Add(_signal);
+            _onAir = new TextBlock { Text = " ON AIR ", FontWeight = FontWeights.Bold, Background = Red, Foreground = Brushes.White, Visibility = Visibility.Collapsed, VerticalAlignment = VerticalAlignment.Center };
+            // The words stand on the line of the bar itself (his request), not of the numbers above it.
+            _signal.VerticalAlignment = VerticalAlignment.Bottom;
+            _onAir.Margin = new Thickness(0, 0, 14, 0);
+            DockPanel.SetDock(_onAir, Dock.Right);
+            line.Children.Add(_onAir);
+            _connection = new RadioConnectionRow(_model, finder, Say);
+            line.Children.Add(_connection);
             root.Children.Add(line);
 
             _status = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0), MinHeight = 22 };
@@ -97,15 +129,22 @@ namespace HolyLogger
                 Grid.SetColumn(columns[i], i);
                 page.Children.Add(columns[i]);
             }
-            foreach (var g in _model.Groups) BuildGroup(Box(columns[g.Column], g.Title), g);
+            // His order (2026-12-25): Transmit, Filters with Radio below them, Receive, CW.
+            foreach (var g in _model.Groups.OrderBy(x => x.Title == "Radio" ? 1 : 0)) BuildGroup(Box(columns[g.Column], g.Title), g);
             if (_model.VoiceMessages > 0) BuildVoice(Box(columns[count - 1], "Voice messages in the radio"));
             root.Children.Add(new ScrollViewer { Content = page, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled });
             Content = root;
 
+            WizSettings = columns.Take(count - 1).ToArray();      // not the last one: the bubble needs the room
+            WizProfiles = new FrameworkElement[] { label, _profiles, _send, _save, saveAs, _delete };
+            WizNow = new FrameworkElement[] { _mode, right, _signal, _meter };
+            WizStop = stop;
+            if (_model.VoiceMessages > 0) WizVoice = columns[count - 1].Children.OfType<FrameworkElement>().Last();
+
             FillProfiles(null);
             _radio.Changed += ShowRadio;
             _radio.Said += Say;
-            Closed += (s, e) => { _radio.Changed -= ShowRadio; _radio.Said -= Say; _radio.Stop(); };
+            Closed += (s, e) => { _radio.Changed -= ShowRadio; _radio.Said -= Say; _radio.Stop(); _connection.Close(); };
             ShowRadio();
         }
 
@@ -299,7 +338,7 @@ namespace HolyLogger
             }
             var r = Row(p, _model.RecordVoice != null ? 3 : 2);
             var play = MakeButton("Play", () => _radio.PlayVoice(_message, false, 0), "TRANSMITS the message once");
-            var repeat = MakeButton("Repeat", () => _radio.PlayVoice(_message, true, PauseSeconds), "TRANSMITS the message again and again, until STOP");
+            var repeat = MakeButton("Repeat", () => _radio.PlayVoice(_message, true, PauseSeconds), "TRANSMITS the message again and again, until Stop transmitting");
             foreach (var b in new[] { play, repeat }) { b.BorderBrush = Red; b.BorderThickness = new Thickness(2); r.Children.Add(b); }
             // Icom has no command for recording, so there is no button for it.
             var record = MakeButton("Record", RecordOrStop, "Record this message with the radio's mic");
@@ -329,7 +368,8 @@ namespace HolyLogger
         // ── what happens ──
 
         /// <summary>A message repeating or a profile on its way must go on while the window is minimized.</summary>
-        public bool HasWorkInHand { get { return _working || _radio.Voice != 0 || _radio.Recording != 0; } }
+        public bool HasWorkInHand { get { return SettingRadio || _connection.Busy; } }
+        bool SettingRadio { get { return _working || _radio.Voice != 0 || _radio.Recording != 0; } }
 
         void Say(string text) { _status.Text = text; }
 
@@ -342,17 +382,18 @@ namespace HolyLogger
             foreach (var c in _needRadio) c.IsEnabled = _radio.Connected && !_working;
             foreach (var r in _refresh) r();
             ShowProfileButtons();
+            _connection.ShowLink(_radio.Connected, _radio.Problem ?? "Looking for the " + _model.Name + "...", !_radio.Connected || (!s.Transmitting && !SettingRadio));
             if (!_radio.Connected)
             {
-                _where.Text = _radio.Problem ?? "Looking for the " + _model.Name + "...";
-                _meter.Value = 0; _onAir.Visibility = Visibility.Hidden;
-                if (changed) Say("");
+                _led.Show(0); _mode.Text = ""; _signal.Text = "";
+                _meter.Show(_model.SignalScale, 0); _onAir.Visibility = Visibility.Collapsed;
+                if (changed && !_connection.Busy) Say("");
                 return;
             }
-            _where.Text = (s.FrequencyHz / 1000.0).ToString("#,0.00", CultureInfo.InvariantCulture) + " kHz   " + s.Mode
-                        + (s.Transmitting ? "   SWR" : "   " + _model.Signal(s.Meter));
-            _meter.Value = Math.Min(255, s.Meter);
-            _onAir.Visibility = s.Transmitting ? Visibility.Visible : Visibility.Hidden;
+            _led.Show(s.FrequencyHz); _mode.Text = s.Mode;
+            _signal.Text = s.Transmitting ? "SWR" : _model.Signal(s.Meter);
+            _meter.Show(s.Transmitting ? _model.SwrScale : _model.SignalScale, s.Meter);
+            _onAir.Visibility = s.Transmitting ? Visibility.Visible : Visibility.Collapsed;
         }
 
         void StopAll()
@@ -523,6 +564,105 @@ namespace HolyLogger
                 // Not asked for all the time like the rest: read once, when this opens.
                 radio.Do(async () => { foreach (var item in radio.Model.Equalizer) await radio.Read(item); });
                 show();
+            }
+        }
+    }
+
+    // THE FREQUENCY AS ON THE MAIN WINDOW'S LED (his request, 2026-12-25): the same box, font, sizes and colours as
+    // FreqLedBezel in MainWindow.xaml - the dim all-segments 8s behind, MHz.kHz amber and the Hz white. Display only.
+    internal sealed class FrequencyLed : Border
+    {
+        const string Point = " . ";                       // the spaces are drawn at half size, see MainWindow's LedPoint
+        static readonly Brush Amber = Fixed("#FFB000"), White = Fixed("#F0F0F0");
+        static Brush Fixed(string c) { var b = (Brush)new BrushConverter().ConvertFromString(c); b.Freeze(); return b; }
+
+        readonly TextBlock _ghost = Layer(), _live = Layer();
+        long _shown = -1;
+
+        public FrequencyLed()
+        {
+            Height = 35; Background = Fixed("#080808"); BorderBrush = Fixed("#3A3A3A"); BorderThickness = new Thickness(1); CornerRadius = new CornerRadius(4);
+            ToolTip = "Frequency from the radio";
+            _ghost.Foreground = Fixed("#1E1500");
+            var inside = new Grid { Margin = new Thickness(4, 1, 4, 2) };
+            inside.Children.Add(_ghost); inside.Children.Add(_live);
+            Child = inside;
+        }
+
+        static TextBlock Layer()
+        {
+            return new TextBlock
+            {
+                FontFamily = new FontFamily(new Uri("pack://application:,,,/HolyLogger;component/"), "./Fonts/#DSEG7 Classic"),
+                FontWeight = FontWeights.Bold, FontSize = 21, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, 4.5), TextAlignment = TextAlignment.Right
+            };
+        }
+
+        /// <summary>14.034.000, up to 10.368.100.000 (his request), or dashes for 0: no radio. The box keeps its size, so a
+        /// longer number has smaller digits; they stand on the same line, level with the "Hz".</summary>
+        public void Show(long hz)
+        {
+            if (hz == _shown) return;
+            _shown = hz;
+            _ghost.FontSize = _live.FontSize = hz >= 1000000000 ? 16 : hz >= 100000000 ? 18.5 : 21;
+            string big = hz > 0 ? (hz >= 1000000000 ? hz / 1000000000 + Point + (hz / 1000000 % 1000).ToString("000") : (hz / 1000000).ToString()) + Point + (hz / 1000 % 1000).ToString("000") : "--" + Point + "---", small = hz > 0 ? (hz % 1000).ToString("000") : "---";
+            _ghost.Inlines.Clear(); _live.Inlines.Clear();
+            Add(_ghost, new string((big + Point + small).Select(c => c == '.' || c == ' ' ? c : '8').ToArray()), null);
+            Add(_live, big + Point, Amber);
+            Add(_live, small, hz > 0 ? White : Amber);
+        }
+
+        static void Add(TextBlock t, string text, Brush colour)
+        {
+            foreach (char c in text)
+            {
+                var run = new System.Windows.Documents.Run(c.ToString());
+                if (c == ' ') run.FontSize = t.FontSize / 2;
+                if (colour != null) run.Foreground = colour;
+                t.Inlines.Add(run);
+            }
+        }
+    }
+
+    // THE METER WITH ITS SCALE (his request, 2026-12-25): the numbers above, a line for each step, and the bar below them -
+    // green up to S9, red over it. On transmit the same meter shows the SWR on the SWR's own scale.
+    // The bar ends at the very edge, so the last number is written to the left of its line and not over it.
+    internal sealed class RadioMeter : FrameworkElement
+    {
+        public const double Left = 4;
+        const double BarTop = 24, BarHeight = 9;
+        static readonly Brush Green = Fixed("#2E9E3F"), Over = Fixed("#D32F2F");
+        // The empty bar: light green up to S9, light red over it (his request). See-through, so they suit both themes.
+        static readonly Brush PaleGreen = Fixed("#552E9E3F"), PaleOver = Fixed("#55D32F2F");
+        static Brush Fixed(string c) { var b = (Brush)new BrushConverter().ConvertFromString(c); b.Freeze(); return b; }
+
+        MeterScale _scale; double _place;
+
+        public void Show(MeterScale scale, int value)
+        {
+            _scale = scale; _place = scale.PlaceOf(value);
+            InvalidateVisual();
+        }
+
+        protected override void OnRender(DrawingContext dc)
+        {
+            if (_scale == null) return;
+            Brush text = TryFindResource("TextBrush") as Brush ?? Brushes.Black;
+            double wide = ActualWidth - Left, dpi = VisualTreeHelper.GetDpi(this).PixelsPerDip;
+            var face = new Typeface(new FontFamily("Segoe UI"), FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal);
+            dc.DrawRectangle(PaleGreen, null, new Rect(Left, BarTop, wide * _scale.RedFrom, BarHeight));
+            if (_scale.RedFrom < 1) dc.DrawRectangle(PaleOver, null, new Rect(Left + wide * _scale.RedFrom, BarTop, wide * (1 - _scale.RedFrom), BarHeight));
+            double green = Math.Min(_place, _scale.RedFrom);
+            if (green > 0) dc.DrawRectangle(Green, null, new Rect(Left, BarTop, wide * green, BarHeight));
+            if (_place > green) dc.DrawRectangle(Over, null, new Rect(Left + wide * green, BarTop, wide * (_place - green), BarHeight));
+            foreach (var m in _scale.Marks)
+            {
+                double x = Left + wide * m.Place;
+                Brush ink = m.Place > _scale.RedFrom ? Over : text;
+                dc.DrawRectangle(ink, null, new Rect(Math.Min(x - 0.75, ActualWidth - 1.5), m.Label != null ? BarTop - 5 : BarTop - 3, 1.5, m.Label != null ? 5 : 3));
+                if (m.Label == null) continue;
+                var t = new FormattedText(m.Label, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, face, 16, ink, dpi);
+                dc.DrawText(t, new Point(Math.Max(0, Math.Min(ActualWidth - t.Width, x - t.Width / 2)), 0));
             }
         }
     }

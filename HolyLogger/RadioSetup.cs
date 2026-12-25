@@ -18,6 +18,28 @@ namespace HolyLogger
     internal enum SetupKind { Slider, Switch, Choice }
 
     /// <summary>One setting of the radio: how it is asked, understood, set and shown.</summary>
+    /// <summary>One line on a meter: the radio's value, its place (0 to 1) and what is written there, if anything.</summary>
+    internal sealed class MeterMark
+    {
+        public readonly int Value; public readonly double Place; public readonly string Label;
+        public MeterMark(int value, double place, string label) { Value = value; Place = place; Label = label; }
+    }
+
+    internal sealed class MeterScale
+    {
+        public MeterMark[] Marks;
+        public double RedFrom = 1;
+
+        public double PlaceOf(int value)
+        {
+            if (value <= Marks[0].Value) return Marks[0].Place;
+            for (int i = 1; i < Marks.Length; i++)
+                if (value <= Marks[i].Value)
+                    return Marks[i - 1].Place + (Marks[i].Place - Marks[i - 1].Place) * (value - Marks[i - 1].Value) / (Marks[i].Value - Marks[i - 1].Value);
+            return Marks[Marks.Length - 1].Place;
+        }
+    }
+
     internal sealed class SetupItem
     {
         public string Key, Name, Tip;
@@ -77,10 +99,18 @@ namespace HolyLogger
         public bool Icom;
         public string IdAsk;
         public Func<string, bool> IdGood;
+
+        // Find my radio (RadioFinder.cs).
+        public static readonly int[] YaesuSpeeds = { 4800, 9600, 19200, 38400, 115200 };   // in the order of the radios' own menu numbers
+        public int[] Speeds;                              // what the radio can have
+        public int[] FindSpeeds;                          // the same, the likely ones first
+        public string[] SpeedMenus;                       // Yaesu: the menu that holds the speed; the FT-710 has one for each port
+        public string CivAddress;                         // Icom: as it leaves the factory
         public string[] Modes;
         public Func<string, SetupState, string[]> WriteMode;
         public Func<Func<string, Task<string>>, SetupState, Task> ReadInfo;
         public Func<int, string> Signal;
+        public MeterScale SignalScale, SwrScale;
         public SetupGroup[] Groups;
         public SetupItem[] Items;                         // every setting, in the order a profile is sent
         public SetupItem[] Equalizer = new SetupItem[0];
@@ -94,6 +124,16 @@ namespace HolyLogger
         public Func<int, string> RecordVoice;             // null: the radio has no command for it
         public string StopRecord;
         public string VoiceSilentHint;
+
+        // S0 to S9 on the left half, then S9+60 dB, as on a radio's own meter. value: what the radio
+        // answers at S0..S9 and at +10..+60 dB.
+        public static MeterScale SMeterScale(int[] s, int[] over)
+        {
+            var marks = new List<MeterMark>();
+            for (int i = 0; i < s.Length; i++) marks.Add(new MeterMark(s[i], i / 18.0, i % 2 == 1 ? i.ToString() : null));
+            for (int i = 0; i < over.Length; i++) marks.Add(new MeterMark(over[i], 0.5 + (i + 1) / 12.0, i % 2 == 1 ? "+" + (i + 1) * 10 : null));
+            return new MeterScale { Marks = marks.ToArray(), RedFrom = 0.5 };
+        }
 
         public SetupItem Find(string key) { return Items.FirstOrDefault(i => i.Key == key); }
 
