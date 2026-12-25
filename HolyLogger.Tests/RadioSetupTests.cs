@@ -92,6 +92,7 @@ namespace HolyLogger.Tests
                 Add(set + (big ? "02 92" : mk2 ? "02 67" : "01 91"), " 05", " ([01]\\d|20)");
                 Add(set + (big ? "02 25" : mk2 ? "02 18" : "01 58"), " 01 28", "(" + level + ")");
                 Add(set + (big ? "02 31" : mk2 ? "02 24" : "01 64"), " 02", to2);
+                Add(set + (big ? "01 12" : mk2 ? "00 89" : "00 71"), " 01", onOff);   // CI-V Transceive
             }
 
             static int IcomValueBytes(string answer, string ask) { return (answer.Length - ask.Length) / 3; }
@@ -277,6 +278,9 @@ namespace HolyLogger.Tests
             Check.Equal("14 0A 01 28", w("IC-7610", "Power", 50));
             Check.Equal("1A 03 28", w("IC-7300", "Width", 2400));
             Check.Equal("21 00 50 12 01", w("IC-7300", "ClarifierHz", -1250));
+            Check.Equal("1A 05 00 71 00", w("IC-7300", "Transceive", 0));
+            Check.Equal("1A 05 00 89 01", w("IC-7300MK2", "Transceive", 1));
+            Check.Equal("1A 05 01 12 00", w("IC-7610", "Transceive", 0));
             Check.Equal("11 18", w("IC-7610", "Attenuator", 6));
             Check.Equal("11 20", w("IC-7300MK2", "Attenuator", 1));
             Check.Equal("06 01 02|1A 06 00 00", w("IC-7300", "Filter", 2));
@@ -284,6 +288,11 @@ namespace HolyLogger.Tests
             Check.Equal("06 01 03|1A 06 02 03", w("IC-7610", "Filter", 3));
             s.Mode = "CW";
             Check.Equal("06 03 01", w("IC-7610", "Filter", 1));
+        }
+
+        [Test] public static void CIV_Transceive_is_part_of_a_Setup_Profile()
+        {
+            foreach (var m in RadioSetupModels.All.Where(x => x.Icom)) Check.Equal(true, m.Find("Transceive").InProfile);
         }
 
         [Test] public static void Icom_answers_are_found_behind_the_echo()

@@ -534,7 +534,7 @@ namespace HolyLogger
         // The numbers that are different in each Icom's own 1A 05 list.
         sealed class IcomNumbers
         {
-            public string RxBass = "00 02", RxTreble = "00 03", TxBass, TxTreble, NbDepth, NbWidth, VoxDelay, SideTone, KeyType;
+            public string RxBass = "00 02", RxTreble = "00 03", TxBass, TxTreble, NbDepth, NbWidth, VoxDelay, SideTone, KeyType, Transceive;
         }
 
         static SetupModel IcomModel(string name, string key, IcomNumbers n, bool psk, int dataModes, object[] frontEnd, object[] radio, bool peak, object[] transmit)
@@ -692,6 +692,8 @@ namespace HolyLogger
                         split }.Concat(radio).Concat(new object[] {
                         ISwitch("TxListen", "Listen on TX", "1C 02").NotSaved().Tip("Listen on the transmit frequency while in split"),
                         ISwitch("Lock", "Lock the dial", "16 50").NotSaved().Tip("The radio's dial does nothing while this is on"),
+                        // Part of a Setup Profile, on or off (his decision, 2026-12-25).
+                        ISwitch("Transceive", "CI-V Transceive", "1A 05 " + n.Transceive).Tip("The radio reports its own changes to other devices, like an amplifier"),
                         ILevel("Light", "Radio light", "19") }).ToArray() },
                 }
             };
@@ -707,7 +709,7 @@ namespace HolyLogger
         static SetupModel Ic7300()
         {
             return IcomModel("IC-7300", "IC7300",
-                new IcomNumbers { TxBass = "00 12", TxTreble = "00 13", NbDepth = "01 89", NbWidth = "01 90", VoxDelay = "01 91", SideTone = "01 58", KeyType = "01 64" },
+                new IcomNumbers { TxBass = "00 12", TxTreble = "00 13", NbDepth = "01 89", NbWidth = "01 90", VoxDelay = "01 91", SideTone = "01 58", KeyType = "01 64", Transceive = "00 71" },
                 false, 1, new object[] { IPreamp(), IAttenuator20(), ISwitch("IpPlus", "IP+", "1A 07").Tip("Helps when many strong stations are near") },
                 new object[] { SwapVfo() }, false, new object[0]);
         }
@@ -715,7 +717,7 @@ namespace HolyLogger
         static SetupModel Ic7300mk2()
         {
             return IcomModel("IC-7300MK2", "IC7300MK2",
-                new IcomNumbers { TxBass = "00 12", TxTreble = "00 13", NbDepth = "02 65", NbWidth = "02 66", VoxDelay = "02 67", SideTone = "02 18", KeyType = "02 24" },
+                new IcomNumbers { TxBass = "00 12", TxTreble = "00 13", NbDepth = "02 65", NbWidth = "02 66", VoxDelay = "02 67", SideTone = "02 18", KeyType = "02 24", Transceive = "00 89" },
                 false, 1, new object[] { IPreamp(), IAttenuator20(), ISwitch("IpPlus", "IP+", "16 65").Tip("Helps when many strong stations are near") },
                 new object[] { SwapVfo() }, true, new object[0]);
         }
@@ -725,7 +727,7 @@ namespace HolyLogger
         static SetupModel Ic7610()
         {
             return IcomModel("IC-7610", "IC7610",
-                new IcomNumbers { TxBass = "00 13", TxTreble = "00 14", NbDepth = "02 90", NbWidth = "02 91", VoxDelay = "02 92", SideTone = "02 25", KeyType = "02 31" },
+                new IcomNumbers { TxBass = "00 13", TxTreble = "00 14", NbDepth = "02 90", NbWidth = "02 91", VoxDelay = "02 92", SideTone = "02 25", KeyType = "02 31", Transceive = "01 12" },
                 true, 3, new object[] {
                     IPreamp(),
                     I(SetupKind.Slider, "Attenuator", "Attenuator", "11", 1, 0, 15, v => v * 3, v => v / 3).With(i => i.Show = v => v * 3 + " dB").Tip("For very strong signals"),

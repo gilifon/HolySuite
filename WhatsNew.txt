@@ -1,3 +1,8 @@
+== 10.0.33 ==
+
+New
+- Radio Setup: CI-V Transceive on and off for the Icom radios, saved in each Setup Profile.
+
 == 10.0.32 ==
 
 New
