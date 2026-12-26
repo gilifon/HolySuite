@@ -33,6 +33,7 @@
         <local:QsoTimeDisplayConverter x:Key="QsoTimeDisplayConverter"/>
         <local:BoolToFontWeightConverter x:Key="BoolToFontWeightConverter"/>
         <local:BandColorConverter x:Key="BandColorConverter"/>
+        <local:QsoFrequencyDisplayConverter x:Key="QsoFrequencyDisplayConverter"/>
         <local:LotwUserConverter x:Key="LotwUserConverter"/>
         <local:DeletedDxccConverter x:Key="DeletedDxccConverter"/>
 
@@ -2814,7 +2815,7 @@
                     </DataGridTemplateColumn.HeaderTemplate>
                     <DataGridTemplateColumn.CellTemplate>
                         <DataTemplate>
-                            <TextBlock Text="{Binding Freq}" Foreground="{Binding Band, Converter={StaticResource BandColorConverter}}"
+                            <TextBlock Text="{Binding Freq, Converter={StaticResource QsoFrequencyDisplayConverter}}" Foreground="{Binding Band, Converter={StaticResource BandColorConverter}}"
                                        FontWeight="Bold" HorizontalAlignment="Center" Padding="5,0,5,0" />
                         </DataTemplate>
                     </DataGridTemplateColumn.CellTemplate>

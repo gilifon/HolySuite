@@ -8,6 +8,16 @@ namespace HolyLogger.Tests
     // and time as they are shown, and how old a QSO is when it is offered for a spot.
     public static class QsoTextTests
     {
+        [Test] public static void The_log_table_shows_three_digits_after_the_point()
+        {
+            var c = new QsoFrequencyDisplayConverter();
+            foreach (var p in new[] { "14.2>14.200", "14.25>14.250", "7.074>7.074", "14.200000>14.200000", "144>144.000", "2400.2>2400.200", ">", "7,1>7,1", "abc>abc" })
+            {
+                var x = p.Split('>');
+                Check.Equal(x[1], (string)c.Convert(x[0], typeof(string), null, System.Globalization.CultureInfo.InvariantCulture), x[0]);
+            }
+        }
+
         [Test] public static void Date_and_time_are_shown_with_dashes_and_a_colon()
         {
             Check.Equal("2026-12-04", QsoText.FormatQsoDate("20261204"));

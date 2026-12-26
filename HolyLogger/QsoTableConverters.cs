@@ -61,6 +61,26 @@ namespace HolyLogger
         }
     }
 
+    // AT LEAST THREE DIGITS AFTER THE POINT, 14.2 as 14.200 (4X1BQ, 2026-12-26). DISPLAY ONLY: the QSO keeps
+    // what was logged, and more digits stay. Anything that is not a plain number is shown as it is.
+    public class QsoFrequencyDisplayConverter : System.Windows.Data.IValueConverter
+    {
+        public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
+        {
+            string raw = (value as string ?? string.Empty).Trim();
+            int dot = raw.IndexOf('.');
+            string whole = dot < 0 ? raw : raw.Substring(0, dot), rest = dot < 0 ? string.Empty : raw.Substring(dot + 1);
+            if (whole.Length == 0 || !(whole + rest).All(c => c >= '0' && c <= '9')) return value;
+            return whole + "." + rest.PadRight(3, '0');
+        }
+
+        // Editing in the Log Workshop has its own box, bound to the frequency itself.
+        public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
+        {
+            return System.Windows.Data.Binding.DoNothing;
+        }
+    }
+
     public class QsoDateDisplayConverter : System.Windows.Data.IValueConverter
     {
         public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
