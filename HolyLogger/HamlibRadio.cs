@@ -407,8 +407,9 @@ namespace HolyLogger
             }, address, _open) { IdDigits = IsYaesu(_setup.Model) ? 4 : 3 };
             var found = quick.Find(ports, speeds[0], trying, cancel);
             Busy.AddRange(quick.Busy);
-            // The radios we know well always answer the quick question.
-            if (found != null || known != null || cancel.IsCancellationRequested) return found;
+            // The radios we know well always answer the quick question. Not a Kenwood on its COM connector: it is silent while
+            // RTS is low, and Hamlib asks with the RTS chosen in Open Hamlib.
+            if (found != null || (known != null && known.Maker != "Kenwood") || cancel.IsCancellationRequested) return found;
 
             foreach (var port in ports.Where(p => !Busy.Contains(p.Name)))
                 foreach (int speed in speeds)
