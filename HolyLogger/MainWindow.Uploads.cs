@@ -765,7 +765,26 @@ namespace HolyLogger
         // Core LoTW queue upload — writes the ADIF, signs+uploads via TQSL, clears the queue on
         // success and reports the result. Shared by the "Upload Queue to LoTW" menu command and the
         // upload-on-exit feature.
+        private bool _lotwUploading;
+
         private async Task UploadLotwQueueCoreAsync(List<QSO> pending, string tqslPath, string password, UploadProgressWindow progressWindow = null)
+        {
+            // One at a time: two uploads would write the same file, and TQSL would send one of them twice and the
+            // other not at all.
+            if (_lotwUploading)
+            {
+                const string busy = "Another upload to LoTW is running. Try again when it has finished.";
+                if (progressWindow == null) { HolyMessageBox.ShowWarning(busy, "LoTW Upload", this); return; }
+                progressWindow.StartService("LoTW", pending.Count);
+                progressWindow.ReportBatchResult(busy, false, 0, pending.Count);
+                return;
+            }
+            _lotwUploading = true;
+            try { await UploadLotwQueueOnceAsync(pending, tqslPath, password, progressWindow); }
+            finally { _lotwUploading = false; }
+        }
+
+        private async Task UploadLotwQueueOnceAsync(List<QSO> pending, string tqslPath, string password, UploadProgressWindow progressWindow)
         {
             string adiPath = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "holylogger_lotw.adi");
             UploadProgressTitle = "LoTW Upload";
@@ -841,20 +860,22 @@ namespace HolyLogger
                     reportSb.AppendLine(result.Detail ?? string.Empty);
                     reportSb.AppendLine();
 
-                    if (result.ExitCode == 8)
-                    {
-                        // TQSL processed nothing (usually a callsign/location mismatch) — leave in queue.
-                        failures.Add($"{callLabel}: TQSL processed no QSOs — check the station location matches the callsign");
-                    }
+                    // Only what reached LoTW leaves the queue. A refused QSO stays in it, with TQSL's reason.
+                    List<QSO> sent;
+                    bool known = LotwUploader.SortOut(qsos.Where(LotwUploader.CanBeSent).ToList(), result, out sent);
+                    foreach (var q in sent) dal.SetLotwStatus(q.id, 1);
+                    totalUploaded += sent.Count;
+                    if (!known)
+                        failures.Add(result.ExitCode == 8
+                            ? $"{callLabel}: TQSL processed no QSOs — check the station location matches the callsign"
+                            : $"{callLabel}: TQSL refused some of the QSOs and did not say which, so all {toSign:N0} stay in the queue");
                     else
-                    {
-                        // exit 0 = uploaded, exit 9 = already in LoTW (duplicates). Either way the
-                        // QSOs are now in LoTW, so clear this group from the queue.
-                        foreach (var q in qsos)
-                            if (!string.IsNullOrWhiteSpace(q.Band) || !string.IsNullOrWhiteSpace(q.Freq))
-                                dal.SetLotwStatus(q.id, 1);
-                        totalUploaded += toSign;
-                    }
+                        foreach (var why in result.Refused.GroupBy(r => r.Reason))
+                        {
+                            string calls = string.Join(", ", why.Take(5).Select(r => r.Call));
+                            if (why.Count() > 5) calls += $" and {why.Count() - 5:N0} more";
+                            failures.Add($"{callLabel}: TQSL refused {why.Count():N0} QSO(s) ({calls}): {why.Key}");
+                        }
                 }
 
                 if (progressWindow == null) ToggleUploadProgress(Visibility.Hidden);
@@ -905,7 +926,7 @@ namespace HolyLogger
                 }
                 catch (System.Exception swallowed) { Log.Swallow(swallowed); }
 
-                summary.AppendLine("\nThe full TQSL report was saved to lotw_last_upload.txt on your Desktop.");
+                summary.AppendLine("\nThe full TQSL report was saved to lotw_last_upload.txt in the Reports folder.");
 
                 bool clean = failures.Count == 0 && unresolved.Count == 0;
                 if (progressWindow != null)
@@ -913,8 +934,8 @@ namespace HolyLogger
                     string line = totalUploaded > 0
                         ? $"{totalUploaded:N0} QSO(s) uploaded to LoTW"
                         : "No QSOs uploaded to LoTW";
-                    int leftover = unresolved.Count + failures.Count;
-                    if (leftover > 0) line += $" ({leftover} callsign group(s) left in queue)";
+                    int leftover = pending.Count - totalUploaded;
+                    if (leftover > 0) line += $" ({leftover:N0} left in the queue)";
                     // Counts are in QSOs so the window's summary line adds up: everything that was
                     // pending and did not reach LoTW (unresolved, failed, or no band/frequency) is a
                     // miss, whatever grouping it was skipped by.
@@ -955,7 +976,7 @@ namespace HolyLogger
                 else
                     HolyMessageBox.ShowError(
                         "LoTW upload failed:\n\n" + ex.Message +
-                        "\n\nDetails written to lotw_upload_error.txt on your Desktop.",
+                        "\n\nDetails written to lotw_upload_error.txt in the Reports folder.",
                         "LoTW Upload Failed", this);
             }
             finally

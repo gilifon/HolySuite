@@ -12,23 +12,31 @@ namespace HolyLogger
     public class LotwUploadResult
     {
         public bool Success { get; set; }
-        public int Uploaded { get; set; }
-        public int SkippedNoBand { get; set; }
-        public int SkippedPreviouslySigned { get; set; }
         public int ExitCode { get; set; }
-        // True when TQSL processed the file but sent nothing to ARRL (all duplicates, or no QSOs).
-        public bool NothingUploaded { get; set; }
+        // The QSOs TQSL left out, with its reason. They did not reach LoTW.
+        public List<LotwRefusal> Refused { get; set; } = new List<LotwRefusal>();
         // Full TQSL stdout+stderr, for writing to a diagnostic log file.
         public string Detail { get; set; }
-        public string ErrorMessage { get; set; }
+    }
+
+    // One QSO that TQSL refused to sign, as TQSL printed it.
+    public class LotwRefusal
+    {
+        public string Call, Date, Time, Band, Mode, Reason;
+        public string Key { get { return KeyOf(Call, Date, Time, Band, Mode); } }
+
+        internal static string KeyOf(params string[] parts)
+        {
+            for (int i = 0; i < parts.Length; i++) parts[i] = (parts[i] ?? string.Empty).Trim().ToUpperInvariant();
+            return string.Join("|", parts);
+        }
     }
 
     public static class LotwUploader
     {
         // Signs the temporary ADIF with TQSL and uploads it to LoTW in one step (TQSL -u).
         // TQSL authenticates the upload with the callsign certificate — the LoTW website
-        // login is NOT used here. Returns a result with the count of previously-signed QSOs
-        // that LoTW skipped. Throws only on real errors (bad cert/password/location, no
+        // login is NOT used here. Returns a result with the QSOs that TQSL refused. Throws only on real errors (bad cert/password/location, no
         // connection, rejected upload).
         public static async Task<LotwUploadResult> SignAndUploadAsync(
             string tqslPath,
@@ -66,7 +74,8 @@ namespace HolyLogger
             using (var proc = new Process { StartInfo = psi })
             using (var timeout = new System.Threading.CancellationTokenSource(TimeSpan.FromMinutes(10)))
             {
-                proc.Start();
+                // Off the window's thread: starting TQSL froze the program for 3.4 s once.
+                await Task.Run(() => proc.Start());
 
                 // If TQSL hangs (e.g. hidden dialog, network stall), kill it after 10 minutes so
                 // the app is never left frozen waiting forever.
@@ -105,72 +114,27 @@ namespace HolyLogger
                 tqslOutput = sb.ToString() + stdout;
             }
 
-            // Surface the most common configuration problems with a clear message.
-            if (tqslOutput.IndexOf("Certificate Expired", StringComparison.OrdinalIgnoreCase) >= 0)
-                throw new Exception("Your LoTW certificate has expired. Please renew it in TQSL.");
-            // The QSO says one thing and the TQSL station location another - TQSL refuses to sign it.
-            // TQSL prints: "Station Location does not match QSO details" and then
-            // "The Station Location 'Gridsquare' has value 'km72or' while QSO has 'KM72SU' on line 2".
-            // Seen 2026-12-17: a QSO logged while My Locator was already set for a field day. Must be
-            // tested BEFORE the "station location" check below, which used to swallow it and blame
-            // the location's NAME.
-            var mismatch = System.Text.RegularExpressions.Regex.Match(tqslOutput,
-                @"Station Location '([^']+)' has value '([^']*)' while QSO has '([^']*)'",
-                System.Text.RegularExpressions.RegexOptions.IgnoreCase);
-            if (mismatch.Success)
-            {
-                string field = mismatch.Groups[1].Value;
-                string inLocation = mismatch.Groups[2].Value.ToUpperInvariant();
-                string inQso = mismatch.Groups[3].Value.ToUpperInvariant();
-                bool grid = field.IndexOf("grid", StringComparison.OrdinalIgnoreCase) >= 0;
-                string what = grid ? "locator" : field;
-                throw new Exception(
-                    $"The QSO has {what} {inQso}, but the TQSL location \"{stationLocation}\" has {inLocation}. "
-                    + "TQSL does not sign it.\n"
-                    + (grid
-                        ? $"Most likely: My Locator was wrong when you logged it. Fix it in Log Workshop "
-                          + $"(right-click the QSO), or, if you really were in {inQso}, make a TQSL location for it."
-                        : $"Most likely: the QSO was logged with the wrong {what}. Fix it in Log Workshop "
-                          + "(right-click the QSO), or make a TQSL location that matches it."));
-            }
-            if (tqslOutput.IndexOf("Station Location does not match", StringComparison.OrdinalIgnoreCase) >= 0)
-                throw new Exception($"A QSO does not match the TQSL location \"{stationLocation}\" (locator, zone or callsign). "
-                    + "Most likely: My Locator was wrong when you logged it. Fix it in Log Workshop (right-click the QSO).");
+            // Some went and some did not (or all were refused one by one): told QSO by QSO, below.
+            bool perQso = exitCode == 0 || exitCode == 9
+                          || exitCode == 8 && ReadRefused(tqslOutput, stationLocation).Count > 0;
+            if (!perQso) ThrowIfSetupProblem(tqslOutput, stationLocation, exitCode);
 
-            if (tqslOutput.IndexOf("Unknown Station Location", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                tqslOutput.IndexOf("station location", StringComparison.OrdinalIgnoreCase) >= 0 && exitCode != 0 && exitCode != 9)
-                throw new Exception($"Unknown station location \"{stationLocation}\". Check the name in TQSL.");
-            if (tqslOutput.IndexOf("Invalid Password", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                tqslOutput.IndexOf("bad password", StringComparison.OrdinalIgnoreCase) >= 0)
-                throw new Exception("Invalid TQSL certificate password.");
-
-            int prevSigned = CountOccurrences(tqslOutput, "Previously Signed QSO") +
-                             CountOccurrences(tqslOutput, "Duplicate");
-
-            // TQSL exit codes (tqsl.cpp):
-            //   0 = QSOs were signed and uploaded
-            //   8 = no QSOs in the file matched / nothing to process
-            //   9 = all QSOs were duplicates and were SUPPRESSED — nothing sent to LoTW
-            // 8 and 9 are not errors, but they mean nothing actually reached ARRL.
+            // TQSL exit codes, from its own source (ConvertLogToString in tqsl.cpp), with "-a all":
+            //   0 = every QSO was signed and uploaded
+            //   8 = not one QSO was signed: all were refused
+            //   9 = some were signed and uploaded, the others were refused
+            // 9 was read here as "all were duplicates", and the refused QSOs were marked as sent (2026-12-26).
+            // "-a all" sends the duplicates again, so what is left out is always a refused QSO.
             switch (exitCode)
             {
                 case 0:
-                    return new LotwUploadResult
-                    {
-                        Success = true,
-                        SkippedPreviouslySigned = prevSigned,
-                        ExitCode = exitCode,
-                        NothingUploaded = false,
-                        Detail = tqslOutput
-                    };
                 case 8:
                 case 9:
                     return new LotwUploadResult
                     {
                         Success = true,
-                        SkippedPreviouslySigned = prevSigned,
                         ExitCode = exitCode,
-                        NothingUploaded = true,
+                        Refused = exitCode == 0 ? new List<LotwRefusal>() : ReadRefused(tqslOutput, stationLocation),
                         Detail = tqslOutput
                     };
                 case 1:
@@ -186,23 +150,151 @@ namespace HolyLogger
             }
         }
 
+        // The problems that stop the whole upload, each with a clear message.
+        private static void ThrowIfSetupProblem(string tqslOutput, string stationLocation, int exitCode)
+        {
+            if (tqslOutput.IndexOf("Certificate Expired", StringComparison.OrdinalIgnoreCase) >= 0)
+                throw new Exception("Your LoTW certificate has expired. Please renew it in TQSL.");
+            string mismatch = MismatchReason(tqslOutput, stationLocation);
+            if (mismatch != null) throw new Exception(mismatch);
+            if (tqslOutput.IndexOf("Station Location does not match", StringComparison.OrdinalIgnoreCase) >= 0)
+                throw new Exception($"A QSO does not match the TQSL location \"{stationLocation}\" (locator, zone or callsign). "
+                    + "Most likely: My Locator was wrong when you logged it. Fix it in Log Workshop (right-click the QSO).");
+
+            if (tqslOutput.IndexOf("Unknown Station Location", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                tqslOutput.IndexOf("station location", StringComparison.OrdinalIgnoreCase) >= 0)
+                throw new Exception($"Unknown station location \"{stationLocation}\". Check the name in TQSL.");
+            if (tqslOutput.IndexOf("Invalid Password", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                tqslOutput.IndexOf("bad password", StringComparison.OrdinalIgnoreCase) >= 0)
+                throw new Exception("Invalid TQSL certificate password.");
+        }
+
+        private static string MismatchReason(string tqslOutput, string stationLocation)
+        {
+            // The QSO says one thing and the TQSL station location another - TQSL refuses to sign it.
+            // TQSL prints: "Station Location does not match QSO details" and then
+            // "The Station Location 'Gridsquare' has value 'km72or' while QSO has 'KM72SU' on line 2".
+            // Seen 2026-12-17: a QSO logged while My Locator was already set for a field day. Must be
+            // tested BEFORE the "station location" check below, which used to swallow it and blame
+            // the location's NAME.
+            var mismatch = System.Text.RegularExpressions.Regex.Match(tqslOutput,
+                @"Station Location '([^']+)' has value '([^']*)' while QSO has '([^']*)'",
+                System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            if (!mismatch.Success) return null;
+            string field = mismatch.Groups[1].Value;
+            string inLocation = mismatch.Groups[2].Value.ToUpperInvariant();
+            string inQso = mismatch.Groups[3].Value.ToUpperInvariant();
+            bool grid = field.IndexOf("grid", StringComparison.OrdinalIgnoreCase) >= 0;
+            string what = grid ? "locator" : field;
+            return
+                $"The QSO has {what} {inQso}, but the TQSL location \"{stationLocation}\" has {inLocation}. "
+                + "TQSL does not sign it.\n"
+                + (grid
+                    ? $"Most likely: My Locator was wrong when you logged it. Fix it in Log Workshop "
+                      + $"(right-click the QSO), or, if you really were in {inQso}, make a TQSL location for it."
+                    : $"Most likely: the QSO was logged with the wrong {what}. Fix it in Log Workshop "
+                      + "(right-click the QSO), or make a TQSL location that matches it.");
+        }
+
+        // THE QSOS TQSL REFUSED. For each one it prints the reason, ending in "on line N", and then the QSO as it
+        // stands in the file: one "NAME: value" line for each field, CALL first. When the file has duplicates too,
+        // TQSL reads it twice, so the same refusal can come twice; and the duplicates are printed the same way,
+        // though they are sent.
+        internal static List<LotwRefusal> ReadRefused(string tqslOutput, string stationLocation)
+        {
+            var list = new List<LotwRefusal>();
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            var said = new List<string>();
+            Dictionary<string, string> fields = null;
+
+            Action close = () =>
+            {
+                if (fields == null) return;
+                string reason = string.Join("\n", said);
+                if (fields.ContainsKey("CALL")
+                    && reason.IndexOf("Duplicate", StringComparison.OrdinalIgnoreCase) < 0
+                    && reason.IndexOf("Previously Signed", StringComparison.OrdinalIgnoreCase) < 0
+                    && reason.IndexOf("Already Uploaded", StringComparison.OrdinalIgnoreCase) < 0)
+                {
+                    var r = new LotwRefusal
+                    {
+                        Call = Value(fields, "CALL"),
+                        Date = Value(fields, "QSO_DATE"),
+                        Time = Value(fields, "TIME_ON"),
+                        Band = Value(fields, "BAND"),
+                        Mode = Value(fields, "MODE"),
+                        Reason = MismatchReason(reason, stationLocation) ?? LastLine(said)
+                    };
+                    if (seen.Add(r.Key)) list.Add(r);
+                }
+                fields = null;
+                said.Clear();
+            };
+
+            foreach (string raw in (tqslOutput ?? string.Empty).Split('\n'))
+            {
+                string line = raw.Trim();
+                var field = System.Text.RegularExpressions.Regex.Match(line, "^([A-Z][A-Z0-9_]*): ?(.*)$");
+                if (field.Success && (fields != null || field.Groups[1].Value == "CALL"))
+                {
+                    if (fields == null) fields = new Dictionary<string, string>(StringComparer.Ordinal);
+                    fields[field.Groups[1].Value] = field.Groups[2].Value.Trim();
+                }
+                else
+                {
+                    close();
+                    if (line.Length > 0) said.Add(line);
+                }
+            }
+            close();
+            return list;
+        }
+
+        private static string Value(Dictionary<string, string> fields, string name)
+        {
+            string v;
+            return fields.TryGetValue(name, out v) ? v : string.Empty;
+        }
+
+        private static string LastLine(List<string> said)
+        {
+            if (said.Count == 0) return "TQSL refused it";
+            string line = System.Text.RegularExpressions.Regex.Replace(said[said.Count - 1], @"\s+on line \d+\s*$", "");
+            return System.Text.RegularExpressions.Regex.Replace(line, "^Error: ", "");
+        }
+
+        /// <summary>Which of the QSOs in the file reached LoTW. False when TQSL left some out and it cannot be told
+        /// which: then none may be marked as sent. Sending one again does no harm, losing one does.</summary>
+        internal static bool SortOut(IList<QSO> inFile, LotwUploadResult result, out List<QSO> sent)
+        {
+            sent = new List<QSO>();
+            if (result.ExitCode == 8) return result.Refused.Count > 0;
+            var refused = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var r in result.Refused) refused.Add(r.Key);
+            if (result.ExitCode == 9 && refused.Count == 0) return false;
+
+            var found = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var q in inFile)
+            {
+                string key = LotwRefusal.KeyOf(q.DXCall, q.Date?.Replace("-", ""), q.Time?.Replace(":", ""), q.Band, q.Mode);
+                if (refused.Contains(key)) found.Add(key); else sent.Add(q);
+            }
+            if (found.Count == refused.Count) return true;
+            sent.Clear();
+            return false;
+        }
+
+        // Written by WriteAdif: without a band and a frequency TQSL takes no QSO.
+        internal static bool CanBeSent(QSO q)
+        {
+            return !string.IsNullOrWhiteSpace(q.Band) || !string.IsNullOrWhiteSpace(q.Freq);
+        }
+
         private static string Snippet(string text)
         {
             if (string.IsNullOrWhiteSpace(text)) return "";
             text = text.Trim();
             return text.Length > 400 ? text.Substring(0, 400) + "…" : text;
-        }
-
-        private static int CountOccurrences(string text, string phrase)
-        {
-            if (string.IsNullOrEmpty(text)) return 0;
-            int count = 0, idx = 0;
-            while ((idx = text.IndexOf(phrase, idx, StringComparison.OrdinalIgnoreCase)) >= 0)
-            {
-                count++;
-                idx += phrase.Length;
-            }
-            return count;
         }
 
         // Writes a minimal ADIF file for a list of QSOs.
@@ -220,7 +312,7 @@ namespace HolyLogger
                 sw.WriteLine("<EOH>");
                 foreach (var q in qsos)
                 {
-                    if (string.IsNullOrWhiteSpace(q.Band) && string.IsNullOrWhiteSpace(q.Freq))
+                    if (!CanBeSent(q))
                     {
                         skipped++;
                         continue;
