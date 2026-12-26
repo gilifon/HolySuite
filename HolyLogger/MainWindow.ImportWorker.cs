@@ -167,6 +167,9 @@ namespace HolyLogger
             // WHERE THE LOG STOOD BEFORE THIS IMPORT TOUCHED IT, so that pressing Stop can put it back.
             // Taken before the first record is read, and only good for the log open now.
             DataAccess.ImportUndo undo = null;
+            // A file was missing, empty, gave no QSO, or broke off part-way. A Replace must then not throw
+            // the old QSOs away - see DataAccess.SettleReplace.
+            bool aFileFailed = false;
             try
             {
                 lock (_syncLock)
@@ -197,6 +200,7 @@ namespace HolyLogger
 
                     if (!File.Exists(filename))
                     {
+                        aFileFailed = true;
                         this.Dispatcher.Invoke(() =>
                             HolyMessageBox.ShowError($"File not found:\n{filename}\n\n"
                                 + "It has been moved, renamed or deleted since you picked it. Choose it again.",
@@ -214,6 +218,7 @@ namespace HolyLogger
 
                     if (string.IsNullOrWhiteSpace(RawAdif))
                     {
+                        aFileFailed = true;
                         this.Dispatcher.Invoke(() =>
                             HolyMessageBox.ShowWarning($"File is empty:\n{filename}\n\n"
                                 + "There is nothing in it to import. Export it again from the program that made it.",
@@ -294,6 +299,7 @@ namespace HolyLogger
 
                     if (count == 0)
                     {
+                        aFileFailed = true;
                         // "Nothing here" and "everything here was turned away" are two different
                         // things, and the operator of a file whose every record is missing a field
                         // must not be told their file is empty. The report written at the end says
@@ -405,6 +411,7 @@ namespace HolyLogger
                 }
                 catch (Exception ex)
                 {
+                    aFileFailed = true;
                     // Written to the log FIRST: the operator may close the dialog without reading it,
                     // and the stack trace is the half they cannot read out over the air anyway.
                     Log.Warn($"Import failed while {_importPhase} - file={filename} "
@@ -471,15 +478,21 @@ namespace HolyLogger
             // and the old ones must stay where they are.
             int replacedQsos = 0;
             bool replaceLeftAlone = false;
-            if (!stopped && _importChoice == ImportChoice.Replace && undo != null)
+            bool replaceTakenBack = false;   // part of the import failed: what went in came out again
+            if (!stopped && _importChoice == ImportChoice.Replace)
             {
                 if (importedQsoCount > 0)
                 {
                     _importPhase = "removing the QSOs the log held before";
-                    AdifHandlerWorker.ReportProgress(lastReportedPercent, "Replacing the log…");
+                    AdifHandlerWorker.ReportProgress(lastReportedPercent, aFileFailed ? "Undoing the import…" : "Replacing the log…");
                     try
                     {
-                        lock (_syncLock) { replacedQsos = dal.FinishReplace(undo.LogId, undo.HighWaterQsoId); }
+                        lock (_syncLock) { replacedQsos = dal.SettleReplace(undo, aFileFailed); }
+                        if (aFileFailed)
+                        {
+                            replaceLeftAlone = replaceTakenBack = true;
+                            Log.Warn("Part of the import failed, so the replace was not done: the log is as it was.");
+                        }
                     }
                     catch (Exception ex)
                     {
@@ -550,7 +563,7 @@ namespace HolyLogger
                                   importedQsoCount, completedQso, ambiguousQso,
                                   recordsRead, totalInLog, files, logName,
                                   stopped, stoppedWhileReading, undoneQsos, undoneFields, undoFailed,
-                                  qsosAlreadyInLog, replacedQsos,
+                                  qsosAlreadyInLog, replacedQsos, replaceTakenBack,
                                   out reportPath, out rejectsAdifPath);
             }
 
@@ -573,6 +586,7 @@ namespace HolyLogger
                 UndoFailed = undoFailed,
                 ReplacedQsoCount = replacedQsos,
                 ReplaceLeftAlone = replaceLeftAlone,
+                ReplaceTakenBack = replaceTakenBack,
                 NewLogId = _importChoice == ImportChoice.NewLog && dal != null ? dal.ActiveLogId : 0,
                 NewLogName = _importChoice == ImportChoice.NewLog ? logName : null,
             };

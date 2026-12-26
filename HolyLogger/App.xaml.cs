@@ -326,7 +326,11 @@ namespace HolyLogger
 
                 Log.Fatal("Dispatcher", args.Exception);
                 var now = DateTime.UtcNow;
-                if ((now - _lastDispatcherException).TotalSeconds < 10) return;   // cascading -> crash
+                if ((now - _lastDispatcherException).TotalSeconds < 10)   // cascading -> crash
+                {
+                    TransmitGuard.ProgramIsCrashing(2500);   // never with the radio left on transmit
+                    return;
+                }
                 _lastDispatcherException = now;
                 args.Handled = true;
                 try
@@ -338,7 +342,11 @@ namespace HolyLogger
                 }
                 catch (Exception swallowed) { Log.Swallow(swallowed); }
             };
-            AppDomain.CurrentDomain.UnhandledException += (s, args) => Log.Fatal("AppDomain", args.ExceptionObject as Exception);
+            AppDomain.CurrentDomain.UnhandledException += (s, args) =>
+            {
+                Log.Fatal("AppDomain", args.ExceptionObject as Exception);
+                TransmitGuard.ProgramIsCrashing(2500);
+            };
             TaskScheduler.UnobservedTaskException += (s, args) => Log.Fatal("UnobservedTask", args.Exception);
 
             SessionEnding += (s, args) => { IsWindowsSessionEnding = true; Log.Warn("Windows session ending: " + args.ReasonSessionEnding); };

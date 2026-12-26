@@ -413,7 +413,7 @@ namespace HolyLogger
                 bool canSend = voice
                                || (isCw && CwByPort && PortKeyer() != null)
                                || (isCw && !CwByPort && Properties.Settings.Default.EnableOmniRigCAT && OmniRigEngine != null
-                                   && Rig != null && Rig.Status == OmniRig.RigStatusX.ST_ONLINE);
+                                   && Rig != null && RigStatusNow() == OmniRig.RigStatusX.ST_ONLINE);
                 _cwKeyboardWasWanted = isCw && canSend && !Properties.Settings.Default.isManualMode;
             }
             catch (Exception swallowed) { Log.Swallow(swallowed); }

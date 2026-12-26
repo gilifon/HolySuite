@@ -322,6 +322,8 @@ namespace HolyLogger
             // and the radio's SSB input goes back to what it was before the message.
             try { PutBackRadioInputNow(); } catch (System.Exception swallowed) { Log.Swallow(swallowed); }
             try { CloseRttyKeyer(); } catch (System.Exception swallowed) { Log.Swallow(swallowed); }   // and the RTTY one, transmit off
+            // If something was going out just now, "receive" gets the time to reach the radio before the program goes.
+            try { _txGuard.Finish(1000); } catch (System.Exception swallowed) { Log.Swallow(swallowed); }
 
             // The antenna rotator's COM port is given back.
             try { RotatorLink.Stop(); } catch (System.Exception swallowed) { Log.Swallow(swallowed); }

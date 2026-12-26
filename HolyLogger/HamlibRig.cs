@@ -95,7 +95,27 @@ namespace HolyLogger
         public void SetFrequency(long hz) { Give(new Order { What = What.Frequency, Hz = hz }); }
         public void SetFrequencyB(long hz) { Give(new Order { What = What.FrequencyB, Hz = hz }); }
         public void SetMode(string[] words) { Give(new Order { What = What.Mode, Mode = words }); }
-        public void SetTransmit(bool on) { Give(new Order { What = What.Transmit, On = on }); }
+        public void SetTransmit(bool on)
+        {
+            if (on) { Give(new Order { What = What.Transmit, On = true }); return; }
+            // RECEIVE IS NEVER THROWN AWAY (2026-12-26). As every order it was dropped while the radio did not answer, and
+            // nothing said it again: a radio that went quiet while it transmitted was left transmitting.
+            _mustReceive = true;
+            lock (_orders)
+            {
+                _orders.RemoveAll(o => o.What == What.Transmit);
+                _orders.Add(new Order { What = What.Transmit, On = false });
+            }
+            _wake.Set();
+        }
+
+        /// <summary>Back to receive, and waits for it. From any thread; the window is not needed.</summary>
+        public void ReceiveNow(int ms)
+        {
+            SetTransmit(false);
+            long until = _clock.ElapsedMilliseconds + ms;
+            while (_mustReceive && _clock.ElapsedMilliseconds < until) Thread.Sleep(20);
+        }
         public void SetSplit(bool on) { Give(new Order { What = What.Split, On = on }); }
         public void CopyVfo() { Give(new Order { What = What.CopyVfo }); }
 
@@ -143,6 +163,7 @@ namespace HolyLogger
                     // Questions in the radio's own language come five a second (the S meter): the radio is not asked
                     // everything again after each of them.
                     if (SendOrders(link)) nextLook = 0;
+                    if (_mustReceive) Transmit(link, false);     // not taken before, or the radio was away
                     long left = nextLook - _clock.ElapsedMilliseconds;
                     if (left > 0) { WaitHandle.WaitAny(new WaitHandle[] { _stop, _wake }, (int)left); continue; }
                     nextLook = _clock.ElapsedMilliseconds + _setup.AskMs;
@@ -198,12 +219,14 @@ namespace HolyLogger
             }
             // What was given just before the end still goes out, "back to receive" above all.
             if (link != null)
-                try { link.ReceiveTimeout = 1000; SendOrders(link, 3000); if (_keyed) Ask(link, "T 0"); }
+                try { link.ReceiveTimeout = 1000; SendOrders(link, 3000); if (_keyed || _mustReceive) Transmit(link, false); }
                 catch (Exception swallowed) { Log.Swallow(swallowed); }
             Drop(ref link, ref hamlib);
         }
 
         volatile bool _keyed;                                // we switched the radio to transmit
+        bool _refusalTold;
+        volatile bool _mustReceive;                          // it is to receive, and has not said yet that it does
 
         // A contest's commands, or a whole Setup Profile: a Yaesu takes seconds for them. Between them the radio is looked at
         // all the same, or it would seem to be gone.
@@ -261,10 +284,15 @@ namespace HolyLogger
         // A radio left transmitting is the worst that can happen, so "receive" is said again when it was not taken.
         void Transmit(TcpClient link, bool on)
         {
+            // Said before the radio is asked: when it does not answer, the question ends in an exception.
+            _mustReceive = !on;
             if (on) _keyed = true;
             int code = -1;
             for (int i = 0; i < (on ? 1 : 3) && code != 0; i++) code = Ask(link, on ? "T 1" : "T 0").Code;
-            if (Tell(code, on ? "transmit" : "receive")) { if (!on) _keyed = false; _tx = on ? 1 : 0; }
+            // A radio that refuses "receive" is told again at every look at it, and the log hears of it once.
+            if (!on && code != 0) { if (!_refusalTold) Tell(code, "receive"); _refusalTold = true; return; }
+            _refusalTold = false;
+            if (Tell(code, on ? "transmit" : "receive")) { if (!on) _keyed = _mustReceive = false; _tx = on ? 1 : 0; }
         }
 
         // ── the radio's own language ──
@@ -468,6 +496,7 @@ namespace HolyLogger
             Interlocked.Exchange(ref _lastGood, -1);
             TellIfCameOrWent();
             _sharedPort = 0;
+            if (_keyed) _mustReceive = true;        // it was transmitting: receive is the first thing it hears when it is back
             _keyed = false;
             if (link != null) { try { link.Close(); } catch (Exception swallowed) { Log.Swallow(swallowed); } link = null; }
             if (hamlib == null) return;
@@ -484,7 +513,7 @@ namespace HolyLogger
             if (_stop.WaitOne(0)) return;
             _stop.Set();
             _watch.Dispose();
-            if (!_thread.IsAlive || _thread.Join(_keyed ? 3500 : 1500)) return;     // longer when it must first switch the radio to receive
+            if (!_thread.IsAlive || _thread.Join(_keyed || _mustReceive ? 3500 : 1500)) return;     // longer when it must first switch the radio to receive
             var c = _open;                          // it waits for an answer that does not come: that ends it
             if (c != null) { try { c.Close(); } catch (Exception swallowed) { Log.Swallow(swallowed); } }
             _thread.Join(3000);

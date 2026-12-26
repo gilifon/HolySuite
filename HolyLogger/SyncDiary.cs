@@ -220,8 +220,8 @@ namespace HolyLogger
                 GoogleDrive.TakeUploadsFromDisk();
                 bool hurry = uploadLimit.HasValue;
                 DateTime until = DateTime.UtcNow + (uploadLimit ?? TimeSpan.Zero);
-                // IN PIECES (2026-12-08): only what changed goes up; the whole diary only while another
-                // computer still has a HolyLogger that cannot read pieces (DiaryPieces)
+                // IN PIECES (2026-12-08): only what changed goes up; the whole diary once, when it is
+                // not in the folder at all (DiaryPieces)
                 var files = GoogleDrive.ListFolder(hurry && uploadLimit.Value < TimeSpan.FromSeconds(60) ? uploadLimit.Value : TimeSpan.FromSeconds(60));
                 ISyncDrive drive = hurry ? GoogleDrive.DriveUntil(until) : GoogleDrive.Drive;
                 bool all = true;
@@ -2269,11 +2269,11 @@ namespace HolyLogger
     // from the place it reached, which gives exactly the bytes of the whole diary - so the place it keeps
     // (sync_read_<id>.diary) means the same whether it read whole or in pieces.
     //
-    // OLDER VERSIONS read only <id>.diary, so it is still sent whole while ANY other computer in the
-    // folder may be one: every computer this version runs on marks its own .diary on Drive ("pieces"
-    // = "1"), and a computer seen in the folder (by any of its files) without that mark is taken to
-    // be older. Once all of them are marked, the whole file stops being sent; should an older computer
-    // turn up again, it is sent again, whole and up to date, and that computer goes on where it was.
+    // THE WHOLE FILE GOES UP ONCE, when it is not in the folder yet, AND NEVER AGAIN (his decision, 2026-12-26: "every
+    // new contact is going to be uploaded, and that's it"). It used to go up again after every QSO while any other
+    // computer in the folder looked like an older version, which reads only <id>.diary: 84 MB for one line, four times
+    // in four minutes. A computer with a HolyLogger older than 2026-12-08 gets nothing new until it is updated; then it
+    // goes on from the place it reached. The mark "pieces" = "1" is still put on, for versions that look for it.
     // A computer that reads chooses, for each other computer, the newest mark, and for the same mark
     // whichever of the whole file or the pieces holds more.
     public static class DiaryPieces
@@ -2316,20 +2316,9 @@ namespace HolyLogger
             return null;
         }
 
-        // Another computer in the folder that may still read only whole diaries.
-        public static bool SomeoneNeedsWhole(List<GoogleDrive.DriveFile> files, string myId)
-        {
-            foreach (string id in files.Select(f => ComputerOf(f.Name)).Where(x => x != null && x != myId).Distinct())
-            {
-                var diary = files.FirstOrDefault(f => f.Name == id + ".diary");
-                if (diary == null || !diary.ReadsPieces) return true;
-            }
-            return false;
-        }
-
         // SENDING. Marks this computer's own .diary, sends the pieces that changed (in order, so a reader
         // never sees a piece before the full ones in front of it), takes away pieces of an older mark,
-        // and sends the whole diary only when someone needs it. true = something was sent.
+        // and sends the whole diary only when it is not in the folder yet. true = something was sent.
         public static bool Send(ISyncDrive drive, List<GoogleDrive.DriveFile> files, string path, string myId, string gen, Func<bool> sendWhole)
         {
             bool sent = false;
@@ -2378,7 +2367,7 @@ namespace HolyLogger
             // THE WHOLE FILE LAST (2026-12-09): for older versions, and so that there is one to mark. It
             // is big and slow; sent first, it took all of the few seconds the program has when closing,
             // and the small pieces were never sent (his close waited 11 s on 81 MB, then gave up).
-            if (mine == null || SomeoneNeedsWhole(files, myId))
+            if (mine == null)
                 sent |= sendWhole();
             return sent;
         }

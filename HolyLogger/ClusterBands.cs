@@ -41,7 +41,20 @@ namespace HolyLogger
     // a spot source is telnet unless it is POTA, SOTA or WWFF.
     internal static class ClusterBands
     {
+        // Asked for every spot at every refresh of the table, always about the same few names: each is worked out once.
+        static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> Keys =
+            new System.Collections.Concurrent.ConcurrentDictionary<string, string>();
+
         internal static string NormalizeClusterBandKey(string bandText)
+        {
+            string known, asked = bandText ?? string.Empty;
+            if (Keys.TryGetValue(asked, out known)) return known;
+            known = BandKeyOf(asked);
+            if (Keys.Count < 500) Keys[asked] = known;      // the names come from outside: never without end
+            return known;
+        }
+
+        static string BandKeyOf(string bandText)
         {
             string b = (bandText ?? string.Empty).Trim().ToUpperInvariant();
             if (string.IsNullOrWhiteSpace(b))

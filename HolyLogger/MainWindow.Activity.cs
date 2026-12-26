@@ -2238,6 +2238,7 @@ namespace HolyLogger
         private static List<WwffDirectory.Park> _castles;     // sorted by Ref, ordinal
         private static Dictionary<string, WwffDirectory.Park> _byRef;
         private static int _busy;
+        private static volatile bool _triedLoad;   // a list that cannot be read is not tried again (see ParkDirectory)
         private static readonly List<Action> _waiting = new List<Action>();
 
         public static bool Loaded { get { return _castles != null; } }
@@ -2258,7 +2259,7 @@ namespace HolyLogger
         /// Safe to call as often as you like. A missing file simply leaves the list empty.</summary>
         public static void EnsureLoaded(Window owner, Action onReady)
         {
-            if (Loaded) return;
+            if (Loaded || _triedLoad) return;
             if (onReady != null) lock (_waiting) _waiting.Add(onReady);
             if (System.Threading.Interlocked.Exchange(ref _busy, 1) == 1) return;
 
@@ -2287,7 +2288,7 @@ namespace HolyLogger
                     _castles = list;
                 }
                 catch (Exception swallowed) { Log.Swallow(swallowed); }
-                finally { System.Threading.Interlocked.Exchange(ref _busy, 0); }
+                finally { _triedLoad = true; System.Threading.Interlocked.Exchange(ref _busy, 0); }
 
                 Action[] calls;
                 lock (_waiting) { calls = _waiting.ToArray(); _waiting.Clear(); }

@@ -225,15 +225,9 @@ namespace HolyLogger
             return workedCountries;
         }
 
-        private bool IsNeededCountry(string dxCallsign, HashSet<string> workedCountries)
+        private bool IsNeededCountry(DXCC dxcc, HashSet<string> workedCountries)
         {
-            if (string.IsNullOrWhiteSpace(dxCallsign) || workedCountries == null)
-            {
-                return false;
-            }
-
-            var dxcc = CountryLookup.Shared.Resolve(dxCallsign.Trim());
-            if (dxcc == null || string.IsNullOrWhiteSpace(dxcc.Entity) || dxcc.Entity == "-1")
+            if (workedCountries == null || dxcc == null || string.IsNullOrWhiteSpace(dxcc.Entity) || dxcc.Entity == "-1")
             {
                 return false;
             }
@@ -245,13 +239,10 @@ namespace HolyLogger
         // confirmed cache is keyed by entity NAME (dxcc.Name), so we bridge via the resolved DXCC.
         // Returns false when there's no LoTW data yet (empty set) — the feature stays inert until the
         // user runs Check LoTW confirmations in Statistics.
-        private bool IsUnconfirmedCountry(string dxCallsign, HashSet<string> workedCountries, HashSet<string> confirmedNames)
+        private bool IsUnconfirmedCountry(DXCC dxcc, HashSet<string> workedCountries, HashSet<string> confirmedNames)
         {
             if (confirmedNames == null || confirmedNames.Count == 0) return false;
-            if (string.IsNullOrWhiteSpace(dxCallsign) || workedCountries == null) return false;
-
-            var dxcc = CountryLookup.Shared.Resolve(dxCallsign.Trim());
-            if (dxcc == null || string.IsNullOrWhiteSpace(dxcc.Entity) || dxcc.Entity == "-1") return false;
+            if (workedCountries == null || dxcc == null || string.IsNullOrWhiteSpace(dxcc.Entity) || dxcc.Entity == "-1") return false;
 
             if (!workedCountries.Contains(dxcc.Entity)) return false;   // not worked -> that's a New Country, not unconfirmed
             return !string.IsNullOrWhiteSpace(dxcc.Name) && !confirmedNames.Contains(dxcc.Name);

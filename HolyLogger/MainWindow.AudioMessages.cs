@@ -82,7 +82,7 @@ namespace HolyLogger
             {
                 string mode = null;
                 bool rigOnline = Properties.Settings.Default.EnableOmniRigCAT && OmniRigEngine != null && Rig != null
-                                 && Rig.Status == OmniRig.RigStatusX.ST_ONLINE;
+                                 && RigStatusNow() == OmniRig.RigStatusX.ST_ONLINE;
                 if (rigOnline) mode = GetNormalizedRigMode();
                 if (string.IsNullOrEmpty(mode))
                 {
@@ -290,14 +290,19 @@ namespace HolyLogger
             }
 
             string error;
+            object key = _txGuard.KeyOf(TxVoice);
             AudioClipPlayer player = null;
             player = AudioClipPlayer.Start(samples, rate, WaveOutPlayer.ResolveDeviceId(card), AudioMessages.Settings.RadioLevel,
                 PcMsgLeadMs,
-                () => Dispatcher.BeginInvoke(new Action(() =>
+                () =>
                 {
-                    if (_pcMsgPlayer != player) return;   // already stopped by hand
-                    EndPcMessage();
-                })),
+                    _txGuard.MustEndWithin(key, TxWindowMs);   // a window that hangs must not keep the radio on transmit
+                    Dispatcher.BeginInvoke(new Action(() =>
+                    {
+                        if (_pcMsgPlayer != player) return;   // already stopped by hand
+                        EndPcMessage();
+                    }));
+                },
                 out error);
 
             if (player == null)
@@ -376,10 +381,12 @@ namespace HolyLogger
                     catch (UnauthorizedAccessException) { sp.Dispose(); whyNot = port + " is being used by another program."; return false; }
                     catch (System.IO.IOException) { sp.Dispose(); whyNot = port + " is not there - is the interface cable plugged in?"; return false; }
 
-                    if (rts) sp.RtsEnable = true; else sp.DtrEnable = true;
-                    Log.Warn(VoiceMsgTag + "transmit ON by " + port + " " + (rts ? "RTS" : "DTR") + " (line raised)");
+                    Action lineOff = () => { if (rts) sp.RtsEnable = false; else sp.DtrEnable = false; };
+                    _txGuard.Key(TxVoice, () => true, lineOff, lineOff);
                     _pttPort = sp;
                     _pttUseRts = rts;
+                    if (rts) sp.RtsEnable = true; else sp.DtrEnable = true;
+                    Log.Warn(VoiceMsgTag + "transmit ON by " + port + " " + (rts ? "RTS" : "DTR") + " (line raised)");
                     _pcMsgKeyed = true;
                     _pcMsgKeyedVia = via;
                     return true;
@@ -394,11 +401,12 @@ namespace HolyLogger
                 catch (Exception swallowed) { Log.Swallow(swallowed); }
                 Log.Warn(VoiceMsgTag + "transmit ON by CAT: sending OmniRig Tx=TX to " + NormalizeRigType(Rig.RigType)
                          + " | its rig file " + (txInFile ? "has" : "HAS NO") + " transmit command");
+                GuardCatTransmit(TxVoice);
                 if (_txKeyCommand != null)
                 {
                     // The radio's own transmit command (TS-590: TX1; = DATA SEND, USB input) - see the table.
                     Log.Warn(VoiceMsgTag + "transmit ON by CAT with " + _txKeyCommand + " (the radio's own command for the USB input)");
-                    if (!TrySendOmniRigCustomCommand(_txKeyCommand)) { whyNot = "The radio could not be switched to transmit."; return false; }
+                    if (!TrySendOmniRigCustomCommand(_txKeyCommand)) { UnkeyRadio(); whyNot = "The radio could not be switched to transmit."; return false; }
                 }
                 else
                     Rig.Tx = (OmniRig.RigParamX)PM_TX;
@@ -424,6 +432,8 @@ namespace HolyLogger
             _pcMsgKeyed = false;
             _pcMsgKeyedVia = null;
 
+            ReleaseTransmit(TxVoice);   // by CAT: the radio that was keyed, until it has heard it. By a port: its line down.
+
             var sp = _pttPort;
             _pttPort = null;
             if (sp != null)
@@ -434,11 +444,6 @@ namespace HolyLogger
                 catch (Exception swallowed) { Log.Swallow(swallowed); }
             }
 
-            if (via == AudioMessages.PttCat)
-            {
-                try { if (Rig != null) Rig.Tx = (OmniRig.RigParamX)PM_RX; }
-                catch (Exception swallowed) { Log.Swallow(swallowed); }
-            }
             if (via != null || sp != null)
                 Log.Warn(VoiceMsgTag + "transmit OFF (back to receive) by " + (via ?? "port"));
         }

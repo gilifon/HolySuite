@@ -155,7 +155,7 @@ namespace HolyLogger
                                        List<string> files, string logName,
                                        bool stopped, bool stoppedWhileReading,
                                        int undoneQsos, int undoneFields, bool undoFailed,
-                                       int heldBefore, int replacedQsos,
+                                       int heldBefore, int replacedQsos, bool replaceTakenBack,
                                        out string reportPath, out string rejectsAdifPath)
         {
             reportPath = null;
@@ -212,6 +212,14 @@ namespace HolyLogger
                     {
                         sb.AppendLine("Nothing had been stored yet, so your log is exactly as it was.");
                     }
+                    sb.AppendLine();
+                }
+
+                if (replaceTakenBack)
+                {
+                    sb.AppendLine("PART OF THIS IMPORT FAILED, SO YOUR LOG WAS NOT REPLACED.");
+                    sb.AppendLine("What had gone in was taken out again. Your log holds every QSO it had.");
+                    sb.AppendLine("The numbers below are what the import had done before that.");
                     sb.AppendLine();
                 }
 
@@ -352,6 +360,8 @@ namespace HolyLogger
                     if (replacing && replacedQsos > 0)
                         sb.AppendLine(ReportText.SummaryRow("Removed by the replace", replacedQsos,
                                                  "the QSOs it held before — your backup ADIF has them"));
+                    if (replaceTakenBack)
+                        sb.AppendLine("  Nothing above is in your log. It was all taken out again.");
                     if (stopped)
                     {
                         sb.AppendLine();

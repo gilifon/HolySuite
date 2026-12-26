@@ -80,6 +80,8 @@ namespace HolyLogger
             // whether that step was skipped because the file brought nothing worth replacing them with.
             public int ReplacedQsoCount { get; set; }
             public bool ReplaceLeftAlone { get; set; }
+            // Left alone because part of the import failed; what had gone in was taken out again.
+            public bool ReplaceTakenBack { get; set; }
             // The new log this import created, when that is what it was for - so a stopped import can
             // offer to take it away again. 0 when the import went into a log that already existed.
             public long NewLogId { get; set; }
@@ -1023,7 +1025,12 @@ namespace HolyLogger
             // job; the second is a mess the operator has to be told about at once.
             if (!result.Stopped && result.ReplaceLeftAlone)
             {
-                if (result.ImportedQsoCount > 0)
+                if (result.ReplaceTakenBack)
+                    HolyMessageBox.ShowWarning(
+                        "Part of the import failed, so your log was NOT replaced.\n\n"
+                        + "It still holds every QSO it had.",
+                        "Log not replaced", this, 620);
+                else if (result.ImportedQsoCount > 0)
                     HolyMessageBox.ShowError(
                         "The replace could not be finished.\n\n"
                         + $"The {result.ImportedQsoCount:N0} QSO(s) from the file went in, but the QSOs "

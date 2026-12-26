@@ -364,7 +364,7 @@ namespace HolyLogger
             try
             {
                 if (!IsCatLive()) return 0;
-                return Rig.RxHz();
+                return RigRxHzNow();
             }
             catch (Exception swallowed) { Log.Swallow(swallowed); return 0; }
         }
@@ -447,9 +447,10 @@ namespace HolyLogger
                 }
             }
 
-            object content = MsgButtonTip(messageNumber);
-            if (content == null) button.ClearValue(ToolTipProperty);
-            else button.ToolTip = content;
+            // THE TEXT IS MADE WHEN THE TIP OPENS (above), not here: this runs every second. Until then only something for
+            // Windows to open.
+            if (!IsCwModeActive() && !IsRttyModeActive()) button.ClearValue(ToolTipProperty);
+            else if (button.ToolTip == null) button.ToolTip = " ";
         }
 
         private object MsgButtonTip(int messageNumber)
@@ -478,7 +479,7 @@ namespace HolyLogger
             // to the mode chosen in the UI Mode dropdown.
             bool rigOnline = Properties.Settings.Default.EnableOmniRigCAT
                              && OmniRigEngine != null && Rig != null
-                             && Rig.Status == OmniRig.RigStatusX.ST_ONLINE;
+                             && RigStatusNow() == OmniRig.RigStatusX.ST_ONLINE;
             if (rigOnline)
                 mode = GetNormalizedRigMode();
 

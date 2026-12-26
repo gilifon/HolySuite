@@ -309,7 +309,7 @@ namespace HolyLogger
                 return false;
             }
 
-            if (Rig.Status != OmniRig.RigStatusX.ST_ONLINE)
+            if (RigStatusNow() != OmniRig.RigStatusX.ST_ONLINE)
             {
                 errorMessage = "The radio is offline.";
                 return false;
@@ -376,7 +376,7 @@ namespace HolyLogger
                 return null;
             }
 
-            switch (Rig.Mode)
+            switch (RigModeNow())
             {
                 case (OmniRig.RigParamX)PM_CW_L:
                 case (OmniRig.RigParamX)PM_CW_U:
@@ -580,7 +580,7 @@ namespace HolyLogger
             bool isAvailable = (isRtty && IsCatLive())
                                || isVoiceAvailable
                                || (isCw && CwByPort && PortKeyer() != null)
-                               || (isCw && !CwByPort && Properties.Settings.Default.EnableOmniRigCAT && OmniRigEngine != null && Rig != null && Rig.Status == OmniRig.RigStatusX.ST_ONLINE);
+                               || (isCw && !CwByPort && Properties.Settings.Default.EnableOmniRigCAT && OmniRigEngine != null && Rig != null && RigStatusNow() == OmniRig.RigStatusX.ST_ONLINE);
 
             _messageSendAvailable = isAvailable;
             // Keep the row ENABLED at all times so the buttons can always be right-clicked to edit the

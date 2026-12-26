@@ -263,48 +263,38 @@ namespace HolyLogger.Tests
             Check.False(drive.HasWholeFresh(a), "nobody needs the whole diary, so it is not sent");
         }
 
-        // An older computer in the folder still gets the whole diary; once it updates, the whole stops.
-        [Test] public static void Pieces_an_older_computer_keeps_getting_the_whole_diary_until_it_updates()
+        // NEVER THE WHOLE DIARY FOR A NEW QSO (his decision, 2026-12-26), also with an older computer in the folder. That one
+        // gets nothing new until it is updated, and then catches up; nothing it made itself is lost to the others.
+        [Test] public static void Pieces_an_older_computer_never_makes_the_whole_diary_go_up_again()
         {
             DiaryPieces.PieceBytes = 509;   // many pieces, cut inside lines
             Older.Clear();
             var drive = new FakeDrive();
             Pc a = NewPc("A", 1), b = NewPc("B", 2), c = NewPc("C", 3);
             Older.Add(b);
+            Settle(drive, a, b, c);
+            Add(a, a.Main, new[] { Q("START1") });
+            Settle(drive, a, b, c);         // every whole file is there now
+            for (int i = 0; i < 20; i++)
+            {
+                Add(b, b.Main, new[] { Q("FROMB" + i) });
+                Add(a, a.Main, new[] { Q("FROMA" + i) });
+                Upload(drive, b);
+                drive.Writes.Clear();
+                Upload(drive, a);
+                Check.False(drive.Writes.Contains(a.File), "only pieces go up");
+                Check.True(drive.Writes.Count > 0, "and they do go up");
+            }
+            Settle(drive, a, b, c);
+            Same(a, c);                     // B's own QSOs reached both
+
+            Older.Remove(b);                // B is updated
+            Settle(drive, a, b, c);
             var rnd = new Random(7);
             int extra = 0;
             RandomWork(rnd, drive, new[] { a, b, c }, 200, ref extra);
             Settle(drive, a, b, c);
-            Console.WriteLine("      with B older: A's whole diary up to date on Drive: " + drive.HasWholeFresh(a) + ", A's pieces " + drive.Pieces(a));
             Same(a, b, c);
-            Check.True(drive.HasWholeFresh(a), "B is older: A still sends the whole diary");
-
-            Older.Remove(b);   // B is updated
-            RandomWork(rnd, drive, new[] { a, b, c }, 200, ref extra);
-            Settle(drive, a, b, c);
-            Add(a, a.Main, new[] { Q("AFTER1") });
-            Settle(drive, a, b, c);
-            Console.WriteLine("      after B updated: A's whole diary up to date on Drive: " + drive.HasWholeFresh(a));
-            Same(a, b, c);
-            Check.False(drive.HasWholeFresh(a), "nobody older is left: the whole diary is no longer sent");
-        }
-
-        // The small pieces go up BEFORE the big whole file, so that a close with little time still sends them.
-        [Test] public static void Pieces_go_up_before_the_whole_diary()
-        {
-            DiaryPieces.PieceBytes = 509;
-            Older.Clear();
-            var drive = new FakeDrive();
-            Pc a = NewPc("A", 1), b = NewPc("B", 2);
-            Older.Add(b);
-            Settle(drive, a, b);
-            Add(a, a.Main, Enumerable.Range(0, 30).Select(i => Q("ORD" + i)));
-            drive.Writes.Clear();
-            Upload(drive, a);
-            int lastPiece = drive.Writes.FindLastIndex(n => n.EndsWith(".diarypart"));
-            int whole = drive.Writes.IndexOf(a.File);
-            Console.WriteLine("      " + drive.Writes.Count + " files sent; last piece at " + lastPiece + ", whole diary at " + whole);
-            Check.True(lastPiece >= 0 && whole > lastPiece, "the pieces first, the whole diary last");
             DiaryPieces.PieceBytes = 1024L * 1024;
         }
 
@@ -335,9 +325,9 @@ namespace HolyLogger.Tests
             }
         }
 
-        // An older computer that turns up AFTER the whole diary had stopped going up gets it again, whole
-        // and up to date, and ends the same as the others.
-        [Test] public static void Pieces_an_older_computer_that_turns_up_later_is_served_again()
+        // An older computer that turns up later does not bring the whole diary back either; once it is updated it
+        // ends the same as the others.
+        [Test] public static void Pieces_an_older_computer_that_turns_up_later_catches_up_when_updated()
         {
             DiaryPieces.PieceBytes = 509;   // many pieces, cut inside lines
             Older.Clear();
@@ -353,9 +343,13 @@ namespace HolyLogger.Tests
             Older.Add(b);
             RandomWork(rnd, drive, new[] { a, b, c }, 200, ref extra);
             Settle(drive, a, b, c);
-            Console.WriteLine("      old B turned up: A's whole diary up to date on Drive again: " + drive.HasWholeFresh(a));
+            Same(a, c);
+            Check.False(drive.HasWholeFresh(a), "still pieces only");
+
+            Older.Remove(b);                // B is updated
+            Settle(drive, a, b, c);
             Same(a, b, c);
-            Check.True(drive.HasWholeFresh(a), "the whole diary goes up again for B");
+            DiaryPieces.PieceBytes = 1024L * 1024;
         }
 
         // A computer that read the whole diary before the update goes on from the same place in pieces.
@@ -589,16 +583,14 @@ namespace HolyLogger.Tests
             SyncDiary.BatchPace.MaxSize = 2000;
         }
 
-        // The whole diary and its pieces are both on Drive with the same bytes (an older computer is in the
-        // folder, as his laptop's earlier name is): the pieces are read.
+        // The whole diary and its pieces are both on Drive with the same bytes (as after the first time a computer
+        // sends): the pieces are read.
         [Test] public static void Pieces_are_read_when_the_whole_diary_is_there_too()
         {
             DiaryPieces.PieceBytes = 509;
             Older.Clear();
             var drive = new FakeDrive();
-            Pc a = NewPc("A", 1), b = NewPc("B", 2), old = NewPc("C", 3);
-            Older.Add(old);
-            Settle(drive, a, b, old);
+            Pc a = NewPc("A", 1), b = NewPc("B", 2);
             Add(a, a.Main, Enumerable.Range(0, 30).Select(i => Q("TIE" + i)));
             Upload(drive, a);
             Check.True(drive.HasWholeFresh(a), "the whole diary is on Drive too");

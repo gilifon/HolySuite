@@ -469,6 +469,7 @@ namespace HolyLogger
         internal void ForgetWriteableParams()
         {
             _writeableParamsCache = -1;
+            _typeRead = null;       // the radio's name too (RigTypeSoon)
         }
 
         /// <summary>

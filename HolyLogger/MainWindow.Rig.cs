@@ -106,7 +106,7 @@ namespace HolyLogger
 
         // CAT is "live" only when OmniRig is enabled AND the selected rig is actually online.
         internal bool IsCatLive()
-            => Properties.Settings.Default.EnableOmniRigCAT && Rig != null && Rig.Status == OmniRig.RigStatusX.ST_ONLINE;
+            => Properties.Settings.Default.EnableOmniRigCAT && Rig != null && RigStatusNow() == OmniRig.RigStatusX.ST_ONLINE;
 
         // Set the radio to a Channels-window entry (frequency in MHz + mode). Mirrors SetRadioToQsoFreq:
         // captures the current freq/mode onto the log-radio undo stack (which pops the undo icon), reflects
@@ -601,6 +601,7 @@ namespace HolyLogger
         }
         private void StopOmniRig()
         {
+            StopTransmittingBeforeRadioChange();
             // Detach only — do NOT kill OmniRig.exe. OmniRig is a shared automation server that other
             // apps (e.g. HolyCluster's CAT server) also use to control the same radio; killing the
             // process would yank the rig out from under them. Unsubscribing and releasing our COM
@@ -857,10 +858,14 @@ namespace HolyLogger
             ForgetWriteableParams();   // another rig, another set of writeable parameters
             UpdateRigLabel();
             if (OmniRigEngine == null) { UpdateFreqLed(); return; }
+            var before = Rig;
+            var chosen = Rig;
             if (OmniRigEngine is HamlibEngine || Properties.Settings.Default.SelectedOmniRig1)
-                Rig = OmniRigEngine.Rig1;
+                chosen = OmniRigEngine.Rig1;
             else if (Properties.Settings.Default.SelectedOmniRig2)
-                Rig = OmniRigEngine.Rig2;
+                chosen = OmniRigEngine.Rig2;
+            if (before != null && !ReferenceEquals(before, chosen)) StopTransmittingBeforeRadioChange();
+            Rig = chosen;
             UpdateFreqLed();   // reflect the newly-selected rig (or blank if it isn't online)
             QueueContestRadioSetup();   // RIG1/RIG2 switched with the contest-radio-setup log open
         }
@@ -896,7 +901,7 @@ namespace HolyLogger
             try
             {
                 if (Rig == null) return;
-                int raw = (int)Rig.Mode;
+                int raw = (int)RigModeNow();
                 if (raw == _lastLoggedRigMode) return;
                 _lastLoggedRigMode = raw;
 
@@ -972,7 +977,7 @@ namespace HolyLogger
             if (CB_Mode == null) return;
 
             bool rigOnline = OmniRigEngine != null && Rig != null
-                             && Rig.Status == OmniRig.RigStatusX.ST_ONLINE
+                             && RigStatusNow() == OmniRig.RigStatusX.ST_ONLINE
                              && Properties.Settings.Default.EnableOmniRigCAT;
 
             bool rigDrivesMode = rigOnline
@@ -1016,11 +1021,11 @@ namespace HolyLogger
         {
             try
             {
-                string status = Rig == null ? "no rig object" : Rig.Status.ToString();
+                string status = Rig == null ? "no rig object" : RigStatusNow().ToString();
                 string rigFreq = "n/a";
                 if (rigOnline)
                 {
-                    try { rigFreq = ((double)Rig.RxHz() / 1000000.0).ToString("###0.000000", CultureInfo.InvariantCulture); }
+                    try { rigFreq = ((double)RigRxHzNow() / 1000000.0).ToString("###0.000000", CultureInfo.InvariantCulture); }
                     catch (Exception swallowed) { Log.Swallow(swallowed); rigFreq = "read failed"; }
                 }
 
@@ -1045,7 +1050,9 @@ namespace HolyLogger
             catch (Exception swallowed) { Log.Swallow(swallowed); }
         }
 
-        private void ShowRigParams()
+        private void ShowRigParams() { OneRadioLook(ShowRigParamsOnce); }
+
+        private void ShowRigParamsOnce()
         {
             // The Start speed from Options goes to the radio's keyer, once a run. Here too: on his
             // IC-7610 (2026-12-16) the call from the two OmniRig events alone never sent it and the radio
@@ -1058,7 +1065,7 @@ namespace HolyLogger
 
             // The CW decoder window: while the radio transmits, the sound is our own (see
             // CwDecodeWindow.RadioTransmitting). A rig whose OmniRig .ini does not read the PTT counts as receiving.
-            try { CwDecodeWindow.RadioTransmitting = Rig != null && OmniRigEngine != null && Rig.Status == OmniRig.RigStatusX.ST_ONLINE && Rig.Tx == (OmniRig.RigParamX)PM_TX; }
+            try { CwDecodeWindow.RadioTransmitting = Rig != null && OmniRigEngine != null && RigStatusNow() == OmniRig.RigStatusX.ST_ONLINE && Rig.Tx == (OmniRig.RigParamX)PM_TX; }
             catch (Exception swallowed) { Log.Swallow(swallowed); CwDecodeWindow.RadioTransmitting = false; }
 
             // Before any of the early returns below: the panel must follow the radio even in manual
@@ -1067,7 +1074,7 @@ namespace HolyLogger
             FollowRadioModeForRtty();
 
             bool rigOnline = OmniRigEngine != null && Rig != null
-                             && Rig.Status == OmniRig.RigStatusX.ST_ONLINE
+                             && RigStatusNow() == OmniRig.RigStatusX.ST_ONLINE
                              && Properties.Settings.Default.EnableOmniRigCAT;
 
             LogRigDecision(rigOnline);
@@ -1096,7 +1103,7 @@ namespace HolyLogger
             {
                 this.Dispatcher.Invoke(() =>
                 {
-                    double radioRX = (double)Rig.RxHz() / 1000000;
+                    double radioRX = (double)RigRxHzNow() / 1000000;
                     double radioTX = (double)Rig.TxHz() / 1000000;
                     if (radioRX > 0) lastRealRigKhz = radioRX * 1000.0;
 

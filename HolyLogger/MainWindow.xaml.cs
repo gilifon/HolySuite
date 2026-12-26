@@ -1339,7 +1339,7 @@ namespace HolyLogger
             this.Dispatcher.Invoke(() =>
             {
                 UpdateTitleClock();
-                PaintCqMessageButton();
+                OneRadioLook(PaintCqMessageButton);
                 // Radio status out to any broadcast line asking for it - only when the radio moved.
                 BroadcastRadioStatusIfChanged();
                 // QSO/Hour goes down by itself as contacts pass 60 minutes: count again every minute.

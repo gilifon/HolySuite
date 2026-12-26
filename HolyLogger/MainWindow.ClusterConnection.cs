@@ -423,7 +423,7 @@ namespace HolyLogger
                         SpotKey = key
                     };
 
-                    MarkSpotCallsign(item, workedCountries, confirmedEntities, loggedDxCalls);
+                    MarkSpotCallsign(item, dxccInfo, workedCountries, confirmedEntities, loggedDxCalls);
                     newItems.Add(item);
                 }
 
@@ -504,17 +504,19 @@ namespace HolyLogger
 
         // Everything the look of a spot's callsign depends on. For a spot from the feed, and for a callsign
         // read by the decoder (LookOfCallsign): one test for both, so they cannot come out different.
-        private void MarkSpotCallsign(ClusterSpotViewItem item, HashSet<string> workedCountries,
+        // dxcc: the callsign's country, worked out once by the caller - it was worked out up to seven times for one spot.
+        private void MarkSpotCallsign(ClusterSpotViewItem item, DXCC dxcc, HashSet<string> workedCountries,
                                       HashSet<string> confirmedEntities, HashSet<string> loggedDxCalls)
         {
             string dx = item.DXCallsign;
+            if (string.IsNullOrWhiteSpace(dx)) dxcc = null;
             item.IsInLog = !string.IsNullOrWhiteSpace(dx) && loggedDxCalls.Contains(dx.Trim());
             item.IsNewBandOrMode = IsSpotNewBandOrMode(dx, item.BandText, item.Mode);
             item.IsMyCallsign = IsMyStationCallsign(dx);
-            item.IsNeededCountry = IsNeededCountry(dx, workedCountries);
-            item.IsUnconfirmedCountry = IsUnconfirmedCountry(dx, workedCountries, confirmedEntities);
+            item.IsNeededCountry = IsNeededCountry(dxcc, workedCountries);
+            item.IsUnconfirmedCountry = IsUnconfirmedCountry(dxcc, workedCountries, confirmedEntities);
             item.IsLotwUser = LotwUserService.IsLotwUser(dx);
-            item.NeededFor = CertificateWatch.NeededFor(dx, item.BandText, item.Mode);
+            item.NeededFor = CertificateWatch.NeededFor(dx, item.BandText, item.Mode, dxcc);
             MarkClusterAlertSpot(item);
         }
 
@@ -539,7 +541,7 @@ namespace HolyLogger
                 IsDxpedition = clusterAllSpots != null && clusterAllSpots.Any(s => s.IsDxpedition
                                && string.Equals((s.DXCallsign ?? string.Empty).Trim(), call, StringComparison.OrdinalIgnoreCase))
             };
-            MarkSpotCallsign(item, clusterWorkedCountries, GetClusterConfirmedEntities(), BuildLoggedDxCallSet());
+            MarkSpotCallsign(item, dxcc, clusterWorkedCountries, GetClusterConfirmedEntities(), BuildLoggedDxCallSet());
             return new CallsignAppearance
             {
                 Ink = CallsignLook.InkOf(item.IsMyCallsign, item.IsNeededCountry, item.IsUnconfirmedCountry, item.IsInLog, true),

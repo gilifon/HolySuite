@@ -173,13 +173,13 @@ namespace HolyLogger
             var done = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
             int bar = question.IndexOf('|'), length = 0;
             string plain = bar < 0 ? question : question.Substring(0, bar);
-            string whole = icom ? "FE FE " + CwRadio.GetIcomCivAddress(NormalizeRigType(Rig.RigType)) + " E0 " + plain + " FD" : plain;
+            string whole = icom ? "FE FE " + CwRadio.GetIcomCivAddress(NormalizeRigType(RigTypeSoon())) + " E0 " + plain + " FD" : plain;
             byte[] sent = ParseCustomCommand(whole);
             if (bar >= 0) length = int.Parse(question.Substring(bar + 1), CultureInfo.InvariantCulture);
             if (icom)
             {
                 // The echo of the question when the radio echoes, then FE FE E0 <radio>, the command, the value, FD.
-                bool echo = IcomEchoesCommands(NormalizeRigType(Rig.RigType)) != false;
+                bool echo = IcomEchoesCommands(NormalizeRigType(RigTypeSoon())) != false;
                 length += (echo ? sent.Length : 0) + sent.Length;
             }
             _setupReply = (command, answer) =>
@@ -223,7 +223,7 @@ namespace HolyLogger
         {
             if (!Properties.Settings.Default.EnableOmniRigCAT) return null;
             string rig = null;
-            try { if (Rig != null) rig = NormalizeRigType(Rig.RigType); }
+            try { if (Rig != null) rig = NormalizeRigType(RigTypeSoon()); }
             catch (Exception ex) { Log.Swallow(ex); }
             if (!string.IsNullOrEmpty(rig)) return rig;
             if (Hamlib.InUse) return NormalizeRigType(Hamlib.RadioName(Hamlib.Radio().Name));
@@ -264,7 +264,7 @@ namespace HolyLogger
                             SMeter.Show(radio, _radioSetupLink.Connected && !_radioSetupLink.State.Transmitting ? _radioSetupLink.State.Meter : -1);
                         else
                         {
-                            int? v = radio.ValueIn(await AskRadio(radio.Icom, radio.Ask, () => IsCatLive() && NormalizeRigType(Rig.RigType) == rig));
+                            int? v = radio.ValueIn(await AskRadio(radio.Icom, radio.Ask, () => IsCatLive() && NormalizeRigType(RigTypeSoon()) == rig));
                             if (v.HasValue && (CwDecodeWindow.KeyerTransmitting || CwDecodeWindow.RadioTransmitting)) { missed = 0; SMeter.Transmitting(); SMeter.Show(radio, -1); }
                             else if (v.HasValue) { missed = 0; _sMeterSilentRig = null; SMeter.Show(radio, v.Value); }
                             else

@@ -25,7 +25,7 @@ namespace HolyLogger.Tests
             readonly Kind _kind;
             public bool Echo, Has25 = true;
             public string Id = "0650";
-            public long A = 14034000; public volatile int B = 14200000; public volatile bool Split, Sending;
+            public long A = 14034000; public volatile int B = 14200000; public volatile bool Split, Sending, Deaf;
             string _mode = "3";
             public readonly ConcurrentDictionary<string, byte[]> Answers = new ConcurrentDictionary<string, byte[]>();
             public readonly ConcurrentQueue<byte[]> Heard = new ConcurrentQueue<byte[]>();
@@ -47,6 +47,7 @@ namespace HolyLogger.Tests
                         m.Add((byte)b);
                         if (_kind == Kind.OldYaesu ? m.Count < 5 : b != (_kind == Kind.Icom ? 0xFD : ';')) continue;
                         byte[] q = m.ToArray(), known; m.Clear();
+                        if (Deaf) continue;
                         Heard.Enqueue(q);
                         if (Echo) s.Write(q, 0, q.Length);
                         byte[] a = Answers.TryGetValue(Hex(q), out known) ? known : _kind == Kind.Icom ? Icom(q) : _kind == Kind.OldYaesu ? Old(q) : Text(q);
@@ -301,6 +302,36 @@ namespace HolyLogger.Tests
                 Wait("a closed HolyLogger does not leave the radio transmitting", 500, () => !radio.Sending);
             });
         }
+
+        // The radio stops answering while it transmits (RF in the cable), and the message ends meanwhile: receive used to be
+        // thrown away, and the radio was left transmitting when it was back.
+        static void AwayWhileSending(Kind kind, int model, string name, Action<Radio> prepare)
+        {
+            With(kind, model, name, prepare, (radio, engine, rig) =>
+            {
+                rig.Tx = (OmniRig.RigParamX)Tx; Wait("transmits", 5000, () => radio.Sending);
+                radio.Deaf = true;
+                Wait("it is seen to be away", 20000, () => rig.Status != OmniRig.RigStatusX.ST_ONLINE);
+                rig.Tx = (OmniRig.RigParamX)Rx;
+                Thread.Sleep(1500);
+                Check.True(radio.Sending, "it could not hear it");
+                radio.Deaf = false;
+                Wait("back to receive as soon as it hears", 30000, () => !radio.Sending);
+                Wait("and it is there again", 30000, () => rig.Status == OmniRig.RigStatusX.ST_ONLINE && (int)rig.Tx == Rx);
+
+                // It can transmit again after that, and is not switched back by itself.
+                rig.Tx = (OmniRig.RigParamX)Tx; Wait("transmits again", 5000, () => radio.Sending);
+                Thread.Sleep(2000);
+                Check.True(radio.Sending, "it goes on transmitting");
+
+                // As at a crash.
+                engine.Link.ReceiveNow(3000);
+                Check.False(radio.Sending, "back at once");
+            });
+        }
+
+        [Test] public static void Hamlib_a_radio_away_while_sending_goes_back_to_receive_IC7610() { AwayWhileSending(Kind.Icom, 3078, "IC-7610", null); }
+        [Test] public static void Hamlib_a_radio_away_while_sending_goes_back_to_receive_TS590() { AwayWhileSending(Kind.Kenwood, 2037, "TS-590SG", r => r.Id = "023"); }
 
         [Test] public static void Hamlib_split_and_transmit_IC7610() { SplitAndTransmit(Kind.Icom, 3078, "IC-7610", null); }
         [Test] public static void Hamlib_split_and_transmit_IC7300_with_echo() { SplitAndTransmit(Kind.Icom, 3073, "IC-7300", r => r.Echo = true); }

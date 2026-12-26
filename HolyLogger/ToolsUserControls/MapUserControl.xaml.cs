@@ -117,6 +117,7 @@ namespace HolyLogger.ToolsUserControls
         private System.Collections.Generic.List<ClusterSpotInfo> _clusterSpots;
         private double _clusterHomeLat, _clusterHomeLon;
         private bool _clusterMapLoaded;
+        private string _spotsShown;     // what the spots page was last given; null = not known
         // THE ROUND SPOTS PAGE IS THE PAGE IN THE BROWSER - even while it shows a DX station
         // (_isClusterMode is false then, as for any DX map). See TryShowDxOnSpotsPage.
         private bool _polarSpotsPageUp;
@@ -840,7 +841,10 @@ namespace HolyLogger.ToolsUserControls
                 ApplyBackground();
                 ShowRotorLine();
                 if (_isClusterMode)
+                {
                     _clusterMapLoaded = true;
+                    _spotsShown = null;     // a page just loaded
+                }
                 else if (_isPolar || _is4X)
                     _homeMapLoaded = true;
                 if (_is4X)
@@ -989,7 +993,12 @@ namespace HolyLogger.ToolsUserControls
                 return;
             try
             {
-                MapBrowser.InvokeScript("updateClusterSpots", new object[] { SpotsJson(spots) });
+                // The page takes every spot off and draws them all again: not for the same spots it already shows.
+                string json = SpotsJson(spots);
+                if (json == _spotsShown) return;
+                _spotsShown = null;
+                MapBrowser.InvokeScript("updateClusterSpots", new object[] { json });
+                _spotsShown = json;
             }
             catch (System.Exception swallowed) { Log.Swallow(swallowed); }
         }
@@ -1055,6 +1064,7 @@ namespace HolyLogger.ToolsUserControls
 
         private bool AskSpotsPage(string function, params object[] values)
         {
+            _spotsShown = null;
             try { return (MapBrowser.InvokeScript(function, values) as string) == "ok"; }
             catch (System.Exception swallowed) { Log.Swallow(swallowed); return false; }
         }
@@ -1109,6 +1119,7 @@ namespace HolyLogger.ToolsUserControls
         public void SetOnFreqSpots(string callsignsCsv)
         {
             if (!_isClusterMode || !_clusterMapLoaded) return;
+            _spotsShown = null;
             try { MapBrowser.InvokeScript("setOnFreqSpots", new object[] { callsignsCsv ?? string.Empty }); }
             catch (System.Exception swallowed) { Log.Swallow(swallowed); }
         }

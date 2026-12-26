@@ -43,12 +43,16 @@ namespace HolyLogger
         volatile bool _closing;
         volatile int _stopGen;
         volatile bool _busy;
+        volatile bool _cardGone;
         int _shift = RttyBaudot.Unknown;
 
         IntPtr _wave = IntPtr.Zero;
         IntPtr[] _headers;
         GCHandle[] _pins;
         readonly short[][] _blocks;
+
+        /// <summary>The sound card stopped taking the sound (unplugged): this sender is finished, open another.</summary>
+        public bool CardGone { get { return _cardGone; } }
 
         public bool Busy { get { return _busy; } }
         public string Describe { get { return "sound card " + (string.IsNullOrEmpty(_deviceName) ? "(system default)" : _deviceName); } }
@@ -96,7 +100,7 @@ namespace HolyLogger
 
         public bool Send(string text)
         {
-            if (_closing) return false;
+            if (_closing || _cardGone) return false;
             if (string.IsNullOrEmpty(text)) return true;
             lock (_gate)
             {
@@ -310,7 +314,7 @@ namespace HolyLogger
             try { timeBeginPeriod(1); } catch (Exception swallowed) { Log.Swallow(swallowed); }
             try
             {
-                while (!_closing)
+                while (!_closing && !_cardGone)
                 {
                     bool have;
                     lock (_gate) have = _waiting.Count > 0;
@@ -318,7 +322,7 @@ namespace HolyLogger
                     Transmission();
                 }
             }
-            catch (Exception ex) { Log.Warn("RTTY AFSK stopped: " + ex.Message); }
+            catch (Exception ex) { _cardGone = true; Log.Warn("RTTY AFSK stopped: " + ex.Message); }
             finally
             {
                 if (_busy) { _busy = false; Raise(false); }
@@ -335,6 +339,7 @@ namespace HolyLogger
             long played = 0;
             bool more = true;
             var queued = new Queue<int>();       // buffers handed to the card, oldest first
+            var sinceLast = System.Diagnostics.Stopwatch.StartNew();   // since the card last finished a buffer
 
             while (true)
             {
@@ -350,6 +355,7 @@ namespace HolyLogger
                 while (queued.Count > 0 && (_wave == IntPtr.Zero || Done(queued.Peek())))
                 {
                     int done = queued.Dequeue();
+                    sinceLast.Restart();
                     if (_wave != IntPtr.Zero) waveOutUnprepareHeader(_wave, _headers[done], HeaderSize);
                     played += BufferSamples;
                     for (int k = _due.Count - 1; k >= 0; k--)
@@ -357,6 +363,14 @@ namespace HolyLogger
                 }
 
                 if (!more && queued.Count == 0) break;
+
+                // A CARD THAT WAS UNPLUGGED never says that it is done, and the radio stayed on transmit until Esc
+                // (2026-12-26). Each buffer is 21 ms, so two seconds with none finished is a card that is gone.
+                if (_wave != IntPtr.Zero && queued.Count > 0 && sinceLast.ElapsedMilliseconds > CardSilentMs)
+                {
+                    LoseCard("it stopped playing");
+                    break;
+                }
 
                 if (more && queued.Count < BufferCount)
                 {
@@ -366,8 +380,9 @@ namespace HolyLogger
                     {
                         var hdr = new WAVEHDR { lpData = _pins[free].AddrOfPinnedObject(), dwBufferLength = BufferSamples * 2 };
                         Marshal.StructureToPtr(hdr, _headers[free], false);
-                        waveOutPrepareHeader(_wave, _headers[free], HeaderSize);
-                        waveOutWrite(_wave, _headers[free], HeaderSize);
+                        uint r = waveOutPrepareHeader(_wave, _headers[free], HeaderSize);
+                        if (r == 0) r = waveOutWrite(_wave, _headers[free], HeaderSize);
+                        if (r != 0) { LoseCard("code " + r); break; }
                     }
                     else if (_testSink != null) _testSink((short[])_blocks[free].Clone());
                     queued.Enqueue(free);
@@ -380,6 +395,16 @@ namespace HolyLogger
             _due.Clear();
             _busy = false;
             Raise(false);
+        }
+
+        const int CardSilentMs = 2000;
+
+        // The transmission ends here; what was still to be sent is dropped.
+        void LoseCard(string why)
+        {
+            _cardGone = true;
+            lock (_gate) _waiting.Clear();
+            Log.Warn("RTTY AFSK: the sound card is gone (" + why + ") - back to receive");
         }
 
         // A buffer not in the card's queue.

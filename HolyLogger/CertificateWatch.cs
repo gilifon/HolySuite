@@ -88,11 +88,11 @@ namespace HolyLogger
             private bool _homeAsked;
             private SpotHome.Info _home;
 
-            public Spot(string call, string band)
+            public Spot(string call, string band, DXCC country = null)
             {
                 Call = (call ?? "").Trim().ToUpperInvariant();
                 Band = band;
-                Dxcc = CountryLookup.Shared.Resolve(Call);
+                Dxcc = country ?? CountryLookup.Shared.Resolve(Call);
                 Entity = Dxcc == null ? 0 : Dxcc.DxccCode;
                 if (Dxcc != null && Entity <= 0)
                 {
@@ -356,17 +356,18 @@ namespace HolyLogger
         // Why a spot is needed, or null: "Lithuania is not confirmed in CW, needed for DXCC CW." - a line for
         // each thing not confirmed. It says WHAT is not confirmed (his question, 2026-12-14): "Needed for DXCC CW"
         // alone read as if the STATION were needed, though he had it in the log twice, not confirmed.
-        public static string NeededFor(string callsign, string bandText, string mode)
+        public static string NeededFor(string callsign, string bandText, string mode, DXCC country = null)
         {
             try
             {
                 List<Need> needs = Current();
                 if (needs.Count == 0 || string.IsNullOrWhiteSpace(callsign)) return null;
-                string key = CountryKey(callsign);
+                if (country == null) country = CountryLookup.Shared.Resolve(callsign.Trim());
+                string key = CountryKey(callsign, country);
                 if (key == null) return null;
-                int zone = ZoneForSure(callsign);
+                int zone = ZoneForSure(callsign, country);
                 string band = SpotBand(bandText);
-                var spot = new Spot(callsign, band);
+                var spot = new Spot(callsign, band, country);
                 return ReasonText(needs.Where(n => n.Takes(band, mode) && Needs(n, key, zone, spot))
                                        .Select(n => new KeyValuePair<string, string>(WhatOf(n, key, zone, spot) + HowOf(n), n.Name)));
             }
@@ -423,9 +424,9 @@ namespace HolyLogger
             return string.IsNullOrWhiteSpace(name) ? null : "n" + name.Trim().ToUpperInvariant();
         }
 
-        private static string CountryKey(string callsign)
+        private static string CountryKey(string callsign, DXCC country)
         {
-            DXCC d = CountryLookup.Shared.Resolve(callsign.Trim());
+            DXCC d = country;
             if (d == null || !d.IsDxccEntity) return null;
             int code = d.DxccCode;
             if (code <= 0)
@@ -437,11 +438,11 @@ namespace HolyLogger
         }
 
         // The CQ zone a callsign is in for sure, or 0 (see the top).
-        public static int ZoneForSure(string callsign)
+        public static int ZoneForSure(string callsign, DXCC country = null)
         {
             string call = (callsign ?? "").Trim();
             if (call.Length == 0 || call.Contains("/")) return 0;
-            DXCC d = CountryLookup.Shared.Resolve(call);
+            DXCC d = country ?? CountryLookup.Shared.Resolve(call);
             if (d == null || !d.IsDxccEntity) return 0;
             int code = d.DxccCode;
             if (code <= 0)

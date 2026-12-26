@@ -178,7 +178,7 @@ namespace HolyLogger
             // with the radio off, rather than offer buttons for a radio that is not the one in use.
             bool online = Properties.Settings.Default.EnableOmniRigCAT
                           && OmniRigEngine != null && Rig != null
-                          && Rig.Status == OmniRig.RigStatusX.ST_ONLINE
+                          && RigStatusNow() == OmniRig.RigStatusX.ST_ONLINE
                           && !Properties.Settings.Default.isManualMode;
 
             double khz = 0;
@@ -200,7 +200,7 @@ namespace HolyLogger
                     if (khz > 0) lastRealRigKhz = khz;
                     else khz = lastRealRigKhz;   // not polled yet: keep the last real reading
                     mode = GetNormalizedRigMode();
-                    var rigMode = Rig.Mode;
+                    var rigMode = RigModeNow();
                     if (rigMode == (OmniRig.RigParamX)PM_SSB_U) ssbSide = "U";
                     else if (rigMode == (OmniRig.RigParamX)PM_SSB_L) ssbSide = "L";
 
@@ -211,7 +211,7 @@ namespace HolyLogger
                     // light RTTY there, not leave every mode button dark because none of them says
                     // "DIGI". PM_DIG_U (FT8/data) is left alone and still reports as "DIGI".
                     if (string.Equals(mode, "DIGI", StringComparison.OrdinalIgnoreCase)
-                        && Rig.Mode == (OmniRig.RigParamX)PM_DIG_L)
+                        && RigModeNow() == (OmniRig.RigParamX)PM_DIG_L)
                     {
                         mode = "RTTY";
                     }

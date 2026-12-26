@@ -820,7 +820,36 @@ namespace HolyLogger
         // in this process still refers to the OLD database's data, so the only safe way forward is for the
         // caller to restart the application. Called with the same lock every other DB access uses, so it
         // cannot race a concurrent read/write.
+        //
+        // IF IT FAILS, THE LOG IS OPENED AGAIN (2026-12-26). It used to stay closed: the message said that
+        // nothing was changed, and every edit after it was quietly lost.
         public RestoreResult RestoreFromBackup(string backupFilePath, string safetyCopyFileName)
+        {
+            lock (_dbLock)
+            {
+                RestoreResult result = PutBackupInPlace(backupFilePath, safetyCopyFileName);
+                // Only when the file is there: opening a missing one would make an empty log.
+                if (!result.Ok && con == null && File.Exists(dbPath))
+                {
+                    try { OpenWithRetry(); }
+                    catch (Exception ex) { Log.Warn("The log could not be opened again after a failed restore: " + ex.Message); }
+                }
+                return result;
+            }
+        }
+
+        // Closes the database so that its file can be moved. A command nobody disposed keeps SQLite's file
+        // open after Close, until .NET happens to clean it up: "The process cannot access the file because
+        // it is being used by another process", and the other process was us. So it is cleaned up now.
+        private void LetGoOfTheFile()
+        {
+            try { con?.Close(); con?.Dispose(); } catch (Exception ex) { Log.Swallow(ex); }
+            con = null;
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+        }
+
+        private RestoreResult PutBackupInPlace(string backupFilePath, string safetyCopyFileName)
         {
             var result = new RestoreResult();
             lock (_dbLock)
@@ -833,9 +862,25 @@ namespace HolyLogger
                         return result;
                     }
 
+                    // THE BACKUP IS COPIED FIRST, beside the log and under another name: a full disk is
+                    // found out here, before the log itself is touched.
+                    string incoming = dbPath + ".restoring";
+                    try
+                    {
+                        File.Copy(backupFilePath, incoming, true);
+                        // A backup marked read-only gives a read-only copy, and that could not be replaced next time.
+                        File.SetAttributes(incoming, FileAttributes.Normal);
+                    }
+                    catch (Exception copyEx)
+                    {
+                        Log.Warn("Restore FAILED while copying the backup: " + copyEx.GetType().Name + ": " + copyEx.Message);
+                        try { File.Delete(incoming); } catch (Exception ex) { Log.Swallow(ex); }
+                        result.Error = "Could not copy the backup into place: " + copyEx.Message;
+                        return result;
+                    }
+
                     // The file cannot be moved or replaced while SQLite still has it open.
-                    try { con?.Close(); con?.Dispose(); } catch (Exception ex) { Log.Swallow(ex); }
-                    con = null;
+                    LetGoOfTheFile();
 
                     // A FULL PATH IS HONOURED. Safety copies now go to the Backups folder alongside the
                     // daily ones (see SafetyCopyPath), so the caller passes where it wants this one to
@@ -852,7 +897,7 @@ namespace HolyLogger
 
                     try
                     {
-                        File.Copy(backupFilePath, dbPath);
+                        File.Move(incoming, dbPath);
                     }
                     catch (Exception copyEx)
                     {
@@ -866,6 +911,7 @@ namespace HolyLogger
                                 File.Move(safetyCopyPath, dbPath);
                         }
                         catch (Exception rollbackEx) { Log.Swallow(rollbackEx); }
+                        try { File.Delete(incoming); } catch (Exception gone) { Log.Swallow(gone); }
                         result.Error = "Could not copy the backup into place: " + copyEx.Message;
                         return result;
                     }
@@ -877,6 +923,7 @@ namespace HolyLogger
                 catch (Exception ex)
                 {
                     Log.Warn("Restore FAILED: " + ex.GetType().Name + ": " + ex.Message);
+                    try { File.Delete(dbPath + ".restoring"); } catch (Exception gone) { Log.Swallow(gone); }
                     result.Error = ex.Message;
                     return result;
                 }
@@ -1292,6 +1339,7 @@ Environment.NewLine +
                 {
                     throw new Exception(ex.Message);
                 }
+                finally { insertSQL.Dispose(); }   // left open, it keeps the file locked after con.Close - see LetGoOfTheFile
             }
             return null;
             }
@@ -1662,7 +1710,7 @@ Environment.NewLine +
                     insertSQL.Parameters[50].Value = Blank(qso.ContestId);
                     insertSQL.Parameters[51].Value = Blank(qso.TimeOff);
                     insertSQL.Parameters[52].Value = Blank(qso.DateOff);
-                    insertSQL.Parameters[53].Value = PackCarriedAdif(Blank(qso.ExtraAdif));
+                    SetCarried(insertSQL.Parameters[53], qso.ExtraAdif);
                     insertSQL.Parameters[54].Value = Blank(qso.Qth);
 
                     insertSQL.Parameters[55].Value = qso.DxccCode > 0 ? (object)qso.DxccCode : DBNull.Value;
@@ -1782,7 +1830,8 @@ Environment.NewLine +
                 {
                     foreach (var uid in ids)
                     {
-                        SQLiteCommand insertSQL = new SQLiteCommand(sql, con);
+                        using (SQLiteCommand insertSQL = new SQLiteCommand(sql, con))
+                        {
                         insertSQL.Parameters.Add(new SQLiteParameter("@my_callsign", qso.MyCall));
                         insertSQL.Parameters.Add(new SQLiteParameter("@operator", qso.Operator));
                         insertSQL.Parameters.Add(new SQLiteParameter("@my_square", qso.STX));
@@ -1833,6 +1882,7 @@ Environment.NewLine +
                         AddActivityParams(insertSQL, qso, "@");
                         insertSQL.Parameters.Add(new SQLiteParameter("@id", uid));
                         insertSQL.ExecuteNonQuery();
+                        }
                     }
                 }
                 catch (Exception ex)
@@ -1910,10 +1960,10 @@ Environment.NewLine +
             {
             if (con != null && con.State == System.Data.ConnectionState.Open)
             {
-                SQLiteCommand deleteSQL = new SQLiteCommand("DELETE FROM qso", con);
                 try
                 {
-                    deleteSQL.ExecuteNonQuery();
+                    using (var deleteSQL = new SQLiteCommand("DELETE FROM qso", con))
+                        deleteSQL.ExecuteNonQuery();
                 }
                 catch (Exception ex)
                 {
@@ -1973,7 +2023,7 @@ Environment.NewLine +
             if ((o = Ordinal(rdr, "time_off")) >= 0) q.TimeOff = rdr.GetValue(o) as string;
             if ((o = Ordinal(rdr, "date_off")) >= 0) q.DateOff = rdr.GetValue(o) as string;
             if ((o = Ordinal(rdr, "notes")) >= 0) q.Notes = rdr.GetValue(o) as string;
-            if ((o = Ordinal(rdr, "extra_adif")) >= 0) q.ExtraAdif = UnpackCarriedAdif(rdr.GetValue(o));
+            if ((o = Ordinal(rdr, "extra_adif")) >= 0) q.ExtraAdif = UnpackCarriedAdif(CarriedValue(rdr, o));
             // ADIF QTH (the worked station's town). Read here, in the one place every reader in this file
             // goes through, rather than repeated per query the way state is - a field that is written but
             // read back by only some of the readers is a field that vanishes from whichever screen uses
@@ -2408,10 +2458,57 @@ Environment.NewLine +
             catch (Exception swallowed) { Log.Swallow(swallowed); return value; }
         }
 
+        // Puts a QSO's carried text in a parameter that serves many QSOs. THE KIND IS SAID EVERY TIME
+        // (2026-12-26): a parameter keeps the kind of its first value, so in one import a squeezed text
+        // after a plain one was saved as the word "System.Byte[]", and a plain one after a squeezed one
+        // had its QSO refused.
+        private static void SetCarried(SQLiteParameter p, string text)
+        {
+            object packed = PackCarriedAdif(Blank(text));
+            p.DbType = packed is byte[] ? DbType.Binary : DbType.String;
+            p.Value = packed;
+        }
+
+        // The column as it is really stored: the bytes of a squeezed one, the text of a plain one, or null.
+        //
+        // NEVER rdr.GetValue OR rdr["extra_adif"] (2026-12-26). The column is declared text, so SQLite's
+        // library hands a BLOB in it back as a string: the squeezed bytes came out as unreadable marks,
+        // UnpackCarriedAdif took them for plain text, and the fields vanished from every export. The bytes
+        // in the file were always whole. CarriedAdifTests holds this.
+        private static object CarriedValue(SQLiteDataReader rdr, int ordinal)
+        {
+            if (rdr.IsDBNull(ordinal)) return null;
+            if (rdr.GetFieldAffinity(ordinal) != TypeAffinity.Blob) return rdr.GetValue(ordinal);
+            var bytes = new byte[rdr.GetBytes(ordinal, 0, null, 0, 0)];
+            if (bytes.Length > 0) rdr.GetBytes(ordinal, 0, bytes, 0, bytes.Length);
+            return bytes;
+        }
+
+        // Spoiled by the faults above and saved like that (a copied or restored QSO, an import, or a line
+        // from a computer with an older version). Nothing can be read out of it; importing the file again
+        // fills it in (CompleteExistingQsos).
+        private static bool IsSpoiledCarriedAdif(object value)
+        {
+            return value is string s && (s.StartsWith("HLZ1", StringComparison.Ordinal) || s == "System.Byte[]");
+        }
+
+        // The same question, and "is it empty", asked of the database.
+        private const string NoCarriedAdifSql =
+            "(extra_adif IS NULL OR extra_adif = '' OR (typeof(extra_adif) = 'text' " +
+            "AND (extra_adif = 'System.Byte[]' OR substr(extra_adif, 1, 4) = 'HLZ1')))";
+
+        // For the sync diary: plain text, which every version of the program reads. A spoiled one goes as
+        // it is, so that the other computer sees it and keeps its own - left out would mean "empty it".
+        private static object CarriedForSync(object stored)
+        {
+            return IsSpoiledCarriedAdif(stored) ? stored : UnpackCarriedAdif(stored);
+        }
+
         // Reads either kind: a squeezed BLOB, or the plain text every row held before this.
         internal static string UnpackCarriedAdif(object value)
         {
             if (value == null || value == DBNull.Value) return null;
+            if (IsSpoiledCarriedAdif(value)) return null;   // nothing in it can be read: not shown, not exported
 
             var blob = value as byte[];
             if (blob == null) return value as string ?? value.ToString();
@@ -2485,7 +2582,7 @@ Environment.NewLine +
                         {
                             long id = Convert.ToInt64(rdr[0]);
                             QSO q;
-                            if (byId.TryGetValue(id, out q)) q.ExtraAdif = UnpackCarriedAdif(rdr[1]);
+                            if (byId.TryGetValue(id, out q)) q.ExtraAdif = UnpackCarriedAdif(CarriedValue(rdr, 1));
                         }
                 }
             }
@@ -3068,17 +3165,18 @@ Environment.NewLine +
         {
 
             string stm = $"SELECT count(*) FROM pragma_table_info('{tableName}') WHERE name = '{colName}'";
-            SQLiteCommand cmd = new SQLiteCommand(stm, con);
             try
             {
-                int colCount = Convert.ToInt32(cmd.ExecuteScalar());
+                int colCount;
+                using (var ask = new SQLiteCommand(stm, con))
+                    colCount = Convert.ToInt32(ask.ExecuteScalar());
                 if (colCount == 0)
                 {
                     stm = $"ALTER TABLE {tableName} ADD COLUMN [" + colName + "] " + definition;
-                    cmd = new SQLiteCommand(stm, con);
                     try
                     {
-                        cmd.ExecuteNonQuery();
+                        using (var add = new SQLiteCommand(stm, con))
+                            add.ExecuteNonQuery();
                         SchemaHasChanged = true;
                     }
                     catch (Exception ex)
@@ -4334,7 +4432,7 @@ Environment.NewLine +
                             var row = new Dictionary<string, object>();
                             for (int c = 0; c < rdr.FieldCount; c++)
                             {
-                                object v = rdr.GetValue(c);
+                                object v = rdr.GetName(c) == "extra_adif" ? CarriedForSync(CarriedValue(rdr, c)) : rdr.GetValue(c);
                                 if (v == null || v == DBNull.Value) continue;
                                 if (v is string s && s.Length == 0) continue;
                                 row[rdr.GetName(c)] = v;
@@ -4774,6 +4872,12 @@ Environment.NewLine +
                             if (table == "logs" && values.TryGetValue("name", out object nm))
                                 values["name"] = FreeLogName(Convert.ToString(nm), timeId, fromMachine, tx);
 
+                            // Unreadable carried fields from an older version: what is here is kept.
+                            if (table == "qso" && values.TryGetValue("extra_adif", out object spoiled) && IsSpoiledCarriedAdif(spoiled))
+                            {
+                                if (localId.HasValue) values.Remove("extra_adif"); else values["extra_adif"] = DBNull.Value;
+                            }
+
                             if (tie)
                             {
                                 // the same time on both sides: settled field by field, the same way on both computers
@@ -4793,6 +4897,10 @@ Environment.NewLine +
                                     copyTargets.RemoveAt(copyTargets.Count - 1);
                                 if (!differs) { r.Older++; continue; }
                             }
+
+                            // It travels as plain text and is squeezed again here.
+                            if (table == "qso" && values.TryGetValue("extra_adif", out object carried))
+                                values["extra_adif"] = PackCarriedAdif(carried);
 
                             long rowId;
                             if (localId.HasValue)
@@ -4984,7 +5092,8 @@ Environment.NewLine +
                 cmd.Parameters.AddWithValue("@i", id);
                 using (var rdr = cmd.ExecuteReader())
                     if (rdr.Read())
-                        for (int i = 0; i < rdr.FieldCount; i++) d[rdr.GetName(i)] = rdr.IsDBNull(i) ? null : rdr.GetValue(i);
+                        for (int i = 0; i < rdr.FieldCount; i++) d[rdr.GetName(i)] = rdr.IsDBNull(i) ? null
+                            : rdr.GetName(i) == "extra_adif" ? UnpackCarriedAdif(CarriedValue(rdr, i)) : rdr.GetValue(i);
             }
             return d;
         }
@@ -5651,6 +5760,24 @@ Environment.NewLine +
             }
         }
 
+        // HOW A REPLACE ENDS (2026-12-26). When any part of the import failed, only a piece of the file is
+        // in the log - so that piece is taken out again and the old QSOs stay. It used to go on and delete
+        // them. Returns how many old QSOs were removed; throws if the log could not be settled either way.
+        public int SettleReplace(ImportUndo undo, bool somethingFailed)
+        {
+            // Both halves below answer 0 for "could not", which here would pass for "done".
+            if (undo == null || undo.HighWaterQsoId < 0)
+                throw new InvalidOperationException("Where the log stood before the import is not known.");
+            lock (_dbLock)
+            {
+                if (con == null || con.State != System.Data.ConnectionState.Open)
+                    throw new InvalidOperationException("The database is closed.");
+                if (!somethingFailed) return FinishReplace(undo.LogId, undo.HighWaterQsoId);
+                UndoImport(undo, out _);
+                return 0;
+            }
+        }
+
         public class MergeNote
         {
             public string Call { get; set; }
@@ -5733,7 +5860,7 @@ Environment.NewLine +
                     try
                     {
                         using (var ee = new SQLiteCommand(
-                            "SELECT Id FROM qso WHERE log_id = @lid AND (extra_adif IS NULL OR extra_adif = '')", con))
+                            "SELECT Id FROM qso WHERE log_id = @lid AND " + NoCarriedAdifSql, con))
                         {
                             ee.Parameters.AddWithValue("@lid", logId);
                             using (var rdr = ee.ExecuteReader())
@@ -5750,7 +5877,7 @@ Environment.NewLine +
                 // typed, corrected or downloaded since the first import survives untouched.
                 const string sql =
                     "UPDATE qso SET " +
-                    "extra_adif     = CASE WHEN extra_adif     IS NULL OR extra_adif     = '' THEN @extra ELSE extra_adif     END, " +
+                    "extra_adif     = CASE WHEN " + NoCarriedAdifSql + " THEN @extra ELSE extra_adif END, " +
                     "state          = CASE WHEN state          IS NULL OR state          = '' THEN @state ELSE state          END, " +
                     "iota           = CASE WHEN iota           IS NULL OR iota           = '' THEN @iota  ELSE iota           END, " +
                     "sota_ref       = CASE WHEN sota_ref       IS NULL OR sota_ref       = '' THEN @sota  ELSE sota_ref       END, " +
@@ -5829,7 +5956,7 @@ Environment.NewLine +
                         // them.
                         if (!CarriesAnything(p)) { completed++; continue; }
 
-                        cmd.Parameters[0].Value = PackCarriedAdif(Blank(p.ExtraAdif));
+                        SetCarried(cmd.Parameters[0], p.ExtraAdif);
                         cmd.Parameters[1].Value = Blank(p.State);
                         cmd.Parameters[2].Value = Blank(p.Iota);
                         cmd.Parameters[3].Value = Blank(p.SotaRef);

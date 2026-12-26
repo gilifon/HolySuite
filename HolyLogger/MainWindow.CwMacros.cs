@@ -69,7 +69,7 @@ namespace HolyLogger
 
             text = CwMacroMarks.SignsFromLongForms(text);   // {AR} is +, and so on
 
-            return text
+            text = text
                 .Replace("{MYCALL}", MyCallForMacro())
                 .Replace("{CALL}", HisCallForMacro())
                 .Replace("{EXCH}", SentExchangeForMacro())
@@ -77,8 +77,12 @@ namespace HolyLogger
                 .Replace("*", MyCallForMacro())
                 .Replace("!", HisCallForMacro())
                 .Replace("#", serial)
-                .Replace("$", SentExchangeForMacro())
-                .Replace("{ZONE}", MyZoneForMacro())
+                .Replace("$", SentExchangeForMacro());
+
+            // Only when it is asked for: the zone needs the country files, and the first to ask waits for them.
+            if (text.Contains("{ZONE}")) text = text.Replace("{ZONE}", MyZoneForMacro());
+
+            return text
                 .Replace("{SENTRSTCUT}", rstCut)
                 .Replace("{SENTRST}", rst)
                 .Replace("{GRIDSQUARE}", HisGridForMacro())

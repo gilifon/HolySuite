@@ -85,7 +85,7 @@ namespace HolyLogger
             {
                 string mode = null;
                 if (Properties.Settings.Default.EnableOmniRigCAT && OmniRigEngine != null && Rig != null
-                    && Rig.Status == OmniRig.RigStatusX.ST_ONLINE)
+                    && RigStatusNow() == OmniRig.RigStatusX.ST_ONLINE)
                     mode = GetNormalizedRigMode();
                 if (string.IsNullOrEmpty(mode) && CB_Mode != null) mode = CB_Mode.Text;
                 mode = (mode ?? string.Empty).Trim();
@@ -364,8 +364,9 @@ namespace HolyLogger
             string device = (Properties.Settings.Default.RttyAfskDevice ?? string.Empty).Trim();
             string setup = afsk ? "AFSK|" + device + "|" + swap : "FSK|" + port + "|" + rts + "|" + swap;
 
-            if (rttyKeyer != null && setup == _rttyKeyerSetup) return rttyKeyer;
-            CloseRttyKeyer();
+            var open = rttyKeyer as RttyAfskSender;
+            if (rttyKeyer != null && setup == _rttyKeyerSetup && (open == null || !open.CardGone)) return rttyKeyer;
+            CloseRttyKeyer();       // also one whose sound card is gone
 
             string whyNot;
             if (afsk)
@@ -400,7 +401,11 @@ namespace HolyLogger
             rttyKeyerTrouble = whyNot == null ? null : whyNot + " Choose it in Options > General.";
             if (rttyKeyer != null)
             {
-                rttyKeyer.BusyChanged += busy => Dispatcher.BeginInvoke(new Action(() => OnRttyBusyChanged(busy)));
+                rttyKeyer.BusyChanged += busy =>
+                {
+                    if (!busy) _txGuard.MustEndWithin(_txGuard.KeyOf(TxRtty), TxWindowMs);   // a window that hangs must not keep the radio on transmit
+                    Dispatcher.BeginInvoke(new Action(() => OnRttyBusyChanged(busy)));
+                };
                 rttyKeyer.CharacterSent += c =>
                 {
                     var w = rttyDecodeWindow;
@@ -515,7 +520,10 @@ namespace HolyLogger
             _rttyTransmitOn = on;
             try
             {
-                if (Rig != null && IsCatLive()) Rig.Tx = (OmniRig.RigParamX)(on ? PM_TX : PM_RX);
+                if (!on) { ReleaseTransmit(TxRtty); return; }
+                if (Rig == null || !IsCatLive()) return;
+                GuardCatTransmit(TxRtty);
+                Rig.Tx = (OmniRig.RigParamX)PM_TX;
             }
             catch (Exception swallowed) { Log.Swallow(swallowed); }
         }

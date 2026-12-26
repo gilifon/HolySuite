@@ -62,23 +62,16 @@ namespace HolyLogger
 
             Dispatcher.BeginInvoke(new Action(() =>
             {
-                foreach (var spot in clusterVisibleSpots)
+                // All the spots; those in the table are among them. One station has many spots: its country is worked
+                // out once.
+                var needed = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+                foreach (var spot in (IEnumerable<ClusterSpotViewItem>)clusterAllSpots ?? clusterVisibleSpots)
                 {
-                    bool wasNeeded = spot.IsNeededCountry;
-                    bool isNeeded = IsNeededCountry(spot.DXCallsign, clusterWorkedCountries);
-
-                    if (wasNeeded != isNeeded)
-                    {
-                        spot.IsNeededCountry = isNeeded;
-                    }
-                }
-
-                if (clusterAllSpots != null)
-                {
-                    foreach (var spot in clusterAllSpots)
-                    {
-                        spot.IsNeededCountry = IsNeededCountry(spot.DXCallsign, clusterWorkedCountries);
-                    }
+                    string dx = (spot.DXCallsign ?? string.Empty).Trim();
+                    bool isNeeded;
+                    if (!needed.TryGetValue(dx, out isNeeded))
+                        needed[dx] = isNeeded = dx.Length > 0 && IsNeededCountry(CountryLookup.Shared.Resolve(dx), clusterWorkedCountries);
+                    if (spot.IsNeededCountry != isNeeded) spot.IsNeededCountry = isNeeded;
                 }
 
                 UpdateClusterSpotCountIndicator();
@@ -95,8 +88,14 @@ namespace HolyLogger
                 {
                     UpdateClusterAlertsCount();   // the bell counts the watched certificates
                     if (clusterAllSpots == null) return;
+                    var known = new Dictionary<string, string>();   // the same station on the same band and mode: asked once
                     foreach (var spot in clusterAllSpots)
-                        spot.NeededFor = CertificateWatch.NeededFor(spot.DXCallsign, spot.BandText, spot.Mode);
+                    {
+                        string same = spot.DXCallsign + "|" + spot.BandText + "|" + spot.Mode, why;
+                        if (!known.TryGetValue(same, out why))
+                            known[same] = why = CertificateWatch.NeededFor(spot.DXCallsign, spot.BandText, spot.Mode);
+                        spot.NeededFor = why;
+                    }
                     if (clusterOnlyAlertsOn) RefreshClusterVisibleSpotsKeepingRows();   // "Only" goes by it
                 }
                 catch (Exception swallowed) { Log.Swallow(swallowed); }
