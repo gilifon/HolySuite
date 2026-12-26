@@ -1,3 +1,9 @@
+== 10.0.35 ==
+
+New
+- Tools > Options > General: connect the radio with Omni-Rig or with Hamlib. Hamlib comes with HolyLogger, knows about 300 radios, and lets other programs use the radio at the same time. CW, voice messages, split, the S meter, contest radio commands and Radio Setup work with it too.
+- Tools > Options > General: Find my radio finds the COM port and speed of your radio.
+
 == 10.0.34 ==
 
 New

@@ -15,28 +15,46 @@
             <ColumnDefinition Width="Auto"/>
         </Grid.ColumnDefinitions>
         <CheckBox x:Name="CBX_IsFilterGrid" Content="Filter QSOs table by DX callsign" HorizontalAlignment="Left" VerticalAlignment="Top" IsChecked="{Binding Default.IsFilterQSOs, Source={StaticResource Settings}, Mode=TwoWay}" FontSize="16"/>
-        <CheckBox x:Name="CBX_IsAllowLiveLog" Content="Allow automatic upload to IARC" HorizontalAlignment="Left" VerticalAlignment="Top" IsChecked="{Binding Default.isAllowLiveLog, Source={StaticResource Settings}, Mode=TwoWay}" Margin="0,26,0,0" FontSize="16"/>
-        <CheckBox x:Name="CBX_ShowOnTheAir" Content="Send heartbeat to HolyLogger On The Air" HorizontalAlignment="Left" VerticalAlignment="Top" IsChecked="{Binding Default.ShowOnTheAir, Source={StaticResource Settings}, Mode=TwoWay}" Margin="0,51,0,0" FontSize="16"/>
+        <CheckBox x:Name="CBX_IsAllowLiveLog" Content="Allow automatic upload to IARC" HorizontalAlignment="Left" VerticalAlignment="Top" IsChecked="{Binding Default.isAllowLiveLog, Source={StaticResource Settings}, Mode=TwoWay}" Margin="330,0,0,0" FontSize="16"/>
+        <CheckBox x:Name="CBX_ShowOnTheAir" Content="Send heartbeat to HolyLogger On The Air" HorizontalAlignment="Left" VerticalAlignment="Top" IsChecked="{Binding Default.ShowOnTheAir, Source={StaticResource Settings}, Mode=TwoWay}" Margin="0,26,0,0" FontSize="16"/>
         <!-- "Verbose callsign sync log" was here until 2026-12-09: a programmer's fault-finding switch, of no
              use to an operator (his ruling). The detailed diary is now always off (MainWindow.CallsignList.cs). -->
 
-        <CheckBox x:Name="CBX_ValidateHamFrequency" Content="Validate for HAM frequency" HorizontalAlignment="Left" VerticalAlignment="Top" IsChecked="{Binding Default.ValidateHamFrequency, Mode=TwoWay, Source={StaticResource Settings}}" FontSize="16" Margin="0,76,0,0"
+        <CheckBox x:Name="CBX_ValidateHamFrequency" Content="Validate for HAM frequency" HorizontalAlignment="Left" VerticalAlignment="Top" IsChecked="{Binding Default.ValidateHamFrequency, Mode=TwoWay, Source={StaticResource Settings}}" FontSize="16" Margin="330,26,0,0"
                   ToolTip="Warn on Add (F1) when the frequency is not an amateur-radio band. You can still save; turn this off to stop the warning."/>
 
-        <CheckBox x:Name="CBX_EnableOmniRigCAT" Content="Enable Omni-Rig CAT" HorizontalAlignment="Left" VerticalAlignment="Top" IsChecked="{Binding Default.EnableOmniRigCAT, Mode=TwoWay, Source={StaticResource Settings}}" FontSize="16" Margin="0,101,0,0" Click="CBX_EnableOmniRigCAT_Changed"/>
+        <CheckBox x:Name="CBX_EnableOmniRigCAT" Content="Enable CAT with" HorizontalAlignment="Left" VerticalAlignment="Top" IsChecked="{Binding Default.EnableOmniRigCAT, Mode=TwoWay, Source={StaticResource Settings}}" FontSize="16" Margin="0,56,0,0" Click="CBX_EnableOmniRigCAT_Changed"/>
+        <!-- THE TWO WAYS TO THE RADIO (his request, 2026-12-26). What is under this line belongs to the one chosen here. -->
+        <RadioButton x:Name="RB_ViaOmniRig" Content="Omni-Rig" GroupName="CatVia" FontSize="16" HorizontalAlignment="Left" VerticalAlignment="Top"
+                     Margin="165,56,0,0" Click="CatVia_Click"/>
+        <RadioButton x:Name="RB_ViaHamlib" Content="Hamlib" GroupName="CatVia" FontSize="16" HorizontalAlignment="Left" VerticalAlignment="Top"
+                     Margin="275,56,0,0" Click="CatVia_Click"/>
 
         <!-- FROM HERE DOWN THE ROWS ARE STACKED, not placed at fixed heights: the OmniRig sentence can
              be longer (the red one) and its frame taller, and everything below then moves down instead
              of being covered. -->
-        <StackPanel HorizontalAlignment="Left" VerticalAlignment="Top" Margin="0,126,0,0" Width="580">
+        <StackPanel HorizontalAlignment="Left" VerticalAlignment="Top" Margin="0,84,0,0" Width="580">
         <Grid>
         <!-- Left edge lines up with the word "Enable" (checkbox text starts after the ~20px glyph).
              Narrow: a rig name is short (~15 chars), so ~half the old width is plenty. -->
-        <GroupBox x:Name="groupBox" Header="Select Rig" Height="90" Margin="20,0,0,0" HorizontalAlignment="Left" VerticalAlignment="Top" Width="180" FontSize="16">
-            <StackPanel>
+        <GroupBox x:Name="groupBox" Header="Select Rig" MinHeight="90" Margin="20,0,0,0" HorizontalAlignment="Left" VerticalAlignment="Top" Width="180" FontSize="16">
+            <Grid>
+            <StackPanel x:Name="OmniRigRigs">
                 <RadioButton x:Name="Rig1_RB" HorizontalAlignment="Left" Margin="0,8,0,0" VerticalAlignment="Top" Content="1: Rig Number 1"  Click="HasChanged_Click" IsChecked="{Binding Default.SelectedOmniRig1, Mode=TwoWay, Source={StaticResource Settings}}" FontSize="16"/>
                 <RadioButton x:Name="Rig2_RB" HorizontalAlignment="Left" Margin="0,8,0,0" VerticalAlignment="Top" Content="2: Rig Number 2" Click="HasChanged_Click" IsChecked="{Binding Default.SelectedOmniRig2, Mode=TwoWay, Source={StaticResource Settings}}" FontSize="16"/>
             </StackPanel>
+            <!-- Hamlib's three radios. Each keeps its own port, speed and the rest. -->
+            <Grid x:Name="HamlibRigs" Visibility="Collapsed" Margin="0,4,0,4">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                <Grid.RowDefinitions><RowDefinition Height="34"/><RowDefinition Height="34"/><RowDefinition Height="34"/></Grid.RowDefinitions>
+                <RadioButton x:Name="Hamlib1_RB" Content="1:" Tag="1" GroupName="HamlibRig" FontSize="16" VerticalAlignment="Center" Click="HamlibRig_Click"/>
+                <RadioButton x:Name="Hamlib2_RB" Content="2:" Tag="2" GroupName="HamlibRig" FontSize="16" VerticalAlignment="Center" Click="HamlibRig_Click" Grid.Row="1"/>
+                <RadioButton x:Name="Hamlib3_RB" Content="3:" Tag="3" GroupName="HamlibRig" FontSize="16" VerticalAlignment="Center" Click="HamlibRig_Click" Grid.Row="2"/>
+                <ComboBox x:Name="Hamlib1_CB" Tag="1" FontSize="16" Height="29" Margin="6,0,0,0" VerticalContentAlignment="Center" Grid.Column="1" SelectionChanged="HamlibRadio_Chosen"/>
+                <ComboBox x:Name="Hamlib2_CB" Tag="2" FontSize="16" Height="29" Margin="6,0,0,0" VerticalContentAlignment="Center" Grid.Column="1" Grid.Row="1" SelectionChanged="HamlibRadio_Chosen"/>
+                <ComboBox x:Name="Hamlib3_CB" Tag="3" FontSize="16" Height="29" Margin="6,0,0,0" VerticalContentAlignment="Center" Grid.Column="1" Grid.Row="2" SelectionChanged="HamlibRadio_Chosen"/>
+            </Grid>
+            </Grid>
         </GroupBox>
 
         <!-- WHAT OMNIRIG IS SET TO, read out of its own file when this page opens. Everything the
@@ -48,16 +66,22 @@
              is longer; the code then gives the button a line of its own (ShowOmniRigPollInterval). -->
         <Border x:Name="OmniRigPollFrame" HorizontalAlignment="Left" VerticalAlignment="Top"
                 Margin="208,0,0,0" Width="372" MinHeight="90" Padding="8,4,8,6"
-                BorderBrush="#D5DFE5" BorderThickness="1" CornerRadius="4" Visibility="Collapsed">
-            <Grid>
-                <TextBlock x:Name="OmniRigPollNote" FontSize="16" FontStyle="Italic" Foreground="#C62828"
+                BorderBrush="#D5DFE5" BorderThickness="1" CornerRadius="4">
+            <DockPanel>
+                <!-- Connected or not, with the port and speed: MainWindow.ConnectionText, read again twice a second. -->
+                <TextBlock x:Name="CatConnection" DockPanel.Dock="Top" FontSize="16" FontWeight="Bold" TextWrapping="Wrap" Margin="0,0,0,2"/>
+                <TextBlock x:Name="OmniRigPollNote" DockPanel.Dock="Top" FontSize="16" FontStyle="Italic" Foreground="#C62828"
                            TextWrapping="Wrap" VerticalAlignment="Top"/>
 
                 <!-- One press to the place the number is changed, beside the sentence that names it. -->
-                <Button x:Name="OmniRigOpenBtn" Content="Set OmniRig" Style="{StaticResource GoActionButtonStyle}"
-                        HorizontalAlignment="Right" VerticalAlignment="Bottom" FontSize="16"
-                        Height="32" Width="128" Click="OmniRigOpenBtn_Click"/>
-            </Grid>
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,4,0,0">
+                    <Button x:Name="FindRadioBtn" Content="Find my radio" Style="{StaticResource BlueActionButtonStyle}" FontSize="16"
+                            Height="32" Width="132" Margin="0,0,6,0" Click="FindRadioBtn_Click"
+                            ToolTip="Looks for the radio on every COM port, at every speed, and connects. The radio itself is not changed."/>
+                    <Button x:Name="OmniRigOpenBtn" Content="Open OmniRig" Style="{StaticResource GoActionButtonStyle}" FontSize="16"
+                            Height="32" Width="132" Click="OmniRigOpenBtn_Click"/>
+                </StackPanel>
+            </DockPanel>
         </Border>
         </Grid>
 

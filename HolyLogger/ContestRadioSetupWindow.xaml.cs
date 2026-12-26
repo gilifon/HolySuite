@@ -48,6 +48,7 @@ namespace HolyLogger
             RigNames = BuildRigNames(omniRigRigs, omniRigFiles, vhfOnly);
             InitializeComponent();
             Owner = owner;
+            if (Hamlib.InUse) { TB_RadioHead.Text = "Radio"; BtnAdd.ToolTip = "Set up a radio that is not in the list"; }
             _sendNow = sendNow;
             _vhf = vhfOnly;
             // The six are FM things (FM wide, simplex, tone...): hidden for any other contest, where they
@@ -336,7 +337,8 @@ namespace HolyLogger
         private void ShowAddHint(bool on)
         {
             TB_AddHint.Inlines.Clear();
-            if (on)
+            if (on && Hamlib.InUse) TB_AddHint.Inlines.Add(new Run("Click your radio in the list."));
+            else if (on)
             {
                 // The real path when it can be found, so there is nowhere else to look - rather than
                 // the generic "OmniRig's Rigs folder", which leaves the operator to go hunting for it.

@@ -1181,6 +1181,21 @@
     <Setting Name="RotatorModel" Type="System.Int32" Scope="User">
       <Value Profile="(Default)">0</Value>
     </Setting>
+    <Setting Name="CatVia" Type="System.String" Scope="User">
+      <Value Profile="(Default)">OmniRig</Value>
+    </Setting>
+    <Setting Name="HamlibRig" Type="System.Int32" Scope="User">
+      <Value Profile="(Default)">1</Value>
+    </Setting>
+    <Setting Name="HamlibRadio1" Type="System.String" Scope="User">
+      <Value Profile="(Default)"></Value>
+    </Setting>
+    <Setting Name="HamlibRadio2" Type="System.String" Scope="User">
+      <Value Profile="(Default)"></Value>
+    </Setting>
+    <Setting Name="HamlibRadio3" Type="System.String" Scope="User">
+      <Value Profile="(Default)"></Value>
+    </Setting>
     <Setting Name="RotatorPort" Type="System.String" Scope="User">
       <Value Profile="(Default)"></Value>
     </Setting>

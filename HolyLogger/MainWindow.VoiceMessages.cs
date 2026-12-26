@@ -167,8 +167,8 @@ namespace HolyLogger
             }
             else if (!Properties.Settings.Default.EnableOmniRigCAT || OmniRigEngine == null || Rig == null)
             {
-                reason = "OmniRig CAT is not available." + gap
-                       + "Tick Enable Omni-Rig CAT in Options > General, and check the radio is "
+                reason = "CAT is not available." + gap
+                       + "Tick Enable CAT in Options > General, and check the radio is "
                        + "powered and its cable connected.";
             }
             else if (Rig.Status != OmniRig.RigStatusX.ST_ONLINE)
@@ -305,7 +305,7 @@ namespace HolyLogger
 
             if (!Properties.Settings.Default.EnableOmniRigCAT || OmniRigEngine == null || Rig == null)
             {
-                errorMessage = "OmniRig CAT is not available.";
+                errorMessage = "CAT is not available.";
                 return false;
             }
 

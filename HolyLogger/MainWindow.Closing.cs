@@ -403,6 +403,8 @@ namespace HolyLogger
                 OmniRigEngine.ParamsChange -= OmniRigEngine_ParamsChange;
                 OmniRigEngine.CustomReply -= OmniRigEngine_CustomReply;
                 Rig = null;
+                var hamlib = OmniRigEngine as HamlibEngine;
+                if (hamlib != null) hamlib.Dispose();       // ends Hamlib's program, and with it the COM port is free
                 OmniRigEngine = null;
             }
             // DoShutdownCleanup normally disposed and nulled this already; only tear it down here

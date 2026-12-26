@@ -4744,6 +4744,66 @@ namespace HolyLogger.Properties {
         
         [global::System.Configuration.UserScopedSettingAttribute()]
         [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
+        [global::System.Configuration.DefaultSettingValueAttribute("OmniRig")]
+        public string CatVia {
+            get {
+                return ((string)(this["CatVia"]));
+            }
+            set {
+                this["CatVia"] = value;
+            }
+        }
+        
+        [global::System.Configuration.UserScopedSettingAttribute()]
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
+        [global::System.Configuration.DefaultSettingValueAttribute("1")]
+        public int HamlibRig {
+            get {
+                return ((int)(this["HamlibRig"]));
+            }
+            set {
+                this["HamlibRig"] = value;
+            }
+        }
+        
+        [global::System.Configuration.UserScopedSettingAttribute()]
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
+        [global::System.Configuration.DefaultSettingValueAttribute("")]
+        public string HamlibRadio1 {
+            get {
+                return ((string)(this["HamlibRadio1"]));
+            }
+            set {
+                this["HamlibRadio1"] = value;
+            }
+        }
+        
+        [global::System.Configuration.UserScopedSettingAttribute()]
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
+        [global::System.Configuration.DefaultSettingValueAttribute("")]
+        public string HamlibRadio2 {
+            get {
+                return ((string)(this["HamlibRadio2"]));
+            }
+            set {
+                this["HamlibRadio2"] = value;
+            }
+        }
+        
+        [global::System.Configuration.UserScopedSettingAttribute()]
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
+        [global::System.Configuration.DefaultSettingValueAttribute("")]
+        public string HamlibRadio3 {
+            get {
+                return ((string)(this["HamlibRadio3"]));
+            }
+            set {
+                this["HamlibRadio3"] = value;
+            }
+        }
+        
+        [global::System.Configuration.UserScopedSettingAttribute()]
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
         [global::System.Configuration.DefaultSettingValueAttribute("")]
         public string RotatorPort {
             get {

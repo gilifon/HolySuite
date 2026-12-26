@@ -29,6 +29,11 @@
     <WarningLevel>4</WarningLevel>
   </PropertyGroup>
   <ItemGroup>
+    <!-- OmniRig's objects, which HolyLogger's Hamlib link takes the shape of. Made while HolyLogger builds. -->
+    <Reference Include="Interop.OmniRig">
+      <HintPath>$(HolyBin)\..\obj\Interop.OmniRig.dll</HintPath>
+      <EmbedInteropTypes>True</EmbedInteropTypes>
+    </Reference>
     <Reference Include="System" />
     <Reference Include="System.Core" />
     <Reference Include="System.Data" />

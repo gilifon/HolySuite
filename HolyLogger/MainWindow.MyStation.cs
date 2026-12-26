@@ -960,7 +960,7 @@ namespace HolyLogger
         // only when something is different from the last look.
         private static readonly HashSet<string> SetupSettings = new HashSet<string>
         {
-            "EnableOmniRigCAT", "CwVia", "CwKeyPort", "UseLotwService", "LotwCallsignLocations", "UseEqslService",
+            "EnableOmniRigCAT", "CatVia", "HamlibRig", "HamlibRadio1", "HamlibRadio2", "HamlibRadio3", "CwVia", "CwKeyPort", "UseLotwService", "LotwCallsignLocations", "UseEqslService",
             "UseQrzLogbook", "qrz_api_key", "qrz_logbook_key_valid", "UseClublogService", "ClublogEmail", "ClublogPassword",
             "CwDecodeInputDevice", "SoundOutputDevice", "ExtraBackupFolder", "WindowLayoutChosen", "MyWindowLayout",
             "ClusterSettingsReviewed", "CwMacrosReviewed", "SsbMessagesReviewed",
@@ -1159,7 +1159,7 @@ namespace HolyLogger
             switch (where)
             {
                 case CheckGoTo.Radio:
-                    return new[] { new WizardSpotlight.Part("Tick Enable Omni-Rig CAT.\nThen pick the rig number you set up in OmniRig.",
+                    return new[] { new WizardSpotlight.Part("Tick Enable CAT.\nThen choose your radio.",
                         g.CBX_EnableOmniRigCAT, g.groupBox) };
                 case CheckGoTo.CwVia:
                     return new[] { new WizardSpotlight.Part("Choose how your radio is keyed for CW.\n"
@@ -2121,7 +2121,7 @@ namespace HolyLogger
                             new WizardSpotlight.Part("Radio Setup is in the Tools menu. It shows your radio's settings on one page, and it can find your radio's COM port and speed.\n"
                                 + "It works with these radios: " + string.Join(", ", RadioSetupModels.All.Select(m => m.Name).OrderBy(n => n)) + ".\n"
                                 + (string.IsNullOrWhiteSpace(rig)
-                                    ? "No radio is chosen yet. Choose yours in Tools > Open OmniRig."
+                                    ? "No radio is chosen yet. Choose yours in " + (Hamlib.InUse ? "Tools > Options > General." : "Tools > Open OmniRig.")
                                     : "Your radio is the " + rig + ", so there is no Radio Setup for it yet."),
                                 RadioSetupMenuItem.Parent as FrameworkElement),
                         }, done, lost);
@@ -2141,12 +2141,12 @@ namespace HolyLogger
                     new WizardSpotlight.Part("Find my radio finds your radio's COM port and speed for you. First switch the radio on and connect its USB cable.\n"
                         + "If the radio is connected already, they show at once. If it is not, HolyLogger tries every COM port at every speed until the radio answers.\n"
                         + "Nothing is changed before you choose.", r.WizConnection),
-                    new WizardSpotlight.Part("When your radio is found, press Keep. HolyLogger puts its COM port and speed into OmniRig for you.\n"
+                    new WizardSpotlight.Part("When your radio is found, press Keep. HolyLogger puts its COM port and speed into " + (Hamlib.InUse ? "Hamlib" : "OmniRig") + " for you.\n"
                         + "A green dot means your radio is connected. A red dot means it is not.", r.WizConnection),
                     new WizardSpotlight.Part("Press Change speed if you want another speed.\n"
                         + (r.Model.Icom
                             ? "The speed of an Icom is changed on the radio itself. HolyLogger shows you the steps, and then you press Look again."
-                            : "Choose it from the list, and HolyLogger sets it in the radio and in OmniRig."), r.WizConnection),
+                            : "Choose it from the list, and HolyLogger sets it in the radio and in " + (Hamlib.InUse ? "Hamlib." : "OmniRig.")), r.WizConnection),
                     new WizardSpotlight.Part("A Setup Profile keeps the radio's settings under a name, for example one for SSB and one for CW.\n"
                         + "Press Save as to make one from the radio as it is now.\n"
                         + "To use it, choose it from the list and press Send to radio. The last one you used is chosen when the window opens.", r.WizProfiles),
@@ -3884,8 +3884,9 @@ namespace HolyLogger
                                 new WizardSpotlight.Part("Validate for HAM frequency warns you on Add (F1) when the frequency is not in a ham band. You can "
                                     + "still save.",
                                     g.CBX_ValidateHamFrequency),
-                                new WizardSpotlight.Part(() => "Tick Enable Omni-Rig CAT.\nThen pick the rig number you set up in OmniRig."
-                                    + (g.OmniRigPollFrame.IsVisible ? "\nIf the note beside it is red, press Set OmniRig." : ""),
+                                new WizardSpotlight.Part(() => "Tick Enable CAT with, and choose Omni-Rig or Hamlib. Both connect HolyLogger to the radio.\n"
+                                    + (Hamlib.InUse ? "Then choose your radio, and press Find my radio." : "Then pick the rig number you set up in OmniRig.")
+                                    + (!Hamlib.InUse && g.OmniRigPollNote.IsVisible ? "\nIf the note beside it is red, press Open OmniRig." : ""),
                                     g.CBX_EnableOmniRigCAT, g.groupBox, g.OmniRigPollFrame),
                                 new WizardSpotlight.Part("If your radio goes to CW-R when it should go to CW, tick Swap CW and CW-R.",
                                     MainWindow.GroupBoxOf(g.CBX_SwapCwSideband)),

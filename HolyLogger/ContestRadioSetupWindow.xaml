@@ -76,7 +76,7 @@
             </Grid.ColumnDefinitions>
 
             <StackPanel Grid.Column="0" Margin="0,0,16,0" VerticalAlignment="Top">
-                <TextBlock Text="Radio (OmniRig name)" FontSize="16" FontWeight="Bold" Margin="0,0,0,4"
+                <TextBlock x:Name="TB_RadioHead" Text="Radio (OmniRig name)" FontSize="16" FontWeight="Bold" Margin="0,0,0,4"
                            Foreground="{DynamicResource TextBrush}"/>
                 <!-- PICKED, NOT TYPED. Only a radio OmniRig has an .ini file for can be driven at
                      all, and only 2m/70cm radios belong in a VHF/UHF contest - so the list holds

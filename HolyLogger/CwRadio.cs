@@ -1086,6 +1086,7 @@ namespace HolyLogger
         {
             string name = (rigType ?? string.Empty).Trim();
             if (name.Length == 0) return null;
+            if (Hamlib.InUse) return Hamlib.AddressOf(name);
 
             // ASKED OF OMNIRIG FIRST, and remembered: it is a small file, but this is called for every
             // chunk of every message and reading it off the disk each time would be reading it hundreds

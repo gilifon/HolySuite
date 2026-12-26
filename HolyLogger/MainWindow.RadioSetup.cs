@@ -59,6 +59,7 @@ namespace HolyLogger
             bool rig2 = Properties.Settings.Default.SelectedOmniRig2;
             Func<bool, Tuple<string, int, bool>> place = second =>
             {
+                if (Hamlib.InUse) { var s = Hamlib.Radio(); return Tuple.Create(second != rig2 || !s.Port.StartsWith("COM", StringComparison.OrdinalIgnoreCase) ? null : s.Port, s.Speed, false); }
                 string port; int speed; bool rts;
                 OmniRigFile.Place(OmniRigFile.DefaultPath, second, out port, out speed, out rts);
                 return Tuple.Create(port, speed, rts);
@@ -70,7 +71,7 @@ namespace HolyLogger
                 Ports = () =>
                 {
                     var now = place(rig2);
-                    bool other = HasRadio(ReadOmniRigRigTypeFromFile(!rig2));
+                    bool other = !Hamlib.InUse && HasRadio(ReadOmniRigRigTypeFromFile(!rig2));
                     var st = Properties.Settings.Default;
                     return RadioFinder.Order(System.IO.Ports.SerialPort.GetPortNames(), OptionsUserControls.GeneralSettingsControl.FriendlyPortNames(), now.Item1, now.Item3,
                                              other ? place(!rig2).Item1 : null, st.RotatorEnabled ? st.RotatorPort : null);
@@ -78,7 +79,13 @@ namespace HolyLogger
                 Free = FreeCatPort,
                 AskAgain = text => HolyMessageBox.ShowConfirm(text, "Find my radio", HolyMsgType.Info, _radioSetupWindow ?? (Window)this, yesText: "Look again", noText: "Cancel"),
                 Tell = text => HolyMessageBox.ShowWarning(text, "Find my radio", _radioSetupWindow ?? (Window)this),
-                Save = (radio, speed) => OmniRigFile.Save(OmniRigFile.DefaultPath, rig2, radio.Port.Name, speed, radio.RtsHigh),
+                Save = (radio, speed) =>
+                {
+                    if (!Hamlib.InUse) return OmniRigFile.Save(OmniRigFile.DefaultPath, rig2, radio.Port.Name, speed, radio.RtsHigh);
+                    var s = Hamlib.Radio(); s.Port = radio.Port.Name; s.Speed = speed;
+                    Hamlib.Save(Hamlib.Selected, s);
+                    return null;
+                },
                 Start = async () =>
                 {
                     if (_isShutdownCleanupDone || Dispatcher.HasShutdownStarted || !Properties.Settings.Default.EnableOmniRigCAT) return;
@@ -94,10 +101,11 @@ namespace HolyLogger
         {
             if (_omniRigStarting != null) await _omniRigStarting;
             StopOmniRig();
+            await _hamlibEnding;            // Hamlib holds the port too, until it has ended
             for (int i = 0; i < 25 && OmniRigStart.Look().Running; i++) await Task.Delay(100);
             if (!OmniRigStart.Look().Running) return null;
-            if (!HolyMessageBox.ShowConfirm("HolyLogger must close OmniRig to look for the radio.\n\nAnother program that uses OmniRig will lose the radio until you start that program again.",
-                                            "Radio Setup", HolyMsgType.Warning, _radioSetupWindow ?? (Window)this, yesText: "Close OmniRig", noText: "Cancel")) return "";
+            if (!HolyMessageBox.ShowConfirm("HolyLogger must close OmniRig to reach the radio.\n\nAnother program that uses OmniRig will lose the radio until you start that program again.",
+                                            "Find my radio", HolyMsgType.Warning, ActiveOwner(), yesText: "Close OmniRig", noText: "Cancel")) return "";
             await Task.Run(() => OmniRigStart.CloseRunning());
             return OmniRigStart.Look().Running ? "OmniRig could not be closed. Close it, then try again." : null;
         }
@@ -108,7 +116,7 @@ namespace HolyLogger
             if (!IsCatLive()) return "No radio. Is CAT on, and the radio switched on?";
             string rig = NormalizeRigType(Rig.RigType);
             if (RadioSetupModels.For(rig) != model) return "The radio is now the " + rig + ". Open Radio Setup again for it.";
-            if (model.Icom && CwRadio.GetIcomCivAddress(rig) == null) return "The CI-V address of the " + model.Name + " was not found in OmniRig.";
+            if (model.Icom && CwRadio.GetIcomCivAddress(rig) == null) return "The CI-V address of the " + model.Name + " was not found in " + (Hamlib.InUse ? "Hamlib." : "OmniRig.");
             return null;
         }
 
@@ -208,6 +216,7 @@ namespace HolyLogger
             try { if (Rig != null) rig = NormalizeRigType(Rig.RigType); }
             catch (Exception ex) { Log.Swallow(ex); }
             if (!string.IsNullOrEmpty(rig)) return rig;
+            if (Hamlib.InUse) return NormalizeRigType(Hamlib.RadioName(Hamlib.Radio().Name));
             if (_sMeterRigFromFile == null) _sMeterRigFromFile = NormalizeRigType(ReadOmniRigRigTypeFromFile(Properties.Settings.Default.SelectedOmniRig2));
             return _sMeterRigFromFile;
         }

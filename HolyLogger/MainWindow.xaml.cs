@@ -2024,7 +2024,7 @@ namespace HolyLogger
 
         private void GetRigTypes()
         {
-            if (OmniRigEngine == null) return;
+            if (OmniRigEngine == null || OmniRigEngine is HamlibEngine) return;     // these are OmniRig's two names
             try
             {
                 Rig1 = OmniRigEngine.Rig1.RigType;
@@ -2090,7 +2090,7 @@ namespace HolyLogger
         private void UpdateRigLabel()
         {
             if (RigLabel == null) return;
-            RigLabel.Text = Properties.Settings.Default.SelectedOmniRig2 ? "RIG2" : "RIG1";
+            RigLabel.Text = Hamlib.InUse ? "RIG" + Hamlib.Selected : Properties.Settings.Default.SelectedOmniRig2 ? "RIG2" : "RIG1";
         }
 
         private void ShowRigStatus()
@@ -2109,6 +2109,8 @@ namespace HolyLogger
 
         private void UpdateStatus()
         {
+            ShowCatMenu();
+
             // CAT may have just come online or dropped; the Manual/CAT choice must reflect that.
             UpdateFreqModeRadios();
 
@@ -2135,7 +2137,7 @@ namespace HolyLogger
             
             if (Rig == null)
             {
-                Status = "CAT Disabled";
+                Status = Hamlib.InUse && Properties.Settings.Default.EnableOmniRigCAT ? "Choose your radio" : "CAT Disabled";
                 return;
             }
             Status = Rig.StatusStr;

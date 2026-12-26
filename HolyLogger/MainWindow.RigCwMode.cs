@@ -84,6 +84,10 @@ namespace HolyLogger
         // its CW-R and plain CW therefore has to be sent as CW_L.
         private bool CwUpperIsNormal(string rigType)
         {
+            // Hamlib knows CW from CW-R by itself; which of OmniRig's two names each one gets is ours: Hamlib.ModeFrom.
+            var hamlib = OmniRigEngine as HamlibEngine;
+            if (hamlib != null) return !hamlib.Link.Icom;
+
             if (string.IsNullOrWhiteSpace(rigType))
             {
                 return true;

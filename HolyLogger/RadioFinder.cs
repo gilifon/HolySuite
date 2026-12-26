@@ -50,6 +50,9 @@ namespace HolyLogger
         public int WaitMs = 200;
         public int SettleMs = 300;                        // the radio changing its speed
 
+        /// <summary>A Yaesu says who it is with four digits, a Kenwood, or a radio that speaks like one, with three.</summary>
+        public int IdDigits = 4;
+
         readonly SetupModel _model;
         readonly string _address;                         // Icom: the CI-V address OmniRig uses, "98"
         readonly Func<string, int, bool, ICatPort> _open;
@@ -117,7 +120,7 @@ namespace HolyLogger
                     // Twice: the first one also clears what was left in the radio's input.
                     for (int k = 0; k < 2; k++)
                     {
-                        string id = YaesuId(com.Ask(Encoding.ASCII.GetBytes(k == 0 ? ";ID;" : "ID;"), WaitMs, a => YaesuId(a) != null));
+                        string id = YaesuId(com.Ask(Encoding.ASCII.GetBytes(k == 0 ? ";ID;" : "ID;"), WaitMs, a => YaesuId(a, IdDigits) != null), IdDigits);
                         if (id != null) { if (_model.IdGood(id)) return ""; other = id; }
                     }
                     continue;
@@ -144,9 +147,9 @@ namespace HolyLogger
         }
 
         /// <summary>"ID0650" out of what came, or null.</summary>
-        internal static string YaesuId(byte[] a)
+        internal static string YaesuId(byte[] a, int digits = 4)
         {
-            var m = System.Text.RegularExpressions.Regex.Match(Encoding.ASCII.GetString(a), "ID\\d{4}(?=;)");
+            var m = System.Text.RegularExpressions.Regex.Match(Encoding.ASCII.GetString(a), "ID\\d{" + digits + "}(?=;)");
             return m.Success ? m.Value : null;
         }
 

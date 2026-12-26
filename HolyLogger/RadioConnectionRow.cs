@@ -32,6 +32,8 @@ namespace HolyLogger
         static readonly Brush Green = Fixed("#2E9E3F"), Amber = Fixed("#F0A000"), Red = Fixed("#C62828");
         static Brush Fixed(string c) { var b = (Brush)new BrushConverter().ConvertFromString(c); b.Freeze(); return b; }
 
+        static string Way { get { return Hamlib.InUse ? "Hamlib" : "OmniRig"; } }       // how the radio is reached
+
         readonly SetupModel _model;
         readonly RadioFinderHost _host;
         readonly Action<string> _say;
@@ -53,9 +55,9 @@ namespace HolyLogger
             _model = model; _host = host; _say = say;
             Orientation = Orientation.Horizontal; VerticalAlignment = VerticalAlignment.Center;
             _find = Make("Find my radio", Find, "Looks for the radio on every COM port, at every speed. Nothing is changed before you choose");
-            _keep = Make("Keep", () => Use(_found.Speed), "Sets OmniRig to the speed the radio has now");
+            _keep = Make("Keep", () => Use(_found.Speed), "Sets " + Way + " to the speed the radio has now");
             _change = Make("Change speed", ChooseSpeed, "Choose another speed");
-            _set = Make(model.Icom ? "Set this speed" : "Set radio and OmniRig", ChangeSpeed, model.Icom ? "Sets OmniRig to this speed, after the radio has answered at it" : "Sets this speed in the radio and in OmniRig");
+            _set = Make(model.Icom ? "Set this speed" : "Set radio and " + Way, ChangeSpeed, model.Icom ? "Sets " + Way + " to this speed, after the radio has answered at it" : "Sets this speed in the radio and in " + Way);
             _again = Make("Try again", Search, "Search once more");
             _cancel = Make("Cancel", Cancel, "Leave everything as it was");
             foreach (UIElement e in new UIElement[] { _dot, _text, _place, _speeds, _find, _keep, _change, _set, _again, _cancel }) Children.Add(e);
@@ -134,7 +136,7 @@ namespace HolyLogger
             try
             {
                 _say("");
-                Show(Step.Working, "Closing OmniRig...");
+                Show(Step.Working, "Closing " + Way + "...");
                 string why = await _host.Free();
                 if (why != null) { await Back(); if (why != "" && !_closed) _host.Tell(why); return; }
                 if (_closed) { await Back(); return; }
@@ -162,7 +164,7 @@ namespace HolyLogger
                 Show(Step.NotFound, "The " + _model.Name + " was not found");
                 if (found != null && _model.Icom)
                     _host.Tell("An Icom radio answers on " + found.Port.Name + ", with the CI-V " + found.Other + ". If it is your " + _model.Name + ", set its CI-V address to " + _finder.Address + ": on the radio MENU, SET, Connectors, CI-V.");
-                else if (found != null) _host.Tell("Another Yaesu radio answers on " + found.Port.Name + ". Is the right radio chosen in OmniRig?");
+                else if (found != null) _host.Tell("Another Yaesu radio answers on " + found.Port.Name + ". Is the right radio chosen in " + Way + "?");
                 else if (ports.Count == 0) _host.Tell("This computer has no COM port. Connect the radio's USB cable. The radio may need its USB driver, from the maker's web site.");
                 else _host.Tell("The " + _model.Name + " was not found.\n\nIs the radio on, and its USB cable connected?" + (_finder.Busy.Count > 0 ? "\n\nUsed by another program, so not asked: " + string.Join(", ", _finder.Busy) + "." : ""));
             }
@@ -230,17 +232,17 @@ namespace HolyLogger
             if (_connected && now != null && now.Item1 == _found.Port.Name && now.Item2 == speed)
             {
                 await Back();
-                if (!_closed) _say("OmniRig has this speed already: " + now.Item1 + ", " + speed + ".");
+                if (!_closed) _say(Way + " has this speed already: " + now.Item1 + ", " + speed + ".");
                 return;
             }
-            Show(Step.Working, "Setting OmniRig...");
+            Show(Step.Working, "Setting " + Way + "...");
             // OmniRig reads its settings only when it starts.
             string why = await _host.Free();
             if (why == null) why = _host.Save(_found, speed);
             if (why != null && !_closed) { await StartOmniRig(); Show(Step.Found); if (why != "") _host.Tell(why); return; }
             string port = _found.Port.Name;
             await Back();
-            if (!_closed) _say("OmniRig is set: " + port + ", " + speed + ".");
+            if (!_closed) _say(Way + " is set: " + port + ", " + speed + ".");
         }
 
         // OmniRig again, and the row as it always is.
@@ -253,7 +255,7 @@ namespace HolyLogger
 
         async Task StartOmniRig()
         {
-            Show(Step.Working, "Starting OmniRig...");
+            Show(Step.Working, "Starting " + Way + "...");
             await _host.Start();
         }
 

@@ -124,7 +124,7 @@ namespace HolyLogger
         internal static readonly HashSet<string> ComputerOnly = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
             // radio and keyer ports, rig numbers in OmniRig (its own setup on each computer)
-            "SelectedOmniRig1", "SelectedOmniRig2", "CwKeyPort", "RttyKeyPort",
+            "SelectedOmniRig1", "SelectedOmniRig2", "CatVia", "HamlibRig", "HamlibRadio1", "HamlibRadio2", "HamlibRadio3", "CwKeyPort", "RttyKeyPort",
             "RotatorPort", "RotatorHamlibAddress", "RotatorHamlibPort",
             // sound cards
             "SoundOutputDevice", "CwDecodeInputDevice", "RttyAfskDevice",

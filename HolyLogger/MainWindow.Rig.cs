@@ -228,6 +228,8 @@ namespace HolyLogger
         private bool? IcomEchoesCommands(string rigType)
         {
             if (string.IsNullOrEmpty(rigType)) return null;
+            var hamlib = OmniRigEngine as HamlibEngine;
+            if (hamlib != null) return hamlib.Link.Echo;        // seen from the radio itself
             if (_icomEchoByRig.TryGetValue(rigType, out bool? known)) return known;
 
             bool? echo = null;
@@ -283,6 +285,7 @@ namespace HolyLogger
             {
                 if (Properties.Settings.Default.EnableOmniRigCAT)
                 {
+                    StopWrongEngine();          // Omni-Rig or Hamlib may have been changed, or Hamlib's radio
                     await StartOmniRigAsync();
 
                     // HE MAY HAVE UNTICKED IT WHILE WINDOWS WAS STILL STARTING OMNIRIG, or shut the
@@ -319,6 +322,8 @@ namespace HolyLogger
 
         private async void OpenOmniRigMenuItem_Click(object sender, RoutedEventArgs e)
         {
+            if (Hamlib.InUse) { OpenHamlibSettings(); return; }
+
             // The window belongs to the OmniRig engine, so there has to be one. If CAT has never been
             // started in this run, start it now - opening its settings is a reason to.
             if (OmniRigEngine == null)
@@ -400,6 +405,7 @@ namespace HolyLogger
         private Task StartOmniRigAsync()
         {
             if (OmniRigEngine != null) return Task.CompletedTask;
+            if (Hamlib.InUse) return StartHamlibAsync();
             if (_omniRigStarting == null) _omniRigStarting = StartOmniRigOffTheWindowAsync();
             return _omniRigStarting;
         }
@@ -411,6 +417,7 @@ namespace HolyLogger
             Exception fault = null;
             try
             {
+                await _hamlibEnding;            // OmniRig needs the COM port Hamlib had
                 await Task.Run(() =>
                 {
                     try { held = OmniRigStart.Wake(); }
@@ -420,6 +427,7 @@ namespace HolyLogger
                 // SWITCHED OFF WHILE WE WAITED: he does not want it any more, so nothing is started
                 // and nothing is said - a warning about a thing he has just turned off is noise.
                 if (catWasOn && !Properties.Settings.Default.EnableOmniRigCAT) return;
+                if (Hamlib.InUse) return;       // Hamlib was chosen meanwhile
 
                 if (fault != null) OmniRigStartFailed(fault);
                 else StartOmniRig();
@@ -599,6 +607,7 @@ namespace HolyLogger
             // references lets go of OmniRig cleanly while leaving the process running for others; if
             // nothing else is using it, OmniRig shuts itself down on its own.
             UnsubscribeFromEvents();
+            if (OmniRigEngine is HamlibEngine) { EndHamlib(); return; }
             try
             {
                 if (Rig != null) System.Runtime.InteropServices.Marshal.ReleaseComObject(Rig);
@@ -629,7 +638,7 @@ namespace HolyLogger
 
         private void CheckOmniRigPollInterval()
         {
-            if (_pollIntervalChecked) return;
+            if (_pollIntervalChecked || Hamlib.InUse) return;
             _pollIntervalChecked = true;
 
             try
@@ -695,8 +704,10 @@ namespace HolyLogger
         }
 
         // WHICH RADIO IS CHOSEN IN OMNIRIG, out of the same file - there with CAT switched off too.
+        // With Hamlib in use: the radio chosen for it.
         internal static string ReadOmniRigRigTypeFromFile(bool rig2)
         {
+            if (Hamlib.InUse) return Hamlib.RadioName(Hamlib.Radio().Name);
             try
             {
                 string path = System.IO.Path.Combine(
@@ -717,8 +728,10 @@ namespace HolyLogger
 
         // WHICH COM PORT OMNIRIG TALKS TO THE RADIO ON, out of the same file - "COM9", or null when it
         // cannot be read. The CW keying port must never be that one: see PortKeyer.
+        // With Hamlib in use: the port Hamlib has.
         internal static string ReadOmniRigCatPortFromFile(bool rig2)
         {
+            if (Hamlib.InUse) { string port = Hamlib.Radio().Port; return port.StartsWith("COM", StringComparison.OrdinalIgnoreCase) ? port : null; }
             try
             {
                 string path = System.IO.Path.Combine(
@@ -844,7 +857,7 @@ namespace HolyLogger
             ForgetWriteableParams();   // another rig, another set of writeable parameters
             UpdateRigLabel();
             if (OmniRigEngine == null) { UpdateFreqLed(); return; }
-            if (Properties.Settings.Default.SelectedOmniRig1)
+            if (OmniRigEngine is HamlibEngine || Properties.Settings.Default.SelectedOmniRig1)
                 Rig = OmniRigEngine.Rig1;
             else if (Properties.Settings.Default.SelectedOmniRig2)
                 Rig = OmniRigEngine.Rig2;

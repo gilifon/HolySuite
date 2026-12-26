@@ -448,6 +448,25 @@ Sometimes the short way crosses this direction. Then HolyLogger turns the antenn
 
 If you do not see them, click the map button at the top right of the map until you see the round map.
 
+## Connecting the radio: Omni-Rig or Hamlib
+
+HolyLogger can talk to your radio in two ways. Choose one in **Tools > Options > General**, beside **Enable CAT with**.
+
+- **Omni-Rig** is a separate program that you install yourself. Everything in HolyLogger works with it.
+- **Hamlib** comes with HolyLogger, so there is nothing to install. It does everything Omni-Rig does here: frequency, mode, split, CW, voice messages, the S meter, contest radio commands and Radio Setup. What works depends on your radio, as with Omni-Rig.
+
+To use Hamlib:
+
+1. Click **Hamlib**.
+2. Choose your radio in the list. You can keep three radios, and change between them with **1**, **2** and **3**.
+3. Click **Find my radio**. HolyLogger finds the COM port and the speed, and connects.
+
+**Open Hamlib** shows the settings of the radio, if you want to set them yourself. **Usual values** puts back the ones that suit your radio.
+
+### Using the radio in other programs too
+
+With Hamlib, other programs can use the radio while HolyLogger runs. In the other program choose the radio **Hamlib NET rigctl**, with the address 127.0.0.1 and port 4532. Do not give it the COM port: only one program can hold that.
+
 ## Turning the antenna
 
 There are three ways:

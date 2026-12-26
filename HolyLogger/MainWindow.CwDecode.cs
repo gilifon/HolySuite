@@ -313,7 +313,7 @@ namespace HolyLogger
         OmniRig.RigX OptionsRig()
         {
             if (OmniRigEngine == null) return null;
-            return Properties.Settings.Default.SelectedOmniRig2 ? OmniRigEngine.Rig2 : OmniRigEngine.Rig1;
+            return Properties.Settings.Default.SelectedOmniRig2 && !(OmniRigEngine is HamlibEngine) ? OmniRigEngine.Rig2 : OmniRigEngine.Rig1;
         }
 
         void TurnOnSideToneToPc()
@@ -374,7 +374,7 @@ namespace HolyLogger
                 if (!Properties.Settings.Default.EnableOmniRigCAT || rig == null || rig.Status != OmniRig.RigStatusX.ST_ONLINE)
                 {
                     result.Why = rig != null && Properties.Settings.Default.EnableOmniRigCAT
-                        ? "Rig " + (Properties.Settings.Default.SelectedOmniRig2 ? "2" : "1") + " (" + rig.RigType + ") is not connected."
+                        ? "Rig " + (Hamlib.InUse ? Hamlib.Selected : Properties.Settings.Default.SelectedOmniRig2 ? 2 : 1) + " (" + rig.RigType + ") is not connected."
                         : "HolyLogger is not connected to the radio.";
                     return result;
                 }

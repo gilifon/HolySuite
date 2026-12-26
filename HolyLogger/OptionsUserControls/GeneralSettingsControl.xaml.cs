@@ -43,7 +43,7 @@ namespace HolyLogger.OptionsUserControls
             set
             {
                 _Rig1 = value;
-                Rig1_RB.Content = "1:  " + _Rig1;
+                Rig1_RB.Content = "1:  " + OmniRigName(_Rig1, false);
             }
         }
         public string _Rig2 = "Not Connected";
@@ -53,7 +53,7 @@ namespace HolyLogger.OptionsUserControls
             set
             {
                 _Rig2 = value;
-                Rig2_RB.Content = "2:  " + _Rig2;
+                Rig2_RB.Content = "2:  " + OmniRigName(_Rig2, true);
             }
         }
 
@@ -73,6 +73,7 @@ namespace HolyLogger.OptionsUserControls
 
                 if (main == null) return;
 
+                if (Hamlib.InUse) { main.OpenHamlibSettings(); return; }
                 main.OpenOmniRigSettings();
                 ShowOmniRigPollInterval();   // he may have just changed it
             }
@@ -89,7 +90,7 @@ namespace HolyLogger.OptionsUserControls
 
                 // NOTHING TO READ. A fresh install with OmniRig never opened, or its file somewhere
                 // else - saying "0 ms" would be worse than saying nothing.
-                if (pollMs <= 0) return;
+                if (pollMs <= 0 || Hamlib.InUse) { OmniRigPollNote.Visibility = Visibility.Collapsed; return; }
 
                 bool good = pollMs <= 500;
 
@@ -117,11 +118,7 @@ namespace HolyLogger.OptionsUserControls
                     good ? System.Windows.Media.Color.FromRgb(0x1B, 0x5E, 0x20)
                          : System.Windows.Media.Color.FromRgb(0xC6, 0x28, 0x28));
 
-                // The short green sentence ends early on its last line, so the button sits beside it in
-                // the frame's corner. The red one runs to the edge, so the button gets a line below it.
-                OmniRigPollNote.Margin = new System.Windows.Thickness(0, 0, 0, good ? 0 : 38);
-
-                if (OmniRigPollFrame != null) OmniRigPollFrame.Visibility = System.Windows.Visibility.Visible;
+                OmniRigPollNote.Visibility = Visibility.Visible;
             }
             catch (System.Exception swallowed) { Log.Swallow(swallowed); }
         }
@@ -130,7 +127,9 @@ namespace HolyLogger.OptionsUserControls
         {
             InitializeComponent();
 
-            ShowOmniRigPollInterval();
+            ShowCatWay();
+            Loaded += (sender, args) => WatchConnection(true);
+            Unloaded += (sender, args) => WatchConnection(false);
 
             // The cluster alert sounds (new-country / Unconfirmed spot) moved to the Cluster window's
             // gear; only the app-wide output device is configured here.
@@ -945,6 +944,11 @@ namespace HolyLogger.OptionsUserControls
 
 
         private void CBX_EnableOmniRigCAT_Changed(object sender, RoutedEventArgs e)
+        {
+            CatWayChanged();
+        }
+
+        void CatWayChanged()
         {
             HasChanged = true;
             if (OmniRigEngine_Changed != null)

@@ -117,8 +117,8 @@ namespace HolyLogger.Contests
             {
                 string folder = ContestRadioCommands.OmniRigRigsFolder();
                 string file = folder == null ? null : Path.Combine(folder, name + ".ini");
-                if (file == null || !File.Exists(file)) return list;
-                var sections = ReadIni(file);
+                // Without OmniRig (Hamlib in use) there is no file; the maker's commands below are there all the same.
+                var sections = file != null && File.Exists(file) ? ReadIni(file) : new Dictionary<string, Dictionary<string, string>>();
                 foreach (var (section, label) in OmniRigOffered)
                 {
                     if (!sections.TryGetValue(section, out var keys)) continue;
@@ -509,6 +509,12 @@ namespace HolyLogger.Contests
         // found - then nothing can be checked.
         public static HashSet<string> OmniRigRigFiles()
         {
+            // With Hamlib in use: Hamlib's own list of radios, by the names used here.
+            if (Hamlib.InUse)
+            {
+                var models = Hamlib.Models();
+                return models == null ? null : new HashSet<string>(models.Select(m => Hamlib.RadioName(m.Name)), StringComparer.OrdinalIgnoreCase);
+            }
             HashSet<string> files = null;
             foreach (string pf in new[] { Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
                                           Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles) })

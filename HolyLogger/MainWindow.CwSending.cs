@@ -134,7 +134,7 @@ namespace HolyLogger
             }
 
             if (!Properties.Settings.Default.EnableOmniRigCAT || OmniRigEngine == null || Rig == null)
-                return "CAT is off. Tick Enable Omni-Rig CAT above, then press Test again.";
+                return "CAT is off. Tick Enable CAT above, then press Test again.";
 
             if (Rig.Status != OmniRig.RigStatusX.ST_ONLINE)
                 return "The radio is not answering CAT. Check that it is on and its cable is plugged in.";
@@ -464,9 +464,9 @@ namespace HolyLogger
             if (!byPort && (!Properties.Settings.Default.EnableOmniRigCAT || OmniRigEngine == null || Rig == null))
             {
                 HolyMessageBox.ShowWarning(
-                    "OmniRig CAT is not available.\n\n"
+                    "CAT is not available.\n\n"
                     + "Nothing was sent.\n\n"
-                    + "Tick Enable Omni-Rig CAT in Options → General, and check the radio is "
+                    + "Tick Enable CAT in Options → General, and check the radio is "
                     + "powered and its cable connected.",
                     "CW Text", this);
                 return;

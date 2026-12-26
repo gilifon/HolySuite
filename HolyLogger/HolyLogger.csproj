@@ -318,6 +318,11 @@
     </Compile>
     <Compile Include="OptionsUserControls\RotatorSettingsControl.cs" />
     <Compile Include="RotatorLink.cs" />
+    <Compile Include="HamlibRadio.cs" />
+    <Compile Include="HamlibRig.cs" />
+    <Compile Include="MainWindow.Hamlib.cs" />
+    <Compile Include="HamlibSettingsWindow.cs" />
+    <Compile Include="OptionsUserControls\GeneralSettingsControl.CatVia.cs" />
     <Compile Include="RotatorTurn.cs" />
     <Compile Include="OptionsUserControls\SatelliteControl.xaml.cs">
       <DependentUpon>SatelliteControl.xaml</DependentUpon>

@@ -445,7 +445,7 @@ namespace HolyLogger
             var setup = Contests.ContestRadioCommands.Load();
 
             string rigType = NormalizeRigType(Rig.RigType);
-            string key = (Properties.Settings.Default.SelectedOmniRig2 ? "RIG2|" : "RIG1|") + rigType;
+            string key = (Hamlib.InUse ? "HAMLIB" + Hamlib.Selected + "|" : Properties.Settings.Default.SelectedOmniRig2 ? "RIG2|" : "RIG1|") + rigType;
             if (key == _contestRadioSetupDoneFor) return;
             _contestRadioSetupDoneFor = key;
 
@@ -534,7 +534,8 @@ namespace HolyLogger
         {
             // The radio on CAT now, so the window opens on it and Send now can be pressed at once.
             string onCat = IsCatLive() ? NormalizeRigType(Rig.RigType) : null;
-            new ContestRadioSetupWindow(owner ?? this, contest, new[] { Rig1, Rig2 }, SendContestRadioSetupNow, onCat).ShowDialog();
+            var rigs = Hamlib.InUse ? Enumerable.Range(1, Hamlib.Radios).Select(n => Hamlib.RadioName(Hamlib.Radio(n).Name)).ToArray() : new[] { Rig1, Rig2 };
+            new ContestRadioSetupWindow(owner ?? this, contest, rigs, SendContestRadioSetupNow, onCat).ShowDialog();
         }
 
         // 5. Contest channels. Most radios on the Sukkot channels (2m / 70cm FM) have no CAT, so the

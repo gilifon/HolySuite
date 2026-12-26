@@ -81,6 +81,18 @@
         }
         "Entry"
         {
+        "MsmKey" = "8:_44AD97C165A844AA90259718CCC874FE"
+        "OwnerKey" = "8:_UNDEFINED"
+        "MsmSig" = "8:_UNDEFINED"
+        }
+        "Entry"
+        {
+        "MsmKey" = "8:_8845E3B4483148DC80A01FF2A93691F2"
+        "OwnerKey" = "8:_UNDEFINED"
+        "MsmSig" = "8:_UNDEFINED"
+        }
+        "Entry"
+        {
         "MsmKey" = "8:_68989209103E45F68612A0468B4F56D6"
         "OwnerKey" = "8:_UNDEFINED"
         "MsmSig" = "8:_UNDEFINED"
@@ -2597,6 +2609,46 @@
             {
             "SourcePath" = "8:..\\HolyLogger\\Hamlib\\rotctld.exe"
             "TargetName" = "8:rotctld.exe"
+            "Tag" = "8:"
+            "Folder" = "8:_D481CF2B4CC940319DCF07E61CCCC693"
+            "Condition" = "8:"
+            "Transitive" = "11:FALSE"
+            "Vital" = "11:TRUE"
+            "ReadOnly" = "11:FALSE"
+            "Hidden" = "11:FALSE"
+            "System" = "11:FALSE"
+            "Permanent" = "11:FALSE"
+            "SharedLegacy" = "11:FALSE"
+            "PackageAs" = "3:1"
+            "Register" = "3:1"
+            "Exclude" = "11:FALSE"
+            "IsDependency" = "11:FALSE"
+            "IsolateTo" = "8:"
+            }
+            "{1FB2D0AE-D3B9-43D4-B9DD-F88EC61E35DE}:_44AD97C165A844AA90259718CCC874FE"
+            {
+            "SourcePath" = "8:..\\HolyLogger\\Hamlib\\rigctl.exe"
+            "TargetName" = "8:rigctl.exe"
+            "Tag" = "8:"
+            "Folder" = "8:_D481CF2B4CC940319DCF07E61CCCC693"
+            "Condition" = "8:"
+            "Transitive" = "11:FALSE"
+            "Vital" = "11:TRUE"
+            "ReadOnly" = "11:FALSE"
+            "Hidden" = "11:FALSE"
+            "System" = "11:FALSE"
+            "Permanent" = "11:FALSE"
+            "SharedLegacy" = "11:FALSE"
+            "PackageAs" = "3:1"
+            "Register" = "3:1"
+            "Exclude" = "11:FALSE"
+            "IsDependency" = "11:FALSE"
+            "IsolateTo" = "8:"
+            }
+            "{1FB2D0AE-D3B9-43D4-B9DD-F88EC61E35DE}:_8845E3B4483148DC80A01FF2A93691F2"
+            {
+            "SourcePath" = "8:..\\HolyLogger\\Hamlib\\rigctld.exe"
+            "TargetName" = "8:rigctld.exe"
             "Tag" = "8:"
             "Folder" = "8:_D481CF2B4CC940319DCF07E61CCCC693"
             "Condition" = "8:"

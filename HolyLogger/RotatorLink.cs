@@ -743,7 +743,7 @@ namespace HolyLogger
         // running, it would hold the rotator's COM port and the next start could not open it.
         private static IntPtr _job;
 
-        private static void KeepWithUs(Process p)
+        internal static void KeepWithUs(Process p)
         {
             try
             {

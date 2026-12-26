@@ -356,7 +356,7 @@ namespace HolyLogger
             if (!Properties.Settings.Default.EnableOmniRigCAT || OmniRigEngine == null || Rig == null)
                 return "CAT is off, so nothing typed or pressed here will go out. Everything else "
                      + "works: right-click a button to write its macro, and the gear holds the rest. "
-                     + "Tick Enable Omni-Rig CAT in Options > General to send.";
+                     + "Tick Enable CAT in Options > General to send.";
 
             if (Rig.Status != OmniRig.RigStatusX.ST_ONLINE)
                 return "The radio is not answering, so nothing typed or pressed here will go out. "
