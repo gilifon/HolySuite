@@ -2471,7 +2471,7 @@ namespace HolyLogger
                             + "card.",
                             BorderOf(win.CB_Lotw)),
                         new WizardSpotlight.Part("Uploaded to finds the QSOs you have sent, or not yet sent, to each service.\n"
-                            + "Paper sent finds the QSOs you sent a paper card for, or did not.",
+                            + "Paper sent finds the QSOs you sent a paper card for, or did not. To mark a card you sent, edit the QSO and tick Paper QSL sent.",
                             BorderOf(win.CB_UpLotw)),
                         new WizardSpotlight.Part("Pick dates if you like, then press Search.\n"
                             + "Clear empties the boxes. Undo puts back your last saved change.",

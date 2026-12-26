@@ -643,6 +643,18 @@ To fix it, open TQSL, choose **Callsign Certificate**, then **Request New Callsi
 
 The confirmations still count for your DXCC, when you worked from the same entity. If LoTW puts them in a separate DXCC account, merge it into your main one on the LoTW website.
 
+# Paper QSL cards
+
+HolyLogger keeps two ticks for paper cards: one for a card you received, and one for a card you sent.
+
+1. Right-click the QSO in the log, and click **Edit**.
+2. For a card you received, tick **Paper QSL**. For a card you sent, tick **Paper QSL sent**.
+3. Click **Save**.
+
+- The log and the Log Workshop show the cards you received in the column **Paper**, and the cards you sent in the column **Paper Sent**, at the far right.
+- In **Tools > Log Workshop**, choose **Paper sent** to find the QSOs you sent a card for, or did not.
+- **Paper**, in the row **Confirmed on**, does the same for the cards you received.
+
 # Screen size
 
 To have the main window, Radio Control, the Cluster and the CW Decoder all open side by side, you need a screen of at least **1920 x 1080**, with the Windows display scale at **100%**.

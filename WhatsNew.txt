@@ -1,59 +1,32 @@
-== 10.0.36 ==
+== 10.0.37 ==
 
 New
-- Setup Wizard and User Manual: Omni-Rig or Hamlib, and Find my radio in the Options.
-- Edit QSO: a Paper QSL sent tick, for a paper card you sent. The log and the Log Workshop show it in a new column, Paper Sent, at the far right.
-- Log Workshop: Paper sent finds the QSOs you sent a paper card for, or did not.
-- Main window: the DX Callsign box turns yellow when the station uses LoTW.
-
-Fixed
-- FT8 with JTDX or WSJT-X: the earlier QSOs with the callsign you typed no longer disappear from the table after a second.
-
-== 10.0.35 ==
-
-New
-- Tools > Options > General: connect the radio with Omni-Rig or with Hamlib. Hamlib comes with HolyLogger, knows about 300 radios, and lets other programs use the radio at the same time. CW, voice messages, split, the S meter, contest radio commands and Radio Setup work with it too.
-- Tools > Options > General: Find my radio finds the COM port and speed of your radio.
-
-Changed
-- Radio Setup: the names Noise blanker and Noise reduction, above their bars, are now the on/off buttons.
-- Every drag bar: the handle is blue while it works, and grey while it is off.
-
-== 10.0.34 ==
-
-New
-- Radio Setup: Find my radio finds the COM port and the speed of your radio, and sets OmniRig when you say so.
-- Radio Setup: a real S meter with its scale, and the frequency in big digits.
-- Main window: the S meter of your radio, under the RST boxes.
-- Radio Setup opens with the last Setup Profile you used, for each radio.
-- Setup Wizard and User Manual: Radio Setup and Find my radio, step by step.
-
-Changed
-- Radio Setup: a new order of the frames - Transmit, Filters and Radio, Receive, CW.
-- Radio Setup: Send to radio is green, and the window can be made smaller before the scroll bar comes.
-
-== 10.0.33 ==
-
-New
-- Radio Setup: CI-V Transceive on and off for the Icom radios, saved in each Setup Profile.
-
-== 10.0.32 ==
-
-New
-- Tools, Radio Setup: the settings of your radio on one page, set from the computer.
+- Tools > Options > General: connect the radio with Omni-Rig or with Hamlib.
+- Hamlib comes with HolyLogger, and knows about 300 radios.
+- With Hamlib, other programs can use the radio at the same time.
+- Find my radio finds the COM port and the speed of your radio.
+- Tools > Radio Setup: the settings of your radio on one page, set from the computer.
 - Radio Setup works with the FT-710, FT-891, IC-7300, IC-7300MK2 and IC-7610.
-- Setup Profiles: save all the settings of the radio under a name, and send them back with one click.
+- Setup Profiles: save the settings of the radio under a name, and send them back with one click.
+- Main window: the S meter of your radio, under the RST boxes.
+- Main window: the DX Callsign box turns yellow when the station uses LoTW.
+- Edit QSO: a Paper QSL sent tick, for a paper card you sent.
+- The log and the Log Workshop show it in a new column, Paper Sent, at the far right.
+- Log Workshop: Paper sent finds the QSOs you sent a paper card for, or did not.
 - Audio Messages from this PC: the FT-891 is set for them in SSB, and set back when the message ends.
 - Satellite mode: the receive frequency can be typed, or moved with the mouse wheel. The transmit frequency follows it.
 - Satellite mode: the frequencies are shown to the Hz, also above 1 GHz.
+- Setup Wizard and User Manual: connecting the radio, Radio Setup, the S meter and paper cards.
 
 Fixed
-- Google Drive Sync: a big log from another computer comes in much faster, and no longer slows down on the way.
+- FT8 with JTDX or WSJT-X: the earlier QSOs with the callsign you typed no longer disappear from the table after a second.
+- Google Drive Sync: a big log from another computer comes in much faster.
 - Google Drive Sync: the window no longer freezes for a few seconds every minute while a big log comes in.
 - Antenna Rotator: the pink arc on the map no longer shows when the antenna looks at the station by the long path.
 
 Changed
 - A profile changed on another computer comes in quietly, with no message. You see the changes at the next start.
+- Every drag bar: the handle is blue while it works, and grey while it is off.
 
 == 10.0.30 ==
 
