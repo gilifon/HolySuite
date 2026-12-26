@@ -53,6 +53,7 @@ namespace HolyLogger
             var ordered = clusterAllSpots.Where(s => IsClusterBandEnabled(s.BandText) && IsClusterModeEnabled(s.Mode))
                                          .Where(s => IsClusterSpotSourceEnabled(s.SpotSource))
                                          .Where(s => !lotwOnly || s.IsLotwUser)
+                                         .Where(IsClusterSpotLetByOnly)
                                          .Where(s => s.UnixTime > 0 && s.UnixTime >= clusterCutoffUnix)
                                          .OrderByDescending(s => s.UnixTime);
 
@@ -198,6 +199,8 @@ namespace HolyLogger
                     if (!IsClusterModeEnabled(s.Mode))
                         continue;
                     if (!IsClusterSpotSourceEnabled(s.SpotSource))
+                        continue;
+                    if (!IsClusterSpotLetByOnly(s))
                         continue;
                     if (string.IsNullOrWhiteSpace(s.BandText))
                         continue;

@@ -133,6 +133,60 @@ namespace HolyLogger
             return btn;
         }
 
+        // THE BELL AND "ONLY" IN ONE FRAME, so it is plain that "Only" speaks of the bell and not of "Last"
+        // under it (his picture, 2026-12-26; asked for by 4X1BQ). The frame is the legend's.
+        private FrameworkElement BuildClusterAlertsFrame(Button bell)
+        {
+            clusterOnlyAlertsBtn = new Button
+            {
+                Content = "Only",
+                HorizontalAlignment = HorizontalAlignment.Center,
+                Margin = new Thickness(0, -7, 0, 0),   // the bell's drawing ends above its button's edge
+                Padding = new Thickness(6, 0, 6, 0),
+                Style = MakeClusterBandFilterBtnStyle(clusterOnlyAlertsOn),
+                ToolTip = "Show only the spots on your Alerts list. Click again to see all the spots."
+            };
+            clusterOnlyAlertsBtn.Click += (s, e) => ToggleClusterOnlyAlerts();
+            bell.Margin = new Thickness(0, -2, 0, 0);
+
+            var both = new StackPanel();
+            both.Children.Add(bell);
+            both.Children.Add(clusterOnlyAlertsBtn);
+            return new Border
+            {
+                Width = 40,
+                Height = 54,
+                BorderBrush = new SolidColorBrush(Color.FromRgb(0x15, 0x65, 0xC0)),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(4),
+                Child = both
+            };
+        }
+
+        // Remembered like "Latest". The pinned lines above the table and the sounds do not change.
+        private void ToggleClusterOnlyAlerts()
+        {
+            clusterOnlyAlertsOn = !clusterOnlyAlertsOn;
+            Properties.Settings.Default.ClusterOnlyAlerts = clusterOnlyAlertsOn;
+            try { Properties.Settings.Default.Save(); } catch (Exception swallowed) { Log.Swallow(swallowed); }
+            if (clusterOnlyAlertsBtn != null)
+                clusterOnlyAlertsBtn.Style = MakeClusterBandFilterBtnStyle(clusterOnlyAlertsOn);
+            RefreshClusterVisibleSpots();
+
+            // As with "Latest": the whole table changed, so Live Scale is lined up again after the layout.
+            if (clusterLiveScaleOn)
+            {
+                clusterLiveScaleAlignRetries = 0;
+                Dispatcher.BeginInvoke(new Action(UpdateClusterLiveScale), System.Windows.Threading.DispatcherPriority.Background);
+            }
+        }
+
+        // The purple frames and the green ones: the certificates ticked are on the Alerts list too.
+        private bool IsClusterSpotLetByOnly(ClusterSpotViewItem spot)
+        {
+            return !clusterOnlyAlertsOn || spot.IsAlertCallsign || spot.NeededFor != null;
+        }
+
         // THE NUMBER IS ALWAYS THERE, zero included (user, 2026-09-05): a bell reading 0 says the list
         // is empty, which is worth knowing - a bell with nothing written on it only says nobody looked.
         private void UpdateClusterAlertsCount()

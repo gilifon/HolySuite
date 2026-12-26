@@ -914,7 +914,7 @@ namespace HolyLogger
             "AddQSOWithEnter", "CwAutoSnap", "CwMsgAnswerSet", "CwKeyerQrlOn", "EnableN1MMUDPClient",
             "EnableUDPClient", "MapBlackWhite", "IsParseDuplicates", "UseEqslService", "UseLotwService",
             "UseQrzLogbook",
-            "ClusterEnabledModes", "ClusterEnabledBands", "ClusterLatestPerCallsign", "ClusterLiveScaleOn",
+            "ClusterEnabledModes", "ClusterEnabledBands", "ClusterLatestPerCallsign", "ClusterOnlyAlerts", "ClusterLiveScaleOn",
             "ClusterUseActiveBand", "ClusterBandFilterMode", "ClusterPreferredBandMode", "ClusterBandColors",
             "ClusterLastMinutesFilter", "ClusterAutoFillDxCall", "ClusterHoverPopupEnabled", "ClusterQrzCardOn",
             "ClusterNewCountrySoundOn", "ClusterNewCountrySound", "ClusterAlertCallSoundOn",

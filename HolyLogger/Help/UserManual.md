@@ -365,6 +365,8 @@ For a green frame it says what is not confirmed yet, for example "Lithuania is n
 
 Click the red bell in the Cluster window. The number on the bell is how many alerts you have. The **?** in the Alerts window shows how an alerted spot looks. The **?** inside that window explains how to use the Alerts window.
 
+Click **Only**, under the bell, to see only the spots on your Alerts list. The button is blue while it is on. Click it again to see all the spots.
+
 ![The Alerts window](cluster-alerts.png)
 
 - **A callsign:** type it on the empty line at the bottom of the table. 4Z5SL also finds 4Z5SL/M and 4Z5SL/P. You can also right-click a spot and choose **Copy to Alert**.

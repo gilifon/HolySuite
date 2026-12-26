@@ -284,15 +284,15 @@ namespace HolyLogger
                 // Alerts bell: directly under the "Latest" toggle and centred on it. The canvas starts
                 // just below the header block, so the button's own bottom edge — translated into canvas
                 // coordinates — is the only measurement needed, and it follows Latest through any resize.
-                if (clusterAlertsBtn != null && clusterLatestBtn != null)
+                if (clusterAlertsFrame != null && clusterLatestBtn != null)
                 {
                     try
                     {
                         Point latestBottom = clusterLatestBtn.TranslatePoint(
                             new Point(0, clusterLatestBtn.ActualHeight), clusterHeaderCanvas);
-                        double bellWidth = clusterAlertsBtn.ActualWidth > 0 ? clusterAlertsBtn.ActualWidth : clusterAlertsBtn.Width;
-                        Canvas.SetLeft(clusterAlertsBtn, latestBottom.X + (clusterLatestBtn.ActualWidth - bellWidth) / 2.0);
-                        Canvas.SetTop(clusterAlertsBtn, latestBottom.Y + ClusterAlertsBellGap);
+                        double bellWidth = clusterAlertsFrame.Width;
+                        Canvas.SetLeft(clusterAlertsFrame, latestBottom.X + (clusterLatestBtn.ActualWidth - bellWidth) / 2.0);
+                        Canvas.SetTop(clusterAlertsFrame, latestBottom.Y + ClusterAlertsBellGap);
                     }
                     catch (System.Exception swallowed) { Log.Swallow(swallowed); }
                 }

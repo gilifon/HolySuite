@@ -125,9 +125,10 @@ namespace HolyLogger
             // The Alerts bell rides the canvas like the other floating controls, so hanging it under the
             // "Latest" toggle costs the header block no height and moves nothing in the legend.
             clusterAlertsBtn = BuildClusterAlertsButton();
-            Canvas.SetTop(clusterAlertsBtn, 0);
-            Canvas.SetLeft(clusterAlertsBtn, ClusterOffScreenPosition);
-            headerCanvas.Children.Add(clusterAlertsBtn);
+            clusterAlertsFrame = BuildClusterAlertsFrame(clusterAlertsBtn);
+            Canvas.SetTop(clusterAlertsFrame, 0);
+            Canvas.SetLeft(clusterAlertsFrame, ClusterOffScreenPosition);
+            headerCanvas.Children.Add(clusterAlertsFrame);
 
             var layoutGrid = new Grid { Margin = new Thickness(12, 8, 4, 12) };
             // Default text in the whole cluster window follows the theme (band/mode labels, legend,
@@ -496,6 +497,8 @@ namespace HolyLogger
             clusterBandSelectorPanel = null;
             clusterModeSelectorPanel = null;
             clusterAlertsBtn = null;
+            clusterOnlyAlertsBtn = null;
+            clusterAlertsFrame = null;
             clusterAlertsCountText = null;
             clusterAlertStrip = null;
             clusterAlertStripScroller = null;

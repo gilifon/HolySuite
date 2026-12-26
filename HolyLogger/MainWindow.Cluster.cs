@@ -169,6 +169,10 @@ namespace HolyLogger
         // (collapsing repeated spots of the same station); off shows every spot in the time window.
         bool clusterLatestPerCallsignOn = Properties.Settings.Default.ClusterLatestPerCallsign;
         Button clusterLatestBtn = null;
+        // "Only", under the bell: the table shows nothing but the spots the Alerts list asks for.
+        bool clusterOnlyAlertsOn = Properties.Settings.Default.ClusterOnlyAlerts;
+        Button clusterOnlyAlertsBtn = null;
+        FrameworkElement clusterAlertsFrame = null;                 // the frame round the bell and "Only"
 
         // ── Alerts: the watch list ────────────────────────────────────────────────────────────────
         // Callsigns the operator typed into the Alerts window (the bell under "Latest"). A spot for one
@@ -235,7 +239,7 @@ namespace HolyLogger
         // Layout constants for the cluster window floating overlay panels
         const double ClusterOffScreenPosition = -400;
         const double ClusterHeaderCanvasHeight = 92;
-        const double ClusterAlertsBellGap = 11;  // gap between the "Latest" toggle and the Alerts bell below it
+        const double ClusterAlertsBellGap = 6;   // gap between the "Latest" toggle and the frame of the bell below it
 
         // What the 4 m box added to the band row (2026-12-14): one 19-pixel box and its 1 + 1 margin.
         // Everything to the right of the row, and every width worked out from it, moved by this much.

@@ -815,6 +815,9 @@
     <Setting Name="UserManualWindowHeight" Type="System.Double" Scope="User">
       <Value Profile="(Default)">NaN</Value>
     </Setting>
+    <Setting Name="ClusterOnlyAlerts" Type="System.Boolean" Scope="User">
+      <Value Profile="(Default)">False</Value>
+    </Setting>
     <Setting Name="ClusterLatestPerCallsign" Type="System.Boolean" Scope="User">
       <Value Profile="(Default)">True</Value>
     </Setting>

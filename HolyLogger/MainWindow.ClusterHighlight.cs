@@ -97,6 +97,7 @@ namespace HolyLogger
                     if (clusterAllSpots == null) return;
                     foreach (var spot in clusterAllSpots)
                         spot.NeededFor = CertificateWatch.NeededFor(spot.DXCallsign, spot.BandText, spot.Mode);
+                    if (clusterOnlyAlertsOn) RefreshClusterVisibleSpotsKeepingRows();   // "Only" goes by it
                 }
                 catch (Exception swallowed) { Log.Swallow(swallowed); }
             }));
@@ -120,6 +121,7 @@ namespace HolyLogger
                         spot.UsaState = CertificateWatch.StateToShow(spot.DXCallsign, spot.DxccCode);
                         bool before = spot.NeededFor != null;
                         spot.NeededFor = CertificateWatch.NeededFor(spot.DXCallsign, spot.BandText, spot.Mode);
+                        if (clusterOnlyAlertsOn && before != (spot.NeededFor != null)) alertsChanged = true;   // "Only" goes by it
                         if (!before && spot.NeededFor != null && ClusterSpotQualifiesForCertificateAlert(spot)) ring = true;
 
                         // "Alert on USA State": the state is known only now.
