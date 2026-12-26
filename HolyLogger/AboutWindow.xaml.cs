@@ -469,8 +469,8 @@ namespace HolyLogger
 
         // THE SETUP WIZARD IS OFFERED HERE, ALWAYS (his request, 2026-12-13): every operator sees this
         // window after an update, and many do not know there is a wizard. Above the news and in colour,
-        // so it is seen without scrolling. This window is a dialog and the wizard is not, so the button
-        // only closes it; ShowIfAny opens the wizard once the dialog is gone.
+        // so it is seen without scrolling. The button only closes this window; the wizard is opened
+        // once it is gone.
         private bool _wizardAsked;
 
         private UIElement BuildWizardBanner()
@@ -672,20 +672,48 @@ namespace HolyLogger
             return row;
         }
 
+        // THE PROGRAM CAN BE USED WHILE THE NEWS IS OPEN (4X1BQ, 2026-12-26: to try something he had just
+        // read about, he had to close the news and open it again). From the Help menu and at the first
+        // start after an update it is a window beside the others, like the User Manual. Only from the
+        // question about a new version (ShowAndWait) does it still wait: the question comes back after it.
+        private static WhatsNewWindow _open;
+
+        /// <summary>The news is on the screen, and the program is free. What HolyLogger asks by itself
+        /// waits for it to close, so nothing opens over what he is reading.</summary>
+        internal static bool IsOpen { get { return _open != null; } }
+
         // Opens the window if there is anything to say, and does nothing at all if there is not.
         // TRUE WHEN THE OPERATOR WAS ACTUALLY SHOWN SOMETHING. The caller needs to know: marking an
         // install as greeted when nothing was on the screen - because GitHub could not be reached -
         // spends the one chance that install had to say what is new.
         public static bool ShowIfAny(MainWindow owner, string version, string notes)
         {
-            bool wizardStarted;
-            return ShowIfAny(owner, version, notes, out wizardStarted);
+            if (string.IsNullOrWhiteSpace(notes)) return false;
+
+            if (_open != null)
+            {
+                if (_open.WindowState == WindowState.Minimized) _open.WindowState = WindowState.Normal;
+                _open.Activate();
+                return true;
+            }
+
+            var news = new WhatsNewWindow(version, notes, owner);
+            news.Closed += (s, e) =>
+            {
+                if (_open == news) _open = null;
+                if (news._wizardAsked && owner != null) owner.OpenSetupWizard();
+            };
+            news.Show();
+            _open = news;   // only once it is really there: a window that failed to open must not hold the questions back
+            return true;
         }
 
-        public static bool ShowIfAny(MainWindow owner, string version, string notes, out bool wizardStarted)
+        public static bool ShowAndWait(MainWindow owner, string version, string notes, out bool wizardStarted)
         {
             wizardStarted = false;
             if (string.IsNullOrWhiteSpace(notes)) return false;
+
+            _open?.Close();   // one at a time
 
             var news = new WhatsNewWindow(version, notes, owner);
             // On top: it blocks the program, so a window kept on top (the CW decoder) must not hide it.

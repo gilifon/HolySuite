@@ -295,7 +295,7 @@ namespace HolyLogger
                     fileBytes < declinedFile + WorthIt) return;
 
                 // Never over a dialog that is already asking something.
-                if (System.Windows.Interop.ComponentDispatcher.IsThreadModal) return;
+                if (System.Windows.Interop.ComponentDispatcher.IsThreadModal || WhatsNewWindow.IsOpen) return;
 
                 string file = (fileBytes / 1048576.0).ToString("0");
                 string empty = (free / 1048576.0).ToString("0");

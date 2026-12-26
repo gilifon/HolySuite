@@ -132,7 +132,7 @@ namespace HolyLogger
         {
             if (_updateCheckAfterDialogs == null)
                 _updateCheckAfterDialogs = new AfterDialogs(
-                    () => System.Windows.Interop.ComponentDispatcher.IsThreadModal,
+                    () => System.Windows.Interop.ComponentDispatcher.IsThreadModal || WhatsNewWindow.IsOpen,
                     async () => await CheckForUpdates(automatic: true),
                     TimeSpan.FromSeconds(1));
             if (_updateCheckAfterDialogs.Waiting) return;
@@ -180,7 +180,7 @@ namespace HolyLogger
                 if (_updateCheckRunning) return;
 
                 // NOT ON TOP OF ANOTHER QUESTION - but as soon as it is closed, not an hour later.
-                if (System.Windows.Interop.ComponentDispatcher.IsThreadModal)
+                if (System.Windows.Interop.ComponentDispatcher.IsThreadModal || WhatsNewWindow.IsOpen)
                 {
                     CheckAgainWhenDialogsClose("another window waits for an answer");
                     return;
@@ -252,7 +252,7 @@ namespace HolyLogger
                     if (isNewer)
                     {
                         // A dialog may have opened while GitHub was answering.
-                        if (automatic && System.Windows.Interop.ComponentDispatcher.IsThreadModal)
+                        if (automatic && (System.Windows.Interop.ComponentDispatcher.IsThreadModal || WhatsNewWindow.IsOpen))
                         {
                             CheckAgainWhenDialogsClose("another window opened meanwhile");
                             return;
@@ -333,7 +333,7 @@ namespace HolyLogger
                             // THE WIZARD STARTED FROM THE NEWS: the question does not come back on top
                             // of it. Same as "Remind me later" - the next check asks again.
                             bool wizardStarted;
-                            WhatsNewWindow.ShowIfAny(this, newVersion, notes.Trim(), out wizardStarted);
+                            WhatsNewWindow.ShowAndWait(this, newVersion, notes.Trim(), out wizardStarted);
                             if (wizardStarted) break;
                         }
 

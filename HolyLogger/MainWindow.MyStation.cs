@@ -425,7 +425,9 @@ namespace HolyLogger
             //
             // A timer, not another Dispatcher post: a modal frame goes on pumping the dispatcher, so a
             // re-queued call would come straight back while the dialog is still up and spin.
-            if (ServicesAlertMustWait)
+            // At startup it also waits for What's New, which opens by itself then. Not later: when he changes
+            // the callsign himself, he is told at once, whatever he left open.
+            if (ServicesAlertMustWait || (isStartup && WhatsNewWindow.IsOpen))
             {
                 if (_servicesAlertWait != null) return;   // one deferred check is enough
                 string waitingCall = call;
@@ -436,7 +438,7 @@ namespace HolyLogger
                 };
                 _servicesAlertWait.Tick += (s, e) =>
                 {
-                    if (ServicesAlertMustWait) return;
+                    if (ServicesAlertMustWait || (waitingStartup && WhatsNewWindow.IsOpen)) return;
                     _servicesAlertWait.Stop();
                     _servicesAlertWait = null;
                     ShowStationCallsignServicesAlert(waitingCall, waitingStartup);
@@ -2855,7 +2857,7 @@ namespace HolyLogger
                     wait.Tick += (s2, e2) =>
                     {
                         if ((DateTime.Now - started).TotalSeconds < 4) return;
-                        if (System.Windows.Interop.ComponentDispatcher.IsThreadModal) return;
+                        if (System.Windows.Interop.ComponentDispatcher.IsThreadModal || WhatsNewWindow.IsOpen) return;
                         wait.Stop();
                         if (_setupWizard != null) return;   // already started, from What's New
                         OfferSetupWizard();
