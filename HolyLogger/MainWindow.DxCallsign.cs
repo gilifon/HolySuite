@@ -201,6 +201,9 @@ namespace HolyLogger
             // First, before any early return below: the mark is right for a QSO loaded for editing too.
             RefreshDxCallsignLotwMark();
 
+            // Another callsign, or none: the strongest signal is measured from here (his rule, 2026-12-26).
+            SMeter?.StartNewCall();
+
             // With ESM on, a callsign appearing in (or leaving) this box changes which message Enter
             // would send, so the green button follows the typing.
             RefreshEsmHint();

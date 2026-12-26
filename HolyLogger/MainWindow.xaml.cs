@@ -837,6 +837,7 @@ namespace HolyLogger
         private void MainWindow_Loaded(object sender, RoutedEventArgs e)
         {
             Log.Warn("STARTUP " + Log.SinceLaunch() + "  main window: loaded, running its startup work");
+            SMeter.ReportWanted += SMeter_ReportWanted;
             var sMeter = RunSMeter();
 
             // A WATCH ON THE THREAD THAT DRAWS THE WINDOW.

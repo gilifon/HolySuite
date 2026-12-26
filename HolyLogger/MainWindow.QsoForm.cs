@@ -624,6 +624,7 @@ namespace HolyLogger
             TB_CQZone.Text = "";
 
             ResetRstForMode();
+            SMeter.StartNewCall();   // also when the callsign box was already empty
             if (TB_Comment.IsEnabled) TB_Comment.Clear();
             ClearActivityRow();
             TB_State.Text = string.Empty;

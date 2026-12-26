@@ -595,6 +595,10 @@ The bar under the two **RST** boxes is the S meter of your radio. It shows how s
 - **Red** is over S9.
 - The value is written beside the bar: **S7**, or **+20** when the signal is 20 dB over S9.
 
+**Double-click the bar** to write the strongest signal of this contact in **RST S**. On SSB that is **57** or **59+15**. On CW it is **579** or **599**, never with a plus.
+
+The strongest signal is measured again each time you type or change the DX callsign, clear the form or save the QSO.
+
 The bar is empty while you transmit, and when the radio is off. It is not shown in a contest log.
 
 ## Radios with the S meter

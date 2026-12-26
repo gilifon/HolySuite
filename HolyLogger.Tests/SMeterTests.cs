@@ -44,6 +44,34 @@ namespace HolyLogger.Tests
             Check.True(seen > 50, "the list was found");
         }
 
+        [Test] public static void S_meter_report_on_voice_has_the_plus_and_with_a_tone_it_has_not()
+        {
+            SMeterRadio r = SMeterRadio.For("FT-891");
+            foreach (string s in new[] { "0 51 519", "95 57 579", "130 59 599", "161 59+15 599", "172 59+20 599", "255 59+60 599" })
+            {
+                string[] p = s.Split(' ');
+                Check.Equal(p[1], r.Report(int.Parse(p[0]), true), "voice " + s);
+                Check.Equal(p[2], r.Report(int.Parse(p[0]), false), "tone " + s);
+                Check.Equal(p[1], ContestFields.RstForLog(ContestFields.RstAfterTyping(p[1], true), true), "the box takes it " + s);
+            }
+        }
+
+        [Test] public static void S_meter_strongest_of_the_call()
+        {
+            var peak = new SMeterPeak();
+            Check.Equal(-1, peak.Value, "nothing measured");
+            peak.Add(95, 0); peak.Add(130, 200); peak.Add(40, 400); peak.Add(-1, 600);
+            Check.Equal(130, peak.Value, "the highest, not the last");
+            peak.Add(20, 3000);
+            peak.Add(255, 3200);                    // the radio's power, before OmniRig told that it transmits
+            peak.Transmitting();
+            Check.Equal(130, peak.Value, "kept while transmitting, without the power reading");
+            peak.Reset();
+            Check.Equal(-1, peak.Value, "a new callsign");
+            peak.Add(50, 9000);
+            Check.Equal(50, peak.Value, "at once, for a quick double-click");
+        }
+
         [Test] public static void S_meter_not_an_answer()
         {
             foreach (string rig in new[] { "FT-891", "IC-7300", "TS-590", "Elecraft K3", "FT-817" })

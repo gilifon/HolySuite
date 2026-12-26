@@ -24,14 +24,40 @@ namespace HolyLogger
         SMeterRadio _radio;
         int _value = -1;
 
+        // THE STRONGEST SIGNAL OF THE CURRENT CALL (his rule, 2026-12-26). The level moves all the time, so the report
+        // is the highest since the DX callsign was last typed or changed, or the QSO saved.
+        readonly SMeterPeak _peak = new SMeterPeak();
+
+        /// <summary>Double-clicked: write the report.</summary>
+        internal event Action ReportWanted;
+
         public SMeterControl()
         {
             InitializeComponent();
+            // It looks no different under the mouse, only the hand shows: he did not want a frame (2026-12-26).
+            MouseDoubleClick += (s, e) =>
+            {
+                if (e.ChangedButton != System.Windows.Input.MouseButton.Left) return;
+                e.Handled = true;
+                ReportWanted?.Invoke();
+            };
+            ToolTipOpening += (s, e) =>
+                ToolTip = "S meter\n" + (_radio == null || _peak.Value < 0 ? "" : "Strongest in this call: " + _radio.Text(_peak.Value) + "\n")
+                        + "Double-click writes the strongest in RST S";
         }
+
+        internal void StartNewCall() { _peak.Reset(); }
+
+        internal void Transmitting() { _peak.Transmitting(); }
+
+        /// <summary>The report for the strongest signal of this call, or null when nothing was measured yet.</summary>
+        internal string Report(bool voice) { return _radio == null || _peak.Value < 0 ? null : _radio.Report(_peak.Value, voice); }
 
         /// <summary>-1: the radio transmits or has not answered - an empty bar and no value.</summary>
         internal void Show(SMeterRadio radio, int value)
         {
+            if (radio != _radio) _peak.Reset();         // another radio counts in other numbers
+            _peak.Add(value, Environment.TickCount);
             if (radio == _radio && value == _value) return;
             _radio = radio; _value = value;
             InvalidateVisual();
@@ -63,6 +89,27 @@ namespace HolyLogger
             // Dark green for S0 to S9, red for +5 and up (his request).
             var text = new FormattedText(value, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, face, 16, value.StartsWith("+", StringComparison.Ordinal) ? TextOver : TextGreen, VisualTreeHelper.GetDpi(this).PixelsPerDip);
             dc.DrawText(text, new Point(value.StartsWith("+", StringComparison.Ordinal) ? OverTextLeft : 0, 0));
+        }
+    }
+
+    // The highest reading since Reset. OmniRig tells that the radio transmits up to about a second late, and some radios
+    // give their POWER in the same answer then, so a reading counts for good only when no transmitting followed it at once.
+    internal sealed class SMeterPeak
+    {
+        const int SureAfterMs = 1500;
+        readonly System.Collections.Generic.Queue<Tuple<int, int>> _fresh = new System.Collections.Generic.Queue<Tuple<int, int>>();
+        int _sure = -1;
+
+        public int Value { get { return _fresh.Aggregate(_sure, (max, r) => Math.Max(max, r.Item2)); } }
+
+        public void Reset() { _fresh.Clear(); _sure = -1; }
+
+        public void Transmitting() { _fresh.Clear(); }
+
+        public void Add(int value, int nowMs)
+        {
+            while (_fresh.Count > 0 && unchecked(nowMs - _fresh.Peek().Item1) >= SureAfterMs) _sure = Math.Max(_sure, _fresh.Dequeue().Item2);
+            if (value >= 0) _fresh.Enqueue(Tuple.Create(nowMs, value));
         }
     }
 
@@ -161,6 +208,15 @@ namespace HolyLogger
             string start = Ask.TrimEnd(';');
             return answer.StartsWith(start, StringComparison.Ordinal) && answer.Length >= start.Length + Digits
                 && int.TryParse(answer.Substring(start.Length, Digits), NumberStyles.None, CultureInfo.InvariantCulture, out v) ? v : (int?)null;
+        }
+
+        /// <summary>The RST for this value (his rule, 2026-12-26): 57 or 59+15 on voice; 579 with a tone, and never a plus there.</summary>
+        public string Report(int value, bool voice)
+        {
+            string s = Text(value);
+            string over = s.StartsWith("+", StringComparison.Ordinal) ? s : "";
+            string strength = over.Length > 0 ? "9" : s == "S0" ? "1" : s.Substring(1);        // there is no report 50
+            return "5" + strength + (voice ? over : "9");
         }
 
         /// <summary>"S7" up to S9; over it only the "+20" (his request - there is no room for both).</summary>

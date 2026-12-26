@@ -209,6 +209,16 @@ namespace HolyLogger
         string _sMeterSilentRig;        // the radio that did not answer
         string _sMeterRigFromFile;
 
+        // THE S METER DOUBLE-CLICKED (4X1BQ's idea, his rule, 2026-12-26): the strongest signal of this call goes into
+        // RST S. Only then - a report he typed is never changed by itself. Not into an old QSO opened for editing: the
+        // signal heard now is not that station's.
+        void SMeter_ReportWanted()
+        {
+            if (state == State.Edit) return;
+            string report = SMeter.Report(_rstDigits == 2);
+            if (report != null) TB_RSTSent.Text = report;
+        }
+
         string SMeterRig()
         {
             if (!Properties.Settings.Default.EnableOmniRigCAT) return null;
@@ -245,7 +255,7 @@ namespace HolyLogger
                         wait = 150;
                         string rig = SMeterRig();
                         if (!IsCatLive()) { SMeter.Show(radio, -1); missed = 0; wait = 300; }
-                        else if (CwDecodeWindow.KeyerTransmitting || CwDecodeWindow.RadioTransmitting) SMeter.Show(radio, -1);
+                        else if (CwDecodeWindow.KeyerTransmitting || CwDecodeWindow.RadioTransmitting) { SMeter.Transmitting(); SMeter.Show(radio, -1); }
                         // A question in the middle of a CW message competes with it. Nor while the radio's sound settings are read.
                         else if (DateTime.UtcNow - lastCwSendUtc < TimeSpan.FromSeconds(3)
                               || _txAudioChecking || _txAudioGate.CurrentCount == 0 || _pcSoundReply != null) { }
@@ -255,7 +265,8 @@ namespace HolyLogger
                         else
                         {
                             int? v = radio.ValueIn(await AskRadio(radio.Icom, radio.Ask, () => IsCatLive() && NormalizeRigType(Rig.RigType) == rig));
-                            if (v.HasValue) { missed = 0; _sMeterSilentRig = null; SMeter.Show(radio, v.Value); }
+                            if (v.HasValue && (CwDecodeWindow.KeyerTransmitting || CwDecodeWindow.RadioTransmitting)) { missed = 0; SMeter.Transmitting(); SMeter.Show(radio, -1); }
+                            else if (v.HasValue) { missed = 0; _sMeterSilentRig = null; SMeter.Show(radio, v.Value); }
                             else
                             {
                                 // An unanswered question holds OmniRig up, so a silent radio is asked seldom, and its bar goes.
