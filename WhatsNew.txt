@@ -1,3 +1,9 @@
+== 10.0.38 ==
+
+Fixed
+- Google Drive Sync: it no longer goes on for ever, and no longer freezes the window, when QSOs came from another computer without their log.
+- These QSOs are kept, and go into their log when it arrives.
+
 == 10.0.37 ==
 
 New

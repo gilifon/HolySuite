@@ -71,13 +71,19 @@ namespace HolyLogger.Tests
             string theirGen = other.Dal.GetDbState("sync_diary_gen") ?? "";
             if (size < offset) offset = 0;
             if (theirGen != (myGen ?? "")) offset = 0;
-            List<string> waiting = me.Dal.ReadWaitingSyncLines(file);
-            if (size == offset && waiting.Count == 0) return 0;
+            int applied = 0;
+            SyncDiary.TakeReadyWaiting(me.Dal, file, me.File, (lines, who, win) =>
+            {
+                Write(me);
+                var r = me.Dal.ApplySyncLines(lines, who, win);
+                applied += r.Applied;
+                return r;
+            });
+            if (size == offset) return applied;
 
             string machine = me.Dal.GetDbState("sync_machine_" + file);
             bool theyWin = string.CompareOrdinal(file, me.File) < 0;
-            int applied = 0;
-            var stillWaiting = new List<string>();
+            var noLog = new List<DataAccess.SyncLine>();
             var batch = new List<DataAccess.SyncLine>();
             Action apply = () =>
             {
@@ -85,7 +91,7 @@ namespace HolyLogger.Tests
                 Write(me);   // this computer's own latest changes first, so their times are known
                 var r = me.Dal.ApplySyncLines(batch, string.IsNullOrEmpty(machine) ? other.Name : machine, theyWin);
                 applied += r.Applied;
-                stillWaiting.AddRange(r.NoLog.Select(l => l.Raw));
+                noLog.AddRange(r.NoLog);
                 batch.Clear();
             };
             Action<string> take = rawLine =>
@@ -96,7 +102,6 @@ namespace HolyLogger.Tests
                 if (line != null) batch.Add(line);
                 if (batch.Count >= 2000) apply();
             };
-            foreach (string w in waiting) take(w);
             long next = offset;
             if (size > offset)
             {
@@ -110,7 +115,7 @@ namespace HolyLogger.Tests
                 }
             }
             apply();
-            me.Dal.SetWaitingSyncLines(file, stillWaiting);
+            me.Dal.ChangeWaiting(file, new long[0], noLog);
             me.Offset[file] = next;
             me.Gen[file] = theirGen;
             return applied;

@@ -4042,12 +4042,22 @@ Environment.NewLine +
                     cmd.ExecuteNonQuery();
 
                 // Lines of other computers' diaries that could not be made yet - a QSO whose log is not on
-                // this computer - kept as they were written, and tried again at every read (SyncDiary.Pull).
+                // this computer - kept as they were written until that log is here (ReadReadyWaiting).
                 using (var cmd = new SQLiteCommand(
                     "CREATE TABLE IF NOT EXISTS [sync_waiting] (" +
                     "[seq] INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
                     "[diary] nvarchar(80) NOT NULL, " +
                     "[line] TEXT NOT NULL)", con))
+                    cmd.ExecuteNonQuery();
+                // WHICH LOG EACH LINE WAITS FOR (2026-12-26), so that a line is taken out only when its log
+                // is here (ReadReadyWaiting). NULL = kept by an older version, filled in by
+                // NameWaitingLogs; "" = the line names no log at all. The index also keeps one line from
+                // being there twice when a diary is read again from its start.
+                AddColToTable("sync_waiting", "log_sync", "nvarchar(36) NULL");
+                AddColToTable("sync_waiting", "row_sync", "nvarchar(36) NULL");
+                AddColToTable("sync_waiting", "at_utc", "nvarchar(30) NULL");
+                using (var cmd = new SQLiteCommand(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS idx_sync_waiting_log ON sync_waiting(diary, log_sync, row_sync, at_utc)", con))
                     cmd.ExecuteNonQuery();
 
                 // Another computer's id for a row here, when the two were joined as one (same log name,
@@ -4287,46 +4297,162 @@ Environment.NewLine +
             return list;
         }
 
-        // The waiting lines of one diary (see sync_waiting), oldest first.
-        public List<string> ReadWaitingSyncLines(string diary)
+        // ── QSOs WHOSE LOG IS NOT HERE (sync_waiting) ────────────────────────────────────────────────
+        //
+        // TAKEN OUT ONLY WHEN THEIR LOG IS HERE (2026-12-26). A friend's second computer kept 104,289 QSOs
+        // of a log it does not have. All of them were read, tried and written back at every read, every
+        // minute, for a month: the sync never ended and the window froze up to 47 s. Now a line stays where
+        // it is, costing nothing, until the log it names is on this computer - under its own id or joined
+        // with a log here. Nothing is thrown away: the log may still come from another computer.
+        private const string LogsHereSql =
+            "(SELECT sync_id FROM logs WHERE sync_id IS NOT NULL UNION " +
+            "SELECT a.sync_id FROM sync_alias a JOIN logs l ON l.Id = a.row_id WHERE a.kind = 'logs')";
+
+        // The next waiting lines of this diary whose log is here, oldest first, as seq -> line.
+        public List<KeyValuePair<long, string>> ReadReadyWaiting(string diary, long afterSeq, long upToSeq, int max)
         {
-            var list = new List<string>();
+            var list = new List<KeyValuePair<long, string>>();
             lock (_dbLock)
             {
                 if (con == null || con.State != ConnectionState.Open) return list;
-                using (var cmd = new SQLiteCommand("SELECT line FROM sync_waiting WHERE diary = @d ORDER BY seq", con))
+                using (var cmd = new SQLiteCommand(
+                    "SELECT seq, line FROM sync_waiting INDEXED BY idx_sync_waiting_log WHERE diary = @d AND log_sync IN " + LogsHereSql +
+                    " AND seq > @a AND seq <= @u ORDER BY seq LIMIT " + max, con))
                 {
                     cmd.Parameters.AddWithValue("@d", diary);
+                    cmd.Parameters.AddWithValue("@a", afterSeq);
+                    cmd.Parameters.AddWithValue("@u", upToSeq);
                     using (var rdr = cmd.ExecuteReader())
-                        while (rdr.Read()) list.Add(rdr.GetString(0));
+                        while (rdr.Read()) list.Add(new KeyValuePair<long, string>(rdr.GetInt64(0), rdr.GetString(1)));
                 }
             }
             return list;
         }
 
-        // Puts these lines in place of the diary's waiting lines.
-        public void SetWaitingSyncLines(string diary, IEnumerable<string> lines)
+        public long LastWaitingSeq()
         {
+            lock (_dbLock)
+            {
+                if (con == null || con.State != ConnectionState.Open) return 0;
+                using (var cmd = new SQLiteCommand("SELECT ifnull(max(seq), 0) FROM sync_waiting", con))
+                    return Convert.ToInt64(cmd.ExecuteScalar());
+            }
+        }
+
+        public int CountWaiting(string diary)
+        {
+            lock (_dbLock)
+            {
+                if (con == null || con.State != ConnectionState.Open) return 0;
+                using (var cmd = new SQLiteCommand("SELECT count(*) FROM sync_waiting WHERE diary = @d", con))
+                {
+                    cmd.Parameters.AddWithValue("@d", diary);
+                    return Convert.ToInt32(cmd.ExecuteScalar());
+                }
+            }
+        }
+
+        // Takes the lines that are done out, and puts these in, in one go. A line that is there already
+        // (the same row, time and log) is not kept twice.
+        public void ChangeWaiting(string diary, ICollection<long> done, ICollection<SyncLine> add)
+        {
+            if (done.Count == 0 && add.Count == 0) return;
             lock (_dbLock)
             {
                 if (con == null || con.State != ConnectionState.Open) return;
                 using (var tx = con.BeginTransaction())
                 {
-                    using (var cmd = new SQLiteCommand("DELETE FROM sync_waiting WHERE diary = @d", con, tx))
+                    using (var cmd = new SQLiteCommand("DELETE FROM sync_waiting WHERE seq = @s", con, tx))
                     {
-                        cmd.Parameters.AddWithValue("@d", diary);
-                        cmd.ExecuteNonQuery();
+                        var s = cmd.Parameters.Add("@s", DbType.Int64);
+                        foreach (long seq in done) { s.Value = seq; cmd.ExecuteNonQuery(); }
                     }
-                    foreach (string l in lines)
-                        using (var cmd = new SQLiteCommand("INSERT INTO sync_waiting (diary, line) VALUES (@d, @l)", con, tx))
+                    using (var cmd = new SQLiteCommand(
+                        "INSERT OR REPLACE INTO sync_waiting (diary, line, log_sync, row_sync, at_utc) VALUES (@d, @l, @g, @r, @a)", con, tx))
+                        foreach (SyncLine l in add)
                         {
+                            cmd.Parameters.Clear();
                             cmd.Parameters.AddWithValue("@d", diary);
-                            cmd.Parameters.AddWithValue("@l", l);
+                            cmd.Parameters.AddWithValue("@l", l.Raw);
+                            cmd.Parameters.AddWithValue("@g", LogNamedBy(l));
+                            cmd.Parameters.AddWithValue("@r", l.Id ?? "");
+                            cmd.Parameters.AddWithValue("@a", l.At ?? "");
                             cmd.ExecuteNonQuery();
                         }
                     tx.Commit();
                 }
             }
+        }
+
+        private static string LogNamedBy(SyncLine l)
+        {
+            return l.Fields != null && l.Fields.TryGetValue("log", out object g) && g != null ? Convert.ToString(g) : "";
+        }
+
+        // Lines kept by an older version do not say which log they wait for: filled in here, up to `max` at
+        // a time, so the window never waits long. A line that cannot be read is dropped, as before.
+        // Returns how many were looked at; 0 = all done.
+        public int NameWaitingLogs(string diary, int max, Func<string, SyncLine> parse)
+        {
+            lock (_dbLock)
+            {
+                if (con == null || con.State != ConnectionState.Open) return 0;
+                var some = new List<KeyValuePair<long, string>>();
+                using (var cmd = new SQLiteCommand(
+                    "SELECT seq, line FROM sync_waiting WHERE diary = @d AND log_sync IS NULL LIMIT " + max, con))
+                {
+                    cmd.Parameters.AddWithValue("@d", diary);
+                    using (var rdr = cmd.ExecuteReader())
+                        while (rdr.Read()) some.Add(new KeyValuePair<long, string>(rdr.GetInt64(0), rdr.GetString(1)));
+                }
+                if (some.Count == 0) return 0;
+                using (var tx = con.BeginTransaction())
+                {
+                    foreach (var kv in some)
+                    {
+                        SyncLine l = parse(kv.Value);
+                        using (var cmd = new SQLiteCommand(l == null
+                            ? "DELETE FROM sync_waiting WHERE seq = @s"
+                            : "UPDATE OR REPLACE sync_waiting SET log_sync = @g, row_sync = @r, at_utc = @a WHERE seq = @s", con, tx))
+                        {
+                            cmd.Parameters.AddWithValue("@s", kv.Key);
+                            if (l != null)
+                            {
+                                cmd.Parameters.AddWithValue("@g", LogNamedBy(l));
+                                cmd.Parameters.AddWithValue("@r", l.Id ?? "");
+                                cmd.Parameters.AddWithValue("@a", l.At ?? "");
+                            }
+                            cmd.ExecuteNonQuery();
+                        }
+                    }
+                    tx.Commit();
+                }
+                return some.Count;
+            }
+        }
+
+        // For holylogger.log: which logs this diary's lines wait for, and whether each was deleted.
+        public List<string> WhatWaits(string diary)
+        {
+            var list = new List<string>();
+            lock (_dbLock)
+            {
+                if (con == null || con.State != ConnectionState.Open) return list;
+                using (var cmd = new SQLiteCommand(
+                    "SELECT w.log_sync, w.n, r.at_utc FROM (SELECT log_sync, count(*) AS n FROM sync_waiting WHERE diary = @d GROUP BY log_sync) w " +
+                    "LEFT JOIN sync_row_at r ON r.sync_id = w.log_sync ORDER BY w.n DESC LIMIT 5", con))
+                {
+                    cmd.Parameters.AddWithValue("@d", diary);
+                    using (var rdr = cmd.ExecuteReader())
+                        while (rdr.Read())
+                        {
+                            string log = rdr.IsDBNull(0) ? "" : rdr.GetString(0);
+                            list.Add(rdr.GetInt64(1) + " QSO(s) " + (log.Length == 0 ? "that name no log"
+                                : "for log " + log + (rdr.IsDBNull(2) ? ", never seen here" : ", last change or delete known here " + rdr.GetString(2))));
+                        }
+                }
+            }
+            return list;
         }
 
         public long CountAllQsos()
@@ -4353,7 +4479,7 @@ Environment.NewLine +
         {
             public int Applied, Older, Skipped;
             public bool ActiveLogTouched;
-            // QSOs whose log is not on this computer (yet): kept and tried again at every read, never
+            // QSOs whose log is not on this computer (yet): kept until it is here (sync_waiting), never
             // thrown away (2026-11-17, a friend's laptop lost 598 QSOs this way). Counted in Skipped too.
             public List<SyncLine> NoLog = new List<SyncLine>();
         }

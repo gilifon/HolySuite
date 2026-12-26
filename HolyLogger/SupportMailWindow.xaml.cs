@@ -703,7 +703,7 @@ namespace HolyLogger
                     state.TryGetValue("sync_machine_" + f, out string machine);
                     state.TryGetValue("sync_read_" + f, out string read);
                     state.TryGetValue("sync_dump_read_" + Path.GetFileNameWithoutExtension(f) + ".dump", out string dumpRead);
-                    int waiting = dal.ReadWaitingSyncLines(f).Count;
+                    int waiting = dal.CountWaiting(f);
                     sb.AppendLine("Other computer: " + (string.IsNullOrEmpty(machine) ? "(name not known)" : machine)
                                   + " = " + Path.GetFileNameWithoutExtension(f)
                                   + "; diary read to " + (string.IsNullOrEmpty(read) ? "0" : read) + " bytes"

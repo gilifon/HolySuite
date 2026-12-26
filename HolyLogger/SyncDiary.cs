@@ -680,24 +680,24 @@ namespace HolyLogger
             // from its start, whatever its length (2026-11-24)
             string theirGen = src.Gen ?? "";
             if (theirGen != (dal.GetDbState(genKey) ?? "")) offset = 0;
-            List<string> waiting = dal.ReadWaitingSyncLines(fileName);
-            if (src.Size == offset && waiting.Count == 0) return false;
+            bool touched = TakeReadyWaiting(dal, fileName, mine, applyLines);
+            if (src.Size == offset) return touched;
 
             // NEVER THE WHOLE DIARY IN MEMORY (2026-11-24): what is new goes to a file on the disk and
             // is read from there 2,000 lines at a time - a 463 MB diary ran a 32-bit program out of memory.
             Directory.CreateDirectory(Path.GetDirectoryName(part));
-            bool touched = false;
             long next = offset;
             string machine = dal.GetDbState("sync_machine_" + fileName);
             bool theyWin = TheyWinTies(fileName, mine);
             int applied = 0, older = 0, skipped = 0;
-            var stillWaiting = new List<string>();
+            var noLog = new List<DataAccess.SyncLine>();   // not yet put aside in sync_waiting
+            var none = new long[0];
             var batch = new List<DataAccess.SyncLine>();
             var pace = new BatchPace();
             int sinceKept = 0;
             // THE PLACE IS KEPT AFTER EVERY BATCH (2026-12-14), not only at the end: closed in the middle of
             // a big diary, HolyLogger goes on from there at the next start. `taken` = the bytes of the lines
-            // taken from `part` so far, -1 until the waiting lines are behind us; kept only where a line
+            // taken from `part` so far, -1 before and after it is read; kept only where a line
             // really ends.
             long taken = -1;
             FileStream reading = null;
@@ -705,7 +705,8 @@ namespace HolyLogger
             {
                 if (taken <= 0 || !EndsLine(reading, taken)) return;
                 sinceKept = 0;
-                dal.SetWaitingSyncLines(fileName, stillWaiting);
+                dal.ChangeWaiting(fileName, none, noLog);
+                noLog.Clear();
                 dal.SetDbState(readKey, (offset + taken).ToString());
                 dal.SetDbState(genKey, theirGen);
             };
@@ -718,7 +719,7 @@ namespace HolyLogger
                 pace.Done();
                 sinceKept += batch.Count;
                 applied += r.Applied; older += r.Older; skipped += r.Skipped - r.NoLog.Count;
-                stillWaiting.AddRange(r.NoLog.Select(l => l.Raw));
+                noLog.AddRange(r.NoLog);
                 if (r.ActiveLogTouched) touched = true;
                 batch.Clear();
             };
@@ -737,8 +738,6 @@ namespace HolyLogger
             };
             try
             {
-                // the lines still waiting for their log first, then what is new in the diary
-                foreach (string w in waiting) take(w);
                 if (src.Size > offset)
                 {
                     // THE LINE WAS CUT: WHAT CAME IS KEPT (2026-12-14). His laptop started an 80 MB diary
@@ -778,17 +777,60 @@ namespace HolyLogger
             }
             finally { try { File.Delete(part); } catch (Exception swallowed) { Log.Swallow(swallowed); } }
 
-            if (next == offset && waiting.Count == 0) return touched;
-            dal.SetWaitingSyncLines(fileName, stillWaiting);
+            if (next == offset) return touched;
+            dal.ChangeWaiting(fileName, none, noLog);
             dal.SetDbState(readKey, next.ToString());
             dal.SetDbState(genKey, theirGen);
-            // the same waiting lines tried again every minute are not told each time
-            if (next != offset || applied > 0)
-                Log.Warn("Sync: from " + machine + ": " + applied + " change(s) made, " + older
-                         + " older than what is here, " + skipped + " skipped"
-                         + (src.Parts.Count > 1 || src.InPieces ? " (read in pieces)" : "")
-                         + (stillWaiting.Count > 0 ? ", " + stillWaiting.Count + " QSO(s) waiting for their log" : "") + ".");
+            int waitingNow = dal.CountWaiting(fileName);
+            Log.Warn("Sync: from " + machine + ": " + applied + " change(s) made, " + older
+                     + " older than what is here, " + skipped + " skipped"
+                     + (src.Parts.Count > 1 || src.InPieces ? " (read in pieces)" : "")
+                     + (waitingNow > 0 ? ", " + waitingNow + " QSO(s) kept aside until their log is here" : "") + ".");
             return touched;
+        }
+
+        // THE QSOs THAT WAITED FOR A LOG THAT IS HERE NOW (DataAccess.ReadReadyWaiting), a batch at a time;
+        // each batch is taken off the pile as soon as it is made, so closing in the middle loses nothing and
+        // repeats little. With no such log this is one quick question. true = the open log changed.
+        internal static bool TakeReadyWaiting(DataAccess dal, string fileName, string mine,
+                                              Func<List<DataAccess.SyncLine>, string, bool, DataAccess.SyncApplyResult> applyLines)
+        {
+            string machine = dal.GetDbState("sync_machine_" + fileName);
+            Func<string, DataAccess.SyncLine> parse = raw => ParseLine(raw, fileName, ref machine, dal);
+
+            // once, after the update: lines put aside by an older version do not say which log they need
+            while (dal.NameWaitingLogs(fileName, 250, parse) > 0) { LeaveIfStopping(); BatchPace.Rest(); }
+
+            TellWhatWaits(dal, fileName);
+            string who = string.IsNullOrEmpty(machine) ? Path.GetFileNameWithoutExtension(fileName) : machine;
+            bool theyWin = TheyWinTies(fileName, mine), touched = false;
+            var pace = new BatchPace();
+            long after = 0, upTo = dal.LastWaitingSeq();   // a line put back is above upTo: not taken twice
+            int made = 0;
+            while (true)
+            {
+                var some = dal.ReadReadyWaiting(fileName, after, upTo, pace.Size);
+                if (some.Count == 0) break;
+                after = some[some.Count - 1].Key;
+                var batch = some.Select(kv => parse(kv.Value)).Where(l => l != null).ToList();
+                pace.Starting();
+                DataAccess.SyncApplyResult r = applyLines(batch, who, theyWin);
+                pace.Done();
+                dal.ChangeWaiting(fileName, some.Select(kv => kv.Key).ToList(), r.NoLog);
+                made += r.Applied;
+                if (r.ActiveLogTouched) touched = true;
+                BatchPace.Rest();
+            }
+            if (made > 0) Log.Warn("Sync: from " + who + ": " + made + " QSO(s) that waited for their log are in it now.");
+            return touched;
+        }
+
+        // Once in each run: what waits and why, for the next time somebody sends his holylogger.log.
+        private static readonly HashSet<string> _toldWaiting = new HashSet<string>();
+        private static void TellWhatWaits(DataAccess dal, string fileName)
+        {
+            lock (_toldWaiting) if (!_toldWaiting.Add(fileName)) return;
+            foreach (string s in dal.WhatWaits(fileName)) Log.Warn("Sync: kept aside from " + fileName + ": " + s + ".");
         }
 
         // Does a line end at this place of the file? (Its reader goes on where it was.)
@@ -847,8 +889,7 @@ namespace HolyLogger
             string gz = Path.Combine(Folder, "read.dump.gz");
             Directory.CreateDirectory(Folder);
             int applied = 0, older = 0, skipped = 0;
-            var waiting = dal.ReadWaitingSyncLines(diary);
-            int waitingBefore = waiting.Count;
+            int putAside = 0;
             var pace = new BatchPace();
             try
             {
@@ -867,7 +908,8 @@ namespace HolyLogger
                     }
                     pace.Done();
                     applied += r.Applied; older += r.Older; skipped += r.Skipped - r.NoLog.Count;
-                    waiting.AddRange(r.NoLog.Select(l => l.Raw));
+                    dal.ChangeWaiting(diary, new long[0], r.NoLog);
+                    putAside += r.NoLog.Count;
                     if (r.ActiveLogTouched) OpenLogChanged();
                     batch.Clear();
                 };
@@ -888,11 +930,10 @@ namespace HolyLogger
             }
             finally { try { File.Delete(gz); } catch (Exception swallowed) { Log.Swallow(swallowed); } }
 
-            dal.SetWaitingSyncLines(diary, waiting);
             dal.SetDbState("sync_dump_read_" + file.Name, "done");
             Log.Warn("Sync: all logs and QSOs of " + machine + " read: " + applied + " change(s) made, " + older
                      + " already here, " + skipped + " skipped"
-                     + (waiting.Count > waitingBefore ? ", " + (waiting.Count - waitingBefore) + " QSO(s) waiting for their log" : "") + ".");
+                     + (putAside > 0 ? ", " + putAside + " QSO(s) kept aside until their log is here" : "") + ".");
         }
 
         // ── STEP 5: THE WHOLE LOG IN DRIVE, FOR A NEW COMPUTER ───────────────────────────────────────
