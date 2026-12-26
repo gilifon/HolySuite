@@ -282,7 +282,7 @@ namespace HolyLogger
                     TurnSplitOffIfOn();
                     // SSB: LSB below 10 MHz, USB above - for the frequency Radio Setup just sent it to,
                     // which the radio may not have reported back yet.
-                    double mhz = startKhz > 0 ? startKhz / 1000.0 : Rig.GetRxFrequency() / 1000000.0;
+                    double mhz = startKhz > 0 ? startKhz / 1000.0 : Rig.RxHz() / 1000000.0;
                     if (mhz <= 0) mhz = lastRealRigKhz / 1000.0;
                     OmniRig.RigParamX rigMode;
                     string widthColumn = null;
@@ -662,7 +662,7 @@ namespace HolyLogger
 
             if (Properties.Settings.Default.isManualMode || !IsCatLive()) return;
 
-            int freqHz = (int)Math.Round(freqMhz * 1000000.0, MidpointRounding.AwayFromZero);
+            long freqHz = (long)Math.Round(freqMhz * 1000000.0, MidpointRounding.AwayFromZero);
             await TryTuneRigFrequencyAsync(freqHz, (OmniRig.RigParamX)PM_FM);
             if (await TryGetRigReadbackAsync(freqHz)) return;
 

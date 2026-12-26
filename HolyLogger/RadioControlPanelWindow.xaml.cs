@@ -625,7 +625,14 @@ namespace HolyLogger
             // The box shows where the radio is, until it is typed in - written the way the LED on the
             // main window writes it, so the two never disagree about where the radio is.
             if (_boxShowsRadio && khz > 0)
+            {
+                // 10.489.500.000 needs the whole box: smaller digits, and the wheel sign gives up its place.
+                bool wide = khz >= 10000000;
+                TB_Frequency.FontSize = wide ? 16 : 18;
+                TB_Frequency.Padding = new Thickness(0, 0, wide ? 0 : 14, 0);
+                FreqWheelSign.Opacity = wide ? 0 : 1;   // its Visibility belongs to the wheel lock
                 TB_Frequency.Text = RadioText(khz);
+            }
 
             // The digits may have shifted under a mouse that never moved.
             ShowWheelZone();

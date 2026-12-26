@@ -373,9 +373,9 @@ namespace HolyLogger
             // drawn centred on the edge of the digit before it, squeezed into the gap, and could
             // hardly be seen. The half spaces open about 4 px and put the point in the middle of it.
             // From 1 GHz up there is a third point, 2.400.200.000 (his call, 2026-12-24), and size 21 no
-            // longer fits the box: 18 there, as in satellite mode.
+            // longer fits the box: 18 there, as in satellite mode, and 16 for 10.489.500.000.
             long hz = (long)Math.Round(mhz * 1000000.0);
-            FreqLedLive.FontSize = FreqLedGhost.FontSize = SatelliteRxShowing || hz >= 1000000000 ? 18 : 21;
+            FreqLedLive.FontSize = FreqLedGhost.FontSize = hz >= 10000000000 ? 16 : SatelliteRxShowing || hz >= 1000000000 ? 18 : 21;
             string settled = FreqEntry.Format(hz);
             string intPart = settled.Substring(0, settled.Length - 4).Replace(".", LedPoint);  // MHz.kHz
             string fracPart = (hz % 1000).ToString("D3", CultureInfo.InvariantCulture); // Hz

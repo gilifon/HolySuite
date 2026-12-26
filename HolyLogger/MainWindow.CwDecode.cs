@@ -742,7 +742,8 @@ namespace HolyLogger
             if (!IsCatLive()) return 0;
             try
             {
-                int f = Rig.Freq;
+                long f = Rig.RxHz();
+                if (f <= 0) f = Rig.Freq;
                 if (f <= 0) f = Rig.FreqA;
                 return f > 0 ? f : 0;
             }

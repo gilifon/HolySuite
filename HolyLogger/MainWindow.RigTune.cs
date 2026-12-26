@@ -61,7 +61,7 @@ namespace HolyLogger
             }
         }
 
-        private async Task TryTuneRigFrequencyAsync(int frequencyHz, OmniRig.RigParamX mode, bool sendSpectrumWidth = true,
+        private async Task TryTuneRigFrequencyAsync(long frequencyHz, OmniRig.RigParamX mode, bool sendSpectrumWidth = true,
                                                     string widthColumn = null)
         {
             if (Rig == null || Rig.Status != OmniRig.RigStatusX.ST_ONLINE)
@@ -86,12 +86,12 @@ namespace HolyLogger
                 bool arrived = false;
                 if (freqWritable)
                 {
-                    Rig.Freq = frequencyHz;
+                    Rig.SetHz(true, frequencyHz);
                     arrived = await TryGetRigReadbackAsync(frequencyHz);
                 }
                 else if (freqAWritable)
                 {
-                    Rig.FreqA = frequencyHz;
+                    Rig.SetHz(false, frequencyHz);
                     arrived = await TryGetRigReadbackAsync(frequencyHz);
                 }
 
@@ -106,8 +106,8 @@ namespace HolyLogger
                         await Task.Delay(300);
                         try { SetRigMode(mode); }
                         catch (System.Exception swallowed) { Log.Swallow(swallowed); }
-                        if (freqWritable) Rig.Freq = frequencyHz;
-                        else Rig.FreqA = frequencyHz;
+                        if (freqWritable) Rig.SetHz(true, frequencyHz);
+                        else Rig.SetHz(false, frequencyHz);
                         await TryGetRigReadbackAsync(frequencyHz);
                     }
                 }
@@ -210,15 +210,15 @@ namespace HolyLogger
             Rig.Mode = mode;
         }
 
-        private async Task<bool> TryGetRigReadbackAsync(int targetHz)
+        private async Task<bool> TryGetRigReadbackAsync(long targetHz)
         {
-            int rxReadbackHz = 0;
+            long rxReadbackHz = 0;
 
             for (int i = 0; i < 8; i++)
             {
                 try
                 {
-                    rxReadbackHz = (int)Rig.GetRxFrequency();
+                    rxReadbackHz = Rig.RxHz();
                     if (Math.Abs(rxReadbackHz - targetHz) <= 5000)
                     {
                         return true;

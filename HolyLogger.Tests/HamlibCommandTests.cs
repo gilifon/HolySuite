@@ -25,7 +25,7 @@ namespace HolyLogger.Tests
             readonly Kind _kind;
             public bool Echo, Has25 = true;
             public string Id = "0650";
-            public volatile int A = 14034000, B = 14200000; public volatile bool Split, Sending;
+            public long A = 14034000; public volatile int B = 14200000; public volatile bool Split, Sending;
             string _mode = "3";
             public readonly ConcurrentDictionary<string, byte[]> Answers = new ConcurrentDictionary<string, byte[]>();
             public readonly ConcurrentQueue<byte[]> Heard = new ConcurrentQueue<byte[]>();
@@ -56,7 +56,7 @@ namespace HolyLogger.Tests
                 catch { }
             }
 
-            static byte[] Bcd(int n) { return HamlibLink.Bcd(n).Split(' ').Select(x => Convert.ToByte(x, 16)).ToArray(); }
+            static byte[] Bcd(long n) { return HamlibLink.Bcd(n).Split(' ').Select(x => Convert.ToByte(x, 16)).ToArray(); }
             static int Hz(IEnumerable<byte> b) { return (int)HamlibLink.FromBcd(b.ToArray()); }
 
             static readonly byte[] No = { 0xFA };
@@ -73,7 +73,7 @@ namespace HolyLogger.Tests
                 else if (q[0] == 0x26) a = q.Length == 2 ? new byte[] { 0x26, q[1], 3, 0, 1 } : a;
                 else if (q[0] == 0x0F && q.Length == 1) a = new byte[] { 0x0F, (byte)(Split ? 1 : 0) };
                 else if (q[0] == 0x0F) Split = q[1] == 1;
-                else if (q[0] == 7 && q.Length == 2 && (q[1] == 0xB1 || q[1] == 0xA0)) B = A;
+                else if (q[0] == 7 && q.Length == 2 && (q[1] == 0xB1 || q[1] == 0xA0)) B = (int)A;
                 else if (q[0] == 0x1C && q.Length == 2) a = new byte[] { 0x1C, q[1], (byte)(q[1] == 0 && Sending ? 1 : 0) };
                 else if (q[0] == 0x1C && q[1] == 0) Sending = q[2] == 1;
                 return new byte[] { 0xFE, 0xFE, 0xE0, whole[2] }.Concat(a).Concat(new byte[] { 0xFD }).ToArray();
@@ -90,7 +90,7 @@ namespace HolyLogger.Tests
                     case "ID": a = "ID" + Id; break;
                     case "PS": if (v == "") a = "PS1"; break;
                     case "AI": if (v == "") a = "AI0"; break;
-                    case "FA": if (v == "") a = "FA" + A.ToString(wide); else A = int.Parse(v); break;
+                    case "FA": if (v == "") a = "FA" + A.ToString(wide); else A = long.Parse(v); break;
                     case "FB": if (v == "") a = "FB" + B.ToString(wide); else B = int.Parse(v); break;
                     case "MD": if (v.Length == (y ? 1 : 0)) a = "MD" + v + _mode; else _mode = v.Substring(v.Length - 1); break;
                     case "SF": if (v.Length == 1) a = "SF" + v + (v == "0" ? A : B).ToString(wide) + _mode + "0"; break;
@@ -101,7 +101,7 @@ namespace HolyLogger.Tests
                     case "FR": if (v == "") a = "FR0"; break;
                     case "TX": if (y && v == "") a = "TX" + (Sending ? 1 : 0); else Sending = !y || v != "0"; break;
                     case "RX": Sending = false; break;
-                    case "AB": case "VV": B = A; break;
+                    case "AB": case "VV": B = (int)A; break;
                     case "SH": if (y && v == "0") a = "SH0016"; break;
                     case "NA": if (y && v == "0") a = "NA00"; break;
                 }
@@ -287,7 +287,7 @@ namespace HolyLogger.Tests
                 Wait("split off is known", 5000, () => (int)rig.Split == Off);
                 rig.Vfo = (OmniRig.RigParamX)Equal; rig.FreqB = 14036500; rig.Split = (OmniRig.RigParamX)On;
                 Wait("split", 8000, () => radio.Split && radio.B == 14036500 && (int)rig.Split == On && rig.GetTxFrequency() == 14036500);
-                Check.Equal(14034000, radio.A, "the main VFO did not move"); Check.Equal(14034000, rig.GetRxFrequency());
+                Check.Equal(14034000L, radio.A, "the main VFO did not move"); Check.Equal(14034000, rig.GetRxFrequency());
                 if (kind == Kind.Icom) { radio.B = 14038000; Wait("the other VFO was turned by hand", 5000, () => rig.GetTxFrequency() == 14038000); }
                 rig.Split = (OmniRig.RigParamX)Off;
                 Wait("split off", 8000, () => !radio.Split && (int)rig.Split == Off && rig.GetTxFrequency() == 14034000);
@@ -319,6 +319,19 @@ namespace HolyLogger.Tests
         [Test] public static void Hamlib_the_FT991A_says_who_it_is()
         {
             With(Kind.Yaesu, 1035, "FT-991", r => r.Id = "0670", (radio, engine, rig) => Check.Equal("FT-991A", rig.RigType));
+        }
+
+        // SDR Console on the QO-100 satellite: a "TS-2000" above the 2147 MHz where OmniRig's numbers end (4Z1ZV, 2026-12-26).
+        [Test] public static void Hamlib_a_radio_above_2147_MHz_is_read_and_set()
+        {
+            With(Kind.Kenwood, 2014, "TS-2000", r => { r.Id = "019"; r.A = 10489500000; }, (radio, engine, rig) =>
+            {
+                Check.Equal(10489500000L, rig.RxHz()); Check.Equal(10489500000L, rig.TxHz());
+                rig.SetHz(true, 10489612340);
+                Wait("the wheel moved it", 8000, () => radio.A == 10489612340 && rig.RxHz() == 10489612340);
+                rig.SetHz(true, 14034000);
+                Wait("and down to HF", 8000, () => radio.A == 14034000 && rig.RxHz() == 14034000 && rig.GetRxFrequency() == 14034000);
+            });
         }
 
         // Stopping CW goes out at once, also while the radio is being asked.

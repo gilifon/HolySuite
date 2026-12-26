@@ -199,7 +199,7 @@ namespace HolyLogger
 
                 if (Properties.Settings.Default.EnableOmniRigCAT && Rig != null && Rig.Status == OmniRig.RigStatusX.ST_ONLINE)
                 {
-                    int freqHz = (int)Math.Round(freqMhz * 1000000.0, MidpointRounding.AwayFromZero);
+                    long freqHz = (long)Math.Round(freqMhz * 1000000.0, MidpointRounding.AwayFromZero);
                     int? rigMode = MapClusterModeToRigMode(modeText, freqMhz);
                     var modeToSend = (OmniRig.RigParamX)(rigMode ?? PM_DIG_U);
                     await TryTuneRigFrequencyAsync(freqHz, modeToSend);

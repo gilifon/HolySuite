@@ -66,7 +66,7 @@ namespace HolyLogger
             if (WheelLockedForChaseDx()) { e.Handled = true; return; }
 
             double khz;
-            try { khz = (double)Rig.GetRxFrequency() / 1000.0; }
+            try { khz = (double)Rig.RxHz() / 1000.0; }
             catch (Exception swallowed) { Log.Swallow(swallowed); return; }
 
             // Inside the band and no further: the edges of whatever band the radio is in now.
@@ -517,14 +517,14 @@ namespace HolyLogger
             }
 
             _wheelSentAtUtc = DateTime.UtcNow;
-            int frequencyHz = (int)Math.Round(khz * 1000.0);
+            long frequencyHz = (long)Math.Round(khz * 1000.0);
 
             try
             {
                 if (_writeableParamsCache < 0) _writeableParamsCache = (int)Rig.WriteableParams;
 
-                if ((_writeableParamsCache & PM_FREQ) != 0) Rig.Freq = frequencyHz;
-                else if ((_writeableParamsCache & PM_FREQA) != 0) Rig.FreqA = frequencyHz;
+                if ((_writeableParamsCache & PM_FREQ) != 0) Rig.SetHz(true, frequencyHz);
+                else if ((_writeableParamsCache & PM_FREQA) != 0) Rig.SetHz(false, frequencyHz);
                 else return;
             }
             catch (Exception swallowed)
@@ -565,7 +565,7 @@ namespace HolyLogger
                 return;
             }
 
-            int frequencyHz = (int)Math.Round(khz * 1000.0);
+            long frequencyHz = (long)Math.Round(khz * 1000.0);
             string wanted = string.IsNullOrWhiteSpace(mode)
                 ? (GetNormalizedRigMode() ?? "SSB")
                 : mode.Trim().ToUpperInvariant();

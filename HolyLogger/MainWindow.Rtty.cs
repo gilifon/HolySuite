@@ -285,7 +285,7 @@ namespace HolyLogger
             {
                 try
                 {
-                    khz = Rig.GetRxFrequency() / 1000.0;
+                    khz = Rig.RxHz() / 1000.0;
                     int mode = (int)Rig.Mode;
                     if (mode == PM_DIG_L) sense = _rttyTuneOtherWay ? RttyDecodeWindow.DialSense.RttyModeOtherWay : RttyDecodeWindow.DialSense.RttyMode;
                     else if (mode == PM_SSB_L) sense = RttyDecodeWindow.DialSense.Lsb;
@@ -551,7 +551,7 @@ namespace HolyLogger
             {
                 if (rttyDecodeWindow == null || !RadioFollowedForRtty()) { UpdateRadioPanel(); return; }
                 int mode = (int)Rig.Mode;
-                double khz = Rig.GetRxFrequency() / 1000.0;
+                double khz = Rig.RxHz() / 1000.0;
                 if (khz <= 0) return;
                 bool afsk = RttyByAfsk();
                 if (afsk && mode == PM_DIG_L) { _rttyViaMovedAt = DateTime.Now; TuneRadioToKhz(khz + 2.125, "LSB", "RTTY"); }

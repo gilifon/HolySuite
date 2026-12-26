@@ -364,7 +364,7 @@ namespace HolyLogger
             try
             {
                 if (!IsCatLive()) return 0;
-                return Rig.GetRxFrequency();
+                return Rig.RxHz();
             }
             catch (Exception swallowed) { Log.Swallow(swallowed); return 0; }
         }

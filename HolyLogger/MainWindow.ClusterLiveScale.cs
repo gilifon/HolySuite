@@ -388,7 +388,7 @@ namespace HolyLogger
             if (under != null && under.Column == clusterDxColumn && !ClusterDragCanStart()) return;
 
             double khz;
-            try { khz = (double)Rig.GetRxFrequency() / 1000.0; }
+            try { khz = Rig.RxHz() / 1000.0; }
             catch (System.Exception swallowed) { Log.Swallow(swallowed); return; }
 
             // Always the whole-kHz step: there are no digits under the pointer here to read a finer

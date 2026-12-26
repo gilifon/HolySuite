@@ -196,7 +196,7 @@ namespace HolyLogger
                 {
                     // The radio's real frequency, with no satellite shift applied: the shift belongs to
                     // what is logged, not to which band the radio is actually sitting on.
-                    khz = (double)Rig.GetRxFrequency() / 1000.0;
+                    khz = (double)Rig.RxHz() / 1000.0;
                     if (khz > 0) lastRealRigKhz = khz;
                     else khz = lastRealRigKhz;   // not polled yet: keep the last real reading
                     mode = GetNormalizedRigMode();
@@ -243,7 +243,7 @@ namespace HolyLogger
                         {
                             // While split is being switched on the radio passes through 0 and its own +5 on the
                             // way (A=B, then its own offset); the box shows what was asked for, not that.
-                            txMinusRxKhz = ((double)Rig.GetTxFrequency() - (double)Rig.GetRxFrequency()) / 1000.0;
+                            txMinusRxKhz = ((double)Rig.TxHz() - (double)Rig.RxHz()) / 1000.0;
                             splitOffsetKhz = _splitWantedKhz ?? (iAmDx ? -txMinusRxKhz : txMinusRxKhz);
                             // The same for the TX row: while I am DX is being set up it is the
                             // frequency being held, and for Chase DX the main one plus what was asked.

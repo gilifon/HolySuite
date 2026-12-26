@@ -626,6 +626,38 @@ namespace HolyLogger
 
     // ── OMNIRIG'S OBJECTS, WITH HAMLIB BEHIND THEM ──
 
+    // THE RADIO'S FREQUENCY AS A long. OmniRig's own numbers end at 2147 MHz. SDR Console listening to the
+    // QO-100 satellite stands on 10489.5 MHz; with Hamlib that came out as "not known", and the main window
+    // kept showing the last frequency there was (4Z1ZV, 2026-12-26). Everything that shows, logs or tunes the
+    // main frequency goes through here. Split does not: above 2147 MHz it finds no frequency and does nothing.
+    internal static class RigHz
+    {
+        public static long RxHz(this OmniRig.RigX rig)
+        {
+            var h = rig as HamlibRig;
+            return h != null ? h.Link.Frequency : rig.GetRxFrequency();
+        }
+
+        public static long TxHz(this OmniRig.RigX rig)
+        {
+            var h = rig as HamlibRig;
+            if (h == null) return rig.GetTxFrequency();
+            long b = h.Link.FrequencyB;
+            return h.Link.Split == 1 && b > 0 ? b : h.Link.Frequency;
+        }
+
+        /// <summary>viaFreq: OmniRig's Freq, else its FreqA. Throws when OmniRig cannot carry the number: cut to
+        /// its size it would be a wrong frequency.</summary>
+        public static void SetHz(this OmniRig.RigX rig, bool viaFreq, long hz)
+        {
+            var h = rig as HamlibRig;
+            if (h != null) h.Link.SetFrequency(hz);
+            else if (hz > int.MaxValue) throw new NotSupportedException("OmniRig ends at 2147 MHz: " + hz + " Hz was not sent.");
+            else if (viaFreq) rig.Freq = (int)hz;
+            else rig.FreqA = (int)hz;
+        }
+    }
+
     internal sealed class HamlibRig : OmniRig.RigX
     {
         // OmniRig's numbers.
@@ -652,7 +684,8 @@ namespace HolyLogger
         public OmniRig.RigStatusX Status { get { return _link.Online ? OmniRig.RigStatusX.ST_ONLINE : OmniRig.RigStatusX.ST_NOTRESPONDING; } }
         public string StatusStr { get { return _link.Online ? "On-line" : "Radio is not responding"; } }
 
-        // OmniRig's frequencies end at 2147 MHz; 0 means "not known" everywhere in the program.
+        // OmniRig's frequencies end at 2147 MHz; 0 means "not known" everywhere in the program. The whole
+        // number, for a radio above that, is read and set with RigHz.
         static int Int(long f) { return f > int.MaxValue ? 0 : (int)f; }
         int Hz { get { return Int(_link.Frequency); } }
         // A is the VFO he listens on, B the other one - whatever the radio's own keys have made of them.
