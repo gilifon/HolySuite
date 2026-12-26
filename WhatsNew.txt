@@ -1,3 +1,11 @@
+== 10.0.36 ==
+
+New
+- Setup Wizard and User Manual: Omni-Rig or Hamlib, and Find my radio in the Options.
+
+Fixed
+- FT8 with JTDX or WSJT-X: the earlier QSOs with the callsign you typed no longer disappear from the table after a second.
+
 == 10.0.35 ==
 
 New
@@ -33,10 +41,13 @@ New
 - Radio Setup works with the FT-710, FT-891, IC-7300, IC-7300MK2 and IC-7610.
 - Setup Profiles: save all the settings of the radio under a name, and send them back with one click.
 - Audio Messages from this PC: the FT-891 is set for them in SSB, and set back when the message ends.
+- Satellite mode: the receive frequency can be typed, or moved with the mouse wheel. The transmit frequency follows it.
+- Satellite mode: the frequencies are shown to the Hz, also above 1 GHz.
 
 Fixed
 - Google Drive Sync: a big log from another computer comes in much faster, and no longer slows down on the way.
 - Google Drive Sync: the window no longer freezes for a few seconds every minute while a big log comes in.
+- Antenna Rotator: the pink arc on the map no longer shows when the antenna looks at the station by the long path.
 
 Changed
 - A profile changed on another computer comes in quietly, with no message. You see the changes at the next start.
