@@ -877,6 +877,8 @@ namespace HolyLogger
 
             f.BackupFolder = s.ExtraBackupFolder;
             if (_watchedFolder == (s.ExtraBackupFolder ?? string.Empty).Trim()) f.BackupFolderFound = _watchedFolderFound;
+            f.BackupFolder2 = s.ExtraBackupFolder2;
+            if (_watchedFolder2 == (s.ExtraBackupFolder2 ?? string.Empty).Trim()) f.BackupFolder2Found = _watchedFolder2Found;
             f.Layout = s.WindowLayoutChosen;
             f.MyLayoutSaved = ParseMyLayout(s.MyWindowLayout).Count > 0;
             f.ClusterReviewed = s.ClusterSettingsReviewed;
@@ -962,12 +964,12 @@ namespace HolyLogger
         {
             "EnableOmniRigCAT", "CatVia", "HamlibRig", "HamlibRadio1", "HamlibRadio2", "HamlibRadio3", "CwVia", "CwKeyPort", "UseLotwService", "LotwCallsignLocations", "UseEqslService",
             "UseQrzLogbook", "qrz_api_key", "qrz_logbook_key_valid", "UseClublogService", "ClublogEmail", "ClublogPassword",
-            "CwDecodeInputDevice", "SoundOutputDevice", "ExtraBackupFolder", "WindowLayoutChosen", "MyWindowLayout",
+            "CwDecodeInputDevice", "SoundOutputDevice", "ExtraBackupFolder", "ExtraBackupFolder2", "WindowLayoutChosen", "MyWindowLayout",
             "ClusterSettingsReviewed", "CwMacrosReviewed", "SsbMessagesReviewed",
             "CwKeyerButtonsJson", "CwKeyerButtonsSpJson", "CwKeyerButtonsOffJson", "CwMsgText1", "CwMsgText2", "CwMsgText3", "CwMsgText4",
         };
-        private string _watchedFolder;
-        private bool? _watchedFolderFound;
+        private string _watchedFolder, _watchedFolder2;
+        private bool? _watchedFolderFound, _watchedFolder2Found;
         private string _watchedDevices;
         private bool _watchLooking;
 
@@ -989,16 +991,20 @@ namespace HolyLogger
                 try
                 {
                     string folder = (Properties.Settings.Default.ExtraBackupFolder ?? string.Empty).Trim();
-                    bool? found = null;
+                    string folder2 = (Properties.Settings.Default.ExtraBackupFolder2 ?? string.Empty).Trim();
+                    bool? found = null, found2 = null;
                     string devices = await System.Threading.Tasks.Task.Run(() =>
                     {
-                        if (folder.Length > 0) found = System.IO.Directory.Exists(folder);
+                        if (folder.Length > 0) found = System.IO.Directory.Exists(folder) && !ContactBackup.Failing(folder);
+                        if (folder2.Length > 0) found2 = System.IO.Directory.Exists(folder2) && !ContactBackup.Failing(folder2);
                         return string.Join("|", System.IO.Ports.SerialPort.GetPortNames().OrderBy(p => p)) + "||"
                              + string.Join("|", WaveInRecorder.GetInputDeviceNames()) + "||"
                              + string.Join("|", WaveOutPlayer.GetOutputDeviceNames());
                     });
-                    if (devices == _watchedDevices && folder == _watchedFolder && found == _watchedFolderFound) return;
+                    if (devices == _watchedDevices && folder == _watchedFolder && found == _watchedFolderFound
+                        && folder2 == _watchedFolder2 && found2 == _watchedFolder2Found) return;
                     _watchedDevices = devices; _watchedFolder = folder; _watchedFolderFound = found;
+                    _watchedFolder2 = folder2; _watchedFolder2Found = found2;
                     RefreshSetupFlag(true);
                 }
                 catch (Exception swallowed) { Log.Swallow(swallowed); }

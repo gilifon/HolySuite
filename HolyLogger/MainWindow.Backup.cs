@@ -71,6 +71,7 @@ namespace HolyLogger
             {
                 s.ExtraBackupFolder = chosen;
                 s.Save();
+                ContactBackup.Wake();
                 HolyMessageBox.ShowSuccess("Extra backups will be saved to:\n" + chosen, "Extra backup copy", this);
             }
         }

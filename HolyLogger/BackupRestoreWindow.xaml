@@ -18,13 +18,41 @@
              restoring one puts every log back as it was on that day - not just the one being worked in.
              An operator who read "log backup" could reasonably restore one expecting the rest to be
              left alone. -->
-        <StackPanel Grid.Row="0" Margin="0,0,0,10">
+        <DockPanel Grid.Row="0" Margin="0,0,0,10">
+            <Button x:Name="Btn_BackupNow" DockPanel.Dock="Right" Content="Backup Now" MinWidth="220" Height="56"
+                    FontSize="22" FontWeight="Bold" Margin="16,0,0,0" VerticalAlignment="Center" Click="Btn_BackupNow_Click"
+                    Foreground="White" Background="#1E7D32" Cursor="Hand"
+                    ToolTip="Make a backup now. The newest 4 of these are kept.">
+                <!-- A template of its own: the system's one turns pale blue under the mouse, and white
+                     words on that cannot be read. -->
+                <Button.Template>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="5" Padding="16,0">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#2E9A44"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#145A22"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="White"/>
+                                <Setter TargetName="Bd" Property="BorderThickness" Value="2"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Button.Template>
+            </Button>
+            <StackPanel>
             <TextBlock Text="Database Backups &amp; Restore"
                        FontSize="17" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}"/>
             <TextBlock Margin="0,3,0,0" TextWrapping="Wrap" FontSize="16"
                        Foreground="{DynamicResource MutedTextBrush}"
                        Text="Each backup is your ENTIRE database — every log in it, not one log. Restoring one puts them all back as they were at that moment."/>
-        </StackPanel>
+            </StackPanel>
+        </DockPanel>
 
         <!-- Restore, done by the app: pick a backup, see what's in it, one confirmation, no manual
              file renaming. The current database is renamed aside (never deleted) before the backup
@@ -133,8 +161,14 @@
                 <!-- WHERE THESE FILES ACTUALLY ARE. A list of backups that never says where they live
                      leaves the operator hunting through AppData to copy one onto a stick or to see how
                      much room they are taking. The paths are clickable: each opens its folder. -->
-                <TextBlock x:Name="TB_Folders" Margin="0,10,0,0" TextWrapping="Wrap" FontSize="16"
-                           Foreground="{DynamicResource MutedTextBrush}"/>
+                <DockPanel Margin="0,10,0,0">
+                    <!-- A new computer: its own list is empty, and the backups are on the drive or in the cloud. -->
+                    <Button x:Name="Btn_OtherFolder" DockPanel.Dock="Right" Content="Other Folder…" MinWidth="130" Height="30" FontSize="16"
+                            Margin="8,0,0,0" VerticalAlignment="Center" Click="Btn_OtherFolder_Click"
+                            ToolTip="Show the backups in another folder, for example on a new computer"/>
+                    <TextBlock x:Name="TB_Folders" TextWrapping="Wrap" FontSize="16" VerticalAlignment="Center"
+                               Foreground="{DynamicResource MutedTextBrush}"/>
+                </DockPanel>
             </StackPanel>
         </Border>
 
@@ -149,7 +183,7 @@
                           FontSize="16" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}"
                           Content="Keep an extra copy of my backups in another folder (optional)"/>
                 <TextBlock Margin="0,4,0,0" TextWrapping="Wrap" FontSize="16" Foreground="{DynamicResource TextBrush}"
-                           Text="A copy of each daily database backup is also saved here. A cloud folder (Dropbox / OneDrive / Google Drive) or an external drive is perfectly fine for these copies — they are static files, never opened live by the program. The folder is remembered, so you only pick it once."/>
+                           Text="Each QSO is saved here as you log it, and so is a copy of each backup, daily or Backup Now. Every computer has its own folder in there. A cloud folder (Dropbox / OneDrive / Google Drive) or an external drive is perfectly fine for these copies — they are static files, never opened live by the program. The folder is remembered, so you only pick it once."/>
                 <Grid Margin="0,8,0,0">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*"/>
@@ -160,6 +194,21 @@
                              Background="{DynamicResource WindowBg}" Foreground="{DynamicResource TextBrush}"/>
                     <Button x:Name="Btn_Browse" Grid.Column="1" Content="Browse…" MinWidth="90" Height="30"
                             FontSize="16" Margin="8,0,0,0" Click="Btn_Browse_Click"/>
+                </Grid>
+                <!-- A SECOND FOLDER (users' request, 2026-12-26), on its own tick: the same rules as the first. -->
+                <CheckBox x:Name="CB_ExtraCopy2" Click="CB_ExtraCopy2_Click" Margin="0,12,0,0" VerticalContentAlignment="Center" HorizontalAlignment="Left"
+                          FontSize="16" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}"
+                          Content="Keep one more copy in a second folder (optional)"/>
+                <Grid Margin="0,8,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBox x:Name="TB_ExtraFolder2" Grid.Column="0" IsReadOnly="True"
+                             FontSize="16" Height="30" VerticalContentAlignment="Center" Padding="6,0"
+                             Background="{DynamicResource WindowBg}" Foreground="{DynamicResource TextBrush}"/>
+                    <Button x:Name="Btn_Browse2" Grid.Column="1" Content="Browse…" MinWidth="90" Height="30"
+                            FontSize="16" Margin="8,0,0,0" Click="Btn_Browse2_Click"/>
                 </Grid>
             </StackPanel>
         </Border>

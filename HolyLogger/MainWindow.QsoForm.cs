@@ -304,6 +304,7 @@ namespace HolyLogger
                     // back onto qso so the eQSL auto-upload can mark THIS row as sent (without it,
                     // SetEqslStatus would target Id 0 and the QSO would stay "pending" forever).
                     if (LastQSO != null) qso.id = LastQSO.id;
+                    ContactBackup.Save(LastQSO, dal.GetLogName(dal.ActiveLogId));
 
                     // Copy-to-log: mirror this QSO into the active log's copy-target, if configured.
                     // Not when he said "Only this log" for a QSO saved with an empty exchange box.

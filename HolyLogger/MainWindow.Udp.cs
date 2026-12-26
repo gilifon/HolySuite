@@ -346,6 +346,7 @@ namespace HolyLogger
                             Properties.Settings.Default.RecentQSOCounter++;
                             isValid = true;
                             stored = q;   // the row as saved, with its Id
+                            ContactBackup.Save(q, dal.GetLogName(dal.ActiveLogId));
                             CopyLoggedQsoToTargetLog(q);
 
                             // Pass it on to any broadcast line. A contact cannot go round in a circle:

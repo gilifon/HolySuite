@@ -137,6 +137,9 @@ namespace HolyLogger
             long copyId = dal.CopyQsoToTargetIfConfigured(justLogged, dal.ActiveLogId);
             if (copyId > 0)
             {
+                // the copy is a QSO of the other log, and is saved for that log
+                LogInfo target = dal.GetLogs().FirstOrDefault(l => l.Id == dal.ActiveLogId);
+                if (target?.CopyTargetLogId != null) ContactBackup.Save(justLogged, dal.GetLogName(target.CopyTargetLogId.Value));
                 try
                 {
                     UpdateEqslQueueIndicator();

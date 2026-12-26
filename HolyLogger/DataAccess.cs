@@ -202,6 +202,12 @@ namespace HolyLogger
                 openLap("migration backup");
                 UpdateSchema();
                 openLap("schema");
+                // The log was lost and a backup is in its place: the QSOs logged after it come back too.
+                if (_putBackFrom != null)
+                {
+                    try { AddSavedContacts(ContactBackup.NotIn(_putBackFrom)); }
+                    catch (Exception swallowed) { Log.Swallow(swallowed); }
+                }
                 Log.Warn("DATABASE opened in " + openClock.ElapsedMilliseconds + " ms (" + openParts + ")");
 
             }
@@ -252,6 +258,7 @@ namespace HolyLogger
                 if (backup == null) return;
 
                 File.Copy(backup, dbPath);
+                _putBackFrom = backup;
                 Log.Warn("The log database was missing. " + Path.GetFileName(backup)
                          + " was put back in its place automatically.");
             }
@@ -287,6 +294,7 @@ namespace HolyLogger
                 con = null;
 
                 File.Copy(backup, dbPath, true);
+                _putBackFrom = backup;
                 Log.Warn("The log database held no logs and no QSOs. " + Path.GetFileName(backup)
                          + " was put back in its place automatically.");
 
@@ -315,6 +323,7 @@ namespace HolyLogger
                     if (!Directory.Exists(dir)) return false;
 
                     return Directory.GetFiles(dir, "logDB-????-??-??.db").Length > 0
+                        || Directory.GetFiles(dir, BackupNowPattern).Length > 0
                         || Directory.GetFiles(dir, "logDB.db.pre-*.bak").Length > 0;
                 }
                 catch (Exception swallowed) { Log.Swallow(swallowed); return false; }
@@ -332,6 +341,7 @@ namespace HolyLogger
                 if (!Directory.Exists(dir)) return null;
 
                 var candidates = Directory.GetFiles(dir, "logDB-????-??-??.db")
+                                          .Concat(Directory.GetFiles(dir, BackupNowPattern))
                                           .Concat(Directory.GetFiles(dir, "logDB.db.pre-*.bak"))
                                           .OrderByDescending(f => File.GetLastWriteTimeUtc(f))
                                           .ToList();
@@ -873,8 +883,67 @@ namespace HolyLogger
             }
         }
 
+        private string _putBackFrom;   // the backup put in place of a lost log at this start
+
+        // ── THE QSOS SAVED ONE BY ONE (ContactBackup) ─────────────────────────────────────────────────
+
+        internal static string LogAndKey(string logName, string key)
+        {
+            return (logName ?? string.Empty).Replace('<', '(').Trim().ToUpperInvariant() + "|" + key;
+        }
+
+        // Every QSO in a backup, by its log's name and the duplicate rule. Opened read-only.
+        internal static HashSet<string> ContactKeysIn(string backupPath)
+        {
+            var keys = new HashSet<string>(StringComparer.Ordinal);
+            using (var cn = new SQLiteConnection("Data Source=" + backupPath + ";Version=3;Read Only=True;"))
+            {
+                cn.Open();
+                using (var cmd = new SQLiteCommand("SELECT l.name, q.dx_callsign, q.date, q.time, q.band, q.mode FROM qso q LEFT JOIN logs l ON l.Id = q.log_id", cn))
+                using (var r = cmd.ExecuteReader())
+                    while (r.Read())
+                    {
+                        string key = QSO.MatchKey(new QSO { DXCall = Convert.ToString(r[1]), Date = Convert.ToString(r[2]), Time = Convert.ToString(r[3]),
+                                                            Band = Convert.ToString(r[4]), Mode = Convert.ToString(r[5]) });
+                        if (key != null) keys.Add(LogAndKey(Convert.ToString(r[0]), key));
+                    }
+            }
+            return keys;
+        }
+
+        // After a restore: opens the database put in place, and adds these QSOs, each to its own log (made
+        // if the backup is older than the log). Returns how many went in.
+        internal int AddSavedContacts(List<ContactBackup.SavedQso> saved)
+        {
+            if (saved == null || saved.Count == 0) return 0;
+            lock (_dbLock)
+            {
+                if (con == null)
+                {
+                    OpenWithRetry();
+                    UpdateSchema();   // the backup may be from an older version
+                }
+                long wasActive = ActiveLogId;
+                int added = 0;
+                try
+                {
+                    foreach (var group in saved.GroupBy(x => LogAndKey(x.LogName, "")))
+                    {
+                        string name = group.First().LogName;
+                        LogInfo log = GetLogs().FirstOrDefault(l => LogAndKey(l.Name, "") == group.Key);
+                        ActiveLogId = log != null ? log.Id : CreateLog(string.IsNullOrWhiteSpace(name) ? "Restored QSOs" : name, "");
+                        var qsos = group.Select(x => x.Qso).ToList();
+                        added += qsos.Count - InsertBatch(qsos, null, null, true);
+                    }
+                }
+                finally { ActiveLogId = wasActive; }
+                Log.Warn("Restore: " + added + " QSO(s) saved after the backup were added.");
+                return added;
+            }
+        }
+
         // How many daily backups to keep in the Backups folder; older ones are pruned.
-        private const int DailyBackupsToKeep = 12;
+        internal const int DailyBackupsToKeep = 12;
 
         // AND HOW MUCH ROOM THEY MAY TAKE, ALTOGETHER.
         //
@@ -972,11 +1041,10 @@ namespace HolyLogger
                 // every startup so they always match the current app version's behavior.
                 WriteRestoreInstructions(backupDir);
 
-                // Also mirror today's backup to the optional user-configured extra folder (e.g. a
-                // cloud or external-drive folder) for an off-machine copy. Runs in the background so
-                // a slow/offline destination never delays startup.
-                if (File.Exists(todays))
-                    CopyDailyBackupToExtraFolder(todays);
+                ContactBackup.ForgetOld(backupDir);   // the small files of single QSOs, too old for any backup kept
+
+                // The copies in the extra folders are made by ContactBackup, on threads of its own: it
+                // tries again until they are really there.
             }
             catch (Exception ex)
             {
@@ -984,36 +1052,115 @@ namespace HolyLogger
             }
         }
 
-        // Copies today's daily backup to Settings.ExtraBackupFolder (if the user set one) and prunes
-        // that folder to the same retention. Backups are static files (never opened live by SQLite),
-        // so a cloud-synced or network destination is safe here — unlike the live database. Runs on a
-        // background thread and swallows every error: this is a bonus copy that must never block or
-        // crash startup, even if the destination is offline, unplugged, or read-only.
-        private void CopyDailyBackupToExtraFolder(string dailyBackupFile)
+        // The one or two folders he chose for extra copies (Backups & Restore), as they are used: each
+        // computer has a folder of its own in there, with its Windows name. Two computers sharing one
+        // cloud folder make files of the same name, and only the first one's backup was ever saved.
+        public static List<string> ExtraBackupFolders()
         {
-            string extra = Properties.Settings.Default.ExtraBackupFolder;
-            if (string.IsNullOrWhiteSpace(extra)) return;
+            var s = Properties.Settings.Default;
+            return new[] { s.ExtraBackupFolder, s.ExtraBackupFolder2 }
+                .Where(f => !string.IsNullOrWhiteSpace(f)).Select(f => OwnBackupFolder(f.Trim()))
+                .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        }
 
-            System.Threading.Tasks.Task.Run(() =>
+        internal static string OwnBackupFolder(string root)
+        {
+            return Path.Combine(root, Environment.MachineName);
+        }
+
+        // Under a temporary name first: a copy cut off half way must not stay there looking like a backup.
+        internal static void CopyBackupToFolder(string file, string folder, string pattern, int keep)
+        {
+            Directory.CreateDirectory(folder);
+            string dest = Path.Combine(folder, Path.GetFileName(file));
+            if (!File.Exists(dest))
+            {
+                string part = dest + ".tmp";
+                try
+                {
+                    File.Copy(file, part, true);
+                    if (new FileInfo(part).Length != new FileInfo(file).Length) throw new IOException("The copy is not complete: " + dest);
+                    File.Move(part, dest);
+                }
+                catch
+                {
+                    try { File.Delete(part); } catch (Exception ex) { Log.Swallow(ex); }
+                    throw;
+                }
+            }
+            KeepNewest(folder, pattern, keep);
+        }
+
+        // The date (and time) in the names sort as text, so the newest are the first by name.
+        private static void KeepNewest(string folder, string pattern, int keep)
+        {
+            try
+            {
+                foreach (string f in Directory.GetFiles(folder, pattern)
+                                              .OrderByDescending(f => Path.GetFileName(f), StringComparer.OrdinalIgnoreCase)
+                                              .Skip(keep))
+                {
+                    try { File.Delete(f); } catch (Exception ex) { Log.Swallow(ex); }
+                }
+            }
+            catch (Exception ex) { Log.Swallow(ex); }
+        }
+
+        // -- BACKUP NOW (his request, 2026-12-26) ---------------------------------------------------
+        //
+        // The daily backup is made only when HolyLogger starts. This one is made when he presses the
+        // button. It has a name of its own, with the time in it: writing over today's daily backup
+        // could replace a good log with one that was damaged since the morning. The newest four are
+        // kept, as with the safety copies, because the database can be hundreds of megabytes.
+        internal const string DailyBackupPattern = "logDB-????-??-??.db";
+        public const string BackupNowPattern = "logDB-????-??-??-??????.db";
+        public const string BackupNowTimeFormat = "yyyy-MM-dd-HHmmss";
+        public const int BackupsNowToKeep = 4;
+
+        public class BackupNowResult
+        {
+            public string File;                                              // null = no backup was made
+            public string Error;
+            public readonly List<string> CopiedTo = new List<string>();      // extra folders that got it
+            public readonly List<string> NotCopiedTo = new List<string>();   // and those that did not
+        }
+
+        // Slow (the whole database is copied): never call it on the window's thread.
+        public BackupNowResult BackupNow(IEnumerable<string> extraFolders)
+        {
+            var result = new BackupNowResult();
+            string part = null;
+            try
+            {
+                string dir = BackupsFolder;
+                Directory.CreateDirectory(dir);
+                string file = Path.Combine(dir, "logDB-" + DateTime.Now.ToString(BackupNowTimeFormat,
+                    System.Globalization.CultureInfo.InvariantCulture) + ".db");
+                part = Path.Combine(dir, "logDB-now.tmp");
+                CopyDatabaseTo(part);          // the database is open and in use: SQLite's own backup
+                if (File.Exists(file)) File.Delete(file);
+                File.Move(part, file);
+                result.File = file;
+                KeepNewest(dir, BackupNowPattern, BackupsNowToKeep);
+            }
+            catch (Exception ex)
+            {
+                Log.Swallow(ex);
+                result.Error = ex.Message;
+                try { if (part != null) File.Delete(part); } catch (Exception swallowed) { Log.Swallow(swallowed); }
+                return result;
+            }
+
+            foreach (string folder in extraFolders)
             {
                 try
                 {
-                    Directory.CreateDirectory(extra);
-
-                    string dest = Path.Combine(extra, Path.GetFileName(dailyBackupFile));
-                    if (!File.Exists(dest))
-                        File.Copy(dailyBackupFile, dest);
-
-                    var old = Directory.GetFiles(extra, "logDB-????-??-??.db")
-                                       .OrderByDescending(f => Path.GetFileName(f), StringComparer.OrdinalIgnoreCase)
-                                       .Skip(DailyBackupsToKeep);
-                    foreach (string f in old)
-                    {
-                        try { File.Delete(f); } catch (Exception ex) { Log.Swallow(ex); }
-                    }
+                    CopyBackupToFolder(result.File, folder, BackupNowPattern, BackupsNowToKeep);
+                    result.CopiedTo.Add(folder);
                 }
-                catch (Exception ex) { Log.Swallow(ex); }
-            });
+                catch (Exception ex) { Log.Swallow(ex); result.NotCopiedTo.Add(folder); }
+            }
+            return result;
         }
 
         private static void WriteRestoreInstructions(string backupDir)
@@ -1067,8 +1214,8 @@ step4 +
 "   rename the copy to exactly:  logDB.db" + Environment.NewLine +
 "6. Start HolyLogger. Your log is back to how it was on that day." + Environment.NewLine +
 Environment.NewLine +
-"QSOs made after the backup date are not in the backup - re-enter them or" + Environment.NewLine +
-"re-import them from an ADIF export if you have one." + Environment.NewLine;
+"QSOs made after the backup are in the small files  QSOs-<date>-<log>.adi  in the" + Environment.NewLine +
+"backups folder. Open the log and bring them in with Import ADIF." + Environment.NewLine;
         }
 
         // Public static method to get the single instance of the class.

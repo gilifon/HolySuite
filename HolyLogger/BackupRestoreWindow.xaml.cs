@@ -15,7 +15,7 @@ namespace HolyLogger
     // "extra backup copy folder" that is remembered in Settings.
     public partial class BackupRestoreWindow : Window
     {
-        private const string NoneText = "(none — daily backups are saved only in the default Backups folder)";
+        private const string NoneText = "(none)";
         private readonly string _backupsFolder;
 
         // One row in the backup picker.
@@ -46,6 +46,7 @@ namespace HolyLogger
             // before something rewrites the database say so, and carry a time as well as a date -
             // several can be made in one afternoon and a date alone would not tell them apart.
             public string Kind;
+            public string From;   // the computer it was made on, when another folder is shown
 
             public string DisplayLabel
             {
@@ -56,6 +57,7 @@ namespace HolyLogger
                         : FileName;
                     return when
                          + (string.IsNullOrEmpty(Kind) ? "" : "   " + Kind)
+                         + (string.IsNullOrEmpty(From) ? "" : "   " + From)
                          + "   (" + FormatSize(SizeBytes) + ")";
                 }
             }
@@ -87,14 +89,40 @@ namespace HolyLogger
         // Reads the backup files straight from the Backups folder - the same "logDB-yyyy-MM-dd.db" naming
         // DataAccess creates and prunes them with - newest first, so the operator never has to go looking
         // in Explorer or type a filename.
+        private string _otherFolder;   // chosen with Other Folder; null = this computer's own backups
+
+        // The backups in a folder he points at: the ones right in it, and the ones in the folder each
+        // computer has in there.
+        private void Btn_OtherFolder_Click(object sender, RoutedEventArgs e)
+        {
+            if (_otherFolder != null) _otherFolder = null;   // back to this computer's own
+            else
+                using (var dlg = new System.Windows.Forms.FolderBrowserDialog { Description = "Choose the folder your backups are in", ShowNewFolderButton = false })
+                {
+                    if (dlg.ShowDialog() != System.Windows.Forms.DialogResult.OK) return;
+                    _otherFolder = dlg.SelectedPath;
+                }
+            Btn_OtherFolder.Content = _otherFolder == null ? "Other Folder…" : "This Computer";
+            LoadBackupList();
+            if (_otherFolder != null && LB_Backups.Items.Count == 0)
+                HolyMessageBox.Show("No backups were found in:\n" + _otherFolder, "Restore from backup", HolyMsgType.Info, this);
+        }
+
         private void LoadBackupList()
         {
             var items = new List<BackupItem>();
+            var places = new List<KeyValuePair<string, string>> { new KeyValuePair<string, string>(_otherFolder ?? _backupsFolder, null) };
+            if (_otherFolder != null)
+                try { places.AddRange(Directory.GetDirectories(_otherFolder).Select(d => new KeyValuePair<string, string>(d, Path.GetFileName(d)))); }
+                catch (Exception ex) { Log.Swallow(ex); }
+
+            foreach (var place in places)
             try
             {
-                if (Directory.Exists(_backupsFolder))
+                string _from = place.Value, _folder = place.Key;
+                if (Directory.Exists(_folder))
                 {
-                    foreach (string path in Directory.GetFiles(_backupsFolder, "logDB-????-??-??.db"))
+                    foreach (string path in Directory.GetFiles(_folder, "logDB-????-??-??.db"))
                     {
                         string name = Path.GetFileName(path);
                         DateTime? date = null;
@@ -107,7 +135,23 @@ namespace HolyLogger
                         long size = 0;
                         try { size = new FileInfo(path).Length; } catch (Exception ex) { Log.Swallow(ex); }
 
-                        items.Add(new BackupItem { Path = path, FileName = name, Date = date, SizeBytes = size });
+                        items.Add(new BackupItem { Path = path, FileName = name, Date = date, SizeBytes = size, From = _from });
+                    }
+
+                    // The ones he made himself with Backup Now: the time is in the name too.
+                    foreach (string path in Directory.GetFiles(_folder, DataAccess.BackupNowPattern))
+                    {
+                        string name = Path.GetFileName(path);
+                        DateTime? date = null;
+                        if (DateTime.TryParseExact(Path.GetFileNameWithoutExtension(name).Substring(6), DataAccess.BackupNowTimeFormat,
+                                System.Globalization.CultureInfo.InvariantCulture,
+                                System.Globalization.DateTimeStyles.None, out DateTime d))
+                            date = d;
+
+                        long size = 0;
+                        try { size = new FileInfo(path).Length; } catch (Exception ex) { Log.Swallow(ex); }
+
+                        items.Add(new BackupItem { Path = path, FileName = name, Date = date, SizeBytes = size, Kind = "Backup Now", From = _from });
                     }
                 }
             }
@@ -118,6 +162,7 @@ namespace HolyLogger
             // under a different name, so this window never showed them. An operator told "a copy was
             // saved first" came here to find it and found nothing, which made the promise look empty.
             // They are full databases like any other backup, so Restore handles them unchanged.
+            if (_otherFolder == null)
             try
             {
                 // BOTH FOLDERS. New safety copies are written into the Backups folder with the daily
@@ -206,7 +251,7 @@ namespace HolyLogger
             // ONE LINE, because there is one folder. Copies made by older versions beside the database
             // are moved in here on startup (see BackupDatabaseDaily), so there is never a second place
             // to mention - and no note about where the program used to put things.
-            AddFolderLine("All of these files are kept in this folder:  ", _backupsFolder);
+            AddFolderLine("All of these files are kept in this folder:  ", _otherFolder ?? _backupsFolder);
         }
 
         private void AddFolderLine(string caption, string folder)
@@ -411,7 +456,7 @@ namespace HolyLogger
         // database in via DataAccess.RestoreFromBackup (which renames the current DB aside rather than
         // deleting it, and rolls back automatically if the copy fails), then restart the app so every
         // window/cache picks up the restored data instead of the stale one already in memory.
-        private void Btn_Restore_Click(object sender, RoutedEventArgs e)
+        private async void Btn_Restore_Click(object sender, RoutedEventArgs e)
         {
             if (_selectedBackup == null || !_selectedBackupReadable) return;
 
@@ -431,6 +476,21 @@ namespace HolyLogger
                 "HolyLogger will restart automatically once the restore is done.",
                 "Restore from backup", HolyMsgType.Warning, this);
             if (!confirmed) return;
+
+            // THE QSOS LOGGED AFTER THE BACKUP were saved one by one. He is asked: a man who goes back on
+            // purpose, to undo something, may not want them.
+            string from = _selectedBackup.Path;
+            var later = new List<ContactBackup.SavedQso>();
+            ((UIElement)Content).IsEnabled = false;
+            try { later = await Task.Run(() => ContactBackup.NotIn(from)); }
+            catch (Exception ex) { Log.Swallow(ex); }
+            ((UIElement)Content).IsEnabled = true;
+            if (!IsVisible || _selectedBackup == null || _selectedBackup.Path != from) return;
+            if (later.Count > 0 && !HolyMessageBox.ShowConfirm(
+                    later.Count.ToString("N0") + (later.Count == 1 ? " QSO was" : " QSOs were") + " logged after this backup, and saved separately.\n\n"
+                    + "Add " + (later.Count == 1 ? "it" : "them") + " to the restored log?",
+                    "Restore from backup", HolyMsgType.Info, this, yesText: "Yes", noText: "No"))
+                later.Clear();
 
             var dal = DataAccess.GetInstance();
 
@@ -453,8 +513,19 @@ namespace HolyLogger
                 return;
             }
 
+            string addedText = "";
+            if (later.Count > 0)
+            {
+                try { addedText = dal.AddSavedContacts(later).ToString("N0") + " later QSO(s) were added.\n\n"; }
+                catch (Exception ex)
+                {
+                    Log.Swallow(ex);
+                    addedText = "The later QSOs could NOT be added. Import them yourself: they are the QSOs files (.adi) in\n" + Path.GetDirectoryName(from) + "\n\n";
+                }
+            }
+
             HolyMessageBox.Show(
-                "Restored. Your previous log was kept as:\n" + result.SafetyCopyPath +
+                addedText + "Restored. Your previous log was kept as:\n" + result.SafetyCopyPath +
                 "\n\nHolyLogger will now restart.",
                 "Restore from backup", HolyMsgType.Success, this);
 
@@ -498,14 +569,95 @@ namespace HolyLogger
             string path = Properties.Settings.Default.ExtraBackupFolder;
             TB_ExtraFolder.Text = string.IsNullOrWhiteSpace(path) ? NoneText : path;
             CB_ExtraCopy.IsChecked = !string.IsNullOrWhiteSpace(path);
+
+            string path2 = Properties.Settings.Default.ExtraBackupFolder2;
+            TB_ExtraFolder2.Text = string.IsNullOrWhiteSpace(path2) ? NoneText : path2;
+            CB_ExtraCopy2.IsChecked = !string.IsNullOrWhiteSpace(path2);
+        }
+
+        // The whole window waits while the copy is made: a Restore in the middle would swap the database
+        // and restart the program under it.
+        private async void Btn_BackupNow_Click(object sender, RoutedEventArgs e)
+        {
+            var dal = DataAccess.GetInstance();
+            List<string> extras = DataAccess.ExtraBackupFolders();
+            var all = (UIElement)Content;
+            all.IsEnabled = false;
+            Btn_BackupNow.Content = "Backing up…";
+            DataAccess.BackupNowResult result;
+            try { result = await Task.Run(() => dal.BackupNow(extras)); }
+            catch (Exception ex) { Log.Swallow(ex); result = new DataAccess.BackupNowResult { Error = ex.Message }; }
+            Btn_BackupNow.Content = "Backup Now";
+            all.IsEnabled = true;
+
+            bool open = IsVisible;              // he may have closed the window meanwhile
+            Window owner = open ? this : null;
+            if (open && result.File != null) LoadBackupList();
+
+            if (result.File == null)
+                HolyMessageBox.ShowError(
+                    "The backup was not made:\n" + result.Error + "\n\n"
+                    + "Your log is not changed. Check that the disk is not full, and try again.",
+                    "Backup Now", owner);
+            else if (result.NotCopiedTo.Count > 0)
+                HolyMessageBox.ShowWarning(
+                    "The backup was made on this computer, but it could not be copied to:\n"
+                    + string.Join("\n", result.NotCopiedTo) + "\n\n"
+                    + "Check that the drive is connected and not full, and press Backup Now again.",
+                    "Backup Now", owner);
+            else
+                HolyMessageBox.ShowSuccess(
+                    "Backup done. It was saved in:\n"
+                    + string.Join("\n", new[] { _backupsFolder }.Concat(result.CopiedTo)),
+                    "Backup Now", owner);
+        }
+
+        // Two copies in one folder are one copy, so a folder already in use is refused.
+        private bool PickExtraFolder(string now, string other, out string chosen)
+        {
+            if (!TryPickWritableFolder(this, now, out chosen)) return false;
+            if (!SameFolder(chosen, other) && !SameFolder(chosen, _backupsFolder)) return true;
+            HolyMessageBox.ShowWarning("Backups are already saved in this folder:\n" + chosen + "\n\nPlease choose another folder.",
+                "Extra backup folder", this);
+            return false;
+        }
+
+        private static bool SameFolder(string a, string b)
+        {
+            return !string.IsNullOrWhiteSpace(a) && !string.IsNullOrWhiteSpace(b)
+                && string.Equals(a.Trim().TrimEnd('\\', '/'), b.Trim().TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase);
+        }
+
+        private void Btn_Browse2_Click(object sender, RoutedEventArgs e)
+        {
+            var s = Properties.Settings.Default;
+            if (PickExtraFolder(s.ExtraBackupFolder2, s.ExtraBackupFolder, out string chosen))
+            {
+                s.ExtraBackupFolder2 = chosen;
+                s.Save();
+                ContactBackup.Wake();
+                RefreshExtraFolder();
+            }
+        }
+
+        private void CB_ExtraCopy2_Click(object sender, RoutedEventArgs e)
+        {
+            if (CB_ExtraCopy2.IsChecked == true) Btn_Browse2_Click(sender, e);
+            else
+            {
+                Properties.Settings.Default.ExtraBackupFolder2 = string.Empty;
+                Properties.Settings.Default.Save();
+            }
+            RefreshExtraFolder();
         }
 
         private void Btn_Browse_Click(object sender, RoutedEventArgs e)
         {
-            if (TryPickWritableFolder(this, Properties.Settings.Default.ExtraBackupFolder, out string chosen))
+            if (PickExtraFolder(Properties.Settings.Default.ExtraBackupFolder, Properties.Settings.Default.ExtraBackupFolder2, out string chosen))
             {
                 Properties.Settings.Default.ExtraBackupFolder = chosen;
                 Properties.Settings.Default.Save();
+                ContactBackup.Wake();
                 RefreshExtraFolder();
             }
         }

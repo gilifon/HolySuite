@@ -156,6 +156,11 @@ namespace HolyLogger.Tests
             Check.Equal(CheckMark.Ready, Row(f, "Extra backup folder").Mark);   // still looking: not called missing
             f.BackupFolderFound = false;
             Check.Equal(CheckMark.NotFinished, Row(f, "Extra backup folder").Mark);
+
+            f.BackupFolder2 = @"F:\Backup";
+            Check.Equal(CheckMark.Ready, Row(f, "Second backup folder").Mark);
+            f.BackupFolder2Found = false;
+            Check.Equal(CheckMark.NotFinished, Row(f, "Second backup folder").Mark);
         }
     }
 }

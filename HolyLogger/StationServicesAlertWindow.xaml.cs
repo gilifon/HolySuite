@@ -226,6 +226,8 @@ namespace HolyLogger
 
         public string BackupFolder;
         public bool? BackupFolderFound;              // null = still looking
+        public string BackupFolder2;                 // the second extra folder, the same way
+        public bool? BackupFolder2Found;
 
         public string Layout;                        // "Factory", "Mine", "Seen", or empty: never looked at
         public bool MyLayoutSaved, ClusterReviewed;
@@ -332,8 +334,13 @@ namespace HolyLogger
             var backup = new CheckSubject { Title = "Backup" };
             string folder = (f.BackupFolder ?? string.Empty).Trim();
             if (folder.Length == 0) Add(backup, "Extra backup folder", CheckGoTo.Backup, CheckMark.NotUsed, "Not used");   // his choice, not something missing
-            else if (f.BackupFolderFound == false) Add(backup, "Extra backup folder", CheckGoTo.Backup, CheckMark.NotFinished, folder + " is not found now");
+            else if (f.BackupFolderFound == false) Add(backup, "Extra backup folder", CheckGoTo.Backup, CheckMark.NotFinished, "Cannot save now to " + folder);
             else Add(backup, "Extra backup folder", CheckGoTo.Backup, CheckMark.Ready, folder);
+            // The second one is listed only when he has chosen it.
+            string folder2 = (f.BackupFolder2 ?? string.Empty).Trim();
+            if (folder2.Length > 0)
+                Add(backup, "Second backup folder", CheckGoTo.Backup, f.BackupFolder2Found == false ? CheckMark.NotFinished : CheckMark.Ready,
+                    f.BackupFolder2Found == false ? "Cannot save now to " + folder2 : folder2);
             all.Add(backup);
 
             // LOOKED AT ONCE (his request, 2026-12-14): the program works without it, but he should know
