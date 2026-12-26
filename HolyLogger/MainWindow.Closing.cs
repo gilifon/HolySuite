@@ -326,6 +326,11 @@ namespace HolyLogger
             // The antenna rotator's COM port is given back.
             try { RotatorLink.Stop(); } catch (System.Exception swallowed) { Log.Swallow(swallowed); }
 
+            // THE UDP PORTS, BEFORE SyncDiary.Stop. The hidden copy it starts inherits every socket still open
+            // here and holds the ports until it has finished sending. HolyLogger opened again in that time
+            // could not open its own port, said so, and switched the line off (4X1ZQ, 2026-12-26).
+            try { CloseUdpListeners(); } catch (System.Exception swallowed) { Log.Swallow(swallowed); }
+
             // The last changes into this computer's sync diary before the program goes. A hidden copy sends
             // it to Google Drive, so this does not wait for the internet (SyncDiary.Stop).
             try { SyncDiary.Stop(); } catch (System.Exception swallowed) { Log.Swallow(swallowed); }
@@ -353,9 +358,6 @@ namespace HolyLogger
 
             // Dispose CallsignUploader to unsubscribe from NetworkChange events
             try { _callsignUploader?.Dispose(); } catch (System.Exception swallowed) { Log.Swallow(swallowed); }
-
-            // Close and dispose the UDP listeners (one per port in the UDP Ports table)
-            try { CloseUdpListeners(); } catch (System.Exception swallowed) { Log.Swallow(swallowed); }
 
             // Stop checking the monitored ADIF files
             try { StopAdifMonitors(); } catch (System.Exception swallowed) { Log.Swallow(swallowed); }
