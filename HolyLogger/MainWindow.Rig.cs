@@ -139,7 +139,7 @@ namespace HolyLogger
 
             if (!IsCatLive()) return;
 
-            int freqHz = (int)Math.Round(freqMhz * 1000000.0, MidpointRounding.AwayFromZero);
+            long freqHz = (long)Math.Round(freqMhz * 1000000.0, MidpointRounding.AwayFromZero);
             // Map from the RAW channel mode (not the SSB-normalized one) so an explicit USB/LSB choice
             // sets that exact sideband on the rig.
             int? rigMode = MapClusterModeToRigMode(mode, freqMhz);
@@ -177,7 +177,7 @@ namespace HolyLogger
                 return;
             }
 
-            int freqHz = (int)Math.Round(freqMhz * 1000000.0, MidpointRounding.AwayFromZero);
+            long freqHz = (long)Math.Round(freqMhz * 1000000.0, MidpointRounding.AwayFromZero);
             int? rigMode = MapClusterModeToRigMode(normalizedMode, freqMhz);
             var modeToSend = (OmniRig.RigParamX)(rigMode ?? PM_DIG_U);
             await TryTuneRigFrequencyAsync(freqHz, modeToSend);
@@ -418,11 +418,11 @@ namespace HolyLogger
             try
             {
                 await _hamlibEnding;            // OmniRig needs the COM port Hamlib had
-                await Task.Run(() =>
-                {
-                    try { held = OmniRigStart.Wake(); }
-                    catch (Exception e) { fault = e; }
-                });
+                // Woken already while the window was being built (BeginEarly)? Then this does not wait at
+                // all, and the radio's frequency is there when the window is first seen.
+                Task<object> waking = OmniRigStart.TakeEarly() ?? Task.Run(() => OmniRigStart.Wake());
+                try { held = await waking; }
+                catch (Exception e) { fault = e; }
 
                 // SWITCHED OFF WHILE WE WAITED: he does not want it any more, so nothing is started
                 // and nothing is said - a warning about a thing he has just turned off is noise.
@@ -1020,7 +1020,7 @@ namespace HolyLogger
                 string rigFreq = "n/a";
                 if (rigOnline)
                 {
-                    try { rigFreq = ((double)Rig.GetRxFrequency() / 1000000.0).ToString("###0.000000", CultureInfo.InvariantCulture); }
+                    try { rigFreq = ((double)Rig.RxHz() / 1000000.0).ToString("###0.000000", CultureInfo.InvariantCulture); }
                     catch (Exception swallowed) { Log.Swallow(swallowed); rigFreq = "read failed"; }
                 }
 
@@ -1096,8 +1096,8 @@ namespace HolyLogger
             {
                 this.Dispatcher.Invoke(() =>
                 {
-                    double radioRX = (double)Rig.GetRxFrequency() / 1000000;
-                    double radioTX = (double)Rig.GetTxFrequency() / 1000000;
+                    double radioRX = (double)Rig.RxHz() / 1000000;
+                    double radioTX = (double)Rig.TxHz() / 1000000;
                     if (radioRX > 0) lastRealRigKhz = radioRX * 1000.0;
 
                     // THE SATELLITE SHIFT, ADDED WHILE SATELLITE MODE IS ON. It is the transverter's
@@ -1176,6 +1176,28 @@ namespace HolyLogger
         internal const int ServerExecFailure = unchecked((int)0x80080005);
         internal const int RequiresElevation = unchecked((int)0x800702E4);
         internal const int ClassNotRegistered = unchecked((int)0x80040154);
+
+        // WOKEN AT THE VERY START OF THE PROGRAM, beside the window being built (his complaint,
+        // 2026-12-26). It used to be asked for only when the window was loaded. When OmniRig was not
+        // running yet it then took 2 to 4 more seconds to start and find the radio, and all that time
+        // the open window showed the last frequency as if in Manual. Used once, by the first start.
+        private static Task<object> _early;
+
+        internal static void BeginEarly()
+        {
+            _early = Task.Run(() =>
+            {
+                var clock = System.Diagnostics.Stopwatch.StartNew();
+                object held = Wake();
+                Log.Warn("STARTUP " + Log.SinceLaunch() + "  early, beside the window: OmniRig answered after " + clock.ElapsedMilliseconds + " ms");
+                return held;
+            });
+        }
+
+        internal static Task<object> TakeEarly()
+        {
+            return System.Threading.Interlocked.Exchange(ref _early, null);
+        }
 
         // Starts OmniRig.exe if it is not running and returns once it has answered. This is the call
         // that can take thirty seconds, so it is made off the window's thread. The caller holds what

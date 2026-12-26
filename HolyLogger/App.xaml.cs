@@ -426,6 +426,7 @@ namespace HolyLogger
                 if (!HolyLogger.Properties.Settings.Default.UpdateSettings)
                     EarlyStart.Begin(HolyLogger.Properties.Settings.Default.ActiveLogId);
                 CredentialStore.BeginLoading();
+                if (HolyLogger.Properties.Settings.Default.EnableOmniRigCAT && !Hamlib.InUse) OmniRigStart.BeginEarly();
             }
             catch (System.Exception swallowed) { Log.Swallow(swallowed); }
             Log.Warn("STARTUP " + Log.SinceLaunch() + "  app: showing the splash");
