@@ -39,12 +39,11 @@ namespace HolyLogger.OptionsUserControls
             RB_ViaOmniRig.IsChecked = !hamlib;
             RB_ViaHamlib.IsChecked = hamlib;
             OmniRigRigs.Visibility = hamlib ? Visibility.Collapsed : Visibility.Visible;
-            HamlibRigs.Visibility = hamlib ? Visibility.Visible : Visibility.Collapsed;
+            HamlibRigs.Visibility = hamlib ? Visibility.Visible : Visibility.Hidden;     // its room stays: one height for both
             // A radio's name with its maker needs more room than OmniRig's short names.
             groupBox.Width = hamlib ? 262 : 180;
-            OmniRigPollFrame.Margin = new Thickness(hamlib ? 288 : 208, hamlib ? 9 : 0, 0, 0);
+            OmniRigPollFrame.Margin = new Thickness(hamlib ? 268 : 188, 9, 0, 0);
             OmniRigPollFrame.Width = hamlib ? 292 : 372;
-            OmniRigPollFrame.MinHeight = hamlib ? 126 : 90;
             OmniRigOpenBtn.Content = hamlib ? "Open Hamlib" : "Open OmniRig";
             HamlibButtons[Hamlib.Selected - 1].IsChecked = true;
             ShowOmniRigPollInterval();

@@ -23,28 +23,31 @@
         <CheckBox x:Name="CBX_ValidateHamFrequency" Content="Validate for HAM frequency" HorizontalAlignment="Left" VerticalAlignment="Top" IsChecked="{Binding Default.ValidateHamFrequency, Mode=TwoWay, Source={StaticResource Settings}}" FontSize="16" Margin="330,26,0,0"
                   ToolTip="Warn on Add (F1) when the frequency is not an amateur-radio band. You can still save; turn this off to stop the warning."/>
 
-        <CheckBox x:Name="CBX_EnableOmniRigCAT" Content="Enable CAT with" HorizontalAlignment="Left" VerticalAlignment="Top" IsChecked="{Binding Default.EnableOmniRigCAT, Mode=TwoWay, Source={StaticResource Settings}}" FontSize="16" Margin="0,56,0,0" Click="CBX_EnableOmniRigCAT_Changed"/>
-        <!-- THE TWO WAYS TO THE RADIO (his request, 2026-12-26). What is under this line belongs to the one chosen here. -->
-        <RadioButton x:Name="RB_ViaOmniRig" Content="Omni-Rig" GroupName="CatVia" FontSize="16" HorizontalAlignment="Left" VerticalAlignment="Top"
-                     Margin="165,56,0,0" Click="CatVia_Click"/>
-        <RadioButton x:Name="RB_ViaHamlib" Content="Hamlib" GroupName="CatVia" FontSize="16" HorizontalAlignment="Left" VerticalAlignment="Top"
-                     Margin="275,56,0,0" Click="CatVia_Click"/>
-
         <!-- FROM HERE DOWN THE ROWS ARE STACKED, not placed at fixed heights: the OmniRig sentence can
              be longer (the red one) and its frame taller, and everything below then moves down instead
              of being covered. -->
-        <StackPanel HorizontalAlignment="Left" VerticalAlignment="Top" Margin="0,84,0,0" Width="580">
+        <StackPanel HorizontalAlignment="Left" VerticalAlignment="Top" Margin="0,50,0,0" Width="580">
+        <!-- CAT SETTINGS, IN THE PROGRAM'S BLUE FRAME (his request, 2026-12-26): the frame and its name are put round this by
+             CwMacroEditorWindow.SetFrame, which makes the ones of Contest Settings and the macro editor too. 560 wide inside. -->
+        <Decorator x:Name="CatFrame">
+        <StackPanel x:Name="CatInside" Margin="0,0,0,6">
+        <!-- THE TWO WAYS TO THE RADIO (his request, 2026-12-26). What is under this line belongs to the one chosen here. -->
+        <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+            <CheckBox x:Name="CBX_EnableOmniRigCAT" Content="Enable CAT with" IsChecked="{Binding Default.EnableOmniRigCAT, Mode=TwoWay, Source={StaticResource Settings}}" FontSize="16" Click="CBX_EnableOmniRigCAT_Changed"/>
+            <RadioButton x:Name="RB_ViaOmniRig" Content="Omni-Rig" GroupName="CatVia" FontSize="16" Margin="26,0,0,0" Click="CatVia_Click"/>
+            <RadioButton x:Name="RB_ViaHamlib" Content="Hamlib" GroupName="CatVia" FontSize="16" Margin="26,0,0,0" Click="CatVia_Click"/>
+        </StackPanel>
         <Grid>
-        <!-- Left edge lines up with the word "Enable" (checkbox text starts after the ~20px glyph).
-             Narrow: a rig name is short (~15 chars), so ~half the old width is plenty. -->
-        <GroupBox x:Name="groupBox" Header="Select Rig" MinHeight="90" Margin="20,0,0,0" HorizontalAlignment="Left" VerticalAlignment="Top" Width="180" FontSize="16">
+        <!-- Narrow: a rig name is short (~15 chars), so ~half the old width is plenty. -->
+        <GroupBox x:Name="groupBox" Header="Select Rig" HorizontalAlignment="Left" VerticalAlignment="Stretch" Width="180" FontSize="16">
             <Grid>
             <StackPanel x:Name="OmniRigRigs">
                 <RadioButton x:Name="Rig1_RB" HorizontalAlignment="Left" Margin="0,8,0,0" VerticalAlignment="Top" Content="1: Rig Number 1"  Click="HasChanged_Click" IsChecked="{Binding Default.SelectedOmniRig1, Mode=TwoWay, Source={StaticResource Settings}}" FontSize="16"/>
                 <RadioButton x:Name="Rig2_RB" HorizontalAlignment="Left" Margin="0,8,0,0" VerticalAlignment="Top" Content="2: Rig Number 2" Click="HasChanged_Click" IsChecked="{Binding Default.SelectedOmniRig2, Mode=TwoWay, Source={StaticResource Settings}}" FontSize="16"/>
             </StackPanel>
-            <!-- Hamlib's three radios. Each keeps its own port, speed and the rest. -->
-            <Grid x:Name="HamlibRigs" Visibility="Collapsed" Margin="0,4,0,4">
+            <!-- Hamlib's three radios. Each keeps its own port, speed and the rest. Unseen with Omni-Rig, but their room
+                 stays, so the blue frame has one height for both (his request, 2026-12-26). -->
+            <Grid x:Name="HamlibRigs" Visibility="Hidden" Margin="0,4,0,4">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                 <Grid.RowDefinitions><RowDefinition Height="34"/><RowDefinition Height="34"/><RowDefinition Height="34"/></Grid.RowDefinitions>
                 <RadioButton x:Name="Hamlib1_RB" Content="1:" Tag="1" GroupName="HamlibRig" FontSize="16" VerticalAlignment="Center" Click="HamlibRig_Click"/>
@@ -62,10 +65,10 @@
              the frequency box lagging the dial most of all. Red and italic because it is a fault to
              put right, and green and upright when the setting is already 500 or better. -->
         <!-- The sentence and its button sit in one frame, the height of the Select Rig box beside it,
-             with the button in the frame's bottom-right corner. The frame grows when the red sentence
-             is longer; the code then gives the button a line of its own (ShowOmniRigPollInterval). -->
-        <Border x:Name="OmniRigPollFrame" HorizontalAlignment="Left" VerticalAlignment="Top"
-                Margin="208,0,0,0" Width="372" MinHeight="90" Padding="8,4,8,6"
+             with the buttons in the frame's bottom-right corner. Both frames stretch to the taller one, and
+             this one starts 9 lower: there the line of the Select Rig frame is, behind its name. -->
+        <Border x:Name="OmniRigPollFrame" HorizontalAlignment="Left" VerticalAlignment="Stretch"
+                Margin="188,9,0,0" Width="372" Padding="8,4,8,6"
                 BorderBrush="#D5DFE5" BorderThickness="1" CornerRadius="4">
             <DockPanel>
                 <!-- Connected or not, with the port and speed: MainWindow.ConnectionText, read again twice a second. -->
@@ -84,6 +87,8 @@
             </DockPanel>
         </Border>
         </Grid>
+        </StackPanel>
+        </Decorator>
 
         <!-- Contest Radio Setup was here until 2026-12-03: it is now in each contest's Contest Settings
              (Radio Setup frame), set while the contest log is made. -->

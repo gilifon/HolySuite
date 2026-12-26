@@ -99,16 +99,14 @@ namespace HolyLogger.OptionsUserControls
                 // number itself in bold, because it is the one word in the sentence he is looking for.
                 OmniRigPollNote.Inlines.Clear();
                 OmniRigPollNote.Inlines.Add(
-                    new System.Windows.Documents.Run("Your OmniRig asks the radio every "));
+                    new System.Windows.Documents.Run("OmniRig asks the radio every "));
                 OmniRigPollNote.Inlines.Add(new System.Windows.Documents.Run(pollMs + " ms")
                 {
                     FontWeight = System.Windows.FontWeights.Bold
                 });
                 OmniRigPollNote.Inlines.Add(new System.Windows.Documents.Run(good
-                    ? ". That is fine - nothing to change. You may go faster if you like, but not below "
-                      + "100 ms."
-                    : ". Everything here follows the radio that slowly - the frequency most of all. Set "
-                      + "\"Poll int., ms\" to 500 or less, and not below 100 ms."));
+                    ? (pollMs > 100 ? ". You can go down to 100 ms." : ".")
+                    : ". That is slow. Set \"Poll int., ms\" to 500 or less."));
 
                 OmniRigPollNote.FontStyle = good
                     ? System.Windows.FontStyles.Normal
@@ -126,6 +124,8 @@ namespace HolyLogger.OptionsUserControls
         public GeneralSettingsControl()
         {
             InitializeComponent();
+            CatFrame.Child = null;
+            CatFrame.Child = CwMacroEditorWindow.SetFrame("CAT settings", CatInside);
 
             ShowCatWay();
             Loaded += (sender, args) => WatchConnection(true);
