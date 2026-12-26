@@ -303,8 +303,8 @@ namespace HolyLogger
                         YAgc(),
                         YSwitch("Preamp", "Preamp", "PA0").Tip("Off is better on noisy low bands"),
                         YSwitch("Attenuator", "Attenuator", "RA0").Tip("For very strong signals"),
-                        YSlide("BlankerLevel", "Blanker level", "NL0", 3, 0, 10),
-                        YSlide("ReductionLevel", "Noise reduction level", "RL0", 2, 1, 15),
+                        YSlide("BlankerLevel", "Blanker level", "NL0", 3, 0, 10).With(i => i.SwitchedBy = "Blanker"),
+                        YSlide("ReductionLevel", "Noise reduction level", "RL0", 2, 1, 15).With(i => i.SwitchedBy = "Reduction"),
                         YSwitch("Blanker", "Noise blanker", "NB0").Tip("For clicks and ignition noise"),
                         YSwitch("Reduction", "Noise reduction", "NR0").Tip("For steady hiss") } },
                     new SetupGroup { Title = "Radio", Column = 1, Parts = new object[] {
@@ -416,8 +416,8 @@ namespace HolyLogger
                         YAgc(),
                         YChoice("Preamp", "Preamp", "PA0", 1, "Off", "1", "2").Tip("Off is better on noisy low bands"),
                         YChoice("Attenuator", "Attenuator, dB", "RA0", 1, "Off", "6", "12", "18").Tip("For very strong signals"),
-                        YSlide("BlankerLevel", "Blanker level", "NL0", 3, 0, 10),
-                        YSlide("ReductionLevel", "Noise reduction level", "RL0", 2, 1, 15),
+                        YSlide("BlankerLevel", "Blanker level", "NL0", 3, 0, 10).With(i => i.SwitchedBy = "Blanker"),
+                        YSlide("ReductionLevel", "Noise reduction level", "RL0", 2, 1, 15).With(i => i.SwitchedBy = "Reduction"),
                         YSwitch("Blanker", "Noise blanker", "NB0").Tip("For clicks and ignition noise"),
                         YSwitch("Reduction", "Noise reduction", "NR0").Tip("For steady hiss") } },
                     new SetupGroup { Title = "Radio", Column = 1, Parts = new object[] {
@@ -660,10 +660,10 @@ namespace HolyLogger
                         ILevel("Squelch", "Squelch", "03"),
                         IChoice("Agc", "AGC", "16 12", 1, "Fast", "Mid", "Slow").Only(m => BaseMode(m) != "FM") }
                         .Concat(frontEnd).Concat(new object[] {
-                        ILevel("BlankerLevel", "Blanker level", "12"),
+                        ILevel("BlankerLevel", "Blanker level", "12").With(i => i.SwitchedBy = "Blanker"),
                         I(SetupKind.Slider, "BlankerDepth", "Blanker depth", "1A 05 " + n.NbDepth, 1, 1, 10, v => v - 1, v => v + 1),
                         I(SetupKind.Slider, "BlankerWidth", "Blanker width", "1A 05 " + n.NbWidth, 2, 1, 100, v => (int)Math.Round((v - 1) * 255 / 99.0), v => 1 + (int)Math.Round(v * 99 / 255.0)).With(i => i.Near = 1),
-                        ILevel("ReductionLevel", "Noise reduction level", "06", 100, 7),
+                        ILevel("ReductionLevel", "Noise reduction level", "06", 100, 7).With(i => i.SwitchedBy = "Reduction"),
                         ISwitch("Blanker", "Noise blanker", "16 22").Only(m => BaseMode(m) != "FM").Tip("For clicks and ignition noise"),
                         ISwitch("Reduction", "Noise reduction", "16 40").Tip("For steady hiss"),
                         ITone("RxBass", "SSB sound: bass", n.RxBass), ITone("RxTreble", "SSB sound: treble", n.RxTreble) }).ToArray() },

@@ -57,6 +57,7 @@ namespace HolyLogger
         public Func<string, bool> When = m => true;       // the modes it means something in
         public bool InProfile = true;                     // false: belongs to one QSO, not to a way of working
         public bool Polled = true;                        // false: read only when needed (the equalizer)
+        public string SwitchedBy;                         // Slider: the switch it works under. Its button stands over the bar, in place of the name
         public int Top { get { return Math.Max(Max, OlderMax); } }
     }
 
@@ -68,6 +69,30 @@ namespace HolyLogger
         public Dictionary<string, int> Sets;              // settings to put to a value
         public bool Transmits;
         public Func<SetupState, bool> When = s => true;
+    }
+
+    // WHAT A BAR WORKS UNDER: its handle is blue while that is on, and grey while it is off and the bar does nothing (his
+    // request, 2026-12-26). A bar that is not here works always.
+    internal static class SetupBars
+    {
+        static readonly Dictionary<string, string[]> Under = new Dictionary<string, string[]>
+        {
+            ["BlankerLevel"] = new[] { "Blanker" }, ["BlankerDepth"] = new[] { "Blanker" }, ["BlankerWidth"] = new[] { "Blanker" },
+            ["ReductionLevel"] = new[] { "Reduction" }, ["DigiSelShift"] = new[] { "DigiSel" },
+            ["NotchFreq"] = new[] { "Notch" }, ["NotchPlace"] = new[] { "Notch" }, ["ContourFreq"] = new[] { "Contour" }, ["PeakFreq"] = new[] { "Peak" },
+            ["ProcessorLevel"] = new[] { "Processor" }, ["MonitorLevel"] = new[] { "Monitor" },
+            ["VoxGain"] = new[] { "Vox" }, ["AntiVox"] = new[] { "Vox" }, ["VoxDelay"] = new[] { "Vox" },
+            ["BreakInDelay"] = new[] { "BreakIn" }, ["ClarifierHz"] = new[] { "Clarifier", "TxClarifier" }
+        };
+
+        public static bool Works(string bar, SetupState s)
+        {
+            string[] switches;
+            if (!Under.TryGetValue(bar, out switches)) return true;
+            // An Icom's full break-in (2) has no delay.
+            if (bar == "BreakInDelay") return s.Get("BreakIn") == 1;
+            return switches.Any(k => s.Get(k) > 0) || (bar == "ClarifierHz" && s.TxClarifier);
+        }
     }
 
     internal sealed class SetupGroup

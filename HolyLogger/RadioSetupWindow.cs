@@ -36,7 +36,7 @@ namespace HolyLogger
         bool _filling, _working;
         bool? _shownConnected;
 
-        static readonly Brush LitBack = Frozen("#1565C0"), Red = Frozen("#C62828"), Green = Frozen("#2E7D32");
+        static readonly Brush LitBack = Frozen("#1565C0"), Red = Frozen("#C62828"), Green = Frozen("#2E7D32"), GreyBar = Frozen("#C4C4C4");
         static Brush Frozen(string c) { var b = (Brush)new BrushConverter().ConvertFromString(c); b.Freeze(); return b; }
 
         public SetupModel Model { get { return _model; } }
@@ -201,9 +201,19 @@ namespace HolyLogger
         void BuildGroup(Panel p, SetupGroup g)
         {
             Panel pairs = null;
+            // THE NAME OVER THE BAR IS THE ON/OFF BUTTON (his request, 2026-12-26): he moved the level with the noise reduction off
+            // and heard nothing, for the button stood far below.
+            var over = g.Parts.OfType<SetupItem>().Where(i => i.SwitchedBy != null).ToDictionary(i => i.SwitchedBy);
             foreach (object part in g.Parts)
             {
                 var item = part as SetupItem;
+                if (item != null && over.ContainsKey(item.Key)) continue;
+                if (item != null && item.SwitchedBy != null)
+                {
+                    pairs = null;
+                    Slide(p, item, g.Parts.OfType<SetupItem>().First(i => i.Key == item.SwitchedBy));
+                    continue;
+                }
                 if (item != null && item.Kind != SetupKind.Switch)
                 {
                     pairs = null;
@@ -222,11 +232,12 @@ namespace HolyLogger
             }
         }
 
-        void Toggle(Panel p, SetupItem item)
+        Button Toggle(Panel p, SetupItem item)
         {
             var b = MakeButton(item.Name, () => Put(item, _radio.State.Get(item.Key) == 1 ? 0 : 1), item.Tip);
             _refresh.Add(() => { Light(b, _radio.State.Get(item.Key) == 1); b.IsEnabled = Fits(item); });
             p.Children.Add(b);
+            return b;
         }
 
         void Once(Panel p, SetupAction action)
@@ -237,18 +248,25 @@ namespace HolyLogger
             p.Children.Add(b);
         }
 
-        void Slide(Panel p, SetupItem item)
+        void Slide(Panel p, SetupItem item, SetupItem onOff = null)
         {
             var head = new DockPanel { Margin = new Thickness(2, 3, 2, 0) };
             var value = Text("");
             DockPanel.SetDock(value, Dock.Right);
             head.Children.Add(value);
-            head.Children.Add(Text(item.Name));
+            if (onOff == null) head.Children.Add(Text(item.Name));
+            else
+            {
+                head.Margin = new Thickness(0, 3, 2, 2);
+                var b = Toggle(head, onOff);
+                b.MinWidth = 150; b.HorizontalAlignment = HorizontalAlignment.Left;
+            }
             var s = MakeSlider(item, value, v => _radio.Set(item.Key, v), () => _filling);
             _refresh.Add(() =>
             {
                 int? v = _radio.State.Get(item.Key);
                 s.IsEnabled = Fits(item);
+                Paint(s, SetupBars.Works(item.Key, _radio.State));
                 if (v == null) { value.Text = "-"; return; }
                 if (s.IsMouseCaptureWithin) return;
                 _filling = true;
@@ -260,6 +278,8 @@ namespace HolyLogger
             p.Children.Add(head);
             p.Children.Add(s);
         }
+
+        static void Paint(Slider s, bool works) { if (works) s.ClearValue(ForegroundProperty); else s.Foreground = GreyBar; }
 
         static Slider MakeSlider(SetupItem item, TextBlock value, Action<int> put, Func<bool> filling)
         {
@@ -534,6 +554,7 @@ namespace HolyLogger
                 bool filling = false;
                 for (int set = 0; set < 2; set++)
                 {
+                    int withProcessor = set;
                     var grid = Row(Box(page, set == 0 ? "Processor off" : "Processor on"), 3);
                     for (int part = 0; part < 3; part++)
                     {
@@ -554,6 +575,7 @@ namespace HolyLogger
                             {
                                 int? v = radio.State.Get(item.Key);
                                 s.IsEnabled = radio.Connected && v.HasValue;
+                                Paint(s, radio.State.Get("Equalizer") == 1 && (radio.State.Get("Processor") ?? 0) == withProcessor);
                                 if (!v.HasValue || s.IsMouseCaptureWithin) return;
                                 filling = true; s.Value = v.Value; filling = false;
                                 value.Text = item.Show(v.Value);

@@ -4,6 +4,10 @@ New
 - Tools > Options > General: connect the radio with Omni-Rig or with Hamlib. Hamlib comes with HolyLogger, knows about 300 radios, and lets other programs use the radio at the same time. CW, voice messages, split, the S meter, contest radio commands and Radio Setup work with it too.
 - Tools > Options > General: Find my radio finds the COM port and speed of your radio.
 
+Changed
+- Radio Setup: the names Noise blanker and Noise reduction, above their bars, are now the on/off buttons.
+- Every drag bar: the handle is blue while it works, and grey while it is off.
+
 == 10.0.34 ==
 
 New
@@ -15,6 +19,7 @@ New
 
 Changed
 - Radio Setup: a new order of the frames - Transmit, Filters and Radio, Receive, CW.
+- Radio Setup: Send to radio is green, and the window can be made smaller before the scroll bar comes.
 
 == 10.0.33 ==
 

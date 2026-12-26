@@ -403,6 +403,23 @@ namespace HolyLogger.Tests
             });
         }
 
+        [Test] public static void A_bar_is_blue_only_while_it_does_something()
+        {
+            foreach (var m in RadioSetupModels.All)
+                foreach (string bar in new[] { "ReductionLevel", "BlankerLevel", "MonitorLevel", "VoxGain", "ProcessorLevel" })
+                {
+                    string key = bar == "VoxGain" ? "Vox" : bar.Replace("Level", "");
+                    Check.True(m.Find(bar) != null && m.Find(key) != null, m.Name + " " + bar);
+                    var s = new SetupState();
+                    Check.True(!SetupBars.Works(bar, s), m.Name + " " + bar + " off");
+                    s.Values[key] = 1;
+                    Check.True(SetupBars.Works(bar, s), m.Name + " " + bar + " on");
+                }
+            var icom = new SetupState(); icom.Values["BreakIn"] = 2;
+            Check.True(!SetupBars.Works("BreakInDelay", icom), "full break-in has no delay");
+            Check.True(SetupBars.Works("Volume", new SetupState()), "always");
+        }
+
         [Test] public static void The_last_profile_used_is_remembered_for_each_radio()
         {
             InTempFolder(() =>
