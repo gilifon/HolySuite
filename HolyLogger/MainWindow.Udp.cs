@@ -348,6 +348,7 @@ namespace HolyLogger
                             stored = q;   // the row as saved, with its Id
                             ContactBackup.Save(q, dal.GetLogName(dal.ActiveLogId));
                             CopyLoggedQsoToTargetLog(q);
+                            _countryTotal.Saved(Qsos, q, DataAccess.ContentVersion, 1, CountryOf);
 
                             // Pass it on to any broadcast line. A contact cannot go round in a circle:
                             // one that comes back to us is caught by the duplicate check above and is

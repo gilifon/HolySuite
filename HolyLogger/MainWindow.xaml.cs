@@ -1545,6 +1545,9 @@ namespace HolyLogger
             UpdateQsoRate();
         }
 
+        private readonly CountryTotal<QSO> _countryTotal = new CountryTotal<QSO>();
+        private string CountryOf(QSO q) { return ResolveEntityName(q.DXCall, q.Date); }
+
         private void UpdateNumOfQSOs(bool withCountryCount = true)
         {
             UpdateQsoRate();
@@ -1562,14 +1565,10 @@ namespace HolyLogger
             // stored strings). Only names that are in the OFFICIAL DXCC entity list are counted — the exact
             // same basis the Statistics window uses — so the two numbers always agree (a callsign that
             // resolves to a non-DXCC name must not inflate the count).
-            var officialEntities = new HashSet<string>(
-                rem != null ? rem.GetAllEntityNames() : Enumerable.Empty<string>(),
-                StringComparer.OrdinalIgnoreCase);
-            NumOfDXCCs = (Qsos ?? new ObservableCollection<QSO>())
-                .Select(q => ResolveEntityName(q.DXCall, q.Date))
-                .Where(n => !string.IsNullOrEmpty(n) && officialEntities.Contains(n))
-                .Distinct(StringComparer.OrdinalIgnoreCase)
-                .Count().ToString();
+            // After one QSO saved, only that one is looked at (CountryTotal.cs).
+            long version = DataAccess.ContentVersion;
+            NumOfDXCCs = _countryTotal.Count(Qsos ?? new ObservableCollection<QSO>(), version, CountryOf,
+                () => rem != null ? rem.GetAllEntityNames() : Enumerable.Empty<string>()).ToString();
             Score = "0";// _holyLogParser.Result.ToString();
         }
 

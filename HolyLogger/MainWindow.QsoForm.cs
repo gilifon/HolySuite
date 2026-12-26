@@ -312,6 +312,7 @@ namespace HolyLogger
                     if (copyAsked) CopyLoggedQsoToTargetLog(LastQSO);
                     else Log.Warn("QSO " + (qso.DXCall ?? "?") + " not copied to the copy-target log: he chose Only this log (empty exchange box)");
                     AddSavedQsoToLogLookups(LastQSO, lookupsWereCurrent, copyAsked ? 1 : 0);
+                    _countryTotal.Saved(Qsos, LastQSO, DataAccess.ContentVersion, copyAsked ? 1 : 0, CountryOf);
                     SaveLap("copy to log");
 
                     // Tell the other programs, on every broadcast line the operator ticked in the UDP
