@@ -168,6 +168,13 @@ namespace HolyLogger
             return s;
         }
 
+        // Did the reader find a contact in the message? It gives back an empty QSO for a message that
+        // holds none, so the callsign is what tells the two apart.
+        internal static bool HoldsContact(QSO qso)
+        {
+            return qso != null && !string.IsNullOrWhiteSpace(qso.DXCall);
+        }
+
         internal static string ExtractAdifRecord(string data)
         {
             if (string.IsNullOrEmpty(data)) return null;

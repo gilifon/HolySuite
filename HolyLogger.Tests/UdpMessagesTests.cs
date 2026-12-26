@@ -55,6 +55,29 @@ namespace HolyLogger.Tests
             Check.Equal(data.Length, pos);
         }
 
+        [Test] public static void Messages_without_a_contact_are_not_taken_for_one()
+        {
+            // Heartbeat, status with no DX call, and decode, as JTDX sends them all the time.
+            foreach (uint type in new uint[] { 0, 1, 2 })
+            {
+                var bytes = new List<byte>();
+                UdpMessages.WriteUInt32BE(bytes, 0xADBCCBDA);
+                UdpMessages.WriteUInt32BE(bytes, 2);
+                UdpMessages.WriteUInt32BE(bytes, type);
+                UdpMessages.WriteUtf8(bytes, "JTDX");
+                UdpMessages.WriteUInt64BE(bytes, 21074000);
+                UdpMessages.WriteUtf8(bytes, "FT8");
+                UdpMessages.WriteUtf8(bytes, "");
+                QSO none = new HolyLogParser().ParseRawQSO(Encoding.UTF8.GetString(bytes.ToArray()));
+                Check.Equal(false, UdpMessages.HoldsContact(none), "message type " + type);
+            }
+
+            // A real logged contact still counts.
+            byte[] logged = UdpMessages.BuildWsjtxLoggedAdif("<call:5>K1ABC<band:3>20M<mode:3>FT8<eor>");
+            string record = UdpMessages.ExtractAdifRecord(Encoding.UTF8.GetString(logged));
+            Check.Equal(true, UdpMessages.HoldsContact(new HolyLogParser().ParseRawQSO(record)));
+        }
+
         [Test] public static void A_cut_off_message_is_refused_and_not_read_past_its_end()
         {
             int pos = 0;

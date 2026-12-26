@@ -262,7 +262,12 @@ namespace HolyLogger
         {
             _holyLogParser = new HolyLogParser();
             QSO qso = _holyLogParser.ParseRawQSO(data);
-            if (qso == null) return;
+
+            // NO CONTACT IN IT, NOTHING TO DO. JTDX and WSJT-X send status, decode and heartbeat messages
+            // all the time, and the reader answers those with an empty QSO, not with null. They were never
+            // stored, but they ran on to the end of this method, which puts the whole log back in the
+            // table - so the worked-before contacts of the typed callsign vanished within a second.
+            if (!UdpMessages.HoldsContact(qso)) return;
 
             // Ask QRZ outside the dispatcher so the UI is not held up by the web call.
             string qrzName = string.Empty;
@@ -345,12 +350,14 @@ namespace HolyLogger
                             BroadcastQsoLogged(q);
                         }
                     }
+                    if (!isValid) return;   // nothing was stored, so the table stays as it is
+
                     if (QSODataGrid.Items != null && QSODataGrid.Items.Count > 0)
                         QSODataGrid.ScrollIntoView(QSODataGrid.Items[0]);
 
-                    if (isValid) AddLoggedCallsignToList(qso.DXCall);
+                    AddLoggedCallsignToList(qso.DXCall);
 
-                    if (isValid && Properties.Settings.Default.isAllowLiveLog && isRemoteServerLiveLog)
+                    if (Properties.Settings.Default.isAllowLiveLog && isRemoteServerLiveLog)
                     {
                         _ = LiveUploadToIarc(qso);
                     }
