@@ -313,7 +313,7 @@ namespace HolyLogger
         OmniRig.RigX OptionsRig()
         {
             if (OmniRigEngine == null) return null;
-            return Properties.Settings.Default.SelectedOmniRig2 && !(OmniRigEngine is HamlibEngine) ? OmniRigEngine.Rig2 : OmniRigEngine.Rig1;
+            return SafeOmniRig.Around(Properties.Settings.Default.SelectedOmniRig2 && !(OmniRigEngine is HamlibEngine) ? OmniRigEngine.Rig2 : OmniRigEngine.Rig1, Rig);
         }
 
         void TurnOnSideToneToPc()

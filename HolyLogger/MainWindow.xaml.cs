@@ -1090,6 +1090,7 @@ namespace HolyLogger
             // Always run the 1-second UTC timer: besides the optional title clock it now keeps
             // the QSO Date/Time pickers current (see UTCTimer_Elapsed).
             StartUTCTimer();
+            StartOmniRigWatch();
 
             // The map's own window: built here, shown once this window has been drawn (see
             // CreateMapWindow). ShowHomeMap below draws nothing until then; showing the window does.
@@ -2060,10 +2061,15 @@ namespace HolyLogger
             if (EventsSubscribed)
             {
                 EventsSubscribed = false;
-                OmniRigEngine.StatusChange -= OmniRigEngine_StatusChange;
-                OmniRigEngine.ParamsChange -= OmniRigEngine_ParamsChange;
-                OmniRigEngine.CustomReply -= OmniRigEngine_CustomReply;
-                OmniRigEngine.RigTypeChange -= OmniRigEngine_RigTypeChange;
+                // Each by itself: an OmniRig that is gone throws at every one.
+                foreach (Action off in new Action[]
+                {
+                    () => OmniRigEngine.StatusChange -= OmniRigEngine_StatusChange,
+                    () => OmniRigEngine.ParamsChange -= OmniRigEngine_ParamsChange,
+                    () => OmniRigEngine.CustomReply -= OmniRigEngine_CustomReply,
+                    () => OmniRigEngine.RigTypeChange -= OmniRigEngine_RigTypeChange,
+                })
+                    try { off(); } catch (Exception swallowed) { Log.Swallow(swallowed); }
             }
         }
 
@@ -2145,7 +2151,8 @@ namespace HolyLogger
             
             if (Rig == null)
             {
-                Status = Hamlib.InUse && Properties.Settings.Default.EnableOmniRigCAT ? "Choose your radio" : "CAT Disabled";
+                Status = Hamlib.InUse && Properties.Settings.Default.EnableOmniRigCAT ? "Choose your radio"
+                       : _omniRigRevival.Down ? "Not connected" : "CAT Disabled";
                 return;
             }
             Status = Rig.StatusStr;

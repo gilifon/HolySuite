@@ -325,6 +325,9 @@
     <Compile Include="MainWindow.TransmitGuard.cs" />
     <Compile Include="MainWindow.RadioLook.cs" />
     <Compile Include="TransmitGuard.cs" />
+    <Compile Include="OmniRigRevival.cs" />
+    <Compile Include="SafeOmniRig.cs" />
+    <Compile Include="MainWindow.OmniRigWatch.cs" />
     <Compile Include="HamlibSettingsWindow.cs" />
     <Compile Include="OptionsUserControls\GeneralSettingsControl.CatVia.cs" />
     <Compile Include="RotatorTurn.cs" />

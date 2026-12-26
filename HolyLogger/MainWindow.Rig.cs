@@ -611,7 +611,7 @@ namespace HolyLogger
             if (OmniRigEngine is HamlibEngine) { EndHamlib(); return; }
             try
             {
-                if (Rig != null) System.Runtime.InteropServices.Marshal.ReleaseComObject(Rig);
+                if (Rig != null) System.Runtime.InteropServices.Marshal.ReleaseComObject(SafeOmniRig.Raw(Rig));
             }
             catch (Exception swallowed) { Log.Swallow(swallowed); }
             try
@@ -860,10 +860,21 @@ namespace HolyLogger
             if (OmniRigEngine == null) { UpdateFreqLed(); return; }
             var before = Rig;
             var chosen = Rig;
-            if (OmniRigEngine is HamlibEngine || Properties.Settings.Default.SelectedOmniRig1)
-                chosen = OmniRigEngine.Rig1;
-            else if (Properties.Settings.Default.SelectedOmniRig2)
-                chosen = OmniRigEngine.Rig2;
+            try
+            {
+                if (OmniRigEngine is HamlibEngine || Properties.Settings.Default.SelectedOmniRig1)
+                    chosen = OmniRigEngine.Rig1;
+                else if (Properties.Settings.Default.SelectedOmniRig2)
+                    chosen = OmniRigEngine.Rig2;
+            }
+            catch (Exception ex)
+            {
+                // OmniRig was closed a moment ago: the watch makes a new connection, and that one chooses the rig.
+                if (!OmniRigRevival.IsGone(ex)) throw;
+                Log.Swallow(ex);
+                return;
+            }
+            chosen = SafeOmniRig.Around(chosen, before);
             if (before != null && !ReferenceEquals(before, chosen)) StopTransmittingBeforeRadioChange();
             Rig = chosen;
             UpdateFreqLed();   // reflect the newly-selected rig (or blank if it isn't online)

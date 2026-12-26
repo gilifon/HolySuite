@@ -403,9 +403,7 @@ namespace HolyLogger
             UTCTimer.Tick -= UTCTimer_Elapsed;
             if (OmniRigEngine != null)
             {
-                OmniRigEngine.StatusChange -= OmniRigEngine_StatusChange;
-                OmniRigEngine.ParamsChange -= OmniRigEngine_ParamsChange;
-                OmniRigEngine.CustomReply -= OmniRigEngine_CustomReply;
+                UnsubscribeFromEvents();
                 Rig = null;
                 var hamlib = OmniRigEngine as HamlibEngine;
                 if (hamlib != null) hamlib.Dispose();       // ends Hamlib's program, and with it the COM port is free

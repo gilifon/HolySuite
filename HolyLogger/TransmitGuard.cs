@@ -138,6 +138,17 @@ namespace HolyLogger
             Done(k);
         }
 
+        /// <summary>The program the radio was reached through is gone. If the radio was switched to transmit, receive is
+        /// said at once by the other way.</summary>
+        public void ConnectionGone()
+        {
+            Keyed k;
+            lock (_gate) { k = _now; if (k == null) return; k.Released = true; StopLate(); }
+            Log.Warn("TRANSMIT GUARD: the radio's program is gone - receive is said another way");
+            RunEmergency(k, 0);
+            Done(k);
+        }
+
         /// <summary>The program is crashing: whatever was switched to transmit goes back to receive, in at most this time.</summary>
         public static void ProgramIsCrashing(int ms)
         {

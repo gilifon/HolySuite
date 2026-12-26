@@ -19,7 +19,7 @@ namespace HolyLogger
         void GuardCatTransmit(string owner)
         {
             // THIS radio, also when another one is chosen before the message ends.
-            var rig = Rig;
+            var rig = SafeOmniRig.Raw(Rig);     // it counts the errors of an OmniRig that is gone
             var hamlib = OmniRigEngine as HamlibEngine;
             bool second = Properties.Settings.Default.SelectedOmniRig2;
             Action emergency;
@@ -66,6 +66,12 @@ namespace HolyLogger
             {
                 var rig = second ? engine.Rig2 : engine.Rig1;
                 rig.Tx = (OmniRig.RigParamX)PM_RX;
+                // An OmniRig that was only just started has not found the radio yet, and may not send it: said again then.
+                if (rig.Status != OmniRig.RigStatusX.ST_ONLINE)
+                {
+                    for (int i = 0; i < 40 && rig.Status != OmniRig.RigStatusX.ST_ONLINE; i++) Thread.Sleep(250);
+                    rig.Tx = (OmniRig.RigParamX)PM_RX;
+                }
                 Thread.Sleep(1000);     // it is only queued there
                 Marshal.ReleaseComObject(rig);
             }
