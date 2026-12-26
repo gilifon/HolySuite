@@ -139,7 +139,7 @@ namespace HolyLogger
 
             if (!IsCatLive()) return;
 
-            long freqHz = (long)Math.Round(freqMhz * 1000000.0, MidpointRounding.AwayFromZero);
+            int freqHz = (int)Math.Round(freqMhz * 1000000.0, MidpointRounding.AwayFromZero);
             // Map from the RAW channel mode (not the SSB-normalized one) so an explicit USB/LSB choice
             // sets that exact sideband on the rig.
             int? rigMode = MapClusterModeToRigMode(mode, freqMhz);
@@ -177,7 +177,7 @@ namespace HolyLogger
                 return;
             }
 
-            long freqHz = (long)Math.Round(freqMhz * 1000000.0, MidpointRounding.AwayFromZero);
+            int freqHz = (int)Math.Round(freqMhz * 1000000.0, MidpointRounding.AwayFromZero);
             int? rigMode = MapClusterModeToRigMode(normalizedMode, freqMhz);
             var modeToSend = (OmniRig.RigParamX)(rigMode ?? PM_DIG_U);
             await TryTuneRigFrequencyAsync(freqHz, modeToSend);
@@ -1020,7 +1020,7 @@ namespace HolyLogger
                 string rigFreq = "n/a";
                 if (rigOnline)
                 {
-                    try { rigFreq = ((double)Rig.RxHz() / 1000000.0).ToString("###0.000000", CultureInfo.InvariantCulture); }
+                    try { rigFreq = ((double)Rig.GetRxFrequency() / 1000000.0).ToString("###0.000000", CultureInfo.InvariantCulture); }
                     catch (Exception swallowed) { Log.Swallow(swallowed); rigFreq = "read failed"; }
                 }
 
@@ -1096,8 +1096,8 @@ namespace HolyLogger
             {
                 this.Dispatcher.Invoke(() =>
                 {
-                    double radioRX = (double)Rig.RxHz() / 1000000;
-                    double radioTX = (double)Rig.TxHz() / 1000000;
+                    double radioRX = (double)Rig.GetRxFrequency() / 1000000;
+                    double radioTX = (double)Rig.GetTxFrequency() / 1000000;
                     if (radioRX > 0) lastRealRigKhz = radioRX * 1000.0;
 
                     // THE SATELLITE SHIFT, ADDED WHILE SATELLITE MODE IS ON. It is the transverter's
