@@ -27,6 +27,7 @@ namespace HolyLogger
         // THE STRONGEST SIGNAL OF THE CURRENT CALL (his rule, 2026-12-26). The level moves all the time, so the report
         // is the highest since the DX callsign was last typed or changed, or the QSO saved.
         readonly SMeterPeak _peak = new SMeterPeak();
+        const string HowToUse = "S meter\nDouble-click to fill in RST S";
 
         /// <summary>Double-clicked: write the report.</summary>
         internal event Action ReportWanted;
@@ -41,9 +42,10 @@ namespace HolyLogger
                 e.Handled = true;
                 ReportWanted?.Invoke();
             };
+            // The tooltip is how he learns that the bar can be pressed (his request, 2026-12-26).
+            ToolTip = HowToUse;
             ToolTipOpening += (s, e) =>
-                ToolTip = "S meter\n" + (_radio == null || _peak.Value < 0 ? "" : "Strongest in this call: " + _radio.Text(_peak.Value) + "\n")
-                        + "Double-click writes the strongest in RST S";
+                ToolTip = HowToUse + (_radio == null || _peak.Value < 0 ? "" : "\nStrongest signal in this call: " + _radio.Text(_peak.Value));
         }
 
         internal void StartNewCall() { _peak.Reset(); }
