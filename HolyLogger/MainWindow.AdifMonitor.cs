@@ -192,10 +192,14 @@ namespace HolyLogger
                 // Not allowed: the position stays where it was, so nothing is lost.
                 if (!allowed) return;
 
+                // ONE new contact is one just made, and is uploaded at once: the file can be read before
+                // the same contact arrives over UDP, which is then only a repeat. SEVERAL are a catch-up,
+                // and stay in the upload queues - Club Log does not allow a batch through its live upload.
+                bool uploadNow = newRecords.Count == 1;
                 foreach (string record in newRecords)
                 {
                     if (_isShutdownCleanupDone) return;
-                    try { await LogQsoFromUdp(record, "the watched ADIF file"); }
+                    try { await LogQsoFromUdp(record, "the watched ADIF file", uploadNow); }
                     catch (Exception swallowed) { Log.Swallow(swallowed); }
                 }
             }

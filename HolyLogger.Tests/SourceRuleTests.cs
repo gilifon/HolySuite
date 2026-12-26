@@ -89,5 +89,26 @@ namespace HolyLogger.Tests
             })
                 Check.True(body.Contains(step), "ShowLogOnScreen has the step: " + step);
         }
+
+        // A contact from JTDX was stored and never uploaded, because the uploads stood in the form's Add
+        // alone. Both ways in must call the one function, and that function must reach all three services.
+        [Test] public static void Typed_and_received_QSOs_are_uploaded_the_same_way()
+        {
+            string dir = SourceFolder();
+            if (dir == null) { Console.WriteLine("      (skipped: HOLY_SRC is not set)"); return; }
+
+            var lines = MainWindowCodeLines(dir).ToList();
+            Func<string, string, bool> has = (file, text) =>
+                lines.Any(l => l.Key.StartsWith(file + ":", StringComparison.Ordinal) && l.Value.Contains(text));
+
+            Check.True(has("MainWindow.QsoForm.cs", "UploadLoggedQso(qso)"), "a typed QSO is uploaded");
+            Check.True(has("MainWindow.Udp.cs", "UploadLoggedQso(stored)"), "a QSO from another program is uploaded");
+            foreach (string service in new[] { "Eqsl", "Qrz", "Clublog" })
+            {
+                var calls = lines.Where(l => l.Value.Contains("_ = SendOneQsoTo" + service + "(")).Select(l => l.Key).ToList();
+                Check.True(calls.Count == 1 && calls[0].StartsWith("MainWindow.QsoPush.cs:", StringComparison.Ordinal),
+                    service + " is called from UploadLoggedQso only: " + string.Join(", ", calls));
+            }
+        }
     }
 }

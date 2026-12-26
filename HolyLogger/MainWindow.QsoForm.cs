@@ -336,29 +336,7 @@ namespace HolyLogger
                         // He was on the Try Again list and he is in the log now, so he comes off it.
                         RemoveFromTryAgainAfterLogging(qso.DXCall);
 
-                        // Auto-upload THIS QSO to the eQSL account of the callsign it was logged under.
-                        // If it WILL be auto-uploaded (auto-upload on + callsign in the table + user name
-                        // and password present), don't show the "!" now — let SendOneQsoToEqsl update the
-                        // badge AFTER the attempt, so a successful upload never flashes a "!". Otherwise
-                        // (manual mode, no credentials, or a callsign not set up to send) update the badge
-                        // now so the QSO is shown as queued.
-                        EqslAccount eqslAcct = dal.GetEqslAccount(qso.MyCall);
-                        bool willAutoUpload = Contests.ContestUploads.EqslAuto
-                                              && eqslAcct != null
-                                              && !string.IsNullOrWhiteSpace(eqslAcct.Username)
-                                              && !string.IsNullOrWhiteSpace(eqslAcct.Password);
-                        if (!willAutoUpload)
-                            UpdateEqslQueueIndicator();
-                        _ = SendOneQsoToEqsl(qso);
-
-                        // Real-time push of THIS just-logged QSO to the QRZ.com online logbook (fire and
-                        // forget). Does nothing unless the feature is enabled and an API key is configured;
-                        // a failed/offline push simply leaves the QSO pending for a later silent retry.
-                        _ = SendOneQsoToQrz(qso);
-
-                        // Real-time push of THIS just-logged QSO to Club Log (fire and forget). Does
-                        // nothing unless the Club Log service is enabled with credentials configured.
-                        _ = SendOneQsoToClublog(qso);
+                        UploadLoggedQso(qso);   // eQSL, QRZ and Club Log
                     });
                 }
                 catch (Exception ex)

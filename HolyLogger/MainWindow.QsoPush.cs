@@ -40,6 +40,39 @@ namespace HolyLogger
     // Sending a saved QSO on to QRZ.com and Club Log.
     public partial class MainWindow
     {
+        // THE AUTOMATIC UPLOADS OF ONE JUST-LOGGED QSO. Every way a QSO gets into the log live - typed in
+        // the form, or sent by another program (JTDX, WSJT-X, N1MM+) - calls this. It used to stand in
+        // the form's Add alone, so a contact from JTDX was stored and stayed in the queues.
+        // 'qso' must carry its database Id. Call on the window's thread.
+        private void UploadLoggedQso(QSO qso)
+        {
+            if (qso == null || dal == null) return;
+
+            // Auto-upload THIS QSO to the eQSL account of the callsign it was logged under.
+            // If it WILL be auto-uploaded (auto-upload on + callsign in the table + user name
+            // and password present), don't show the "!" now — let SendOneQsoToEqsl update the
+            // badge AFTER the attempt, so a successful upload never flashes a "!". Otherwise
+            // (manual mode, no credentials, or a callsign not set up to send) update the badge
+            // now so the QSO is shown as queued.
+            EqslAccount eqslAcct = dal.GetEqslAccount(qso.MyCall);
+            bool willAutoUpload = Contests.ContestUploads.EqslAuto
+                                  && eqslAcct != null
+                                  && !string.IsNullOrWhiteSpace(eqslAcct.Username)
+                                  && !string.IsNullOrWhiteSpace(eqslAcct.Password);
+            if (!willAutoUpload)
+                UpdateEqslQueueIndicator();
+            _ = SendOneQsoToEqsl(qso);
+
+            // Real-time push of THIS just-logged QSO to the QRZ.com online logbook (fire and
+            // forget). Does nothing unless the feature is enabled and an API key is configured;
+            // a failed/offline push simply leaves the QSO pending for a later silent retry.
+            _ = SendOneQsoToQrz(qso);
+
+            // Real-time push of THIS just-logged QSO to Club Log (fire and forget). Does
+            // nothing unless the Club Log service is enabled with credentials configured.
+            _ = SendOneQsoToClublog(qso);
+        }
+
         // Only one QRZ upload runs at a time so the on-save push and the silent retry pass can never
         // double-send the same QSO.
         private readonly System.Threading.SemaphoreSlim _qrzPumpLock = new System.Threading.SemaphoreSlim(1, 1);

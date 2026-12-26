@@ -258,7 +258,9 @@ namespace HolyLogger
 
         // Reads a contact sent by another program and stores it. This is the body the old fixed UDP
         // port ran, unchanged apart from the duplicate check.
-        private async Task LogQsoFromUdp(string data, string arrivedOn)
+        // uploadNow: send it to eQSL, QRZ and Club Log at once, as a typed QSO. False for a batch, which
+        // waits in the queues (see MainWindow.AdifMonitor.cs).
+        private async Task LogQsoFromUdp(string data, string arrivedOn, bool uploadNow = true)
         {
             _holyLogParser = new HolyLogParser();
             QSO qso = _holyLogParser.ParseRawQSO(data);
@@ -294,6 +296,7 @@ namespace HolyLogger
                 try
                 {
                     bool isValid = false;
+                    QSO stored = null;
                     if (!string.IsNullOrWhiteSpace(qrzName)) qso.Name = qrzName;
                     if (!string.IsNullOrWhiteSpace(qrzGrid)) qso.DXLocator = qrzGrid;
 
@@ -342,6 +345,7 @@ namespace HolyLogger
                             Qsos.Insert(0, q);
                             Properties.Settings.Default.RecentQSOCounter++;
                             isValid = true;
+                            stored = q;   // the row as saved, with its Id
                             CopyLoggedQsoToTargetLog(q);
 
                             // Pass it on to any broadcast line. A contact cannot go round in a circle:
@@ -363,6 +367,13 @@ namespace HolyLogger
                     }
                     UpdateNumOfQSOs();
                     RestoreDataContext();
+
+                    // Last, and guarded: the contact is saved by now, and the message below says it is not.
+                    if (uploadNow)
+                    {
+                        try { UploadLoggedQso(stored); }
+                        catch (Exception swallowed) { Log.Swallow(swallowed); }
+                    }
                 }
                 catch (Exception ex)
                 {
