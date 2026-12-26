@@ -289,20 +289,22 @@ namespace HolyLogger
             RotatorHostInstance.Visibility = Visibility.Visible;
         }
 
+        // Collapsed, not Hidden: a Hidden page is still measured and laid out, so opening the window drew
+        // all ten pages to show one (2026-12-26).
         private void HideAllControls()
         {
-            RotatorHostInstance.Visibility = Visibility.Hidden;
-            AiHostInstance.Visibility = Visibility.Hidden;
-            QRZServicesControlInstance.Visibility = Visibility.Hidden;
-            EqslServiceControlInstance.Visibility = Visibility.Hidden;
-            ClublogServiceControlInstance.Visibility = Visibility.Hidden;
-            LotwControlInstance.Visibility = Visibility.Hidden;
-            UserInterfaceControlInstance.Visibility = Visibility.Hidden;
-            GeneralSettingsControlControlInstance.Visibility = Visibility.Hidden;
-            ImportControlInstance.Visibility = Visibility.Hidden;
-            SatelliteControlInstance.Visibility = Visibility.Hidden;
-            PersonalInfoControlInstance.Visibility = Visibility.Hidden;
-            RadioControlPanelControlInstance.Visibility = Visibility.Hidden;
+            RotatorHostInstance.Visibility = Visibility.Collapsed;
+            AiHostInstance.Visibility = Visibility.Collapsed;
+            QRZServicesControlInstance.Visibility = Visibility.Collapsed;
+            EqslServiceControlInstance.Visibility = Visibility.Collapsed;
+            ClublogServiceControlInstance.Visibility = Visibility.Collapsed;
+            LotwControlInstance.Visibility = Visibility.Collapsed;
+            UserInterfaceControlInstance.Visibility = Visibility.Collapsed;
+            GeneralSettingsControlControlInstance.Visibility = Visibility.Collapsed;
+            ImportControlInstance.Visibility = Visibility.Collapsed;
+            SatelliteControlInstance.Visibility = Visibility.Collapsed;
+            PersonalInfoControlInstance.Visibility = Visibility.Collapsed;
+            RadioControlPanelControlInstance.Visibility = Visibility.Collapsed;
         }
 
         /// <summary>

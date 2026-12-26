@@ -62,6 +62,8 @@ namespace HolyLogger.Tests
             if (args.Length > 0 && args[0] == "--map-parts") return MapPageRig.Parts();
             if (args.Length > 0 && args[0] == "--map-polar-steps") return MapPageRig.PolarSteps();
 
+            if (args.Length > 0 && args[0] == "--options-time") return OptionsWindowTests.Time();
+
             string only = args.Length > 0 ? args[0] : null;
 
             var tests = Assembly.GetExecutingAssembly().GetTypes()

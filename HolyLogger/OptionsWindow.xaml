@@ -105,16 +105,16 @@
              control stays reachable. On a tall screen everything fits and no scrollbar shows. -->
         <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
             <Grid>
-                <OptionsUserControls:QRZServicesControl x:Name="QRZServicesControlInstance" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="10,10,0,0" Visibility="Hidden"/>
-                <OptionsUserControls:EqslServiceControl x:Name="EqslServiceControlInstance" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="10,10,0,0" Visibility="Hidden"/>
-                <OptionsUserControls:ClublogServiceControl x:Name="ClublogServiceControlInstance" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="10,10,0,0" Visibility="Hidden"/>
-                <OptionsUserControls:LotwControl x:Name="LotwControlInstance" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="10,10,0,0" Visibility="Hidden"/>
-                <OptionsUserControls:UserInterfaceControl x:Name="UserInterfaceControlInstance" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="10,10,0,0" Visibility="Hidden"/>
-                <OptionsUserControls:GeneralSettingsControl x:Name="GeneralSettingsControlControlInstance" HorizontalAlignment="Left" Margin="10,10,0,0" VerticalAlignment="Top" Visibility="Hidden"/>
-                <OptionsUserControls:ImportControl x:Name="ImportControlInstance" HorizontalAlignment="Left" Margin="10,10,0,0" VerticalAlignment="Top" Visibility="Hidden"/>
-                <OptionsUserControls:SatelliteControl x:Name="SatelliteControlInstance" HorizontalAlignment="Left" Margin="10,10,0,0" VerticalAlignment="Top" Visibility="Hidden"/>
-                <OptionsUserControls:RadioControlPanelControl x:Name="RadioControlPanelControlInstance" HorizontalAlignment="Left" Margin="10,10,0,0" VerticalAlignment="Top" Visibility="Hidden"/>
-                <OptionsUserControls:PersonalInfoControl x:Name="PersonalInfoControlInstance" HorizontalAlignment="Left" Margin="10,10,0,0" VerticalAlignment="Top" Visibility="Hidden"/>
+                <OptionsUserControls:QRZServicesControl x:Name="QRZServicesControlInstance" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="10,10,0,0" Visibility="Collapsed"/>
+                <OptionsUserControls:EqslServiceControl x:Name="EqslServiceControlInstance" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="10,10,0,0" Visibility="Collapsed"/>
+                <OptionsUserControls:ClublogServiceControl x:Name="ClublogServiceControlInstance" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="10,10,0,0" Visibility="Collapsed"/>
+                <OptionsUserControls:LotwControl x:Name="LotwControlInstance" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="10,10,0,0" Visibility="Collapsed"/>
+                <OptionsUserControls:UserInterfaceControl x:Name="UserInterfaceControlInstance" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="10,10,0,0" Visibility="Collapsed"/>
+                <OptionsUserControls:GeneralSettingsControl x:Name="GeneralSettingsControlControlInstance" HorizontalAlignment="Left" Margin="10,10,0,0" VerticalAlignment="Top" Visibility="Collapsed"/>
+                <OptionsUserControls:ImportControl x:Name="ImportControlInstance" HorizontalAlignment="Left" Margin="10,10,0,0" VerticalAlignment="Top" Visibility="Collapsed"/>
+                <OptionsUserControls:SatelliteControl x:Name="SatelliteControlInstance" HorizontalAlignment="Left" Margin="10,10,0,0" VerticalAlignment="Top" Visibility="Collapsed"/>
+                <OptionsUserControls:RadioControlPanelControl x:Name="RadioControlPanelControlInstance" HorizontalAlignment="Left" Margin="10,10,0,0" VerticalAlignment="Top" Visibility="Collapsed"/>
+                <OptionsUserControls:PersonalInfoControl x:Name="PersonalInfoControlInstance" HorizontalAlignment="Left" Margin="10,10,0,0" VerticalAlignment="Top" Visibility="Collapsed"/>
                 <!-- NO USERCONTROL OF ITS OWN. The chooser, the signup steps, the price and the key
                      box already exist as AiServicePanel, built in code so the check window and the
                      Log Fixer can both put it in front of the operator. A fourth copy of the same
@@ -122,8 +122,8 @@
                      added. This page is a frame; the panel is dropped into it at runtime. -->
                 <!-- Antenna Rotator: built in code the first time the page is opened (it asks Hamlib for its
                      rotator list, which there is no reason to do every time Options opens). -->
-                <ContentControl x:Name="RotatorHostInstance" HorizontalAlignment="Left" Margin="10,10,0,0" VerticalAlignment="Top" Visibility="Hidden"/>
-                <StackPanel x:Name="AiHostInstance" HorizontalAlignment="Left" Margin="10,10,10,0" VerticalAlignment="Top" Width="520" Visibility="Hidden"/>
+                <ContentControl x:Name="RotatorHostInstance" HorizontalAlignment="Left" Margin="10,10,0,0" VerticalAlignment="Top" Visibility="Collapsed"/>
+                <StackPanel x:Name="AiHostInstance" HorizontalAlignment="Left" Margin="10,10,10,0" VerticalAlignment="Top" Width="520" Visibility="Collapsed"/>
             </Grid>
         </ScrollViewer>
     </Grid>
