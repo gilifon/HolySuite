@@ -489,7 +489,7 @@ To set the radio yourself, click **Open Hamlib**. It is also in the **Tools** me
 2. Click **Open OmniRig**, and choose your radio, its COM port and its speed.
 3. Back in HolyLogger, choose the same rig number, **1** or **2**.
 
-**Find my radio** is here too, but only for these radios: FT-710, FT-891, IC-7300, IC-7300MK2 and IC-7610.
+**Find my radio** is here too, but only for these radios: FT-710, FT-891, FT-991, FT-991A, FTDX10, FTDX101, IC-7300, IC-7300MK2, IC-7610 and ID-5100.
 
 ## Using the radio in other programs too
 
@@ -499,14 +499,14 @@ With Hamlib, other programs can use the radio while HolyLogger runs. In the othe
 
 **Tools > Radio Setup** shows your radio's settings on one page, and it can find your radio's COM port and speed. The settings are sent over CAT.
 
-It works with these radios: FT-710, FT-891, IC-7300, IC-7300MK2 and IC-7610. The window opens for the radio you chose in **Tools > Options > General**.
+It works with these radios: FT-710, FT-891, FT-991, FT-991A, FTDX10, FTDX101, IC-7300, IC-7300MK2, IC-7610 and ID-5100. The window opens for the radio you chose in **Tools > Options > General**.
 
 ## Find my radio
 
 Use it when HolyLogger does not reach your radio, or when you do not know its COM port or its speed (baud rate).
 
 1. Choose your radio's model. With Omni-Rig you do it in **Tools > Open OmniRig**, and with Hamlib in **Tools > Options > General**.
-2. Switch the radio on, and connect its USB cable.
+2. Switch the radio on, and connect its USB cable. The ID-5100 needs a CI-V cable.
 3. Open **Tools > Radio Setup** and click **Find my radio**.
 
 With Hamlib, everything here is the same, only the buttons and messages say Hamlib in place of OmniRig.
@@ -535,6 +535,8 @@ The computer cannot change the speed of an Icom. You change it on the radio itse
 3. Set **CI-V USB Baud Rate** to **Auto**, or to the speed you want.
 4. Click **Look again** in HolyLogger.
 
+On the ID-5100: press **MENU**, touch **Function**, **CI-V**, and set **CI-V Baud Rate** to **Auto**.
+
 When the radio is on **Auto**, HolyLogger may show a list of speeds after the search. Choose one and click **Set this speed**.
 
 ### The radio is not found
@@ -554,7 +556,7 @@ The settings are in boxes: Transmit, Filters, Radio, Receive and CW. What you ch
 - A slider with a blue handle works now. A slider with a gray handle does nothing now, for example because its switch is off.
 - A setting is gray when it does not work in the mode the radio is in now.
 
-At the top right you see the mode, the frequency and the signal the radio hears. While you transmit, the bar shows the SWR.
+At the top right you see the mode, the frequency and the signal the radio hears. While you transmit, the bar shows the SWR. On the ID-5100 it shows the power.
 
 A button with a red frame **transmits**. **Stop transmitting** puts the radio back to receive.
 

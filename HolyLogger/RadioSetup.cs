@@ -121,6 +121,7 @@ namespace HolyLogger
     {
         public string Name;                               // "IC-7610"
         public string Key;                                // the start of RadioName.VoiceModelKey's name for it
+        public string OtherKey;                           // OmniRig has the ID-5100 also as IC-5100A
         public bool Icom;
         public string IdAsk;
         public Func<string, bool> IdGood;
@@ -131,11 +132,16 @@ namespace HolyLogger
         public int[] FindSpeeds;                          // the same, the likely ones first
         public string[] SpeedMenus;                       // Yaesu: the menu that holds the speed; the FT-710 has one for each port
         public string CivAddress;                         // Icom: as it leaves the factory
+        // How the computer reaches it, for the texts of Find my radio. The names are Icom's own, from the IC-7610 and the IC-7300. {0}: the speed.
+        public string Cable = "USB cable", CivMenu = "MENU, SET, Connectors, CI-V";
+        public string SpeedSteps = "1. On the radio press MENU, then touch SET, Connectors, CI-V.\n2. CI-V USB Port must be: Unlink from [REMOTE].\n"
+                                 + "3. Set CI-V USB Baud Rate to Auto, or to {0}.\n4. Then press Look again here.";
         public string[] Modes;
         public Func<string, SetupState, string[]> WriteMode;
         public Func<Func<string, Task<string>>, SetupState, Task> ReadInfo;
         public Func<int, string> Signal;
-        public MeterScale SignalScale, SwrScale;
+        public MeterScale SignalScale, SwrScale;          // SwrScale: the meter on transmit, named by the next
+        public string TransmitMeter = "SWR";
         public SetupGroup[] Groups;
         public SetupItem[] Items;                         // every setting, in the order a profile is sent
         public SetupItem[] Equalizer = new SetupItem[0];

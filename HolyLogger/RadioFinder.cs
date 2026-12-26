@@ -242,7 +242,7 @@ namespace HolyLogger
                 if (same(n, notThis) || device.IndexOf("Bluetooth", StringComparison.OrdinalIgnoreCase) >= 0 || device.IndexOf("Active Management", StringComparison.OrdinalIgnoreCase) >= 0) continue;
                 all.Add(new CatPortInfo { Name = n, Device = device, RtsHigh = nowRtsHigh && same(n, now), OtherRig = same(n, otherRig) });
             }
-            // Silicon Labs is the USB chip inside all five radios.
+            // Silicon Labs is the USB chip inside these radios.
             return all.OrderBy(p => same(p.Name, now) ? 0 : p.OtherRig ? 3 : p.Device.IndexOf("Silicon Labs", StringComparison.OrdinalIgnoreCase) >= 0 ? 1 : 2)
                       .ThenBy(p => p.Device.IndexOf("Standard", StringComparison.OrdinalIgnoreCase) >= 0 ? 1 : 0)
                       .ThenBy(p => p.Name.Length).ThenBy(p => p.Name, StringComparer.OrdinalIgnoreCase).ToList();

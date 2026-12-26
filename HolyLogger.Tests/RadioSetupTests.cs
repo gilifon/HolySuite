@@ -28,7 +28,42 @@ namespace HolyLogger.Tests
             {
                 Model = RadioSetupModels.All.First(m => m.Name == name);
                 _old = old;
-                if (Model.Icom) IcomBook(name); else YaesuBook(name == "FT-710");
+                if (Model.Icom) IcomBook(name); else YaesuBook(name == "FT-710"); if (IsNew(name)) NewYaesuBook(name);
+            }
+
+            static bool IsNew(string name) { return name.StartsWith("FTDX") || name.StartsWith("FT-991"); }
+            static readonly Dictionary<string, string> Ids = new Dictionary<string, string> { ["FT-891"] = "ID0650", ["FT-710"] = "ID0800", ["FTDX10"] = "ID0761", ["FTDX101"] = "ID0682", ["FT-991A"] = "ID0670", ["FT-991"] = "ID0570" };
+            public static string IdOf(string name) { return Ids[name]; }
+
+            // FTDX10 2204-D, FTDX101 1912-D and FT-991A: what is not as on the FT-891.
+            void NewYaesuBook(string name)
+            {
+                foreach (string k in Is.Keys.Where(k => k.StartsWith("EX")).ToList()) { Is.Remove(k); _form.Remove(k); }
+                bool dx10 = name == "FTDX10", dx101 = name == "FTDX101", a = name == "FT-991A";
+                const string to100 = "(0\\d\\d|100)", from1 = "(00[1-9]|0[1-9]\\d|100)", ms = "(00[3-9]\\d|0[1-9]\\d\\d|[12]\\d\\d\\d|3000)";
+                Add("RG0", "255", "([01]\\d\\d|2[0-4]\\d|25[0-5])"); Add("PA0", "0", "[0-2]"); Add("RA0", "0", dx10 || dx101 ? "[0-3]" : "[01]");
+                Add("PR0", "1", "[12]"); Add("PR1", "1", "[12]"); Add("PL", "050", to100); Add("AC", "000", "00[012]");
+                if (dx10 || dx101)
+                {
+                    Add("SH0", "013", dx10 ? "0([01]\\d|2[0-3])" : "0([01]\\d|2[01])"); Add("IS0", "0+0000", "0[+-](0\\d\\d\\d|1[012]\\d\\d)");
+                    Add("AO", "050", from1); Add("DA", "00101505", "00([01]\\d|20)([01]\\d|20)([01]\\d|20)"); Add("ST", "0", "[012]");
+                    Add(dx10 ? "EX010112" : "EX010110", "3", "[0-4]");
+                    Is["RF0"] = "RF07";                       // set 1 to 5, answered 6 to A
+                }
+                else
+                {
+                    Is.Remove("ST"); _form.Remove("ST"); Is["FT"] = "FT0";      // set 2 and 3, answered 0 and 1
+                    Add("SH0", "14", "([01]\\d|2[01])"); Add("IS0", "+0000", "[+-](0\\d\\d\\d|1[012]\\d\\d)");
+                    Add("SQ0", "000", to100); Add("VD", "0500", ms); Add("DA", "000108", "000[12](0\\d|1[0-5])");
+                    if (a) { Add("EX145", "050", to100); Add("EX110", "3", "[0-4]"); }
+                }
+                if (dx10) { Add("SD", "05", "([0-2]\\d|3[0-3])"); Add("AV", "050", from1); } else Add("SD", "0200", ms);
+                if (dx101) { Is.Remove("TS"); _form.Remove("TS"); Add("LK", "4", "[0-7]"); }
+                if (name == "FT-991") return;                 // its menu numbers are not known: any EX is refused
+                string[] freq = { "0[0-7]", "0\\d", "(0\\d|1[0-8])" };
+                for (int n = 0; n < 18; n++)
+                    Add(dx10 ? "EX0303" + (n + 2).ToString("00") : dx101 ? "EX0303" + (n + 3).ToString("00") : "EX" + (119 + n), n % 3 == 0 ? "00" : n % 3 == 1 ? "+05" : "10",
+                        n % 3 == 0 ? freq[n / 3 % 3] : n % 3 == 1 ? (dx101 ? "[+-](0\\d|10)" : "(-([01]\\d|20)|\\+(0\\d|10))") : "(0[1-9]|10)");
             }
 
             void YaesuBook(bool ft710)
@@ -69,8 +104,19 @@ namespace HolyLogger.Tests
                 }
             }
 
+            // ID-5100A/E full manual, pages 13-17 to 13-19.
+            bool IsSmall { get { return Model.Name == "ID-5100"; } }
+            void SmallIcomBook()
+            {
+                Mode = "05 01";
+                foreach (string k in "01 03 0A 0B 16".Split(' ')) Add("14 " + k, " 01 28", "( 0[01] \\d\\d| 02 [0-4]\\d| 02 5[0-5])");
+                Add("0F", " 10", " 1[0-2]"); Add("16 46", " 00", " 0[01]"); Add("16 59", " 01", " 0[01]"); Add("16 5B", " 00", " 0[0-2]"); Add("16 5D", " 00", " 0\\d");
+                Add("1B 00", " 00 08 85", " 00 [0-2]\\d \\d\\d"); Add("1B 01", " 00 08 85", " 00 [0-2]\\d \\d\\d"); Add("1B 07", " 00", " \\d\\d");
+            }
+
             void IcomBook(string name)
             {
+                if (IsSmall) { SmallIcomBook(); return; }
                 bool old73 = name == "IC-7300", mk2 = name == "IC-7300MK2", big = name == "IC-7610";
                 Mode = "01 01";
                 const string level = " 0[01] \\d\\d| 02 [0-4]\\d| 02 5[0-5]", onOff = " 0[01]", to2 = " 0[0-2]", tone = " (0\\d|10)";
@@ -109,20 +155,20 @@ namespace HolyLogger.Tests
                     if (c == "19 00") v = c + " 98";
                     else if (c == "03") v = c + " 00 00 25 14 00";
                     else if (c == "04") v = c + " " + Mode;
-                    else if (c == "1A 06") v = c + " " + Data;
+                    else if (c == "1A 06" && !IsSmall) v = c + " " + Data;
                     else if (c == "1C 00") v = c + (Sending ? " 01" : " 00");
-                    else if (c == "15 02" || c == "15 12") v = c + " 00 80";
+                    else if (c == "15 02" || c == (IsSmall ? "15 11" : "15 12")) v = c + " 00 80";
                     else if (!Is.TryGetValue(c, out v)) throw new Exception("Not in the " + Model.Name + "'s book: " + q);
                     if (IcomValueBytes(v, c) != bytes) throw new Exception("OmniRig is told the wrong length: " + q);
                     return Task.FromResult(v);
                 }
                 string y = q.TrimEnd(';');
                 if (y == Never) return Task.FromResult<string>(null);
-                if (y == "ID") v = Model.Name == "FT-710" ? "ID0800" : "ID0650";
+                if (y == "ID") v = IdOf(Model.Name);
                 else if (y == "IF") v = "IF001014250000" + _clar + _rx + _tx + Mode + "00000";
                 else if (y == "TX") v = Sending ? "TX1" : "TX0";
                 else if (y == "SM0") v = "SM0100";
-                else if (y == "RM6") v = Model.Name == "FT-710" ? "RM6100000" : "RM6100";
+                else if (y == "RM6") v = Model.Name == "FT-710" || Model.Name.StartsWith("FTDX") ? "RM6100000" : "RM6100";
                 else if (y == "PB0") v = "PB0" + Voice;
                 else if (!Is.TryGetValue(y, out v)) throw new Exception("Not in the " + Model.Name + "'s book: " + q);
                 return Task.FromResult(v);
@@ -137,6 +183,13 @@ namespace HolyLogger.Tests
                 if (Model.Icom)
                 {
                     Match m;
+                    if (IsSmall)
+                    {
+                        if (Regex.IsMatch(c, "^06 (0[25] 0[12]|17 01)$")) { Mode = c.Substring(3); return true; }
+                        if (c == "1C 00 00" || c == "07" || c == "07 D0" || c == "07 D1") return true;
+                        foreach (var f in _form.Where(f => Regex.IsMatch(c, f.Value))) { Is[f.Key] = c; return true; }
+                        throw new Exception("Not in the ID-5100's book: " + command);
+                    }
                     if ((m = Regex.Match(c, "^06 ((0[0-578]" + (Model.Name == "IC-7610" ? "|12|13" : "") + ") 0[1-3])$")).Success) { Mode = m.Groups[1].Value; return true; }
                     if (c == "1A 06 00 00" || Regex.IsMatch(c, "^1A 06 0[1-" + (Model.Name == "IC-7610" ? "3" : "1") + "] 0[1-3]$")) { Data = c.Substring(6); return true; }
                     if (Regex.IsMatch(c, "^28 00 0[0-8]$")) { Voice = c[7] - '0'; return true; }
@@ -144,16 +197,29 @@ namespace HolyLogger.Tests
                 }
                 else
                 {
-                    if (Regex.IsMatch(c, Model.Name == "FT-710" ? "^MD0[1-9A-F]$" : "^MD0[1-9A-D]$")) { Mode = c.Substring(3); return true; }
+                    if (Regex.IsMatch(c, Model.Name == "FT-710" || Model.Name.StartsWith("FTDX") ? "^MD0[1-9A-F]$" : IsNew(Model.Name) ? "^MD0[1-9A-E]$" : "^MD0[1-9A-D]$")) { Mode = c.Substring(3); return true; }
                     if (Regex.IsMatch(c, "^PB0[0-5]$")) { Voice = c[3] - '0'; return true; }
                     if (Regex.IsMatch(c, "^(TX0|SV|QI|QR|LM0[0-5])$")) return true;
-                    if (Model.Name == "FT-710")
+                    if (IsNew(Model.Name))
+                    {
+                        if (c == "QS") return true;
+                        if (c == "RC") { _clar = "+0000"; return true; }
+                        if (Regex.IsMatch(c, Model.Name == "FTDX101" ? "^RF0[1-5]$" : Model.Name == "FTDX10" ? "^RF0[1245]$" : "^$")) { Is["RF0"] = "RF0" + "6789A"[c[3] - '1']; return true; }
+                        if (Model.Name.StartsWith("FT-991") && Regex.IsMatch(c, "^FT[23]$")) { Is["FT"] = "FT" + (c[2] - '2'); return true; }
+                        if (Model.Name != "FTDX10")
+                        {
+                            if (Regex.IsMatch(c, "^R[UD]\\d{4}$")) { _clar = (c[1] == 'U' ? "+" : "-") + c.Substring(2); return true; }
+                            if (Regex.IsMatch(c, "^RT[01]$")) { _rx = c[2]; return true; }
+                            if (c == "ZI") return true;
+                        }
+                    }
+                    if (Model.Name == "FT-710" || Model.Name == "FTDX10")
                     {
                         if (Regex.IsMatch(c, "^CF000[01][01]000$")) { _rx = c[5]; _tx = c[6]; return true; }
                         if (Regex.IsMatch(c, "^CF001[+-]\\d{4}$")) { _clar = c.Substring(5); return true; }
                         if (c == "ZI0") return true;
                     }
-                    else
+                    else if (Model.Name == "FT-891")
                     {
                         if (c == "RC") { _clar = "+0000"; return true; }
                         if (Regex.IsMatch(c, "^R[UD]\\d{4}$")) { _clar = (c[1] == 'U' ? "+" : "-") + c.Substring(2); return true; }
@@ -174,7 +240,7 @@ namespace HolyLogger.Tests
             }
         }
 
-        static readonly string[] Names = { "FT-891", "FT-710", "IC-7300", "IC-7300MK2", "IC-7610" };
+        static readonly string[] Names = { "FT-891", "FT-710", "FTDX10", "FTDX101", "FT-991A", "FT-991", "IC-7300", "IC-7300MK2", "IC-7610", "ID-5100" };
 
         static T Done<T>(Task<T> t) { Done((Task)t); return t.Result; }
         static void Done(Task t)
@@ -201,9 +267,11 @@ namespace HolyLogger.Tests
         {
             foreach (var n in new Dictionary<string, string> {
                 ["IC-7300"] = "IC-7300", ["IC-7300-DATA"] = "IC-7300", ["IC-7300MK2"] = "IC-7300MK2", ["IC-7610-DATA-FIL1"] = "IC-7610",
-                ["FT-710"] = "FT-710", ["FT-891 - WA2FZW"] = "FT-891" })
+                ["FT-710"] = "FT-710", ["FT-891 - WA2FZW"] = "FT-891",
+                ["FTDX10"] = "FTDX10", ["FTDX101D"] = "FTDX101", ["FTDX-101MP"] = "FTDX101", ["FT-991A"] = "FT-991A", ["FT-991"] = "FT-991", ["FT-991-DATA"] = "FT-991",
+                ["ID-5100A"] = "ID-5100", ["IC-5100A"] = "ID-5100", ["ID-5100"] = "ID-5100" })
                 Check.Equal(n.Value, RadioSetupModels.For(n.Key).Name);
-            foreach (string other in new[] { "IC-M710", "IC-7100", "FT-991", "TS-590", "", null }) Check.True(RadioSetupModels.For(other) == null, other ?? "none");
+            foreach (string other in new[] { "IC-M710", "IC-7100", "ID-51", "ID-4100", "FT-950", "FTDX1200", "FTDX-1200", "TS-590", "", null }) Check.True(RadioSetupModels.For(other) == null, other ?? "none");
         }
 
         [Test] public static void Every_setting_and_button_is_in_the_book_and_reads_back()
@@ -234,13 +302,14 @@ namespace HolyLogger.Tests
 
         [Test] public static void Every_step_of_an_Icom_level_comes_back_as_it_was_set()
         {
-            foreach (string name in Names.Where(n => n.StartsWith("IC")))
+            foreach (string name in Names.Where(n => n.StartsWith("I")))
             {
                 var pretend = new PretendRadio(name);
                 var link = Connected(pretend);
-                foreach (string key in new[] { "CwSpeed", "CwPitch", "ProcessorLevel", "Volume", "BreakInDelay", "BlankerWidth" })
+                foreach (string key in new[] { "CwSpeed", "CwPitch", "ProcessorLevel", "Volume", "BreakInDelay", "BlankerWidth", "MicGain", "VoxGain", "Power" })
                 {
                     var item = pretend.Model.Find(key);
+                    if (item == null && name == "ID-5100") continue;
                     for (int v = item.Min; v <= item.Max; v++) { Done(link.Write(item, v)); Check.Equal(v, Done(link.Read(item)).Value, name + " " + key); }
                 }
             }
@@ -252,6 +321,7 @@ namespace HolyLogger.Tests
             {
                 var link = Connected(pretend);
                 var item = pretend.Model.Find("Width");
+                if (pretend.Model.Name == "ID-5100") { Check.True(item == null, "it has none"); continue; }
                 foreach (string mode in pretend.Model.Modes.Where(item.When))
                 {
                     if (mode.StartsWith("AM")) continue;   // the pretend Icom's list is the SSB / CW one
@@ -275,7 +345,16 @@ namespace HolyLogger.Tests
             Check.Equal("SH0020;", w("FT-710", "Width", 3000));
             Check.Equal("CF001-0150;", w("FT-710", "ClarifierHz", -150));
             Check.Equal("EX030319" + "18" + ";", w("FT-710", "ProcEq3Freq", 18).Replace("EX030317", "EX030319"));
+            Check.Equal("EX030303-05;", w("FTDX10", "Eq1Level", -5));
+            Check.Equal("SH0013;", w("FTDX10", "Width", 2400)); Check.Equal("SH0014;", w("FTDX101", "Width", 2400));
+            Check.Equal("RF04;", w("FTDX10", "Roofing", 2)); Check.Equal("RF05;", w("FTDX101", "Roofing", 4));
+            Check.Equal("CF001-0150;", w("FTDX10", "ClarifierHz", -150)); Check.Equal("RC;|RD0150;", w("FTDX101", "ClarifierHz", -150));
+            Check.Equal("EX120-05;", w("FT-991A", "Eq1Level", -5)); Check.Equal("EX030304-05;", w("FTDX101", "Eq1Level", -5));
+            Check.Equal("FT3;", w("FT-991", "Split", 1)); Check.Equal("VD0500;", w("FT-991", "VoxDelay", 500));
             Check.Equal("14 0A 01 28", w("IC-7610", "Power", 50));
+            Check.Equal("14 0A 00 77", w("ID-5100", "Power", 1)); Check.Equal("0F 12", w("ID-5100", "Duplex", 12));
+            Check.Equal("1B 00 00 08 85", w("ID-5100", "ToneHz", 8)); Check.Equal("1B 01 00 25 41", w("ID-5100", "TsqlHz", 49));
+            Check.Equal("06 05 02", string.Join("|", RadioSetupModels.All.First(m => m.Name == "ID-5100").WriteMode("FM-N", s)));
             Check.Equal("1A 03 28", w("IC-7300", "Width", 2400));
             Check.Equal("21 00 50 12 01", w("IC-7300", "ClarifierHz", -1250));
             Check.Equal("1A 05 00 71 00", w("IC-7300", "Transceive", 0));
@@ -295,7 +374,9 @@ namespace HolyLogger.Tests
             foreach (var m in RadioSetupModels.All)
                 foreach (var mark in m.SignalScale.Marks)
                 {
-                    string shown = m.Signal(mark.Value), want = mark.Place < 0.501 ? "S" + Math.Round(mark.Place * 18) : "S9+" + Math.Round((mark.Place - 0.5) * 120);
+                    string shown = m.Signal(mark.Value);
+                    if (m.Name == "ID-5100" && mark.Value == 255) { Check.Equal("S9+", shown); continue; }   // its book does not say how much more
+                    string want = mark.Place < 0.501 ? "S" + Math.Round(mark.Place * 18) : "S9+" + Math.Round((mark.Place - 0.5) * 120);
                     Check.Equal(want, shown, m.Name + " " + mark.Value);
                     Check.True(Math.Abs(m.SignalScale.PlaceOf(mark.Value) - mark.Place) < 0.0001, m.Name + " place " + mark.Value);
                 }
@@ -305,7 +386,7 @@ namespace HolyLogger.Tests
 
         [Test] public static void CIV_Transceive_is_part_of_a_Setup_Profile()
         {
-            foreach (var m in RadioSetupModels.All.Where(x => x.Icom)) Check.Equal(true, m.Find("Transceive").InProfile);
+            foreach (var m in RadioSetupModels.All.Where(x => x.Icom && x.Name != "ID-5100")) Check.Equal(true, m.Find("Transceive").InProfile);
         }
 
         [Test] public static void Icom_answers_are_found_behind_the_echo()
@@ -355,8 +436,9 @@ namespace HolyLogger.Tests
                     string name = pretend.Model.Name;
                     var link = Connected(pretend);
                     var files = new SetupProfiles(pretend.Model);
-                    Done(link.Write(pretend.Model.Find("Power"), 35));
-                    Done(link.Write(pretend.Model.Find("Width"), 1800));
+                    string now = link.State.Mode;
+                    Done(link.Write(pretend.Model.Find("Power"), name == "ID-5100" ? 1 : 35));
+                    if (name != "ID-5100") Done(link.Write(pretend.Model.Find("Width"), 1800));
                     var unread = new List<string>();
                     var p = Done(link.Collect(unread));
                     Check.Equal(0, unread.Count, name + ": " + string.Join(",", unread));
@@ -366,15 +448,15 @@ namespace HolyLogger.Tests
                     string modeBefore = pretend.Mode + pretend.Data;
 
                     // Somebody changes everything, the mode too.
-                    foreach (var item in pretend.Model.Items.Where(i => i.InProfile && i.When("USB")))
+                    foreach (var item in pretend.Model.Items.Where(i => i.InProfile && i.When(now)))
                         Done(link.Write(item, p.Settings[item.Key] == item.Min ? item.Max : item.Min));
-                    pretend.SetMode(link, pretend.Model.Modes.First(m => m.StartsWith("CW")));
+                    pretend.SetMode(link, pretend.Model.Modes.FirstOrDefault(m => m.StartsWith("CW")) ?? "DV");
                     pretend.Got.Clear();
 
                     var refused = Done(link.Apply(files.Load("SSB night")));
                     Check.Equal(0, refused.Count, name + ": " + string.Join(",", refused));
                     Check.Equal(modeBefore, pretend.Mode + pretend.Data, name);
-                    foreach (var item in pretend.Model.Items.Where(i => i.InProfile && i.When("USB")))
+                    foreach (var item in pretend.Model.Items.Where(i => i.InProfile && i.When(now)))
                         Check.True(Math.Abs(Done(link.Read(item)).Value - p.Settings[item.Key]) <= item.Near, name + " " + item.Key);
                     Check.False(pretend.Got.Any(c => c == "AC002;" || c == "AC003;" || c == "1C 01 02" || c.StartsWith("TX1") || c == "1C 00 01" || c.StartsWith("PB") || c.StartsWith("28 00")), name + " never transmits");
                     Check.False(pretend.Got.Any(c => c.StartsWith("FA") || c.StartsWith("ST") || c.StartsWith("05") || c.StartsWith("0F") || c.StartsWith("25")), name + " never frequency or split");
@@ -409,6 +491,7 @@ namespace HolyLogger.Tests
                 foreach (string bar in new[] { "ReductionLevel", "BlankerLevel", "MonitorLevel", "VoxGain", "ProcessorLevel" })
                 {
                     string key = bar == "VoxGain" ? "Vox" : bar.Replace("Level", "");
+                    if (m.Name == "ID-5100" && bar != "VoxGain") continue;
                     Check.True(m.Find(bar) != null && m.Find(key) != null, m.Name + " " + bar);
                     var s = new SetupState();
                     Check.True(!SetupBars.Works(bar, s), m.Name + " " + bar + " off");
@@ -501,6 +584,12 @@ namespace HolyLogger.Tests
             {
                 var pretend = new PretendRadio(name);
                 var link = Connected(pretend);
+                if (name == "ID-5100")                    // nothing here makes it transmit, but Stop works
+                {
+                    Check.False(pretend.Model.Groups.SelectMany(g => g.Parts).OfType<SetupAction>().Any(a => a.Transmits), name);
+                    link.StopTransmit(); Check.Equal("1C 00 00", string.Join("|", pretend.Got));
+                    continue;
+                }
                 link.Run(pretend.Model.Groups.SelectMany(g => g.Parts).OfType<SetupAction>().First(a => a.Transmits));
                 link.PlayVoice(1, true, 2);
                 link.StopTransmit();
@@ -513,7 +602,7 @@ namespace HolyLogger.Tests
 
         [Test] public static void A_repeated_message_goes_again()
         {
-            foreach (string name in Names)
+            foreach (string name in Names.Where(n => n != "ID-5100"))
             {
                 var pretend = new PretendRadio(name);
                 var link = Connected(pretend);
@@ -551,6 +640,25 @@ namespace HolyLogger.Tests
             Check.Equal("DA00102005", pretend.Is["DA"]);
         }
 
+        [Test] public static void The_older_FT991_is_never_sent_a_menu_number()
+        {
+            var m = RadioSetupModels.All.First(x => x.Name == "FT-991");
+            var s = new SetupState { Mode = "USB", ShortWidth = true, ShortShift = true, Dimmer = "DA000108" };
+            Check.False(m.Items.Any(i => i.Ask.StartsWith("EX") || i.Write(i.Min, s).Any(c => c.StartsWith("EX"))), "no EX");
+            Check.Equal(0, m.SpeedMenus.Length); Check.Equal(0, m.Equalizer.Length);
+            Check.True(m.IdGood("ID0570") && m.IdGood("ID0670"), "OmniRig's FT-991 may be an A");
+            Check.False(RadioSetupModels.All.First(x => x.Name == "FT-991A").IdGood("ID0570"), "but not the other way");
+        }
+
+        [Test] public static void The_FTDX101_shows_the_MAIN_dial_lock_and_the_MPs_power()
+        {
+            var m = RadioSetupModels.All.First(x => x.Name == "FTDX101"); var s = new SetupState();
+            foreach (var t in new Dictionary<string, int?> { ["LK0"] = 0, ["LK1"] = 1, ["LK2"] = null, ["LK3"] = null, ["LK4"] = 0, ["LK5"] = 1, ["LK6"] = 0, ["LK7"] = 1 })
+                Check.True(m.Find("Lock").Read(t.Key, s) == t.Value, t.Key);
+            Check.Equal(200, m.Find("Power").Top); Check.Equal(100, m.Find("Power").Max);
+            Check.Equal(100, RadioSetupModels.All.First(x => x.Name == "FTDX10").Find("Power").Top);
+        }
+
         [Test] public static void A_radio_that_stops_answering_is_noticed()
         {
             foreach (string name in new[] { "FT-891", "IC-7610" })
@@ -584,7 +692,7 @@ namespace HolyLogger.Tests
                 public byte[] Ask(byte[] q, int waitMs, Func<byte[], bool> enough)
                 {
                     if (!Here) return new byte[0];
-                    if (C.Name.StartsWith("IC"))
+                    if (C.Name.StartsWith("I"))
                     {
                         byte me = Convert.ToByte(C.Address, 16);
                         var a = new List<byte>(); if (C.Echo) a.AddRange(q);
@@ -594,7 +702,7 @@ namespace HolyLogger.Tests
                     string answer = "";
                     foreach (string c in System.Text.Encoding.ASCII.GetString(q).Split(';'))
                     {
-                        if (c == "ID") answer += (C.Name == "FT-710" ? "ID0800" : C.Name == "FT-891" ? "ID0650" : "ID0570") + ";";
+                        if (c == "ID") answer += PretendRadio.IdOf(C.Name) + ";";
                         else if (C.Menus.ContainsKey(c)) answer += c + C.Menus[c] + ";";
                         else if (c.Length > 1 && C.Menus.ContainsKey(c.Substring(0, c.Length - 1)))
                         {
@@ -662,7 +770,7 @@ namespace HolyLogger.Tests
         {
             var r = Find(new PretendCable { Name = "IC-7610", Address = "88", Speed = 19200, Echo = true }.Finder("IC-7610"), Ports("COM9"));
             Check.Equal("address 88", r.Other);
-            Check.Equal("ID0570", Find(new PretendCable { Name = "FTDX101" }.Finder("FT-891"), Ports("COM9")).Other);
+            Check.Equal("ID0682", Find(new PretendCable { Name = "FTDX101" }.Finder("FT-891"), Ports("COM9")).Other);
             var ports = Ports("COM9"); ports[0].OtherRig = true;
             Check.True(Find(new PretendCable { Name = "FTDX101" }.Finder("FT-891"), ports) == null, "OmniRig's other radio is no news");
             Check.True(Find(new PretendCable { Port = "COM1" }.Finder("FT-891"), Ports("COM9")) == null, "nobody there");

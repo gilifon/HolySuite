@@ -223,7 +223,7 @@ namespace HolyLogger
                 if (pairs == null) pairs = Row(p, 2);
                 if (item == null) { Once(pairs, (SetupAction)part); continue; }
                 Toggle(pairs, item);
-                if (item.Key == "Equalizer")
+                if (item.Key == "Equalizer" && _model.Equalizer.Length > 0)
                 {
                     var b = MakeButton("Set equalizer...", OpenEqualizer, "Set the mic equalizer");
                     _needRadio.Add(b);
@@ -419,7 +419,7 @@ namespace HolyLogger
                 return;
             }
             _led.Show(s.FrequencyHz); _mode.Text = s.Mode;
-            _signal.Text = s.Transmitting ? "SWR" : _model.Signal(s.Meter);
+            _signal.Text = s.Transmitting ? _model.TransmitMeter : _model.Signal(s.Meter);
             _meter.Show(s.Transmitting ? _model.SwrScale : _model.SignalScale, s.Meter);
             _onAir.Visibility = s.Transmitting ? Visibility.Visible : Visibility.Collapsed;
         }

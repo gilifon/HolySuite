@@ -2140,7 +2140,7 @@ namespace HolyLogger
                         + "What you change here changes in the radio at once, and a knob you turn on the radio moves here too.\n"
                         + "Roll the mouse wheel over a slider to move it one step. A blue switch is on.\n"
                         + "Noise blanker and Noise reduction are switches above their sliders. A slider with a gray handle does nothing now, for example because its switch is off.", r.WizSettings),
-                    new WizardSpotlight.Part("Find my radio finds your radio's COM port and speed for you. First switch the radio on and connect its USB cable.\n"
+                    new WizardSpotlight.Part("Find my radio finds your radio's COM port and speed for you. First switch the radio on and connect its " + r.Model.Cable + ".\n"
                         + "If the radio is connected already, they show at once. If it is not, HolyLogger tries every COM port at every speed until the radio answers.\n"
                         + "Nothing is changed before you choose.", r.WizConnection),
                     new WizardSpotlight.Part("When your radio is found, press Keep. HolyLogger puts its COM port and speed into " + (Hamlib.InUse ? "Hamlib" : "OmniRig") + " for you.\n"
@@ -2153,13 +2153,13 @@ namespace HolyLogger
                         + "Press Save as to make one from the radio as it is now.\n"
                         + "To use it, choose it from the list and press Send to radio. The last one you used is chosen when the window opens.", r.WizProfiles),
                     new WizardSpotlight.Part("This is what your radio does now: its mode, its frequency and the signal it hears.\n"
-                        + "While you transmit, the bar shows the SWR.", r.WizNow),
+                        + "While you transmit, the bar shows the " + (r.Model.TransmitMeter == "SWR" ? "SWR" : "power") + ".", r.WizNow),
                     new WizardSpotlight.Part("A button with a red frame transmits.\n"
                         + "Stop transmitting puts your radio back to receive at once.", r.WizStop),
                     new WizardSpotlight.Part("These voice messages are kept in the radio itself.\n"
                         + "Choose a number, then press Play to send it once, or Repeat to send it again and again."
                         + (r.Model.RecordVoice != null ? "\nRecord makes a new one with the radio's microphone." : ""), r.WizVoice),
-                };
+                }.Take(r.WizVoice == null ? 7 : 8).ToArray();     // the last card only for a radio that has voice messages
             }, done, lost);
         }
 

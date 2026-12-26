@@ -163,10 +163,10 @@ namespace HolyLogger
 
                 Show(Step.NotFound, "The " + _model.Name + " was not found");
                 if (found != null && _model.Icom)
-                    _host.Tell("An Icom radio answers on " + found.Port.Name + ", with the CI-V " + found.Other + ". If it is your " + _model.Name + ", set its CI-V address to " + _finder.Address + ": on the radio MENU, SET, Connectors, CI-V.");
+                    _host.Tell("An Icom radio answers on " + found.Port.Name + ", with the CI-V " + found.Other + ". If it is your " + _model.Name + ", set its CI-V address to " + _finder.Address + ": on the radio " + _model.CivMenu + ".");
                 else if (found != null) _host.Tell("Another Yaesu radio answers on " + found.Port.Name + ". Is the right radio chosen in " + Way + "?");
-                else if (ports.Count == 0) _host.Tell("This computer has no COM port. Connect the radio's USB cable. The radio may need its USB driver, from the maker's web site.");
-                else _host.Tell("The " + _model.Name + " was not found.\n\nIs the radio on, and its USB cable connected?" + (_finder.Busy.Count > 0 ? "\n\nUsed by another program, so not asked: " + string.Join(", ", _finder.Busy) + "." : ""));
+                else if (ports.Count == 0) _host.Tell("This computer has no COM port. Connect the radio's " + _model.Cable + ". The cable or the radio may need its USB driver, from the maker's web site.");
+                else _host.Tell("The " + _model.Name + " was not found.\n\nIs the radio on, and its " + _model.Cable + " connected?" + (_finder.Busy.Count > 0 ? "\n\nUsed by another program, so not asked: " + string.Join(", ", _finder.Busy) + "." : ""));
             }
             catch (Exception ex) { await Failed(ex); }
         }
@@ -179,14 +179,10 @@ namespace HolyLogger
             if (_host.AskAgain(OnTheRadio("the speed you want"))) Search();
         }
 
-        // The names are Icom's own, from the menu of the IC-7610 and the IC-7300.
-        static string OnTheRadio(string speed)
+        string OnTheRadio(string speed)
         {
             return "The speed of an Icom can be changed only on the radio itself:\n\n"
-                 + "1. On the radio press MENU, then touch SET, Connectors, CI-V.\n"
-                 + "2. CI-V USB Port must be: Unlink from [REMOTE].\n"
-                 + "3. Set CI-V USB Baud Rate to Auto, or to " + speed + ".\n"
-                 + "4. Then press Look again here.";
+                 + string.Format(_model.SpeedSteps, speed);
         }
 
         async void ChangeSpeed()
