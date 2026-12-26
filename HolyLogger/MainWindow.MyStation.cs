@@ -1599,7 +1599,8 @@ namespace HolyLogger
                         frameOf(RB_CatMode)),
                     new WizardSpotlight.Part("In DX Callsign, type the callsign of the station you work.\n"
                         + "The boxes below fill in by themselves from QRZ.com.\n"
-                        + "If you are not sure of a part of it, type one ? for that part: 4?DX finds 4Z4DX.",
+                        + "If you are not sure of a part of it, type one ? for that part: 4?DX finds 4Z4DX.\n"
+                        + "The box turns yellow when the station uses LoTW.",
                         TB_DXCallsign),
                     new WizardSpotlight.Part("When Suggest is ticked, a list of matching callsigns opens while you type.\n"
                         + "Choose one with the arrow keys and press Enter: it goes into the box. The QSO is not logged yet.",
@@ -3979,8 +3980,8 @@ namespace HolyLogger
                             // Two things in one frame, lit one at a time (his rule, 2026-12-09).
                             new WizardSpotlight.Part("Choose how many QSO rows the log table shows when you pick View > Window Layout > Factory Layout.",
                                 u.CB_LogTableRows.Parent as FrameworkElement),
-                            new WizardSpotlight.Part("Mark LOTW User tints the callsign of a station that uploads to LoTW yellow, in the log table and "
-                                + "in the Log Workshop.",
+                            new WizardSpotlight.Part("Mark LOTW User tints the callsign of a station that uploads to LoTW yellow, in the log table, "
+                                + "in the Log Workshop and in the DX Callsign box.",
                                 u.CBX_MarkLotwUsers, u.MarkLotwNote),
                             new WizardSpotlight.Part("Choose what the picture box shows when the map is not pinned there: nothing, a compass, the "
                                 + "QRZ.com photo, or your own picture (Browse...).",

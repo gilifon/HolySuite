@@ -2,6 +2,7 @@
 
 New
 - Setup Wizard and User Manual: Omni-Rig or Hamlib, and Find my radio in the Options.
+- Main window: the DX Callsign box turns yellow when the station uses LoTW.
 
 Fixed
 - FT8 with JTDX or WSJT-X: the earlier QSOs with the callsign you typed no longer disappear from the table after a second.

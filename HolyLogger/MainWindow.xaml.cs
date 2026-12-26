@@ -778,6 +778,7 @@ namespace HolyLogger
             if (!IsLoaded) return;
 
             RefreshClusterLotwMarks();
+            RefreshDxCallsignLotwMark();
 
             // The log table paints its mark through a converter, and nothing tells a converter that the
             // list has arrived - so the rows are asked to draw again. Only when that mark is switched
@@ -1757,6 +1758,11 @@ namespace HolyLogger
             {
                 Dispatcher.BeginInvoke(new Action(() => { _esmStage = EsmStage.Nothing; RefreshEsmHint(); }),
                                        DispatcherPriority.Background);
+            }
+
+            if (e.PropertyName == nameof(Properties.Settings.Default.MarkLotwUsersInLog))
+            {
+                Dispatcher.BeginInvoke(new Action(RefreshDxCallsignLotwMark), DispatcherPriority.Background);
             }
 
             if (e.PropertyName == nameof(Properties.Settings.Default.ShowOnTheAir))

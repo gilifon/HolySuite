@@ -93,7 +93,7 @@
                           Checked="MarkLotwUsers_Changed" Unchecked="MarkLotwUsers_Changed">
                     <TextBlock VerticalAlignment="Center" FontSize="16"><Run Text="Mark LOTW User "/><Run Text="(yellow)" Background="{DynamicResource RowLotwBg}"/></TextBlock>
                 </CheckBox>
-                <TextBlock x:Name="MarkLotwNote" Text="Tints the callsign of a station that uploads to LoTW, in the log table and in the Log Workshop."
+                <TextBlock x:Name="MarkLotwNote" Text="Tints the callsign of a station that uploads to LoTW, in the log table, in the Log Workshop and in the DX Callsign box."
                            FontSize="16" TextWrapping="Wrap" Margin="0,6,0,0"
                            Foreground="{DynamicResource MutedTextBrush}"/>
             </StackPanel>

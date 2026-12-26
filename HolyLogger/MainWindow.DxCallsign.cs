@@ -182,8 +182,25 @@ namespace HolyLogger
                 : TextAlignment.Left;
         }
 
+        // The LoTW yellow of the cluster and the log table, on the DX Callsign box too (his request,
+        // 2026-12-26): a station heard on the air and typed by hand is not in the cluster, and this says
+        // whether it uses LoTW. Follows the same switch as the log table, "Mark LOTW User" in the Options.
+        // Cleared, not painted back: the box then takes its own colour from the colour scheme.
+        private void RefreshDxCallsignLotwMark()
+        {
+            if (TB_DXCallsign == null) return;
+
+            if (Properties.Settings.Default.MarkLotwUsersInLog && LotwUserService.IsLotwUser(TB_DXCallsign.Text))
+                TB_DXCallsign.SetResourceReference(Control.BackgroundProperty, "RowLotwBg");
+            else
+                TB_DXCallsign.ClearValue(Control.BackgroundProperty);
+        }
+
         private void TB_DXCallsign_TextChanged(object sender, TextChangedEventArgs e)
         {
+            // First, before any early return below: the mark is right for a QSO loaded for editing too.
+            RefreshDxCallsignLotwMark();
+
             // With ESM on, a callsign appearing in (or leaving) this box changes which message Enter
             // would send, so the green button follows the typing.
             RefreshEsmHint();
