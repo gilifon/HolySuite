@@ -2,6 +2,8 @@
 
 New
 - Setup Wizard and User Manual: Omni-Rig or Hamlib, and Find my radio in the Options.
+- Edit QSO: a Paper QSL sent tick, for a paper card you sent. The log and the Log Workshop show it in a new column, Paper Sent, at the far right.
+- Log Workshop: Paper sent finds the QSOs you sent a paper card for, or did not.
 - Main window: the DX Callsign box turns yellow when the station uses LoTW.
 
 Fixed

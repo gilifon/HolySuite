@@ -204,6 +204,26 @@
         </TextBlock>
     </DataTemplate>
 
+    <!-- Paper Sent: a tick when a paper card was SENT to the other station (ADIF QSL_SENT = Y). It is not
+         a confirmation, so its column stands outside the green group, at the far right. Set in the
+         QSO's own editor, like Paper. -->
+    <DataTemplate x:Key="PaperSentTemplate">
+        <TextBlock HorizontalAlignment="Center" Padding="3,0,3,0" FontWeight="Bold" FontSize="16">
+            <TextBlock.Style>
+                <Style TargetType="TextBlock">
+                    <Setter Property="Text" Value=""/>
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding PaperQslSent}" Value="True">
+                            <Setter Property="Text" Value="&#x2713;"/>
+                            <Setter Property="Foreground" Value="#1E7E34"/>
+                            <Setter Property="ToolTip" Value="Paper QSL sent"/>
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </TextBlock.Style>
+        </TextBlock>
+    </DataTemplate>
+
     <!-- Granted: a tick when the ARRL has granted any credit for this QSO (CREDIT_GRANTED, e.g.
          "DXCC-M,DXCC,DXCC-RTTY,DXCC-30"); the full list is its tooltip. A tick and not the text, so the
          column is as narrow as its neighbours (his word, 2026-12-06: "as narrow as possible"). -->

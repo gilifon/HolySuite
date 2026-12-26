@@ -2470,7 +2470,8 @@ namespace HolyLogger
                         new WizardSpotlight.Part("Confirmed on finds the QSOs that are confirmed, or not, on LoTW, QRZ, eQSL, Club Log or by paper "
                             + "card.",
                             BorderOf(win.CB_Lotw)),
-                        new WizardSpotlight.Part("Uploaded to finds the QSOs you have sent, or not yet sent, to each service.",
+                        new WizardSpotlight.Part("Uploaded to finds the QSOs you have sent, or not yet sent, to each service.\n"
+                            + "Paper sent finds the QSOs you sent a paper card for, or did not.",
                             BorderOf(win.CB_UpLotw)),
                         new WizardSpotlight.Part("Pick dates if you like, then press Search.\n"
                             + "Clear empties the boxes. Undo puts back your last saved change.",

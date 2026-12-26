@@ -218,6 +218,7 @@ namespace HolyLogger
             CB_ConfEqsl.IsChecked    = _qso.EqslQslRcvd == 1;
             CB_ConfClublog.IsChecked = _qso.ClublogQslRcvd == 1;
             CB_ConfPaper.IsChecked   = _qso.PaperQslRcvd == 1;
+            CB_PaperSent.IsChecked   = _qso.PaperQslSent;
 
             TB_LotwNote.Text    = ConfNote(_qso.LotwQslRcvd, _qso.LotwQslRDate, _qso.LotwDeletedEntity);
             TB_QrzNote.Text     = ConfNote(_qso.QrzQslRcvd, _qso.QrzQslRDate, _qso.QrzDeletedEntity);
@@ -486,6 +487,7 @@ namespace HolyLogger
                 _qso.EqslQslRcvd    = CB_ConfEqsl.IsChecked    == true ? 1 : 0;
                 _qso.ClublogQslRcvd = CB_ConfClublog.IsChecked == true ? 1 : 0;
                 _qso.PaperQslRcvd   = CB_ConfPaper.IsChecked   == true ? 1 : 0;
+                _qso.PaperQslSent   = CB_PaperSent.IsChecked   == true;   // saved by Update()
 
                 var dal = DataAccess.GetInstance();
                 dal?.Update(_qso);                 // data fields

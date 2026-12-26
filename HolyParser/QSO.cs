@@ -364,6 +364,18 @@ namespace HolyParser
         public string QslRDate { get; set; }
         public string QslSent { get; set; }
 
+        // Yes/no view of QslSent, for the "Paper Sent" column and the edit window's tick. "Y" is sent;
+        // N, R (requested), Q (queued), I and blank are not. The setter writes only on a real change, so
+        // an R or Q from an imported file survives an edit that did not touch the tick. Taking the tick
+        // off writes N, not blank: a blank would be filled with the old Y by the next import.
+        // [JsonIgnore]: QslSent already carries the value.
+        [JsonIgnore]
+        public bool PaperQslSent
+        {
+            get => string.Equals((QslSent ?? "").Trim(), "Y", System.StringComparison.OrdinalIgnoreCase);
+            set { if (value != PaperQslSent) QslSent = value ? "Y" : "N"; }
+        }
+
         // ADIF CONTEST_ID: which contest this QSO belongs to ("CQ-WW-SSB"), so a contact's history is not
         // lost when it comes in from another program.
         public string ContestId { get; set; }

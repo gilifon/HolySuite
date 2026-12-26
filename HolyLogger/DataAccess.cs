@@ -1629,7 +1629,7 @@ Environment.NewLine +
                 // suspect - the edit lands on this QSO and its copy in the other log keeps the old text.
                 catch (Exception ex) { Log.Swallow(ex); }
 
-                const string sql = "UPDATE qso SET my_callsign = @my_callsign ,operator = @operator ,my_square = @my_square,my_locator = @my_locator,dx_locator = @dx_locator,frequency = @frequency,band = @band,dx_callsign = @dx_callsign,rst_rcvd = @rst_rcvd,rst_sent = @rst_sent,date = @date,time = @time,mode = @mode,submode = @submode,exchange = @exchange,comment = @comment,name = @name,country = @country,continent = @continent,cq_zone = @cq_zone,itu_zone = @itu_zone,state = @state,qth = @qth,distance = @distance,dxcc = @dxcc,prop_mode = @prop_mode,sat_name = @sat_name, soapbox = @soapbox,iota = @iota,sota_ref = @sota_ref,pota_ref = @pota_ref,wwff_ref = @wwff_ref,sig = @sig,sig_info = @sig_info,my_wwff_ref = @my_wwff_ref,my_pota_ref = @my_pota_ref,notes = @notes,contest_id = @contest_id,cnty = @cnty,credit_granted = @credit_granted WHERE id = @id";
+                const string sql = "UPDATE qso SET my_callsign = @my_callsign ,operator = @operator ,my_square = @my_square,my_locator = @my_locator,dx_locator = @dx_locator,frequency = @frequency,band = @band,dx_callsign = @dx_callsign,rst_rcvd = @rst_rcvd,rst_sent = @rst_sent,date = @date,time = @time,mode = @mode,submode = @submode,exchange = @exchange,comment = @comment,name = @name,country = @country,continent = @continent,cq_zone = @cq_zone,itu_zone = @itu_zone,state = @state,qth = @qth,distance = @distance,dxcc = @dxcc,prop_mode = @prop_mode,sat_name = @sat_name, soapbox = @soapbox,iota = @iota,sota_ref = @sota_ref,pota_ref = @pota_ref,wwff_ref = @wwff_ref,sig = @sig,sig_info = @sig_info,my_wwff_ref = @my_wwff_ref,my_pota_ref = @my_pota_ref,notes = @notes,contest_id = @contest_id,cnty = @cnty,credit_granted = @credit_granted,qsl_sent = @qsl_sent WHERE id = @id";
                 qso.FillDistance();   // the grids may have been edited, so measure again
                 try
                 {
@@ -1681,6 +1681,8 @@ Environment.NewLine +
                         insertSQL.Parameters.Add(new SQLiteParameter("@contest_id", Blank(qso.ContestId)));
                         insertSQL.Parameters.Add(new SQLiteParameter("@cnty", Blank(qso.Cnty)));
                         insertSQL.Parameters.Add(new SQLiteParameter("@credit_granted", Blank(qso.CreditGranted)));
+                        // ADIF QSL_SENT: the edit window's "Paper QSL sent" tick. Read back by ReadActivityFields too.
+                        insertSQL.Parameters.Add(new SQLiteParameter("@qsl_sent", Blank(qso.QslSent)));
                         AddActivityParams(insertSQL, qso, "@");
                         insertSQL.Parameters.Add(new SQLiteParameter("@id", uid));
                         insertSQL.ExecuteNonQuery();

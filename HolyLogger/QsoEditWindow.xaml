@@ -433,15 +433,16 @@
                 </StackPanel>
             </Grid>
 
-            <!-- Where this QSO stands in each upload queue. Read-only: uploads are driven from the
+            <!-- Where this QSO stands in each upload queue. The four services are read-only: uploads are driven from the
                  right-click "Send to upload queue" menu, not by typing a status here. -->
-            <TextBlock Text="UPLOADED TO" Style="{StaticResource Caption}"/>
+            <TextBlock Text="UPLOADED / SENT" Style="{StaticResource Caption}"/>
             <Grid Margin="12,0,12,8">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="175"/>
-                    <ColumnDefinition Width="175"/>
-                    <ColumnDefinition Width="175"/>
-                    <ColumnDefinition Width="175"/>
+                    <ColumnDefinition Width="140"/>
+                    <ColumnDefinition Width="140"/>
+                    <ColumnDefinition Width="140"/>
+                    <ColumnDefinition Width="140"/>
+                    <ColumnDefinition Width="140"/>
                 </Grid.ColumnDefinitions>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
@@ -452,6 +453,11 @@
                 <TextBlock Grid.Row="0" Grid.Column="1" Text="QRZ"      Style="{StaticResource Hdr}"/>
                 <TextBlock Grid.Row="0" Grid.Column="2" Text="eQSL"     Style="{StaticResource Hdr}"/>
                 <TextBlock Grid.Row="0" Grid.Column="3" Text="Club Log" Style="{StaticResource Hdr}"/>
+
+                <!-- A paper card he sent by post. The one box here he sets himself; right under Paper QSL received. -->
+                <TextBlock Grid.Row="0" Grid.Column="4" Text="Paper QSL sent" Style="{StaticResource Hdr}"/>
+                <CheckBox Grid.Row="1" Grid.Column="4" x:Name="CB_PaperSent" Style="{StaticResource ConfBox}"
+                          ToolTip="Tick when you sent a paper QSL card"/>
 
                 <TextBox Grid.Row="1" Grid.Column="0" x:Name="TB_UpLotw"    Style="{StaticResource CellRO}"/>
                 <TextBox Grid.Row="1" Grid.Column="1" x:Name="TB_UpQrz"     Style="{StaticResource CellRO}"/>

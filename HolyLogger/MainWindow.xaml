@@ -3097,6 +3097,9 @@
                         </DataTemplate>
                     </DataGridTemplateColumn.CellTemplate>
                 </DataGridTemplateColumn>
+                <!-- A paper card was SENT (ADIF QSL_SENT). Far right, so no column moves. -->
+                <DataGridTemplateColumn Header="Paper Sent" IsReadOnly="True" SortMemberPath="PaperQslSent"
+                                        Width="Auto" CellTemplate="{StaticResource PaperSentTemplate}"/>
             </DataGrid.Columns>
         </DataGrid>
 

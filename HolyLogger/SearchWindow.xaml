@@ -314,7 +314,9 @@
                   <!-- Row 4: the confirmation sources - light red background. -->
                   <Border Background="#FBE1E1" CornerRadius="4" Padding="6,5" Margin="0,6,0,0">
                   <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Center">
-                    <TextBlock Text="Confirmed on:" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                    <!-- The boxes of this row and the next stand exactly under each other: the shorter label of
+                         each pair takes the width of the longer one. -->
+                    <TextBlock x:Name="LBL_ConfirmedOn" Text="Confirmed on:" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,12,0"/>
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,16,0">
                       <TextBlock Text="LoTW:" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,6,0"/>
                       <ComboBox x:Name="CB_Lotw" Width="120" FontSize="16" VerticalAlignment="Center" SelectionChanged="Filter_Changed"
@@ -333,7 +335,7 @@
                       <ComboBox x:Name="CB_Clublog" Width="120" FontSize="16" VerticalAlignment="Center" SelectionChanged="Filter_Changed"/>
                     </StackPanel>
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                      <TextBlock Text="Paper:" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                      <TextBlock Width="{Binding ActualWidth, ElementName=LBL_PaperSent}" TextAlignment="Right" Text="Paper:" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,6,0"/>
                       <ComboBox x:Name="CB_Paper" Width="120" FontSize="16" VerticalAlignment="Center" SelectionChanged="Filter_Changed"/>
                     </StackPanel>
                   </StackPanel>
@@ -344,7 +346,7 @@
                        for years and never be confirmed. Light brown, so the eye tells the rows apart. -->
                   <Border Background="#EAD9C0" CornerRadius="4" Padding="6,5" Margin="0,6,0,0">
                   <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Center">
-                    <TextBlock Text="Uploaded to:" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,12,0"
+                    <TextBlock Width="{Binding ActualWidth, ElementName=LBL_ConfirmedOn}" Text="Uploaded to:" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,12,0"
                                ToolTip="What we sent to each service - not what the other station confirmed"/>
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,16,0">
                       <TextBlock Text="LoTW:" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,6,0"/>
@@ -359,9 +361,14 @@
                       <TextBlock Text="eQSL:" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,6,0"/>
                       <ComboBox x:Name="CB_UpEqsl" Width="120" FontSize="16" VerticalAlignment="Center" SelectionChanged="Filter_Changed"/>
                     </StackPanel>
-                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,16,0">
                       <TextBlock Text="Club Log:" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,6,0"/>
                       <ComboBox x:Name="CB_UpClublog" Width="120" FontSize="16" VerticalAlignment="Center" SelectionChanged="Filter_Changed"/>
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                      <TextBlock x:Name="LBL_PaperSent" Text="Paper sent:" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                      <ComboBox x:Name="CB_PaperSent" Width="120" FontSize="16" VerticalAlignment="Center" SelectionChanged="Filter_Changed"
+                                ToolTip="Paper QSL cards you sent, or did not send yet"/>
                     </StackPanel>
                   </StackPanel>
                   </Border>
@@ -1085,6 +1092,9 @@
                         </DataTemplate>
                     </DataGridTemplateColumn.CellTemplate>
                 </DataGridTemplateColumn>
+                <!-- A paper card was SENT (ADIF QSL_SENT). Far right, so no column moves. -->
+                <DataGridTemplateColumn Header="Paper Sent" IsReadOnly="True" SortMemberPath="PaperQslSent"
+                                        Width="Auto" CellTemplate="{StaticResource PaperSentTemplate}"/>
             </DataGrid.Columns>
         </DataGrid>
 

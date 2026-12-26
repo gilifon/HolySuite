@@ -1994,7 +1994,7 @@ namespace HolyLogger
             if (CB_Clublog.Items.Count > 0) CB_Clublog.SelectedIndex = 0;
             if (CB_Paper.Items.Count > 0)   CB_Paper.SelectedIndex = 0;
             if (CB_Review.Items.Count > 0)  CB_Review.SelectedIndex = 0;
-            foreach (var cb in new[] { CB_UpLotw, CB_UpQrz, CB_UpEqsl, CB_UpClublog })
+            foreach (var cb in new[] { CB_UpLotw, CB_UpQrz, CB_UpEqsl, CB_UpClublog, CB_PaperSent })
                 if (cb.Items.Count > 0) cb.SelectedIndex = 0;
 
             // Back to the whole log, not to an empty grid - clearing a filter should reveal everything
@@ -2049,7 +2049,8 @@ namespace HolyLogger
                               SelectedFilter(CB_UpLotw) != null ||
                               SelectedFilter(CB_UpQrz) != null ||
                               SelectedFilter(CB_UpEqsl) != null ||
-                              SelectedFilter(CB_UpClublog) != null;
+                              SelectedFilter(CB_UpClublog) != null ||
+                              SelectedFilter(CB_PaperSent) != null;
             // SWITCHED OFF, NOT ONLY GREYED. With no filter set there is nothing to clear, and a button
             // that can be pressed to no effect is a button that teaches the operator to distrust the
             // window. Worse, the two greys had come to mean different things - Search's grey was dead
@@ -2374,6 +2375,7 @@ namespace HolyLogger
             string upQrz     = SelectedFilter(CB_UpQrz);
             string upEqsl    = SelectedFilter(CB_UpEqsl);
             string upClublog = SelectedFilter(CB_UpClublog);
+            string paperSent = SelectedFilter(CB_PaperSent);
 
             // No filter set means show the WHOLE log, the way a spreadsheet shows every row until you
             // filter it. An empty grid told the operator nothing about what was in the log and made the
@@ -2393,7 +2395,8 @@ namespace HolyLogger
                               string.IsNullOrEmpty(qth) &&
                               qrz == null && eqsl == null && clublog == null && paper == null &&
                               review == null &&
-                              upLotw == null && upQrz == null && upEqsl == null && upClublog == null;
+                              upLotw == null && upQrz == null && upEqsl == null && upClublog == null &&
+                              paperSent == null;
 
             var results = _allQsos.AsEnumerable();
 
@@ -2534,6 +2537,8 @@ namespace HolyLogger
             if (upQrz != null)     results = results.Where(q => UploadStateMatches(q.QrzStatus, upQrz));
             if (upEqsl != null)    results = results.Where(q => UploadStateMatches(q.EqslStatus, upEqsl));
             if (upClublog != null) results = results.Where(q => UploadStateMatches(q.ClublogStatus, upClublog));
+            // A paper card he sent by post (ADIF QSL_SENT), the tick in the QSO editor.
+            if (paperSent != null) { bool w = paperSent == PaperSentYes; results = results.Where(q => q.PaperQslSent == w); }
 
             // WHAT THE LOG FIXER HAS SETTLED ABOUT THIS CONTACT, decided in the Fixer's own class so
             // this box and the window that opens when Log Fixer is pressed can never come to mean
@@ -2731,6 +2736,7 @@ namespace HolyLogger
             // is waiting today.
             foreach (var cb in new[] { CB_UpLotw, CB_UpQrz, CB_UpEqsl, CB_UpClublog })
                 SetItems(cb, new List<string> { AnyItem, UploadSent, UploadWaiting, UploadNotSent });
+            SetItems(CB_PaperSent, new List<string> { AnyItem, PaperSentYes, PaperSentNo });
 
             // The same answers, worded the same way, as the window that opens when Log Fixer is
             // pressed - with approved split into who approved it, which is a question only worth
@@ -2746,6 +2752,10 @@ namespace HolyLogger
         // beyond being confirmed: confirmed is what the other station did, granted is what the ARRL
         // did with it afterwards.
         private const string LotwGranted = "Granted";
+
+        // Whether a paper card was sent to the other station.
+        private const string PaperSentYes = "Sent";
+        private const string PaperSentNo = "Not sent";
 
         // The three upload states, in the words the operator sees. "Not sent" is the queue-cleared
         // state: it was waiting, it was taken out, and it never went anywhere.
