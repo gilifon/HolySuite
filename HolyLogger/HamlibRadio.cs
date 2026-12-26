@@ -402,7 +402,7 @@ namespace HolyLogger
             string address = _setup.CivAddress.Length > 0 ? _setup.CivAddress : _info.CivAddress;
             var quick = new RadioFinder(new SetupModel
             {
-                Name = _setup.Name, Icom = _info.Icom, CivAddress = address, Speeds = speeds, FindSpeeds = speeds,
+                Name = _setup.Name, Maker = _info.Icom ? "Icom" : known != null ? known.Maker : "Yaesu", CivAddress = address, Speeds = speeds, FindSpeeds = speeds,
                 IdGood = known != null && known.IdGood != null ? known.IdGood : id => true
             }, address, _open) { IdDigits = IsYaesu(_setup.Model) ? 4 : 3 };
             var found = quick.Find(ports, speeds[0], trying, cancel);

@@ -57,6 +57,8 @@ namespace HolyLogger
         public Func<string, bool> When = m => true;       // the modes it means something in
         public bool InProfile = true;                     // false: belongs to one QSO, not to a way of working
         public bool Polled = true;                        // false: read only when needed (the equalizer)
+        public Func<SetupState, bool> Possible;           // null: always. Else the radio is asked and set only while this holds: it refuses with an error tone
+        public Func<SetupState, string> AskNow;           // in place of Ask, when the question depends on the mode or the version
         public string SwitchedBy;                         // Slider: the switch it works under. Its button stands over the bar, in place of the name
         public int Top { get { return Math.Max(Max, OlderMax); } }
     }
@@ -80,7 +82,7 @@ namespace HolyLogger
             ["BlankerLevel"] = new[] { "Blanker" }, ["BlankerDepth"] = new[] { "Blanker" }, ["BlankerWidth"] = new[] { "Blanker" },
             ["ReductionLevel"] = new[] { "Reduction" }, ["DigiSelShift"] = new[] { "DigiSel" },
             ["NotchFreq"] = new[] { "Notch" }, ["NotchPlace"] = new[] { "Notch" }, ["ContourFreq"] = new[] { "Contour" }, ["PeakFreq"] = new[] { "Peak" },
-            ["ProcessorLevel"] = new[] { "Processor" }, ["MonitorLevel"] = new[] { "Monitor" },
+            ["ProcessorLevel"] = new[] { "Processor" }, ["ProcessorOut"] = new[] { "Processor" }, ["MonitorLevel"] = new[] { "Monitor" },
             ["VoxGain"] = new[] { "Vox" }, ["AntiVox"] = new[] { "Vox" }, ["VoxDelay"] = new[] { "Vox" },
             ["BreakInDelay"] = new[] { "BreakIn" }, ["ClarifierHz"] = new[] { "Clarifier", "TxClarifier" }
         };
@@ -89,6 +91,8 @@ namespace HolyLogger
         {
             string[] switches;
             if (!Under.TryGetValue(bar, out switches)) return true;
+            // The TS-590 has one choice for all its notches: from 2 up it is the one with a place.
+            if (bar == "NotchFreq" && s.Get("NotchKind").HasValue) return s.Get("NotchKind") >= 2;
             // An Icom's full break-in (2) has no delay.
             if (bar == "BreakInDelay") return s.Get("BreakIn") == 1;
             return switches.Any(k => s.Get(k) > 0) || (bar == "ClarifierHz" && s.TxClarifier);
@@ -112,6 +116,10 @@ namespace HolyLogger
         public bool ShortWidth, ShortShift;               // FT-891: the radio answers in the older edition's form
         public bool TxClarifier;                          // FT-710: sent together with the receive clarifier
         public string Dimmer;                             // FT-710: the whole DA answer; only one part of it is changed
+        public string Variant;                            // TS-590: "ID021" the S, "ID023" the SG
+        public bool WidthSsb, WidthData = true;           // TS-590: the filter knobs are width and shift, not high and low cut
+        public char Vfo;                                  // TS-590: '0' A, '1' B, '2' memory
+        public string Processor;                          // TS-590: the whole PL answer; one of its two levels is changed
         public int Turn;
 
         public int? Get(string key) { int v; return Values.TryGetValue(key, out v) ? v : (int?)null; }
@@ -122,7 +130,10 @@ namespace HolyLogger
         public string Name;                               // "IC-7610"
         public string Key;                                // the start of RadioName.VoiceModelKey's name for it
         public string OtherKey;                           // OmniRig has the ID-5100 also as IC-5100A
-        public bool Icom;
+        public string Maker = "Yaesu";
+        public bool Icom { get { return Maker == "Icom"; } set { Maker = value ? "Icom" : "Yaesu"; } }
+        public bool SpeedOnRadio;                         // no safe command for the speed: it is changed on the radio, as on every Icom
+        public bool ChangesSpeed { get { return !Icom && !SpeedOnRadio; } }
         public string IdAsk;
         public Func<string, bool> IdGood;
 
@@ -151,6 +162,7 @@ namespace HolyLogger
         public string VoiceModesText;
         public Func<int, string> PlayVoice;
         public string[] StopVoice;
+        public Func<string, bool?> VoicePlaying = a => a.Length == 4 ? a[3] != '0' : (bool?)null;   // from the answer; null: not an answer
         public string VoiceAsk;                           // is one playing? null: only the transmitter tells
         public Func<int, string> RecordVoice;             // null: the radio has no command for it
         public string StopRecord;
@@ -432,12 +444,14 @@ namespace HolyLogger
             Show();
         }
 
+        bool Possible(SetupItem item) { return item.Possible == null || item.Possible(State); }
+
         SetupItem NextToRead()
         {
             for (int i = 0; i < Model.Items.Length; i++)
             {
                 var item = Model.Items[_next++ % Model.Items.Length];
-                if (item.Polled && item.When(State.Mode) && !_silentItems.Contains(item.Key + "/" + State.Mode)) return item;
+                if (item.Polled && item.When(State.Mode) && Possible(item) && !_silentItems.Contains(item.Key + "/" + State.Mode)) return item;
             }
             return null;
         }
@@ -467,9 +481,11 @@ namespace HolyLogger
         internal async Task<int?> Read(SetupItem item)
         {
             string mode = State.Mode;
-            string a = await Ask(item.Ask);
+            if (!Possible(item)) return null;
+            string a = await Ask(item.AskNow == null ? item.Ask : item.AskNow(State));
             int? v = a == null ? null : item.Read(a, State);
-            if (a == null) _silentItems.Add(item.Key + "/" + mode);
+            // One that depends on a switch may be refused only because the switch was turned a moment ago.
+            if (a == null && item.Possible == null) _silentItems.Add(item.Key + "/" + mode);
             else _silentItems.Remove(item.Key + "/" + mode);
             if (v.HasValue) _answered.Add(item.Key);
             if (!IsPending(item.Key))
@@ -485,6 +501,7 @@ namespace HolyLogger
             // Never set before it was read once: the answer shows which form of the command this radio uses (FT-891
             // width and shift), and what else goes out in the same command (FT-710 lights).
             if (!_answered.Contains(item.Key)) await Read(item);
+            if (!Possible(item)) return false;
             await WaitForRadio();
             foreach (string c in item.Write(value, State)) if (!_send(c)) return false;
             for (int i = 0; i < 3; i++)
@@ -513,7 +530,7 @@ namespace HolyLogger
             var p = new SetupProfile { Radio = Model.Name, Mode = State.Mode };
             foreach (var item in Model.Items)
             {
-                if (!item.InProfile || !item.When(State.Mode)) continue;
+                if (!item.InProfile || !item.When(State.Mode) || !Possible(item)) continue;
                 int? v = await Read(item) ?? await Read(item);
                 if (v.HasValue) p.Settings[item.Key] = v.Value;
                 else if (!unread.Contains(item.Name)) unread.Add(item.Name);
@@ -539,7 +556,7 @@ namespace HolyLogger
             foreach (var item in Model.Items)
             {
                 int want;
-                if (!item.InProfile || !p.Settings.TryGetValue(item.Key, out want) || !item.When(p.Mode)) continue;
+                if (!item.InProfile || !p.Settings.TryGetValue(item.Key, out want) || !item.When(p.Mode) || !Possible(item)) continue;
                 // Only what is different is sent.
                 if (await Read(item) == want) continue;
                 if (!await Write(item, want) && !refused.Contains(item.Name)) refused.Add(item.Name);
@@ -598,9 +615,10 @@ namespace HolyLogger
             {
                 string a = await Ask(Model.VoiceAsk);
                 if (Voice == 0) return;                   // stopped while we waited
-                if (a == null || a.Length != 4) { if (++_silent >= 5) EndVoice(); return; }
+                bool? playing = a == null ? null : Model.VoicePlaying(a);
+                if (playing == null) { if (++_silent >= 5) EndVoice(); return; }
                 _silent = 0;
-                if (a[3] != '0') { _heard = true; return; }
+                if (playing == true) { _heard = true; return; }
             }
             if (!_heard && DateTime.UtcNow - _since < TimeSpan.FromSeconds(2)) return;
 

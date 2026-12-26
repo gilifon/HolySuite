@@ -193,7 +193,8 @@ namespace HolyLogger
             else { b.ClearValue(BackgroundProperty); b.ClearValue(ForegroundProperty); }
         }
 
-        bool Fits(SetupItem item) { return _radio.Connected && !_working && item.When(_radio.State.Mode) && _radio.State.Get(item.Key).HasValue; }
+        bool Fits(SetupItem item) { return _radio.Connected && !_working && item.When(_radio.State.Mode) && Possible(item) && _radio.State.Get(item.Key).HasValue; }
+        bool Possible(SetupItem item) { return item.Possible == null || item.Possible(_radio.State); }
 
         void Put(SetupItem item, int value) { _radio.Set(item.Key, value); ShowRadio(); }
 
@@ -338,7 +339,7 @@ namespace HolyLogger
             string filledFor = null;
             _refresh.Add(() =>
             {
-                box.IsEnabled = _radio.Connected && !_working && item.When(_radio.State.Mode);
+                box.IsEnabled = _radio.Connected && !_working && item.When(_radio.State.Mode) && Possible(item);
                 if (box.IsDropDownOpen) return;
                 _filling = true;
                 if (item.ChoiceValues != null && filledFor != _radio.State.Mode)

@@ -13,6 +13,7 @@ namespace HolyLogger
     //   FTDX10      CAT Operation Reference Manual 2204-D
     //   FTDX101D/MP CAT Operation Reference Manual 1912-D
     //   FT-991A     CAT Operation Reference Book
+    //   TS-590S/SG  PC Control Command Reference Guide B5A-0316-00
     //   ID-5100A/E  Full Manual, section 13
     //   IC-7300     Full Manual IC-7300_ENG_FM_12b, section 19
     //   IC-7300MK2  CI-V Reference Guide
@@ -28,7 +29,7 @@ namespace HolyLogger
     internal static class RadioSetupModels
     {
         static SetupModel[] _all;
-        public static SetupModel[] All { get { return _all ?? (_all = new[] { Ft891(), Ft710(), Ftdx101(), Ftdx10(), Ft991(true), Ft991(false), Ic7300mk2(), Ic7300(), Ic7610(), Id5100() }); } }
+        public static SetupModel[] All { get { return _all ?? (_all = new[] { Ft891(), Ft710(), Ftdx101(), Ftdx10(), Ft991(true), Ft991(false), Ic7300mk2(), Ic7300(), Ic7610(), Id5100(), Ts590() }); } }
 
         /// <summary>The model for OmniRig's name of a radio, or null. The longer name stands first where two begin the same way: IC7300MK2, FTDX101, FT991A.</summary>
         public static SetupModel For(string rigType)
@@ -231,7 +232,7 @@ namespace HolyLogger
             return narrow ? 300 : 500;
         }
 
-        static int Nearest(int[] table, int hz) { return Enumerable.Range(1, table.Length - 1).OrderBy(i => Math.Abs(table[i] - hz)).First(); }
+        static int Nearest(int[] table, int hz, int from = 1) { return Enumerable.Range(from, table.Length - from).OrderBy(i => Math.Abs(table[i] - hz)).First(); }
 
         static string[] Ft891WriteWidth(int hz, SetupState s)
         {
@@ -716,7 +717,9 @@ namespace HolyLogger
                 b.TxWidth = YChoice("TxWidth", "SSB TX width, Hz", "EX110", 1, "50 - 3000", "100 - 2900", "200 - 2800", "300 - 2700", "400 - 2600");
                 b.Equalizer = YEqualizer(n => "EX" + (119 + n), 1);
             }
-            return YaesuModel(b);
+            var m = YaesuModel(b);
+            if (!a) { m.SpeedOnRadio = true; m.SpeedSteps = "1. In the radio's menu find CAT RATE.\n2. Set it to {0}.\n3. Then press Look again here."; }
+            return m;
         }
 
         // ═══ ICOM ══════════════════════════════════════════════════════════════════════════════════════
@@ -1088,6 +1091,286 @@ namespace HolyLogger
                 }
             };
             m.Items = Collect(m.Groups, m.Equalizer, "Power", "Vox");
+            return m;
+        }
+
+        // ═══ KENWOOD ═══════════════════════════════════════════════════════════════════════════════════
+        //
+        // THE TS-590S AND THE TS-590SG, one model: OmniRig has one name for both. ID tells them apart (021, 023), and
+        // THE MENU NUMBERS OF THE TWO SWAP MEANINGS (062 is the USB speed on one, message repeat on the other), so no
+        // menu number is asked or sent before the radio has said which it is.
+        //
+        // Some levels are refused, with an error tone from the radio, while their switch is off: they are not even asked
+        // then (Possible), and in a Setup Profile the switches go before the levels.
+
+        const string KenwoodS = "ID021", KenwoodSg = "ID023";
+
+        // tail: digits the answer has after the value; sent: what goes after the value when it is set.
+        static SetupItem K(SetupKind kind, string key, string name, string head, int digits, int min, int max, int tail = 0, string sent = "")
+        {
+            return new SetupItem
+            {
+                Key = key, Name = name, Kind = kind, Ask = head + ";", Min = min, Max = max,
+                Read = (a, s) => a.Length == head.Length + digits + tail && a.StartsWith(head, StringComparison.Ordinal) && Digits(a.Substring(head.Length))
+                                 ? int.Parse(a.Substring(head.Length, digits), CultureInfo.InvariantCulture) : (int?)null,
+                Write = (v, s) => new[] { head + v.ToString(new string('0', digits), CultureInfo.InvariantCulture) + sent + ";" }
+            };
+        }
+
+        static SetupItem OnlyIf(this SetupItem i, Func<SetupState, bool> possible) { i.Possible = possible; return i; }
+
+        // A menu item: its number on the S and on the SG. The value has as many digits as it needs.
+        static SetupItem KMenu(SetupKind kind, string key, string name, Func<SetupState, string> number, int min, int max, Func<int, SetupState, int> toRadio = null, Func<int, SetupState, int> fromRadio = null)
+        {
+            Func<SetupState, string> head = s => "EX" + number(s) + "0000";
+            return new SetupItem
+            {
+                Key = key, Name = name, Kind = kind, Min = min, Max = max, Possible = s => s.Variant != null, AskNow = s => head(s) + ";",
+                Read = (a, s) =>
+                {
+                    if (s.Variant == null || !a.StartsWith(head(s), StringComparison.Ordinal) || !Digits(a.Substring(9)) || a.Length > 12) return null;
+                    int v = int.Parse(a.Substring(9), CultureInfo.InvariantCulture);
+                    return fromRadio == null ? v : fromRadio(v, s);
+                },
+                Write = (v, s) => s.Variant == null ? new string[0] : new[] { head(s) + (toRadio == null ? v : toRadio(v, s)).ToString(CultureInfo.InvariantCulture) + ";" }
+            };
+        }
+
+        static readonly Dictionary<char, string> KenwoodModes = new Dictionary<char, string>
+        {
+            ['1'] = "LSB", ['2'] = "USB", ['3'] = "CW", ['4'] = "FM", ['5'] = "AM", ['6'] = "FSK", ['7'] = "CW-R", ['9'] = "FSK-R"
+        };
+
+        // The filter's tables, by their number in SH, SL.
+        static readonly int[] KHigh = { 1000, 1200, 1400, 1600, 1800, 2000, 2200, 2400, 2600, 2800, 3000, 3400, 4000, 5000 }, KLow = { 0, 50, 100, 200, 300, 400, 500, 600, 700, 800, 900, 1000 },
+            KHighAm = { 2500, 3000, 4000, 5000 }, KLowAm = { 0, 100, 200, 300 },
+            KWidthCw = { 50, 80, 100, 150, 200, 250, 300, 400, 500, 600, 1000, 1500, 2000, 2500 }, KWidthFsk = { 250, 500, 1000, 1500 },
+            KShiftS = { 1000, 1100, 1200, 1300, 1400, 1500, 1600, 1700, 1800, 1900, 2000, 2100, 2210 }, KShiftSg = { 1000, 1100, 1200, 1300, 1400, 1500, 1600, 1700, 1750, 1800, 1900, 2000, 2100, 2210 },
+            KShiftCw = Enumerable.Range(0, 15).Select(i => 300 + i * 50).ToArray();
+
+        static bool IsFsk(string m) { return m.StartsWith("FSK"); }
+        // In SSB the same two knobs are high and low cut, or shift and width, as the radio's menu says.
+        static bool KWide(SetupState s) { return IsSsb(s.Mode) ? s.WidthSsb : IsSsbOrData(s.Mode) && s.WidthData; }
+
+        static SetupItem KFilter(string key, string name, string head, Func<string, int[]> offered, Func<SetupState, int[]> table)
+        {
+            return new SetupItem
+            {
+                Key = key, Name = name, Kind = SetupKind.Choice, Ask = head + ";", Min = 0, Max = 5000, ChoiceValues = offered, When = m => offered(m).Length > 0,
+                Read = (a, s) => { var t = table(s); int v; return a.Length == 4 && a.StartsWith(head, StringComparison.Ordinal) && int.TryParse(a.Substring(2), NumberStyles.None, CultureInfo.InvariantCulture, out v) && v < t.Length ? t[v] : (int?)null; },
+                Write = (v, s) => { var t = table(s); return t.Length == 0 ? new string[0] : new[] { head + Nearest(t, v, 0).ToString("00") + ";" }; }
+            };
+        }
+
+        // The width of CW and FSK, and the shift of CW, are written in Hz (FW, IS); those of SSB by number (SL, SH).
+        static SetupItem KHzOrNumber(SetupItem byNumber, Func<string, bool> inHz, string head, Func<string, int[]> hz)
+        {
+            var read = byNumber.Read; var write = byNumber.Write; string ask = byNumber.Ask;
+            byNumber.AskNow = s => inHz(s.Mode) ? head.TrimEnd() + ";" : ask;
+            byNumber.Read = (a, s) =>
+            {
+                int v;
+                if (!inHz(s.Mode)) return read(a, s);
+                return a.Length == head.Length + 4 && a.StartsWith(head, StringComparison.Ordinal) && int.TryParse(a.Substring(head.Length), NumberStyles.None, CultureInfo.InvariantCulture, out v) ? v : (int?)null;
+            };
+            byNumber.Write = (v, s) => { if (!inHz(s.Mode)) return write(v, s); var t = hz(s.Mode); return new[] { head + t[Nearest(t, v, 0)].ToString("0000") + ";" }; };
+            byNumber.Possible = s => inHz(s.Mode) || KWide(s);
+            return byNumber;
+        }
+
+        /// <summary>IF: 37 characters, on both radios.</summary>
+        internal static bool GoodKenwoodIf(string a) { return a != null && a.Length == 37 && a.StartsWith("IF", StringComparison.Ordinal) && Digits(a.Substring(2, 11)); }
+
+        static async Task KenwoodInfo(Func<string, Task<string>> ask, SetupState s)
+        {
+            if (s.Variant == null) { string id = await ask("ID;"); if (id == KenwoodS || id == KenwoodSg) s.Variant = id; }
+            string a = await ask("IF;"), mode;
+            if (GoodKenwoodIf(a) && KenwoodModes.TryGetValue(a[29], out mode))
+            {
+                s.FrequencyHz = long.Parse(a.Substring(2, 11), CultureInfo.InvariantCulture);
+                s.Transmitting = a[28] == '1';
+                // IF does not tell the data mode, and asking for it in CW or FSK is an error. It changes seldom: every third turn.
+                if (BaseMode(s.Mode) != mode || s.Turn % 3 == 0)
+                {
+                    if (IcomHasData(mode) && await ask("DA;") == "DA1") mode += "-D";
+                    // The TS-590S has no such menu: high and low cut in SSB, width and shift in its data mode.
+                    if (s.Variant == KenwoodS) { s.WidthSsb = false; s.WidthData = true; }
+                    else if (s.Variant == KenwoodSg && IsSsbOrData(mode))
+                    {
+                        string menu = IsSsb(mode) ? "EX0280000" : "EX0290000", w = await ask(menu + ";");
+                        if (w != null && w.Length == 10 && w.StartsWith(menu, StringComparison.Ordinal)) { if (IsSsb(mode)) s.WidthSsb = w[9] == '1'; else s.WidthData = w[9] == '1'; }
+                    }
+                    s.Mode = mode;
+                }
+            }
+            // Dots on the radio's own meter, 0 to 30: the signal, and on transmit the power.
+            a = await ask("SM0;");
+            int v;
+            if (a != null && a.Length == 7 && a.StartsWith("SM0", StringComparison.Ordinal) && int.TryParse(a.Substring(3), NumberStyles.None, CultureInfo.InvariantCulture, out v)) s.Meter = v;
+        }
+
+        static SetupModel Ts590()
+        {
+            // S9 is the 15th dot, and the last one S9+60 dB, as in the Hamlib library.
+            int[] sDots = { 0, 2, 3, 5, 7, 8, 10, 12, 13, 15 }, overDots = { 18, 20, 23, 25, 28, 30 };
+            Func<string, bool> notFm = x => BaseMode(x) != "FM", cwOrFsk = x => IsCw(x) || IsFsk(x), voice = x => IsSsb(x) || IsAm(x) || IsFm(x);
+            Func<string, int[]> none = x => new int[0], high = x => IsSsbOrData(x) || BaseMode(x) == "FM" ? KHigh : BaseMode(x) == "AM" ? KHighAm : new int[0],
+                low = x => IsSsbOrData(x) || BaseMode(x) == "FM" ? KLow : BaseMode(x) == "AM" ? KLowAm : new int[0],
+                width = x => IsFsk(x) ? KWidthFsk : IsCw(x) || IsSsbOrData(x) ? KWidthCw : new int[0],
+                shift = x => IsCw(x) ? KShiftCw : IsSsbOrData(x) ? KShiftS : new int[0];     // the SG has also 1750: shown, not offered
+            Func<string, string, Func<SetupState, string>> menu = (onS, onSg) => s => s.Variant == KenwoodS ? onS : onSg;
+            // The S has 9 steps where the SG has 20: shown in percent.
+            Func<SetupState, double> steps = s => s.Variant == KenwoodS ? 9 : 20;
+            Func<int, SetupState, int> toSteps = (v, s) => (int)Math.Round(v * steps(s) / 100), toPercent = (v, s) => (int)Math.Round(v * 100 / steps(s));
+
+            var monitor = YSlide("MonitorVolume", "Monitor level", "ML", 3, 0, 100).With(i =>
+            {
+                var read = i.Read; var write = i.Write;
+                i.Near = 6; i.Show = v => v == 0 ? "Off" : Percent(v); i.Possible = s => s.Variant != null;
+                i.Read = (a, s) => { int? v = read(a, s); return v.HasValue ? toPercent(v.Value, s) : v; };
+                i.Write = (v, s) => write(toSteps(v, s), s);
+            }).Tip("Hear your own transmission");
+            // The second kind of noise reduction has 0 to 9 for its ten steps, the first 1 to 10.
+            var reduction = YSlide("ReductionLevel", "Noise reduction level", "RL", 2, 1, 10).OnlyIf(s => s.Get("Reduction") > 0);
+            reduction.Read = (a, s) => a.Length == 4 && a.StartsWith("RL", StringComparison.Ordinal) && Digits(a.Substring(2)) ? int.Parse(a.Substring(2), CultureInfo.InvariantCulture) + (s.Get("Reduction") == 2 ? 1 : 0) : (int?)null;
+            reduction.Write = (v, s) => new[] { "RL" + (s.Get("Reduction") == 2 ? v - 1 : v).ToString("00") + ";" };
+            // One command holds the notch's kind and its width: off, auto, manual, manual wide.
+            var notch = YChoice("NotchKind", "Notch", "NT", 2, "Off", "Auto", "Man", "Wide").Only(notFm).Tip("Auto takes out whistles by itself. Man and Wide take out one tone, at the place below");
+            notch.Read = (a, s) => a.Length == 4 && a.StartsWith("NT", StringComparison.Ordinal) && a[2] >= '0' && a[2] <= '2' ? (a[2] == '2' && a[3] == '1' ? 3 : a[2] - '0') : (int?)null;
+            notch.Write = (v, s) => new[] { new[] { "NT00;", "NT10;", "NT20;", "NT21;" }[v] };
+            // Both levels of the processor go in one command.
+            Func<string, string, int, SetupItem> processor = (key, name, at) => new SetupItem
+            {
+                Key = key, Name = name, Ask = "PL;", Min = 0, Max = 100, When = x => IsSsbOrData(x) || BaseMode(x) == "AM",
+                Read = (a, s) => { if (a.Length != 8 || !a.StartsWith("PL", StringComparison.Ordinal) || !Digits(a.Substring(2))) return null; s.Processor = a; return int.Parse(a.Substring(at, 3), CultureInfo.InvariantCulture); },
+                Write = (v, s) => s.Processor == null ? new string[0] : new[] { "PL" + (at == 2 ? v.ToString("000") + s.Processor.Substring(5) : s.Processor.Substring(2, 3) + v.ToString("000")) + ";" }
+            };
+            var tuner = new SetupItem
+            {
+                Key = "Tuner", Name = "Tuner", Kind = SetupKind.Switch, Ask = "AC;", Min = 0, Max = 1, Tip = "The antenna tuner",
+                Read = (a, s) => a.Length == 5 && a.StartsWith("AC", StringComparison.Ordinal) && Digits(a.Substring(2)) ? a[3] - '0' : (int?)null,
+                Write = (v, s) => new[] { "AC" + v + v + "0;" }          // the last 0: no tuning
+            };
+            // FT to the other VFO is split; FR to the one in use ends it.
+            var split = new SetupItem
+            {
+                Key = "Split", Name = "Split", Kind = SetupKind.Switch, Ask = "IF;", Min = 0, Max = 1, InProfile = false, Tip = "Transmit on the other VFO",
+                Read = (a, s) => { if (!GoodKenwoodIf(a)) return null; s.Vfo = a[30]; return a[32] == '1' ? 1 : 0; },
+                Write = (v, s) => s.Vfo != '0' && s.Vfo != '1' ? new string[0] : new[] { v == 0 ? "FR" + s.Vfo + ";" : s.Vfo == '0' ? "FT1;" : "FT0;" }
+            };
+            // RU and RD move it from where it is, so it is cleared first. Clearing is an error while RIT and XIT are off.
+            Func<SetupState, bool> ritOrXit = s => s.Get("Clarifier") > 0 || s.Get("TxClarifier") > 0;
+            var rit = new SetupItem
+            {
+                Key = "ClarifierHz", Name = "RIT / XIT", Ask = "IF;", Min = -1200, Max = 1200, OlderMax = 9999, Step = 10, Show = SignedHz, InProfile = false, Possible = ritOrXit,
+                Read = (a, s) => GoodKenwoodIf(a) && Digits(a.Substring(19, 4)) ? int.Parse(a.Substring(19, 4), CultureInfo.InvariantCulture) * (a[18] == '-' ? -1 : 1) : (int?)null,
+                Write = (v, s) => v == 0 ? new[] { "RC;" } : new[] { "RC;", (v < 0 ? "RD" : "RU") + Math.Abs(v).ToString("00000") + ";" }
+            };
+            var antenna = new SetupItem
+            {
+                Key = "Antenna", Name = "Antenna", Kind = SetupKind.Choice, Choices = new[] { "1", "2" }, Ask = "AN;", Min = 0, Max = 1, InProfile = false,
+                Read = (a, s) => a.Length == 5 && a.StartsWith("AN", StringComparison.Ordinal) && (a[2] == '0' || a[2] == '1') ? a[2] - '0' : (int?)null,
+                Write = (v, s) => new[] { "AN" + v + "99;" }             // 9: the rest stays
+            };
+            var rxAntenna = new SetupItem
+            {
+                Key = "RxAntenna", Name = "RX antenna", Kind = SetupKind.Switch, Ask = "AN;", Min = 0, Max = 1, InProfile = false, Tip = "Receive on the antenna for receiving only",
+                Read = (a, s) => a.Length == 5 && a.StartsWith("AN", StringComparison.Ordinal) && (a[3] == '0' || a[3] == '1') ? a[3] - '0' : (int?)null,
+                Write = (v, s) => new[] { "AN9" + v + "9;" }
+            };
+            string[] equal = { "Off", "High boost 1", "High boost 2", "Formant pass", "Bass boost 1", "Bass boost 2", "Conventional", "User" };
+            Func<int, string> by255 = v => Percent((int)Math.Round(v * 100 / 255.0));
+
+            var modes = new List<string>();
+            foreach (string x in KenwoodModes.Values) { modes.Add(x); if (IcomHasData(x)) modes.Add(x + "-D"); }
+
+            var m = new SetupModel
+            {
+                Name = "TS-590", Key = "TS590", Maker = "Kenwood", IdAsk = "ID;", IdGood = a => a == KenwoodS || a == KenwoodSg,
+                Speeds = new[] { 4800, 9600, 19200, 38400, 57600, 115200 }, FindSpeeds = new[] { 115200, 9600, 38400, 57600, 19200, 4800 }, SpeedMenus = new string[0],
+                SpeedOnRadio = true,
+                SpeedSteps = "1. On the radio press MENU.\n2. For the USB cable go to menu 62 on the TS-590S, or 68 on the TS-590SG.\n    For the COM connector: 61, or 67.\n3. Set it to {0}.\n4. Then press Look again here.",
+                Modes = modes.ToArray(),
+                WriteMode = (mode, s) =>
+                {
+                    string plain = BaseMode(mode), md = "MD" + KenwoodModes.First(x => x.Value == plain).Key + ";";
+                    return IcomHasData(plain) ? new[] { md, plain == mode ? "DA0;" : "DA1;" } : new[] { md };
+                },
+                Signal = v => { int plus = overDots.Count(d => v >= d) * 10; return plus > 0 ? "S9+" + plus : "S" + (sDots.Count(d => v >= d) - 1); },
+                SignalScale = SetupModel.SMeterScale(sDots, overDots),
+                TransmitMeter = "Power", SwrScale = new MeterScale { Marks = new[] { new MeterMark(0, 0, "low"), new MeterMark(30, 1, "high") } },
+                ReadInfo = KenwoodInfo,
+                // The messages need Kenwood's VGS-1 unit in the radio, and go on the air only with VOX on.
+                VoiceMessages = 4, VoiceWhen = voice, VoiceModesText = "SSB, AM or FM", PlayVoice = n => "PB" + n + ";", VoiceAsk = "PB;", StopVoice = new[] { "PB0;", "RX;" },
+                VoicePlaying = a => a.Length == 6 ? a[2] != '0' : (bool?)null,
+                VoiceSilentHint = "The message played but was not transmitted. Turn VOX on, then play it again.",
+                Groups = new[]
+                {
+                    new SetupGroup { Title = "Receive", Column = 2, Parts = new object[] {
+                        YSlide("Volume", "Volume", "AG0", 3, 0, 255).With(i => { i.Step = 5; i.Near = 4; i.Show = by255; }),
+                        YSlide("RfGain", "RF gain", "RG", 3, 0, 255).With(i => { i.Step = 5; i.Near = 4; i.Show = by255; }),
+                        YSlide("Squelch", "Squelch", "SQ0", 3, 0, 255).With(i => { i.Step = 5; i.Near = 4; i.Show = by255; }),
+                        YChoice("Agc", "AGC", "GC", 1, "Off", "Slow", "Fast").Only(notFm),
+                        YSlide("AgcTime", "AGC time", "GT", 2, 1, 20).Only(notFm).OnlyIf(s => s.Get("Agc") > 0),
+                        YChoice("Blanker", "Noise blanker", "NB", 1, "Off", "1", "2").Only(notFm).Tip("For clicks and ignition noise"),
+                        YSlide("BlankerLevel", "Blanker level", "NL", 3, 1, 10).Only(notFm).OnlyIf(s => s.Get("Blanker") > 0),
+                        YChoice("Reduction", "Noise red.", "NR", 1, "Off", "1", "2").Tip("Noise reduction, for steady hiss. 2 is for CW"),
+                        reduction,
+                        YChoice("RxEqualizer", "SSB sound", "EQ10", 1, equal.Select(x => x == "Conventional" ? "Flat" : x).ToArray()).Only(IsSsb),
+                        K(SetupKind.Switch, "Preamp", "Preamp", "PA", 1, 0, 1, 1).Tip("Off is better on noisy low bands"),
+                        K(SetupKind.Switch, "Attenuator", "Attenuator", "RA", 2, 0, 1, 2).Tip("For very strong signals") } },
+                    new SetupGroup { Title = "Filters", Column = 1, Parts = new object[] {
+                        Y(SetupKind.Choice, "Filter", "IF filter", "FL", 1, 1, 2).With(i => i.Choices = new[] { "A", "B" }),
+                        KFilter("HighCut", "High cut, Hz", "SH", high, s => high(s.Mode)).OnlyIf(s => !KWide(s)),
+                        KFilter("LowCut", "Low cut, Hz", "SL", low, s => low(s.Mode)).OnlyIf(s => !KWide(s)),
+                        KHzOrNumber(KFilter("Width", "Width, Hz", "SL", width, s => width(s.Mode)), cwOrFsk, "FW", width),
+                        KHzOrNumber(KFilter("Shift", "Shift, Hz", "SH", shift, s => s.Variant == KenwoodS ? KShiftS : KShiftSg), IsCw, "IS ", shift),
+                        YSwitch("FmNarrow", "FM narrow", "FW", 4).Only(x => BaseMode(x) == "FM"),
+                        notch,
+                        YSlide("NotchFreq", "Notch place", "BP", 3, 0, 127).Only(notFm),
+                        YChoice("BeatCancel", "Beat cancel", "BC", 1, "Off", "1", "2").Only(x => IsSsbOrData(x) || BaseMode(x) == "AM").Tip("Takes out several whistles by itself") } },
+                    new SetupGroup { Title = "CW", Column = 3, Parts = new object[] {
+                        YSlide("CwSpeed", "Speed", "KS", 3, 4, 60).With(i => i.Show = v => v + " WPM"),
+                        KMenu(SetupKind.Slider, "CwPitch", "Pitch", menu("034", "040"), 0, 14).With(i => i.Show = v => Hz(300 + v * 50)),
+                        YSlide("BreakInDelay", "Break-in delay", "SD", 4, 0, 1000).With(i => { i.Step = 50; i.Show = v => v == 0 ? "Full" : v + " ms"; }),
+                        KMenu(SetupKind.Slider, "SideTone", "Side tone level", menu("004", "006"), 0, 100, toSteps, toPercent).With(i => { i.Near = 6; i.Show = Percent; }),
+                        YSwitch("BreakIn", "Break-in", "VX").Only(IsCw).Tip("Must be on for CW to go out"),
+                        new SetupAction { Text = "Zero in", Send = new[] { "CA1;" }, Tip = "Tunes the station to your pitch. CW only", When = s => IsCw(s.Mode) } } },
+                    new SetupGroup { Title = "Transmit", Column = 0, Parts = new object[] {
+                        // Without the radio's Power fine menu it goes in steps of 5 W, downwards.
+                        YSlide("Power", "Power", "PC", 3, 5, 100).Only(x => BaseMode(x) != "AM").With(i => { i.Near = 4; i.Show = v => v + " W"; }),
+                        YSlide("PowerAm", "Power, AM", "PC", 3, 5, 25).Only(x => BaseMode(x) == "AM").With(i => { i.Near = 4; i.Show = v => v + " W"; }),
+                        YSlide("MicGain", "Mic gain", "MG", 3, 0, 100).Only(x => !cwOrFsk(x)),
+                        YSlide("Carrier", "Carrier level", "CG", 3, 0, 100).Only(x => !IsSsbOrData(x)),
+                        processor("ProcessorLevel", "Processor in", 2), processor("ProcessorOut", "Processor out", 5),
+                        YSwitch("Processor", "Processor", "PR").Only(x => IsSsbOrData(x) || BaseMode(x) == "AM").Tip("Speech processor"),
+                        YChoice("TxEqualizer", "SSB TX sound", "EQ00", 1, equal).Only(IsSsb).Tip("The mic equalizer"),
+                        KMenu(SetupKind.Choice, "TxLow", "TX low cut, Hz", s => IsSsbOrData(s.Mode) && !IsSsb(s.Mode) ? menu("027", "033")(s) : menu("025", "031")(s), 0, 5)
+                            .Only(x => IsSsbOrData(x) || x == "AM").With(i => i.Choices = new[] { "10", "100", "200", "300", "400", "500" }),
+                        KMenu(SetupKind.Choice, "TxHigh", "TX high cut, Hz", s => IsSsbOrData(s.Mode) && !IsSsb(s.Mode) ? menu("028", "034")(s) : menu("026", "032")(s), 0, 5)
+                            .Only(x => IsSsbOrData(x) || x == "AM").With(i => i.Choices = new[] { "2500", "2600", "2700", "2800", "2900", "3000" }),
+                        monitor,
+                        YSlide("VoxGain", "VOX gain", "VG", 3, 0, 9),
+                        YSlide("VoxDelay", "VOX delay", "VD", 4, 0, 3000).With(i => { i.Step = 150; i.Show = v => v + " ms"; }),
+                        YSwitch("Vox", "VOX", "VX").Only(x => !IsCw(x)).Tip("The radio transmits when you speak"),
+                        tuner,
+                        new SetupAction { Text = "Tune now", Send = new[] { "AC111;" }, Transmits = true, When = s => !s.Transmitting, Tip = "TRANSMITS. Starts the antenna tuner" } } },
+                    new SetupGroup { Title = "Radio", Column = 1, Parts = new object[] {
+                        rit,
+                        YSwitch("Clarifier", "RIT", "RT").NotSaved().Tip("Moves only the receiver"),
+                        YSwitch("TxClarifier", "XIT", "XT").NotSaved().Tip("Moves only the transmitter"),
+                        new SetupAction { Text = "RIT / XIT to 0", Send = new[] { "RC;" }, Tip = "Sets both back to 0", When = ritOrXit },
+                        split,
+                        new SetupAction { Text = "A = B", Send = new[] { "VV;" }, Tip = "Copies this VFO to the other one" },
+                        YSwitch("TxListen", "Listen on TX", "TS").NotSaved().Tip("Listen on the transmit frequency while in split"),
+                        antenna, rxAntenna,
+                        K(SetupKind.Switch, "Lock", "Lock the dial", "LK", 1, 0, 1, 1, "0").NotSaved().Tip("The radio's dial does nothing while this is on"),
+                        new SetupAction { Text = "Quick save", Send = new[] { "QI;" }, Tip = "Keeps this frequency in the radio's quick memory" },
+                        KMenu(SetupKind.Slider, "Light", "Radio light", menu("000", "002"), 0, 6) } },
+                }
+            };
+            var first = new[] { "Agc", "Blanker", "Reduction" };        // before the levels that are refused without them
+            m.Items = Collect(m.Groups, m.Equalizer, "Power", "PowerAm", "Tuner", "Vox").OrderBy(i => first.Contains(i.Key) ? 0 : 1).ToArray();
             return m;
         }
     }

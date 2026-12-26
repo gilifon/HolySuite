@@ -2152,8 +2152,8 @@ namespace HolyLogger
                     new WizardSpotlight.Part("When your radio is found, press Keep. HolyLogger puts its COM port and speed into " + (Hamlib.InUse ? "Hamlib" : "OmniRig") + " for you.\n"
                         + "A green dot means your radio is connected. A red dot means it is not.", r.WizConnection),
                     new WizardSpotlight.Part("Press Change speed if you want another speed.\n"
-                        + (r.Model.Icom
-                            ? "The speed of an Icom is changed on the radio itself. HolyLogger shows you the steps, and then you press Look again."
+                        + (!r.Model.ChangesSpeed
+                            ? "The speed of your radio is changed on the radio itself. HolyLogger shows you the steps, and then you press Look again."
                             : "Choose it from the list, and HolyLogger sets it in the radio and in " + (Hamlib.InUse ? "Hamlib." : "OmniRig.")), r.WizConnection),
                     new WizardSpotlight.Part("A Setup Profile keeps the radio's settings under a name, for example one for SSB and one for CW.\n"
                         + "Press Save as to make one from the radio as it is now.\n"

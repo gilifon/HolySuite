@@ -64,7 +64,8 @@ namespace HolyLogger
 
         public RadioFinder(SetupModel model, string address, Func<string, int, bool, ICatPort> open)
         {
-            _model = model; _address = (address ?? model.CivAddress ?? "").ToUpperInvariant(); _open = open ?? ((p, s, rts) => new RealPort(p, s, rts));
+            _model = model; if (model.Maker == "Kenwood") IdDigits = 3;
+            _address = (address ?? model.CivAddress ?? "").ToUpperInvariant(); _open = open ?? ((p, s, rts) => new RealPort(p, s, rts));
         }
 
         /// <summary>The radio, or an unknown one of the same maker (Other is set), or null.</summary>
@@ -99,13 +100,15 @@ namespace HolyLogger
         {
             var p = ports.FirstOrDefault(x => string.Equals(x.Name, port, StringComparison.OrdinalIgnoreCase));
             if (p == null || !_model.Speeds.Contains(speed)) return null;
-            return new FoundRadio { Port = p, Speed = speed, RtsHigh = NeedsRts(p), Speeds = _model.Icom ? new[] { speed } : _model.Speeds };
+            return new FoundRadio { Port = p, Speed = speed, RtsHigh = NeedsRts(p), Speeds = _model.ChangesSpeed ? _model.Speeds : new[] { speed } };
         }
 
         // RTS IS LEFT LOW: on some cables it is the PTT. The exception is Yaesu's own CAT port ("Enhanced"), where the radio
         // answers only while RTS is high (FT-891 menu 05-08 CAT RTS, on as it comes) - and a port OmniRig holds high already.
         bool NeedsRts(CatPortInfo port)
         {
+            // A Kenwood answers only while RTS is high, on its own USB port (Silicon Labs) too. On any other port RTS may be somebody's PTT.
+            if (_model.Maker == "Kenwood" && (port.Device.IndexOf("Silicon Labs", StringComparison.OrdinalIgnoreCase) >= 0 || port.Device.IndexOf("CP210", StringComparison.OrdinalIgnoreCase) >= 0)) return true;
             return !_model.Icom && (port.RtsHigh || port.Device.IndexOf("Enhanced", StringComparison.OrdinalIgnoreCase) >= 0);
         }
 
@@ -164,7 +167,7 @@ namespace HolyLogger
             foreach (int speed in _model.Speeds)
             {
                 if (cancel.IsCancellationRequested) return;
-                if (_model.Icom && speed != radio.Speed)
+                if (!_model.ChangesSpeed && speed != radio.Speed)
                 {
                     trying(radio.Port.Name, speed);
                     if (!Answers(radio, speed, 2)) continue;
@@ -185,7 +188,7 @@ namespace HolyLogger
 
         SpeedChange ChangeNow(FoundRadio radio, int speed)
         {
-            if (_model.Icom)
+            if (!_model.ChangesSpeed)
             {
                 // Icom has no command for it. On Auto, as the radio comes, it follows the computer.
                 if (Answers(radio, speed, 6)) return SpeedChange.Done;

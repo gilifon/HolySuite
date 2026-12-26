@@ -57,7 +57,7 @@ namespace HolyLogger
             _find = Make("Find my radio", Find, "Looks for the radio on every COM port, at every speed. Nothing is changed before you choose");
             _keep = Make("Keep", () => Use(_found.Speed), "Sets " + Way + " to the speed the radio has now");
             _change = Make("Change speed", ChooseSpeed, "Choose another speed");
-            _set = Make(model.Icom ? "Set this speed" : "Set radio and " + Way, ChangeSpeed, model.Icom ? "Sets " + Way + " to this speed, after the radio has answered at it" : "Sets this speed in the radio and in " + Way);
+            _set = Make(!model.ChangesSpeed ? "Set this speed" : "Set radio and " + Way, ChangeSpeed, !model.ChangesSpeed ? "Sets " + Way + " to this speed, after the radio has answered at it" : "Sets this speed in the radio and in " + Way);
             _again = Make("Try again", Search, "Search once more");
             _cancel = Make("Cancel", Cancel, "Leave everything as it was");
             foreach (UIElement e in new UIElement[] { _dot, _text, _place, _speeds, _find, _keep, _change, _set, _again, _cancel }) Children.Add(e);
@@ -164,7 +164,7 @@ namespace HolyLogger
                 Show(Step.NotFound, "The " + _model.Name + " was not found");
                 if (found != null && _model.Icom)
                     _host.Tell("An Icom radio answers on " + found.Port.Name + ", with the CI-V " + found.Other + ". If it is your " + _model.Name + ", set its CI-V address to " + _finder.Address + ": on the radio " + _model.CivMenu + ".");
-                else if (found != null) _host.Tell("Another Yaesu radio answers on " + found.Port.Name + ". Is the right radio chosen in " + Way + "?");
+                else if (found != null) _host.Tell("Another " + _model.Maker + " radio answers on " + found.Port.Name + ". Is the right radio chosen in " + Way + "?");
                 else if (ports.Count == 0) _host.Tell("This computer has no COM port. Connect the radio's " + _model.Cable + ". The cable or the radio may need its USB driver, from the maker's web site.");
                 else _host.Tell("The " + _model.Name + " was not found.\n\nIs the radio on, and its " + _model.Cable + " connected?" + (_finder.Busy.Count > 0 ? "\n\nUsed by another program, so not asked: " + string.Join(", ", _finder.Busy) + "." : ""));
             }
@@ -181,7 +181,7 @@ namespace HolyLogger
 
         string OnTheRadio(string speed)
         {
-            return "The speed of an Icom can be changed only on the radio itself:\n\n"
+            return "The speed of the " + _model.Name + " can be changed only on the radio itself:\n\n"
                  + string.Format(_model.SpeedSteps, speed);
         }
 
@@ -203,7 +203,7 @@ namespace HolyLogger
                 {
                     Show(Step.Found, "The " + _model.Name + " stayed at " + _found.Speed);
                     string stayed = "The radio stayed at " + _found.Speed + ".\n\n";
-                    if (!_model.Icom) _host.Tell(stayed + "You can keep " + _found.Speed + ".");
+                    if (_model.ChangesSpeed) _host.Tell(stayed + "You can keep " + _found.Speed + ".");
                     else if (_host.AskAgain(stayed + OnTheRadio(speed.ToString()))) Search();
                 }
                 else

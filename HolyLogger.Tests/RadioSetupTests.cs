@@ -28,11 +28,82 @@ namespace HolyLogger.Tests
             {
                 Model = RadioSetupModels.All.First(m => m.Name == name);
                 _old = old;
-                if (Model.Icom) IcomBook(name); else YaesuBook(name == "FT-710"); if (IsNew(name)) NewYaesuBook(name);
+                if (Kenwood) KenwoodBook(); else if (Model.Icom) IcomBook(name); else YaesuBook(name == "FT-710"); if (IsNew(name)) NewYaesuBook(name);
+            }
+
+            // TS-590S (old) and TS-590SG, B5A-0316-00. What it refuses in its state now is an error here: it is never to be asked.
+            bool Kenwood { get { return Model.Name == "TS-590"; } }
+            bool DataMode { get { return "1245".Contains(Mode); } }
+            char _data = '0', _vfo = '0', _split = '0';
+            void KenwoodBook()
+            {
+                Mode = "2";
+                const string to100 = "(0\\d\\d|100)", to255 = "([01]\\d\\d|2[0-4]\\d|25[0-5])";
+                Add("AG0", "060", to255); Add("RG", "255", to255); Add("SQ0", "000", to255); Add("GC", "1", "[0-2]"); Add("GT", "05", "(0[1-9]|1\\d|20)");
+                Add("NB", "1", "[0-2]"); Add("NL", "005", "(00[1-9]|010)"); Add("NR", "2", "[0-2]"); Add("RL", "05", "(0\\d|10)"); Add("BC", "0", "[0-2]");
+                Add("NT", "00", "(00|10|20|21)"); Add("BP", "064", "(0\\d\\d|1[01]\\d|12[0-7])"); Add("FL", "1", "[12]"); Add("EQ00", "0", "[0-7]"); Add("EQ10", "0", "[0-7]");
+                Add("SH", "07", "(0\\d|1[0-3])"); Add("SL", "03", "(0\\d|1[0-3])"); Add("KS", "020", "0(0[4-9]|[1-5]\\d|60)"); Add("SD", "0200", "(0\\d[05]0|1000)"); Add("IS", " 0600", " (0[3-9][05]0|1000)");
+                Add("MG", "050", to100); Add("CG", "050", to100); Add("PL", "050060", to100 + to100); Add("PR", "0", "[01]"); Add("PC", "100", "(00[5-9]|0[1-9]\\d|100)");
+                Add("ML", "003", _old ? "00\\d" : "0([01]\\d|20)"); Add("VG", "004", "00\\d"); Add("VD", "0300", "[0-3]\\d\\d0"); Add("VX", "0", "[01]"); Add("RT", "0", "[01]"); Add("XT", "0", "[01]"); Add("TS", "0", "[01]");
+                Add("FW", "0500", "(0000|0001|0050|0080|0[1-6]00|0150|0250|1000|1500|2000|2500)");
+                Is["PA"] = "PA00"; Is["RA"] = "RA0000"; Is["LK"] = "LK00"; Is["AC"] = "AC000"; Is["AN"] = "AN000";
+                foreach (string n in (_old ? "025 026 027 028" : "031 032 033 034").Split(' ')) Add("EX" + n + "0000", "2", "[0-5]");
+                Add(_old ? "EX0000000" : "EX0020000", "3", "[0-6]"); Add(_old ? "EX0340000" : "EX0400000", "10", "(\\d|1[0-4])"); Add(_old ? "EX0040000" : "EX0060000", "5", _old ? "\\d" : "(1?\\d|20)");
+                if (!_old) { Is["EX0280000"] = "EX02800000"; Is["EX0290000"] = "EX02900001"; }
+            }
+
+            bool Refused(string head)
+            {
+                bool cw = Mode == "3" || Mode == "7", fsk = Mode == "6" || Mode == "9", fm = Mode == "4";
+                return (head == "NL" && Is["NB"] == "NB0") || (head == "RL" && Is["NR"] == "NR0") || (head == "GC" && fm) || (head == "GT" && (fm || Is["GC"] == "GC0"))
+                    || (head == "FW" && !cw && !fsk && !fm) || (head == "IS" && !cw) || ((head == "SH" || head == "SL") && (cw || fsk)) || (head == "DA" && !DataMode) || (head == "RC" && _rx == '0' && _tx == '0');
+            }
+
+            string KenwoodAnswer(string y)
+            {
+                string v;
+                if (Refused(y)) throw new Exception("The TS-590 refuses this now: " + y);
+                if (y == "ID") return _old ? "ID021" : "ID023";
+                if (y == "IF") return "IF00014250000     " + _clar + _rx + _tx + "000" + (Sending ? "1" : "0") + Mode + _vfo + "0" + _split + "0000";
+                if (y == "DA") return "DA" + _data;
+                if (y == "SM0") return "SM00008";
+                if (y == "PB") return "PB" + Voice + "000";
+                if (!Is.TryGetValue(y, out v)) throw new Exception("Not in the TS-590's book: " + y);
+                return y == "FW" && Mode == "4" && v.CompareTo("FW0001") > 0 ? "FW0000" : v;
+            }
+
+            bool KenwoodTakes(string c)
+            {
+                string head = c.Length < 2 ? c : c.Substring(0, 2);
+                if (Refused(head)) throw new Exception("The TS-590 refuses this now: " + c);
+                Match m;
+                if (Regex.IsMatch(c, "^MD[1-79]$")) { Mode = c.Substring(2); return true; }
+                if (Regex.IsMatch(c, "^DA[01]$")) { _data = c[2]; return true; }
+                if (c == "RC") { _clar = "+0000"; return true; }
+                // From where it is, not to a place.
+                if (Regex.IsMatch(c, "^R[UD]\\d{5}$")) { int v = int.Parse(_clar) + int.Parse(c.Substring(2)) * (c[1] == 'U' ? 1 : -1); _clar = (v < 0 ? "-" : "+") + Math.Abs(v).ToString("0000"); return true; }
+                if (Regex.IsMatch(c, "^RT[01]$")) _rx = c[2];
+                if (Regex.IsMatch(c, "^XT[01]$")) _tx = c[2];
+                if (Regex.IsMatch(c, "^FT[01]$")) { _split = c[2] == _vfo ? '0' : '1'; return true; }
+                if (Regex.IsMatch(c, "^FR[01]$")) { _vfo = c[2]; _split = '0'; return true; }
+                if (Regex.IsMatch(c, "^PB[0-4]$")) { Voice = c[2] - '0'; return true; }
+                if (Regex.IsMatch(c, "^PA[01]$")) { Is["PA"] = c + "0"; return true; }
+                if (Regex.IsMatch(c, "^RA0[01]$")) { Is["RA"] = c + "00"; return true; }
+                if (Regex.IsMatch(c, "^LK[01]0$")) { Is["LK"] = c; return true; }
+                if (Regex.IsMatch(c, "^AC(000|110|111)$")) { Is["AC"] = c.Substring(0, 4) + "0"; return true; }
+                if ((m = Regex.Match(c, "^AN([019])([019])9$")).Success)
+                {
+                    string now = Is["AN"];
+                    Is["AN"] = "AN" + (m.Groups[1].Value == "9" ? now[2] : c[2]) + (m.Groups[2].Value == "9" ? now[3] : c[3]) + now[4];
+                    return true;
+                }
+                if (c == "RX" || c == "VV" || c == "QI" || c == "CA1") return true;
+                foreach (var f in _form.Where(f => Regex.IsMatch(c, f.Value))) { Is[f.Key] = c; return true; }
+                throw new Exception("Not in the TS-590's book: " + c);
             }
 
             static bool IsNew(string name) { return name.StartsWith("FTDX") || name.StartsWith("FT-991"); }
-            static readonly Dictionary<string, string> Ids = new Dictionary<string, string> { ["FT-891"] = "ID0650", ["FT-710"] = "ID0800", ["FTDX10"] = "ID0761", ["FTDX101"] = "ID0682", ["FT-991A"] = "ID0670", ["FT-991"] = "ID0570" };
+            static readonly Dictionary<string, string> Ids = new Dictionary<string, string> { ["FT-891"] = "ID0650", ["FT-710"] = "ID0800", ["FTDX10"] = "ID0761", ["FTDX101"] = "ID0682", ["FT-991A"] = "ID0670", ["FT-991"] = "ID0570", ["TS-590"] = "ID023" };
             public static string IdOf(string name) { return Ids[name]; }
 
             // FTDX10 2204-D, FTDX101 1912-D and FT-991A: what is not as on the FT-891.
@@ -147,6 +218,7 @@ namespace HolyLogger.Tests
             {
                 if (Silent) return Task.FromResult<string>(null);
                 string v;
+                if (Kenwood) return Task.FromResult(KenwoodAnswer(q.TrimEnd(';')));
                 if (Model.Icom)
                 {
                     int bar = q.IndexOf('|'), bytes = int.Parse(q.Substring(bar + 1));
@@ -180,6 +252,7 @@ namespace HolyLogger.Tests
                 Got.Add(command);
                 string c = command.TrimEnd(';');
                 if (c == Deaf) return true;
+                if (Kenwood) return KenwoodTakes(c);
                 if (Model.Icom)
                 {
                     Match m;
@@ -240,7 +313,7 @@ namespace HolyLogger.Tests
             }
         }
 
-        static readonly string[] Names = { "FT-891", "FT-710", "FTDX10", "FTDX101", "FT-991A", "FT-991", "IC-7300", "IC-7300MK2", "IC-7610", "ID-5100" };
+        static readonly string[] Names = { "FT-891", "FT-710", "FTDX10", "FTDX101", "FT-991A", "FT-991", "IC-7300", "IC-7300MK2", "IC-7610", "ID-5100", "TS-590" };
 
         static T Done<T>(Task<T> t) { Done((Task)t); return t.Result; }
         static void Done(Task t)
@@ -261,6 +334,7 @@ namespace HolyLogger.Tests
         {
             foreach (string n in Names) yield return new PretendRadio(n);
             yield return new PretendRadio("FT-891", true);
+            yield return new PretendRadio("TS-590", true);
         }
 
         [Test] public static void OmniRigs_name_finds_the_right_radio()
@@ -269,9 +343,10 @@ namespace HolyLogger.Tests
                 ["IC-7300"] = "IC-7300", ["IC-7300-DATA"] = "IC-7300", ["IC-7300MK2"] = "IC-7300MK2", ["IC-7610-DATA-FIL1"] = "IC-7610",
                 ["FT-710"] = "FT-710", ["FT-891 - WA2FZW"] = "FT-891",
                 ["FTDX10"] = "FTDX10", ["FTDX101D"] = "FTDX101", ["FTDX-101MP"] = "FTDX101", ["FT-991A"] = "FT-991A", ["FT-991"] = "FT-991", ["FT-991-DATA"] = "FT-991",
-                ["ID-5100A"] = "ID-5100", ["IC-5100A"] = "ID-5100", ["ID-5100"] = "ID-5100" })
+                ["ID-5100A"] = "ID-5100", ["IC-5100A"] = "ID-5100", ["ID-5100"] = "ID-5100",
+                ["TS-590"] = "TS-590", ["TS-590S"] = "TS-590", ["TS-590SG"] = "TS-590" })
                 Check.Equal(n.Value, RadioSetupModels.For(n.Key).Name);
-            foreach (string other in new[] { "IC-M710", "IC-7100", "ID-51", "ID-4100", "FT-950", "FTDX1200", "FTDX-1200", "TS-590", "", null }) Check.True(RadioSetupModels.For(other) == null, other ?? "none");
+            foreach (string other in new[] { "IC-M710", "IC-7100", "ID-51", "ID-4100", "FT-950", "FTDX1200", "FTDX-1200", "TS-480", "TS-890", "", null }) Check.True(RadioSetupModels.For(other) == null, other ?? "none");
         }
 
         [Test] public static void Every_setting_and_button_is_in_the_book_and_reads_back()
@@ -280,9 +355,12 @@ namespace HolyLogger.Tests
             {
                 var link = Connected(pretend);
                 Check.Equal(pretend.Model.Items.Length, pretend.Model.Items.Select(i => i.Key).Distinct().Count(), "no key twice");
-                foreach (var item in pretend.Model.Items.Where(i => i.Key != "Width"))
+                foreach (var item in pretend.Model.Items.Where(i => i.ChoiceValues == null))
                 {
                     pretend.SetMode(link, pretend.Model.Modes.First(item.When));
+                    // What works only under a switch: the switch first.
+                    if (item.Possible != null)
+                        foreach (string k in new[] { "Agc", "Blanker", "Reduction", "Clarifier" }.Where(k => pretend.Model.Find(k).When(link.State.Mode))) Check.True(Done(link.Write(pretend.Model.Find(k), 1)), k);
                     int? first = Done(link.Read(item));   // the answer shows which form the radio uses
                     Check.True(first.HasValue && first >= item.Min && first <= item.Top, pretend.Model.Name + " " + item.Key + " read: " + first);
                     foreach (int v in new[] { item.Min, item.Max, (item.Min + item.Max) / 2 / item.Step * item.Step, item.Min })
@@ -294,6 +372,7 @@ namespace HolyLogger.Tests
                 }
                 foreach (var action in pretend.Model.Groups.SelectMany(g => g.Parts).OfType<SetupAction>())
                 {
+                    if (action.Text.StartsWith("RIT / XIT")) Done(link.Write(pretend.Model.Find("Clarifier"), 1));
                     if (action.Send != null) foreach (string c in action.Send) pretend.Send(c);
                     if (action.Sets != null) foreach (string k in action.Sets.Keys) Check.True(pretend.Model.Find(k) != null, k);
                 }
@@ -322,10 +401,13 @@ namespace HolyLogger.Tests
                 var link = Connected(pretend);
                 var item = pretend.Model.Find("Width");
                 if (pretend.Model.Name == "ID-5100") { Check.True(item == null, "it has none"); continue; }
-                foreach (string mode in pretend.Model.Modes.Where(item.When))
+                foreach (var one in pretend.Model.Items.Where(i => i.ChoiceValues != null))
+                foreach (string mode in pretend.Model.Modes.Where(one.When))
                 {
-                    if (mode.StartsWith("AM")) continue;   // the pretend Icom's list is the SSB / CW one
+                    item = one;
+                    if (mode.StartsWith("AM") && pretend.Model.Icom) continue;   // the pretend Icom's list is the SSB / CW one
                     pretend.SetMode(link, mode);
+                    if (item.Possible != null && !item.Possible(link.State)) continue;
                     Done(link.Read(item));
                     foreach (int hz in item.ChoiceValues(mode)) Check.True(Done(link.Write(item, hz)), pretend.Model.Name + " " + mode + " " + hz);
                 }
@@ -352,6 +434,13 @@ namespace HolyLogger.Tests
             Check.Equal("EX120-05;", w("FT-991A", "Eq1Level", -5)); Check.Equal("EX030304-05;", w("FTDX101", "Eq1Level", -5));
             Check.Equal("FT3;", w("FT-991", "Split", 1)); Check.Equal("VD0500;", w("FT-991", "VoxDelay", 500));
             Check.Equal("14 0A 01 28", w("IC-7610", "Power", 50));
+            Check.Equal("SH08;", w("TS-590", "HighCut", 2600)); Check.Equal("SL04;", w("TS-590", "LowCut", 300)); Check.Equal("NT21;", w("TS-590", "NotchKind", 3));
+            Check.Equal("RC;|RD00150;", w("TS-590", "ClarifierHz", -150)); Check.Equal("", w("TS-590", "TxLow", 3), "no menu number before the radio said which it is");
+            s.Variant = "ID021"; Check.Equal("EX02500003;", w("TS-590", "TxLow", 3)); Check.Equal("ML009;", w("TS-590", "MonitorVolume", 100));
+            s.Variant = "ID023"; Check.Equal("EX03100003;", w("TS-590", "TxLow", 3)); Check.Equal("ML020;", w("TS-590", "MonitorVolume", 100));
+            s.Mode = "CW"; Check.Equal("FW0500;", w("TS-590", "Width", 500)); Check.Equal("IS 0700;", w("TS-590", "Shift", 700));
+            s.Mode = "USB-D"; Check.Equal("SL08;", w("TS-590", "Width", 500)); Check.Equal("SH09;", w("TS-590", "Shift", 1800)); Check.Equal("EX03300003;", w("TS-590", "TxLow", 3));
+            s.Variant = "ID021"; Check.Equal("SH08;", w("TS-590", "Shift", 1800)); s.Mode = "USB";
             Check.Equal("14 0A 00 77", w("ID-5100", "Power", 1)); Check.Equal("0F 12", w("ID-5100", "Duplex", 12));
             Check.Equal("1B 00 00 08 85", w("ID-5100", "ToneHz", 8)); Check.Equal("1B 01 00 25 41", w("ID-5100", "TsqlHz", 49));
             Check.Equal("06 05 02", string.Join("|", RadioSetupModels.All.First(m => m.Name == "ID-5100").WriteMode("FM-N", s)));
@@ -448,7 +537,7 @@ namespace HolyLogger.Tests
                     string modeBefore = pretend.Mode + pretend.Data;
 
                     // Somebody changes everything, the mode too.
-                    foreach (var item in pretend.Model.Items.Where(i => i.InProfile && i.When(now)))
+                    foreach (var item in pretend.Model.Items.Where(i => i.InProfile && i.When(now) && p.Settings.ContainsKey(i.Key)))
                         Done(link.Write(item, p.Settings[item.Key] == item.Min ? item.Max : item.Min));
                     pretend.SetMode(link, pretend.Model.Modes.FirstOrDefault(m => m.StartsWith("CW")) ?? "DV");
                     pretend.Got.Clear();
@@ -456,9 +545,9 @@ namespace HolyLogger.Tests
                     var refused = Done(link.Apply(files.Load("SSB night")));
                     Check.Equal(0, refused.Count, name + ": " + string.Join(",", refused));
                     Check.Equal(modeBefore, pretend.Mode + pretend.Data, name);
-                    foreach (var item in pretend.Model.Items.Where(i => i.InProfile && i.When(now)))
+                    foreach (var item in pretend.Model.Items.Where(i => i.InProfile && i.When(now) && p.Settings.ContainsKey(i.Key)))
                         Check.True(Math.Abs(Done(link.Read(item)).Value - p.Settings[item.Key]) <= item.Near, name + " " + item.Key);
-                    Check.False(pretend.Got.Any(c => c == "AC002;" || c == "AC003;" || c == "1C 01 02" || c.StartsWith("TX1") || c == "1C 00 01" || c.StartsWith("PB") || c.StartsWith("28 00")), name + " never transmits");
+                    Check.False(pretend.Got.Any(c => c == "AC002;" || c == "AC111;" || c == "AC003;" || c == "1C 01 02" || c.StartsWith("TX1") || c == "1C 00 01" || c.StartsWith("PB") || c.StartsWith("28 00")), name + " never transmits");
                     Check.False(pretend.Got.Any(c => c.StartsWith("FA") || c.StartsWith("ST") || c.StartsWith("05") || c.StartsWith("0F") || c.StartsWith("25")), name + " never frequency or split");
                     Check.False(pretend.Got.Any(c => c.StartsWith("EX1105") || c.StartsWith("EX010114")), name + " leaves the voice messages' own setting alone");
 
@@ -492,6 +581,7 @@ namespace HolyLogger.Tests
                 {
                     string key = bar == "VoxGain" ? "Vox" : bar.Replace("Level", "");
                     if (m.Name == "ID-5100" && bar != "VoxGain") continue;
+                    if (m.Name == "TS-590" && bar == "MonitorLevel") continue;   // its 0 is off: no switch
                     Check.True(m.Find(bar) != null && m.Find(key) != null, m.Name + " " + bar);
                     var s = new SetupState();
                     Check.True(!SetupBars.Works(bar, s), m.Name + " " + bar + " off");
@@ -638,6 +728,27 @@ namespace HolyLogger.Tests
             Done(link.Read(pretend.Model.Find("Light")));
             Check.True(Done(link.Write(pretend.Model.Find("Light"), 20)), "light");
             Check.Equal("DA00102005", pretend.Is["DA"]);
+        }
+
+        [Test] public static void The_TS590_shows_width_or_cuts_as_its_menu_says()
+        {
+            var p = new PretendRadio("TS-590"); var link = Connected(p);
+            Func<string, bool> can = k => p.Model.Find(k).Possible(link.State);
+            Check.True(can("HighCut") && !can("Width"), "SSB as it comes");
+            p.Is["EX0280000"] = "EX02800001"; for (int i = 0; i < 3; i++) Done(link.Turn());
+            Check.True(!can("HighCut") && can("Width") && can("Shift"), "SSB with width and shift");
+            Done(link.Write(p.Model.Find("Split"), 1)); Check.Equal("FT1;", p.Got.Last());
+            Done(link.Write(p.Model.Find("Split"), 0)); Check.Equal("FR0;", p.Got.Last());
+            // Every setting in every mode: the pretend radio throws at a question it would refuse.
+            foreach (string mode in p.Model.Modes)
+            {
+                foreach (int on in new[] { 0, 1, 2 })
+                {
+                    p.SetMode(link, mode); p.Is["NB"] = "NB" + on; p.Is["NR"] = "NR" + on; p.Is["GC"] = "GC" + on;
+                    foreach (string k in new[] { "Agc", "Blanker", "Reduction" }) if (p.Model.Find(k).When(mode)) Done(link.Read(p.Model.Find(k)));
+                    for (int i = 0; i < p.Model.Items.Length; i++) Done(link.Turn());
+                }
+            }
         }
 
         [Test] public static void The_older_FT991_is_never_sent_a_menu_number()
