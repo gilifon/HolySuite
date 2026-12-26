@@ -5,6 +5,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Input;
+using System.Windows.Media;
 
 namespace HolyLogger
 {
@@ -63,6 +64,39 @@ namespace HolyLogger
         // Every place typed, Enter not pressed yet: the wheel works on it already (he tried, 2026-12-24).
         private bool SatRxTypedInFull => SatRxTypedTxHz() > 0 && _satRxEntry.EditingText().IndexOf('_') < 0;
 
+        // WHERE IT CAN BE TYPED IT LOOKS LIKE THE TRANSMIT BOX: the same pink and red frame, dark digits in the
+        // font he types in. On the black display 4Z1ZV did not see that typing works here (2026-12-26). With
+        // CAT on it is the green display again. The arrow's colour is the digits' colour.
+        private static readonly Brush SatRxPink = FrozenBrush(0xFF, 0xB0, 0xB0), SatRxRed = FrozenBrush(0xD3, 0x2F, 0x2F),
+                                      SatRxDarkGreen = FrozenBrush(0x0B, 0x5D, 0x1E), SatRxDarkRed = FrozenBrush(0xB7, 0x1C, 0x1C),
+                                      SatRxBlack = FrozenBrush(0x08, 0x08, 0x08), SatRxGray = FrozenBrush(0x3A, 0x3A, 0x3A),
+                                      SatRxGreen = FrozenBrush(0x5B, 0xE3, 0x6B), SatRxLightRed = FrozenBrush(0xFF, 0x6B, 0x5E);
+        private bool? _satRxAsBox;
+        private FontFamily _satRxLedFont;
+
+        private static Brush FrozenBrush(byte r, byte g, byte b)
+        {
+            var brush = new SolidColorBrush(Color.FromRgb(r, g, b));
+            brush.Freeze();
+            return brush;
+        }
+
+        private void LookOfSatRx(bool box)
+        {
+            if (_satRxAsBox == box) return;
+            _satRxAsBox = box;
+            if (_satRxLedFont == null) _satRxLedFont = SatRxLive.FontFamily;
+
+            SatRxBezel.Background = box ? SatRxPink : SatRxBlack;
+            SatRxBezel.BorderBrush = box ? SatRxRed : SatRxGray;
+            SatRxBezel.BorderThickness = new Thickness(box ? 2 : 1);
+            SatRxArrow.Fill = box ? SatRxDarkGreen : SatRxGreen;
+            SatRxWarning.Foreground = box ? SatRxDarkRed : SatRxLightRed;
+            SatRxLive.FontFamily = box ? TB_SatRx.FontFamily : _satRxLedFont;
+            SatRxLive.LayoutTransform = box ? Transform.Identity : new ScaleTransform(0.83, 1);
+            TB_SatRx.Foreground = TB_SatRx.CaretBrush = SatRxArrow.Fill;
+        }
+
         // Draws the receive frequency: hz = 0 is dashes. Two spans, divided where the wheel's step changes.
         private void ShowSatRx(long hz, string dashes)
         {
@@ -75,8 +109,11 @@ namespace HolyLogger
                 hz = _satRxEntry.ShownHz;
             }
             _satRxShownHz = hz;
-            string text = hz > 0 ? FreqEntry.Format(hz).Replace(".", LedPoint) : dashes;
-            int cut = text.LastIndexOf(LedPoint, StringComparison.Ordinal) + LedPoint.Length;
+            bool box = FreqNoCatShowing;
+            LookOfSatRx(box);
+            string point = box ? "." : LedPoint;
+            string text = hz > 0 ? FreqEntry.Format(hz).Replace(".", point) : dashes.Replace(LedPoint, point);
+            int cut = text.LastIndexOf(point, StringComparison.Ordinal) + point.Length;
             SatRxLive.Inlines.Clear();
             SatRxLive.Inlines.Add(LedSpan(text.Substring(0, cut), SatRxArrow.Fill));
             SatRxLive.Inlines.Add(LedSpan(text.Substring(cut), SatRxArrow.Fill));
