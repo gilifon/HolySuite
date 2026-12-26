@@ -448,25 +448,6 @@ Sometimes the short way crosses this direction. Then HolyLogger turns the antenn
 
 If you do not see them, click the map button at the top right of the map until you see the round map.
 
-## Connecting the radio: Omni-Rig or Hamlib
-
-HolyLogger can talk to your radio in two ways. Choose one in **Tools > Options > General**, beside **Enable CAT with**.
-
-- **Omni-Rig** is a separate program that you install yourself. Everything in HolyLogger works with it.
-- **Hamlib** comes with HolyLogger, so there is nothing to install. It does everything Omni-Rig does here: frequency, mode, split, CW, voice messages, the S meter, contest radio commands and Radio Setup. What works depends on your radio, as with Omni-Rig.
-
-To use Hamlib:
-
-1. Click **Hamlib**.
-2. Choose your radio in the list. You can keep three radios, and change between them with **1**, **2** and **3**.
-3. Click **Find my radio**. HolyLogger finds the COM port and the speed, and connects.
-
-**Open Hamlib** shows the settings of the radio, if you want to set them yourself. **Usual values** puts back the ones that suit your radio.
-
-### Using the radio in other programs too
-
-With Hamlib, other programs can use the radio while HolyLogger runs. In the other program choose the radio **Hamlib NET rigctl**, with the address 127.0.0.1 and port 4532. Do not give it the COM port: only one program can hold that.
-
 ## Turning the antenna
 
 There are three ways:
@@ -479,19 +460,56 @@ While the antenna turns, a red **STOP** button is on the map. Click it to stop t
 
 If the antenna does not move, or turns the wrong way, HolyLogger stops it and tells you on the map what is most likely wrong.
 
+# Connecting your radio
+
+HolyLogger can talk to your radio in two ways. Choose one in **Tools > Options > General**, beside **Enable CAT with**.
+
+- **Omni-Rig** is a separate program that you install yourself.
+- **Hamlib** comes with HolyLogger, so there is nothing to install.
+
+Both give you the same things: frequency, mode, split, CW, voice messages, the S meter, contest radio commands and Radio Setup. What works depends on your radio.
+
+The bold line beside the radios tells you if the radio is connected. **Green** means it is. **Red** means it is not.
+
+## With Hamlib
+
+1. Click **Hamlib**.
+2. Choose your radio in the list. You can keep three radios, and change between them with **1**, **2** and **3**.
+3. Switch the radio on, and connect its USB cable.
+4. Click **Find my radio**. HolyLogger finds the COM port and the speed, and connects.
+
+To set the radio yourself, click **Open Hamlib**. It is also in the **Tools** menu.
+
+- **Usual values** puts back the settings that suit your radio.
+- **Test** asks the radio once, and tells you if it answers.
+
+## With Omni-Rig
+
+1. Click **Omni-Rig**.
+2. Click **Open OmniRig**, and choose your radio, its COM port and its speed.
+3. Back in HolyLogger, choose the same rig number, **1** or **2**.
+
+**Find my radio** is here too, but only for these radios: FT-710, FT-891, IC-7300, IC-7300MK2 and IC-7610.
+
+## Using the radio in other programs too
+
+With Hamlib, other programs can use the radio while HolyLogger runs. In the other program choose the radio **Hamlib NET rigctl**, with the address 127.0.0.1 and port 4532. Do not give it the COM port: only one program can hold that.
+
 # Radio Setup
 
 **Tools > Radio Setup** shows your radio's settings on one page, and it can find your radio's COM port and speed. The settings are sent over CAT.
 
-It works with these radios: FT-710, FT-891, IC-7300, IC-7300MK2 and IC-7610. The window opens for the radio you chose in OmniRig.
+It works with these radios: FT-710, FT-891, IC-7300, IC-7300MK2 and IC-7610. The window opens for the radio you chose in **Tools > Options > General**.
 
 ## Find my radio
 
 Use it when HolyLogger does not reach your radio, or when you do not know its COM port or its speed (baud rate).
 
-1. Choose your radio's model in OmniRig (**Tools > Open OmniRig**).
+1. Choose your radio's model. With Omni-Rig you do it in **Tools > Open OmniRig**, and with Hamlib in **Tools > Options > General**.
 2. Switch the radio on, and connect its USB cable.
 3. Open **Tools > Radio Setup** and click **Find my radio**.
+
+With Hamlib, everything here is the same, only the buttons and messages say Hamlib in place of OmniRig.
 
 If the radio is connected already, its COM port and speed show at once, and OmniRig is not touched.
 
@@ -524,7 +542,7 @@ When the radio is on **Auto**, HolyLogger may show a list of speeds after the se
 - Is the radio switched on, and is its USB cable connected?
 - Is another program using the radio's COM port? Close that program, then click **Try again**.
 - Does the computer have the USB driver for the radio? You get it from the web site of the radio's maker.
-- Is the right radio model chosen in OmniRig?
+- Is the right radio model chosen, in OmniRig or in Hamlib?
 
 ## The radio's settings
 
@@ -532,6 +550,8 @@ The settings are in boxes: Transmit, Filters, Radio, Receive and CW. What you ch
 
 - Roll the mouse wheel over a slider to move it one step.
 - A blue switch is on.
+- **Noise blanker** and **Noise reduction** are switches above their sliders. Click the name to switch it on or off.
+- A slider with a blue handle works now. A slider with a gray handle does nothing now, for example because its switch is off.
 - A setting is gray when it does not work in the mode the radio is in now.
 
 At the top right you see the mode, the frequency and the signal the radio hears. While you transmit, the bar shows the SWR.
