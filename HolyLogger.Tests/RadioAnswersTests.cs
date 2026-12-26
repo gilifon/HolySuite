@@ -136,6 +136,45 @@ namespace HolyLogger.Tests
             Check.False(SpotText.IsSpotConfirmationLine(null, "4X1AA", "K1ABC", 14025.0), "nothing");
         }
 
+        // A cluster that takes the spot, is silent, and answers only when it is asked: all of it must be in the log line.
+        [Test] public static void What_the_cluster_said_about_a_spot_is_recorded()
+        {
+            var listen = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+            listen.Start();
+            try
+            {
+                using (var client = new System.Net.Sockets.TcpClient())
+                {
+                    client.Connect((System.Net.IPEndPoint)listen.LocalEndpoint);
+                    using (var server = listen.AcceptTcpClient())
+                    using (var reader = new System.IO.StreamReader(client.GetStream()))
+                    using (var writer = new System.IO.StreamWriter(client.GetStream()) { NewLine = "\n", AutoFlush = true })
+                    {
+                        var node = System.Threading.Tasks.Task.Run(() =>
+                        {
+                            var r = new System.IO.StreamReader(server.GetStream());
+                            var w = new System.IO.StreamWriter(server.GetStream()) { AutoFlush = true };
+                            string q = r.ReadLine();
+                            w.WriteLine("14025.0 K1ABC 1234Z <4X1AA>\a\a");
+                            return q;
+                        });
+                        var record = new SpotRecord();
+                        var lines = new ClusterLines(reader, record);
+                        bool silent = false;
+                        try { lines.ReadAsync(200).GetAwaiter().GetResult(); } catch (TimeoutException) { silent = true; }
+                        Check.True(silent, "the cluster is silent");
+                        lines.AskAsync(writer, "SH/DX K1ABC").GetAwaiter().GetResult();
+                        Check.Equal("SH/DX K1ABC", node.Result, "the question arrived");
+                        string text = record.Text("FAILED: not confirmed", "4X1AA", "DX 14025.0 K1ABC CQ");
+                        Check.True(text.StartsWith("SPOT FAILED: not confirmed | by 4X1AA | DX 14025.0 K1ABC CQ | +"), text);
+                        Check.True(text.Contains("s > SH/DX K1ABC | +"), text);
+                        Check.True(text.EndsWith("s < 14025.0 K1ABC 1234Z <4X1AA>"), text);
+                    }
+                }
+            }
+            finally { listen.Stop(); }
+        }
+
         [Test] public static void The_details_shown_when_a_spot_did_not_go_through()
         {
             string nl = Environment.NewLine;

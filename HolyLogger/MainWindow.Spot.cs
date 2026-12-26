@@ -337,18 +337,5 @@ namespace HolyLogger
 
             await connectTask;
         }
-
-        private static async Task<string> ReadLineWithTimeoutAsync(StreamReader reader, int timeoutMs)
-        {
-            Task<string> readTask = reader.ReadLineAsync();
-            Task completedTask = await Task.WhenAny(readTask, Task.Delay(timeoutMs));
-
-            if (completedTask != readTask)
-            {
-                throw new TimeoutException();
-            }
-
-            return await readTask;
-        }
     }
 }

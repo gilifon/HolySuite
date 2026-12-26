@@ -44,6 +44,7 @@ namespace HolyLogger
         {
             List<string> clusterLines = new List<string>();
             string spotCommand = null;
+            var record = new SpotRecord();
 
             spotterCallsign = (spotterCallsign ?? string.Empty).Trim().ToUpperInvariant();
             dxCallsign = (dxCallsign ?? string.Empty).Trim().ToUpperInvariant();
@@ -75,25 +76,27 @@ namespace HolyLogger
 
             try
             {
-                using (TcpClient client = await ConnectToSpotClusterAsync())
+                using (TcpClient client = await ConnectToSpotClusterAsync(record))
                 using (NetworkStream networkStream = client.GetStream())
                 using (StreamReader reader = new StreamReader(networkStream, Encoding.UTF8, false, 1024, true))
                 using (StreamWriter writer = new StreamWriter(networkStream, new UTF8Encoding(false), 1024, true))
                 {
+                    var lines = new ClusterLines(reader, record);
                     writer.NewLine = "\n";
                     writer.AutoFlush = true;
 
                     await ExpectClusterLineAsync(
-                        reader,
+                        lines,
                         line => line.IndexOf("Please enter your call:", StringComparison.OrdinalIgnoreCase) >= 0,
                         null,
                         "Initial connection to the cluster failed.",
                         clusterLines);
 
+                    record.Add("> " + spotterCallsign);
                     await writer.WriteLineAsync(spotterCallsign);
 
                     await ExpectClusterLineAsync(
-                        reader,
+                        lines,
                         line => line.IndexOf("Hello", StringComparison.OrdinalIgnoreCase) >= 0,
                         new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
                         {
@@ -109,29 +112,43 @@ namespace HolyLogger
                         dxCallsign,
                         string.IsNullOrWhiteSpace(comment) ? string.Empty : " " + comment);
 
+                    record.Add("> " + spotCommand);
                     await writer.WriteLineAsync(spotCommand);
 
-                    await ExpectClusterLineAsync(
-                        reader,
-                        line => SpotText.IsSpotConfirmationLine(line, spotterCallsign, dxCallsign, frequency),
-                        new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
-                        {
-                            { "command error", "The cluster rejected the spot command." },
-                            { "Error - DX", "The cluster rejected the spot." },
-                            { "Error - invalid frequency", "The cluster rejected the frequency." },
-                            { "Error - Invalid Dx Call", "The cluster rejected the DX callsign." }
-                        },
-                        "The cluster did not confirm that the spot was received.",
-                        clusterLines);
+                    try
+                    {
+                        await ExpectClusterLineAsync(
+                            lines,
+                            line => SpotText.IsSpotConfirmationLine(line, spotterCallsign, dxCallsign, frequency),
+                            new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                            {
+                                { "command error", "The cluster rejected the spot command." },
+                                { "Error - DX", "The cluster rejected the spot." },
+                                { "Error - invalid frequency", "The cluster rejected the frequency." },
+                                { "Error - Invalid Dx Call", "The cluster rejected the DX callsign." }
+                            },
+                            "The cluster did not confirm that the spot was received.",
+                            clusterLines);
+                    }
+                    catch (InvalidOperationException)
+                    {
+                        // Only for the log: does the cluster have the spot, and what does it keep back from this callsign?
+                        await lines.AskAsync(writer, "SH/DX " + dxCallsign);
+                        await lines.AskAsync(writer, "SH/SETTINGS");
+                        throw;
+                    }
                 }
+
+                Log.Warn(record.Text("confirmed", spotterCallsign, spotCommand));
             }
             catch (Exception ex)
             {
+                Log.Warn(record.Text("FAILED: " + ex.Message + (ex.InnerException != null ? " (" + ex.InnerException.Message + ")" : ""), spotterCallsign, spotCommand));
                 throw new InvalidOperationException(ex.Message + SpotText.BuildSpotDevelopmentDetails(spotCommand, clusterLines), ex);
             }
         }
 
-        private async Task<TcpClient> ConnectToSpotClusterAsync()
+        private async Task<TcpClient> ConnectToSpotClusterAsync(SpotRecord record)
         {
             Exception lastError = null;
 
@@ -142,11 +159,13 @@ namespace HolyLogger
                 try
                 {
                     await ConnectWithTimeoutAsync(client, SpotClusterHost, SpotClusterPort, SpotClusterConnectTimeoutMs);
+                    record.Add("connected to " + SpotClusterHost + ":" + SpotClusterPort);
                     return client;
                 }
                 catch (Exception ex)
                 {
                     lastError = ex;
+                    record.Add("connection " + (attempt + 1) + " failed: " + ex.Message);
                     client.Dispose();
                 }
             }
@@ -156,7 +175,7 @@ namespace HolyLogger
                 lastError);
         }
 
-        private static async Task<string> ExpectClusterLineAsync(StreamReader reader, Func<string, bool> validLine, IDictionary<string, string> invalidLines, string timeoutMessage, IList<string> clusterLines)
+        private static async Task<string> ExpectClusterLineAsync(ClusterLines reader, Func<string, bool> validLine, IDictionary<string, string> invalidLines, string timeoutMessage, IList<string> clusterLines)
         {
             DateTime deadlineUtc = DateTime.UtcNow.AddMilliseconds(SpotClusterReadTimeoutMs);
 
@@ -167,7 +186,7 @@ namespace HolyLogger
 
                 try
                 {
-                    line = await ReadLineWithTimeoutAsync(reader, remainingTimeoutMs);
+                    line = await reader.ReadAsync(remainingTimeoutMs);
                 }
                 catch (TimeoutException)
                 {
