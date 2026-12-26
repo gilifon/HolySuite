@@ -713,6 +713,7 @@ namespace HolyLogger
                 {
                     _txBlinkTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) };
                     _txBlinkTimer.Tick += (s, e) => PaintTxRow(!_txBlinkRed);
+                    Closed += (s, e) => _txBlinkTimer.Stop();   // running, it would keep the closed panel in memory
                 }
                 if (!_txBlinkTimer.IsEnabled)
                 {

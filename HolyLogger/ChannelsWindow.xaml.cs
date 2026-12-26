@@ -120,8 +120,15 @@ namespace HolyLogger
             // Width follows the table: see FitModeColumn.
             var actualWidth = DependencyPropertyDescriptor.FromProperty(
                 System.Windows.Controls.DataGridColumn.ActualWidthProperty, typeof(System.Windows.Controls.DataGridColumn));
-            actualWidth.AddValueChanged(NameColumn, (s, e) => FitModeColumn());
-            actualWidth.AddValueChanged(FreqColumn, (s, e) => FitModeColumn());
+            EventHandler widthChanged = (s, e) => FitModeColumn();
+            actualWidth.AddValueChanged(NameColumn, widthChanged);
+            actualWidth.AddValueChanged(FreqColumn, widthChanged);
+            // These two would keep the closed window in memory for ever.
+            Closed += (s, e) =>
+            {
+                actualWidth.RemoveValueChanged(NameColumn, widthChanged);
+                actualWidth.RemoveValueChanged(FreqColumn, widthChanged);
+            };
             // Once the rows are drawn (their names measured), the spare room goes to Name, not Mode.
             ContentRendered += (s, e) => FitModeColumn(spareToName: true);
             // Dragging the window's side edge turns SizeToContent off; turned back on, the width stays the table's.

@@ -1071,6 +1071,9 @@ namespace HolyLogger
             if (_recorder.IsRunning) return;
 
             string error;
+            // What was sent before it listened is not its business.
+            double startsAt = TxClockMs;
+            lock (_sentForRows) _sentForRows.RemoveAll(e => e.Key < startsAt);
             if (!_recorder.Start(ChosenDevice(), out error))
             {
                 // Nowhere else to say it now the window is only text, so it is said IN the text -
@@ -1766,7 +1769,14 @@ namespace HolyLogger
             // OUR SENT TEXT IN THE ROWS TOO (his request, 2026-11-23): the same letters as under the cyan marks, and
             // the word gaps between them, in their own colour. Queued here; OnSamples hands each one on when its
             // moment has come (a CAT text is laid out ahead), stamped with the readers' clock.
-            lock (_sentForRows) _sentForRows.Add(new System.Collections.Generic.KeyValuePair<double, string>(midMs, letter));
+            lock (_sentForRows)
+            {
+                // Only a listening decoder takes them out: with none, every letter of the day stayed here, and all of them
+                // came into the rows at once when it was opened (2026-12-26).
+                double tooOld = TxClockMs - 60000;
+                _sentForRows.RemoveAll(e => e.Key < tooOld);
+                _sentForRows.Add(new System.Collections.Generic.KeyValuePair<double, string>(midMs, letter));
+            }
             if (letter == " " || letter == "\n") return;    // a word gap or a new message: nothing to draw under the marks
             lock (_txLetters)
             {
@@ -1843,7 +1853,11 @@ namespace HolyLogger
                 _keyEdges.Add(new System.Collections.Generic.KeyValuePair<double, bool>(now, false));
             }
             lock (_txLetters) _txLetters.RemoveAll(e => e.Key > now);
+            lock (_sentForRows) _sentForRows.RemoveAll(e => e.Key > now);
         }
+
+        // How many sent letters wait for the rows, for the tests.
+        internal static int SentWaiting { get { lock (_sentForRows) return _sentForRows.Count; } }
 
         bool TransmittingNow()
         {

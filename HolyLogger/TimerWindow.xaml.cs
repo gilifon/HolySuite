@@ -82,6 +82,7 @@ namespace HolyLogger
         {
             timer.Stop();
             timer.Dispose();
+            BlinkingTimer.Stop();       // running, it would keep the closed window in memory
         }
 
 

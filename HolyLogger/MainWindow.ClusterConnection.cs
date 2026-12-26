@@ -50,9 +50,22 @@ namespace HolyLogger
                     System.IO.Directory.CreateDirectory(dir);
                 string line = string.Format("[{0:yyyy-MM-dd HH:mm:ss}] {1}{2}",
                     DateTime.Now, message, Environment.NewLine);
-                System.IO.File.AppendAllText(ClusterLogPath, line, Encoding.UTF8);
+                AppendWithLimit(ClusterLogPath, line, 2 * 1024 * 1024);
             }
             catch (System.Exception swallowed) { Log.Swallow(swallowed); }
+        }
+
+        // Past the limit the file is kept as "...prev.log", in place of the one before it, as holylogger.log is.
+        internal static void AppendWithLimit(string path, string line, long limit)
+        {
+            var file = new System.IO.FileInfo(path);
+            if (file.Exists && file.Length > limit)
+            {
+                string prev = System.IO.Path.ChangeExtension(path, ".prev.log");
+                System.IO.File.Delete(prev);
+                System.IO.File.Move(path, prev);
+            }
+            System.IO.File.AppendAllText(path, line, Encoding.UTF8);
         }
 
         private async Task ConnectClusterWebSocketAsync(TextBlock statusText, ObservableCollection<ClusterSpotViewItem> spots)
