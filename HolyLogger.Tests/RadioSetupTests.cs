@@ -403,6 +403,27 @@ namespace HolyLogger.Tests
             });
         }
 
+        [Test] public static void The_last_profile_used_is_remembered_for_each_radio()
+        {
+            InTempFolder(() =>
+            {
+                var m = RadioSetupModels.All.First(x => x.Name == "IC-7610");
+                var files = new SetupProfiles(m);
+                Check.True(files.Last == null, "none yet");
+                foreach (string n in new[] { "SSB", "CW" })
+                {
+                    var p = new SetupProfile { Radio = m.Name, Mode = "USB" }; p.Settings["Power"] = 50;
+                    files.Save(n, p);
+                }
+                files.Last = "SSB";
+                Check.Equal("SSB", new SetupProfiles(m).Last);
+                Check.Equal("CW|SSB", string.Join("|", files.Names()));
+                Check.True(new SetupProfiles(RadioSetupModels.All.First(x => x.Name == "FT-891")).Last == null, "another radio has its own");
+                files.Delete("SSB");
+                Check.True(files.Last == null, "deleted");
+            });
+        }
+
         [Test] public static void A_bad_file_or_a_bad_number_never_reaches_the_radio()
         {
             InTempFolder(() =>

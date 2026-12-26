@@ -2102,6 +2102,65 @@ namespace HolyLogger
             }, done, lost);
         }
 
+        // RADIO SETUP (his request, 2026-12-26), with its Find my radio. The window is there only for some
+        // radios: with no radio chosen, or another one, one card on the Tools menu says so instead.
+        internal void TourRadioSetup(Action done, Action lost = null)
+        {
+            try
+            {
+                if (_radioSetupWindow == null)
+                {
+                    string rig = Rig == null ? null : NormalizeRigType(Rig.RigType);
+                    if (string.IsNullOrWhiteSpace(rig)) rig = NormalizeRigType(ReadOmniRigRigTypeFromFile(Properties.Settings.Default.SelectedOmniRig2));
+                    if (string.IsNullOrWhiteSpace(rig) || RadioSetupModels.For(rig) == null)
+                    {
+                        if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+                        Activate();
+                        WizardSpotlight.Show(this, new[]
+                        {
+                            new WizardSpotlight.Part("Radio Setup is in the Tools menu. It shows your radio's settings on one page, and it can find your radio's COM port and speed.\n"
+                                + "It works with these radios: " + string.Join(", ", RadioSetupModels.All.Select(m => m.Name).OrderBy(n => n)) + ".\n"
+                                + (string.IsNullOrWhiteSpace(rig)
+                                    ? "No radio is chosen yet. Choose yours in Tools > Open OmniRig."
+                                    : "Your radio is the " + rig + ", so there is no Radio Setup for it yet."),
+                                RadioSetupMenuItem.Parent as FrameworkElement),
+                        }, done, lost);
+                        return;
+                    }
+                }
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); lost?.Invoke(); return; }
+            TourOwnWindow(() => _radioSetupWindow, () => RadioSetupMenuItem_Click(null, null), () => _radioSetupWindow?.Close(), w =>
+            {
+                var r = (RadioSetupWindow)w;
+                return new[]
+                {
+                    new WizardSpotlight.Part("Radio Setup shows your radio's settings on one page. You open it from the Tools menu.\n"
+                        + "What you change here changes in the radio at once, and a knob you turn on the radio moves here too.\n"
+                        + "Roll the mouse wheel over a slider to move it one step. A blue switch is on.", r.WizSettings),
+                    new WizardSpotlight.Part("Find my radio finds your radio's COM port and speed for you. First switch the radio on and connect its USB cable.\n"
+                        + "If the radio is connected already, they show at once. If it is not, HolyLogger tries every COM port at every speed until the radio answers.\n"
+                        + "Nothing is changed before you choose.", r.WizConnection),
+                    new WizardSpotlight.Part("When your radio is found, press Keep. HolyLogger puts its COM port and speed into OmniRig for you.\n"
+                        + "A green dot means your radio is connected. A red dot means it is not.", r.WizConnection),
+                    new WizardSpotlight.Part("Press Change speed if you want another speed.\n"
+                        + (r.Model.Icom
+                            ? "The speed of an Icom is changed on the radio itself. HolyLogger shows you the steps, and then you press Look again."
+                            : "Choose it from the list, and HolyLogger sets it in the radio and in OmniRig."), r.WizConnection),
+                    new WizardSpotlight.Part("A Setup Profile keeps the radio's settings under a name, for example one for SSB and one for CW.\n"
+                        + "Press Save as to make one from the radio as it is now.\n"
+                        + "To use it, choose it from the list and press Send to radio. The last one you used is chosen when the window opens.", r.WizProfiles),
+                    new WizardSpotlight.Part("This is what your radio does now: its mode, its frequency and the signal it hears.\n"
+                        + "While you transmit, the bar shows the SWR.", r.WizNow),
+                    new WizardSpotlight.Part("A button with a red frame transmits.\n"
+                        + "Stop transmitting puts your radio back to receive at once.", r.WizStop),
+                    new WizardSpotlight.Part("These voice messages are kept in the radio itself.\n"
+                        + "Choose a number, then press Play to send it once, or Repeat to send it again and again."
+                        + (r.Model.RecordVoice != null ? "\nRecord makes a new one with the radio's microphone." : ""), r.WizVoice),
+                };
+            }, done, lost);
+        }
+
         // THE MAIN WINDOW'S MENUS (his request, 2026-12-09). One part per menu: the wizard opens it,
         // its name is lit, the open list stands bright above the dimmed window, and the bubble - kept
         // clear of the list - says what the menu is for. Every item carries its own tooltip, so the
@@ -2124,7 +2183,7 @@ namespace HolyLogger
                         + "backups and restore, Google Drive Sync, Compact the Database, the reports folder, Profile Manager and Exit." },
                     { "View", "The View menu has the colors, the window layout and the other windows: Signboard, CW Keyer, "
                         + "CW and RTTY Decoders, Radio Control Panel, Timer, Matrix, Cluster, Who Spotted Me and Map." },
-                    { "Tools", "The Tools menu has Check My Settings (what is set and what is missing), this Setup Wizard, Open OmniRig (your radio and its COM port), Audio Messages, "
+                    { "Tools", "The Tools menu has Check My Settings (what is set and what is missing), this Setup Wizard, Open OmniRig (your radio and its COM port), Radio Setup (your radio's settings on one page), Audio Messages, "
                         + "Reset QSO Counter, Full-Log QRZ Service, Remove Duplicates, the upload queues, Log Workshop, Statistics and Options.\n"
                         + "Right-click an upload queue to view or clear it." },
                     { "Links", "The Links menu opens pages in your browser: your LoTW, eQSL, QRZ.com and Club Log pages, the HolyLogger and Omni-Rig pages, "
@@ -4185,6 +4244,20 @@ namespace HolyLogger
                                 s.RxShift_lbl, s.TB_SatelliteRxShift),
                         };
                     }, Done())) }
+                },
+                // KEEP IN STEP with TourRadioSetup. Its first name must also suit the one card shown when there is
+                // no Radio Setup for his radio.
+                new Step
+                {
+                    Title = "Radio Setup",
+                    Subs = new[] { "Your radio's settings", "Find my radio", "When it is found", "Change speed", "Setup Profiles", "What the radio does now", "Stop transmitting", "Voice messages" },
+                    Text = "Your radio's settings on one page, and Find my radio, which finds its COM port and speed for you.",
+                    Buttons = new (string, Action)[] { ("Show Radio Setup", () =>
+                    {
+                        var done = Done();
+                        Hide();
+                        _main.TourRadioSetup(done, () => { if (!IsVisible) Show(); Activate(); });
+                    }) }
                 },
                 // THE RADIO CONTROL PANEL (his request, 2026-12-09), with its three folders: the tour
                 // opens each folder in turn before lighting it. Then Split and the spectrum width.

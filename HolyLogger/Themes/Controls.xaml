@@ -767,6 +767,38 @@
         </Setter>
     </Style>
 
+    <!-- A button in its own colour, white text (his request, 2026-12-22: Switch green, Delete red).
+         Its own template: the standard one paints its hover blue over any colour. Hover a shade
+         lighter, pressed a shade darker, and grey when it cannot be used. -->
+    <Style x:Key="FilledButton" TargetType="Button">
+        <Setter Property="Foreground" Value="White"/>
+        <Setter Property="FontWeight" Value="Bold"/>
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Grid>
+                        <Border x:Name="bd" Background="{TemplateBinding Background}" CornerRadius="3" SnapsToDevicePixels="True"/>
+                        <Border x:Name="shade" CornerRadius="3" Background="Transparent"/>
+                        <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="shade" Property="Background" Value="#33FFFFFF"/>
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="shade" Property="Background" Value="#33000000"/>
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="bd" Property="Background" Value="#C8C8C8"/>
+                            <Setter Property="Foreground" Value="#6E6E6E"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
     <!-- Menus: top-level text + a fully themed item template (the default WPF template forces its
          own highlight chrome and made hovered items invisible in dark mode). -->
     <Style TargetType="Menu">

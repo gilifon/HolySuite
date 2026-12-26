@@ -243,6 +243,29 @@ namespace HolyLogger
         }
 
         public void Delete(string name) { File.Delete(PathOf(name)); }
+
+        // THE LAST ONE SENT TO THE RADIO OR SAVED FROM IT, for each radio (his request, 2026-12-26): chosen when the window opens.
+        // Not one that was only picked in the list, for the radio was never set to it.
+        string LastPath { get { return Path.Combine(Folder, "last.txt"); } }
+
+        /// <summary>Its name, or null when there is none or it was deleted.</summary>
+        public string Last
+        {
+            get
+            {
+                try
+                {
+                    string name = File.Exists(LastPath) ? File.ReadAllText(LastPath).Trim() : null;
+                    return Names().FirstOrDefault(n => string.Equals(n, name, StringComparison.OrdinalIgnoreCase));
+                }
+                catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) { Log.Swallow(ex); return null; }
+            }
+            set
+            {
+                try { Directory.CreateDirectory(Folder); File.WriteAllText(LastPath, value); }
+                catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) { Log.Swallow(ex); }
+            }
+        }
     }
 
     // ── TALKING TO THE RADIO ───────────────────────────────────────────────────────────────────────────

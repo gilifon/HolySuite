@@ -460,6 +460,86 @@ While the antenna turns, a red **STOP** button is on the map. Click it to stop t
 
 If the antenna does not move, or turns the wrong way, HolyLogger stops it and tells you on the map what is most likely wrong.
 
+# Radio Setup
+
+**Tools > Radio Setup** shows your radio's settings on one page, and it can find your radio's COM port and speed. The settings are sent over CAT.
+
+It works with these radios: FT-710, FT-891, IC-7300, IC-7300MK2 and IC-7610. The window opens for the radio you chose in OmniRig.
+
+## Find my radio
+
+Use it when HolyLogger does not reach your radio, or when you do not know its COM port or its speed (baud rate).
+
+1. Choose your radio's model in OmniRig (**Tools > Open OmniRig**).
+2. Switch the radio on, and connect its USB cable.
+3. Open **Tools > Radio Setup** and click **Find my radio**.
+
+If the radio is connected already, its COM port and speed show at once, and OmniRig is not touched.
+
+If it is not connected, HolyLogger tries every COM port at every speed until the radio answers. OmniRig must be closed meanwhile, and HolyLogger starts it again by itself. If another program uses OmniRig, HolyLogger asks you first.
+
+Nothing is changed before you choose, and **Cancel** leaves everything as it was. When the radio is found:
+
+- **Keep** puts this COM port and speed into OmniRig. This is the right choice for most people.
+- **Change speed** is for another speed. It works in one way for a Yaesu and in another way for an Icom.
+
+A **green** dot means the radio is connected. A **red** dot means it is not.
+
+### Changing the speed of a Yaesu
+
+Click **Change speed**, choose the speed, and click **Set radio and OmniRig**. HolyLogger sets the speed in the radio, and puts it into OmniRig after the radio has answered at it.
+
+### Changing the speed of an Icom
+
+The computer cannot change the speed of an Icom. You change it on the radio itself:
+
+1. On the radio press **MENU**, then touch **SET**, **Connectors**, **CI-V**.
+2. **CI-V USB Port** must be **Unlink from [REMOTE]**.
+3. Set **CI-V USB Baud Rate** to **Auto**, or to the speed you want.
+4. Click **Look again** in HolyLogger.
+
+When the radio is on **Auto**, HolyLogger may show a list of speeds after the search. Choose one and click **Set this speed**.
+
+### The radio is not found
+
+- Is the radio switched on, and is its USB cable connected?
+- Is another program using the radio's COM port? Close that program, then click **Try again**.
+- Does the computer have the USB driver for the radio? You get it from the web site of the radio's maker.
+- Is the right radio model chosen in OmniRig?
+
+## The radio's settings
+
+The settings are in boxes: Transmit, Filters, Radio, Receive and CW. What you change here changes in the radio at once. A knob you turn on the radio moves here too.
+
+- Roll the mouse wheel over a slider to move it one step.
+- A blue switch is on.
+- A setting is gray when it does not work in the mode the radio is in now.
+
+At the top right you see the mode, the frequency and the signal the radio hears. While you transmit, the bar shows the SWR.
+
+A button with a red frame **transmits**. **Stop transmitting** puts the radio back to receive.
+
+## Setup Profiles
+
+A Setup Profile keeps the radio's settings under a name, for example one for SSB and one for CW. Each radio model has its own Setup Profiles.
+
+- **Save as...** makes a new Setup Profile from the radio as it is now.
+- **Send to radio** sets the radio as in the chosen Setup Profile.
+- **Save** writes the radio's settings now into the chosen Setup Profile.
+- **Delete** deletes the chosen Setup Profile.
+
+When the window opens, the last Setup Profile you sent or saved is chosen. It is not sent to the radio until you click **Send to radio**.
+
+## Voice messages in the radio
+
+These are the messages kept in the radio itself, not the recordings of HolyLogger.
+
+1. Click the number of the message.
+2. Click **Play** to send it once, or **Repeat** to send it again and again. **Seconds between repeats** is the wait between them.
+3. Click **Stop transmitting** to stop.
+
+With a Yaesu radio, **Record** records a new message with the radio's microphone. With an Icom radio, record the messages on the radio itself.
+
 # S Meter
 
 The bar under the two **RST** boxes is the S meter of your radio. It shows how strong the signal is that you hear now.

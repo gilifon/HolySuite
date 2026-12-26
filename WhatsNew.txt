@@ -1,12 +1,19 @@
+== 10.0.34 ==
+
+New
+- Radio Setup: Find my radio finds the COM port and the speed of your radio, and sets OmniRig when you say so.
+- Radio Setup: a real S meter with its scale, and the frequency in big digits.
+- Main window: the S meter of your radio, under the RST boxes.
+- Radio Setup opens with the last Setup Profile you used, for each radio.
+- Setup Wizard and User Manual: Radio Setup and Find my radio, step by step.
+
+Changed
+- Radio Setup: a new order of the frames - Transmit, Filters and Radio, Receive, CW.
+
 == 10.0.33 ==
 
 New
 - Radio Setup: CI-V Transceive on and off for the Icom radios, saved in each Setup Profile.
-- Radio Setup: Find my radio finds the COM port and the speed of your radio, and sets OmniRig when you say so.
-- Radio Setup: a real S meter with its scale, and the frequency in big digits.
-
-Changed
-- Radio Setup: a new order of the frames - Transmit, Filters and Radio, Receive, CW.
 
 == 10.0.32 ==
 

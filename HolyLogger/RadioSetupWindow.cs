@@ -36,7 +36,7 @@ namespace HolyLogger
         bool _filling, _working;
         bool? _shownConnected;
 
-        static readonly Brush LitBack = Frozen("#1565C0"), Red = Frozen("#C62828");
+        static readonly Brush LitBack = Frozen("#1565C0"), Red = Frozen("#C62828"), Green = Frozen("#2E7D32");
         static Brush Frozen(string c) { var b = (Brush)new BrushConverter().ConvertFromString(c); b.Freeze(); return b; }
 
         public SetupModel Model { get { return _model; } }
@@ -82,13 +82,13 @@ namespace HolyLogger
             _profiles.SelectionChanged += (s, e) => ShowProfileButtons();
             top.Children.Add(_profiles);
             _send = MakeButton("Send to radio", SendProfile, "Set the radio as in the chosen Setup Profile", 130);
-            _send.FontWeight = FontWeights.Bold;
+            Fill(_send, Green);   // white on green, as Switch in the Profiles window (his request, 2026-12-26)
             _save = MakeButton("Save", () => SaveProfile(Chosen), "Save the radio's settings into the chosen Setup Profile", 70);
             var saveAs = MakeButton("Save as...", () => SaveProfile(null), "Save the radio's settings as a new Setup Profile", 100);
             _delete = MakeButton("Delete", DeleteProfile, "Delete the chosen Setup Profile", 80);
             // Always live, whatever the window believes: it is the way out of a stuck transmission.
             var stop = MakeButton("Stop transmitting", StopAll, "Ends a voice message or tuning, and puts the radio back to receive", 150);
-            stop.FontWeight = FontWeights.Bold; stop.Background = Red; stop.Foreground = Brushes.White;
+            Fill(stop, Red);
             foreach (var b in new[] { _send, _save, saveAs, _delete, stop }) { b.Height = 40; top.Children.Add(b); }
             stop.Margin = new Thickness(18, 2, 2, 2);
             _needRadio.Add(saveAs);
@@ -116,10 +116,6 @@ namespace HolyLogger
             line.Children.Add(_connection);
             root.Children.Add(line);
 
-            _status = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0), MinHeight = 22 };
-            DockPanel.SetDock(_status, Dock.Bottom);
-            root.Children.Add(_status);
-
             var page = new Grid { Margin = new Thickness(0, 0, 6, 0) };
             var columns = new StackPanel[count];
             for (int i = 0; i < count; i++)
@@ -132,6 +128,11 @@ namespace HolyLogger
             // His order (2026-12-25): Transmit, Filters with Radio below them, Receive, CW.
             foreach (var g in _model.Groups.OrderBy(x => x.Title == "Radio" ? 1 : 0)) BuildGroup(Box(columns[g.Column], g.Title), g);
             if (_model.VoiceMessages > 0) BuildVoice(Box(columns[count - 1], "Voice messages in the radio"));
+            // Nothing is kept free under the frames, so the window can close right up to the lowest one before the scroll bar
+            // comes (his request, 2026-12-26). The messages stand in the empty place under the last column, the shortest one.
+            foreach (var c in columns) ((Border)c.Children[c.Children.Count - 1]).Margin = new Thickness(0);
+            _status = new TextBlock { FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(4, 10, 4, 0) };
+            columns[count - 1].Children.Add(_status);
             root.Children.Add(new ScrollViewer { Content = page, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled });
             Content = root;
 
@@ -139,9 +140,9 @@ namespace HolyLogger
             WizProfiles = new FrameworkElement[] { label, _profiles, _send, _save, saveAs, _delete };
             WizNow = new FrameworkElement[] { _mode, right, _signal, _meter };
             WizStop = stop;
-            if (_model.VoiceMessages > 0) WizVoice = columns[count - 1].Children.OfType<FrameworkElement>().Last();
+            if (_model.VoiceMessages > 0) WizVoice = columns[count - 1].Children.OfType<Border>().Last();   // the frame, not the messages under it
 
-            FillProfiles(null);
+            FillProfiles(_files.Last);
             _radio.Changed += ShowRadio;
             _radio.Said += Say;
             Closed += (s, e) => { _radio.Changed -= ShowRadio; _radio.Said -= Say; _radio.Stop(); _connection.Close(); };
@@ -157,6 +158,13 @@ namespace HolyLogger
             var b = new Button { Content = text, FontSize = 16, Height = 34, MinWidth = minWidth, Padding = new Thickness(6, 0, 6, 0), Margin = new Thickness(2), ToolTip = tip };
             if (click != null) b.Click += (s, e) => click();
             return b;
+        }
+
+        // White on its own colour. The style keeps the colour under the mouse, where the standard button turns pale and hides white text.
+        static void Fill(Button b, Brush back)
+        {
+            b.SetResourceReference(StyleProperty, "FilledButton");
+            b.Background = back;
         }
 
         static Panel Box(Panel column, string title)
@@ -448,7 +456,7 @@ namespace HolyLogger
                 var p = await _radio.Collect(unread);
                 if (p == null) { Say("The radio did not answer. Nothing was saved."); return; }
                 _files.Save(name, p);
-                FillProfiles(name);
+                _files.Last = name; FillProfiles(name);
                 Say("Saved: " + name + "." + (unread.Count > 0 ? " Not read from the radio: " + string.Join(", ", unread) + "." : ""));
             });
         }
@@ -461,6 +469,7 @@ namespace HolyLogger
             Work("Setting the radio...", async () =>
             {
                 var refused = await _radio.Apply(p);
+                if (refused != null && !refused.Contains("Mode")) _files.Last = name;
                 if (refused == null) Say("The radio is transmitting. Nothing was sent.");
                 else if (refused.Count == 0) Say("The radio is set: " + name + ".");
                 else if (refused.Contains("Mode")) Say("The radio did not change to " + p.Mode + ". Nothing else was sent.");

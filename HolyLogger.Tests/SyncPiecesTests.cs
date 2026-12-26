@@ -191,6 +191,12 @@ namespace HolyLogger.Tests
             catch (IOException) when (_tolerant) { }
         }
 
+        // NEVER THE SAME QSO TWICE ON ONE COMPUTER (2026-12-26). The same callsign could be drawn again with the same
+        // band, mode and minute: a real double. The computer that made it keeps both and the others keep one, by the
+        // duplicate rule, so the test failed now and then with no fault in the sync. The number at the end keeps them apart.
+        static int _qsoNumber;
+        static string Unique(string call) { return call + "N" + (++_qsoNumber); }
+
         static void RandomWork(Random rnd, FakeDrive drive, Pc[] pcs, int steps, ref int extra)
         {
             for (int step = 0; step < steps; step++)
@@ -201,7 +207,7 @@ namespace HolyLogger.Tests
                 List<long> logs = Ids(p, "SELECT Id FROM logs WHERE Id <> " + p.Main);
                 if (op < 25)
                     Add(p, rnd.Next(3) == 0 && logs.Count > 0 ? logs[rnd.Next(logs.Count)] : p.Main,
-                        Enumerable.Range(0, 1 + rnd.Next(5)).Select(i => Q("R" + rnd.Next(100000))));
+                        Enumerable.Range(0, 1 + rnd.Next(5)).Select(i => Q(Unique("R" + rnd.Next(100000)))));
                 else if (op < 42 && qsos.Count > 0)
                     Exec(p, "UPDATE qso SET comment = @0 WHERE Id = @1", "c" + rnd.Next(1000), qsos[rnd.Next(qsos.Count)]);
                 else if (op < 48 && qsos.Count > 0)
@@ -209,7 +215,7 @@ namespace HolyLogger.Tests
                 else if (op < 52)
                 {
                     long l = p.Dal.CreateLog("Copy" + (++extra), "");
-                    Add(p, l, Enumerable.Range(0, 20 + rnd.Next(40)).Select(i => Q("K" + rnd.Next(100000))));
+                    Add(p, l, Enumerable.Range(0, 20 + rnd.Next(40)).Select(i => Q(Unique("K" + rnd.Next(100000)))));
                 }
                 else if (op < 55 && logs.Count > 0)
                     p.Dal.DeleteLog(logs[rnd.Next(logs.Count)]);
