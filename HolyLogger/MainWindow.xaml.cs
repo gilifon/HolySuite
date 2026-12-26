@@ -918,6 +918,7 @@ namespace HolyLogger
             SyncWork.Begun += () => Dispatcher.BeginInvoke(new Action(WatchSyncWork));
             SyncDiary.Start();
             ContactBackup.Start(dal?.BackupsFolder);   // every QSO, saved in the extra backup folders too
+            StartDailyBackupCheck();
             RefreshSyncCloud();
 
             // Writes every freeze of the window, HolyLogger's own busy signs, and what ran (Log.cs).

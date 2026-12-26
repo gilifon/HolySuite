@@ -208,6 +208,7 @@ namespace HolyLogger
                     try { AddSavedContacts(ContactBackup.NotIn(_putBackFrom)); }
                     catch (Exception swallowed) { Log.Swallow(swallowed); }
                 }
+                if (_dailyCopiedNow) _qsosAtOpen = CountOrMinusOne(con, "qso");
                 Log.Warn("DATABASE opened in " + openClock.ElapsedMilliseconds + " ms (" + openParts + ")");
 
             }
@@ -1007,7 +1008,7 @@ namespace HolyLogger
         private const int DailyBackupsAlwaysKeep = 2;
 
         // Copies logDB.db to Backups\logDB-yyyy-MM-dd.db once per calendar day (extra app starts
-        // on the same day are no-ops), then prunes to the newest DailyBackupsToKeep copies.
+        // on the same day are no-ops). CheckDailyBackup then reads it, and prunes to the newest DailyBackupsToKeep.
         // Runs BEFORE the SQLite connection opens, so the copied file is never mid-write.
         // A backup failure must never block startup: everything is swallowed (but logged).
         private void BackupDatabaseDaily()
@@ -1037,14 +1038,61 @@ namespace HolyLogger
 
                 string todays = Path.Combine(backupDir,
                     "logDB-" + DateTime.Now.ToString("yyyy-MM-dd") + ".db");
-                if (!File.Exists(todays))
-                    File.Copy(dbPath, todays);
+                if (!File.Exists(todays) && !File.Exists(todays + DailyBackupCheck.NewSuffix))
+                {
+                    // Not a backup yet: it is read first, when the window is up (DailyBackupCheck.cs).
+                    string part = Path.Combine(backupDir, "logDB-daily.tmp");
+                    try
+                    {
+                        File.Copy(dbPath, part, true);
+                        File.Move(part, todays + DailyBackupCheck.NewSuffix);
+                        _dailyCopiedNow = true;
+                    }
+                    catch (Exception ex)
+                    {
+                        Log.Swallow(ex);
+                        _dailyCopyFailed = ex.Message;
+                        try { File.Delete(part); } catch (Exception swallowed) { Log.Swallow(swallowed); }
+                    }
+                }
 
                 // The safety copies get the same treatment as the daily ones, at the same moment. They
                 // are only ever created on demand, so without this a folder full of them would simply
                 // sit there until the operator happened to run the Log Fixer again.
                 PruneSafetyCopies(backupDir, SafetyCopiesToKeep);
 
+                // Self-documenting folder: the restore instructions live right next to the backups,
+                // so they are exactly where the user is looking when disaster strikes. Rewritten on
+                // every startup so they always match the current app version's behavior.
+                WriteRestoreInstructions(backupDir);
+
+                ContactBackup.ForgetOld(backupDir);   // the small files of single QSOs, too old for any backup kept
+
+                // The copies in the extra folders are made by ContactBackup, on threads of its own: it
+                // tries again until they are really there.
+            }
+            catch (Exception ex)
+            {
+                Log.Swallow(ex);
+            }
+        }
+
+        private bool _dailyCopiedNow;           // today's copy was made at this start, and not at an earlier one
+        private string _dailyCopyFailed;        // why it could not be made
+        private long _qsosAtOpen = -1;
+
+        // Reads today's new copy, and makes it a backup when it is good. Slow: never on the window's thread.
+        internal DailyBackupCheck.Result CheckDailyBackup()
+        {
+            string dir = BackupsFolder;
+            return DailyBackupCheck.Run(dir, "logDB-" + DateTime.Now.ToString("yyyy-MM-dd") + ".db",
+                _dailyCopiedNow ? _qsosAtOpen : -1, _dailyCopyFailed, CopyDatabaseTo, () => PruneDailyBackups(dir));
+        }
+
+        private static void PruneDailyBackups(string backupDir)
+        {
+            try
+            {
                 // Prune: the date-stamped names sort chronologically, so ordering by name
                 // descending puts the newest first - and then BOTH rules are applied, the count and
                 // the total size, keeping whichever leaves fewer.
@@ -1082,16 +1130,6 @@ namespace HolyLogger
                 {
                     try { File.Delete(f); } catch (Exception ex) { Log.Swallow(ex); }
                 }
-
-                // Self-documenting folder: the restore instructions live right next to the backups,
-                // so they are exactly where the user is looking when disaster strikes. Rewritten on
-                // every startup so they always match the current app version's behavior.
-                WriteRestoreInstructions(backupDir);
-
-                ContactBackup.ForgetOld(backupDir);   // the small files of single QSOs, too old for any backup kept
-
-                // The copies in the extra folders are made by ContactBackup, on threads of its own: it
-                // tries again until they are really there.
             }
             catch (Exception ex)
             {

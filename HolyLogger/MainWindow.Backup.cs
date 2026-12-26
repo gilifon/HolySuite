@@ -368,6 +368,32 @@ namespace HolyLogger
             }
         }
 
+        // Today's backup is read, well after the start, and he hears of it only when something is wrong (DailyBackupCheck.cs).
+        private async void StartDailyBackupCheck()
+        {
+            try
+            {
+                await Task.Delay(30000);
+                if (_isShutdownCleanupDone || dal == null) return;
+                DataAccess log = dal;
+                DailyBackupCheck.Result result = null;
+                await Task.Factory.StartNew(() =>
+                {
+                    ThreadPriority was = Thread.CurrentThread.Priority;
+                    Thread.CurrentThread.Priority = ThreadPriority.BelowNormal;
+                    try { result = log.CheckDailyBackup(); }
+                    finally { Thread.CurrentThread.Priority = was; }
+                }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+
+                if (result.Made) { Log.Warn("DAILY BACKUP: read whole, and good"); ContactBackup.Wake(); }
+                string message = DailyBackupCheck.Message(result);
+                if (message == null) return;
+                Log.Warn("DAILY BACKUP: " + (result.Damage != null ? "THE LOG IS DAMAGED: " + result.Damage : "not made: " + result.NotMade));
+                if (!_isShutdownCleanupDone) HolyMessageBox.ShowWarning(message, "Daily Backup", this);
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }     // could not be read now: it is read at the next start
+        }
+
         private void BackupRestoreMenuItem_Click(object sender, RoutedEventArgs e)
         {
             try
