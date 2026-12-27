@@ -32,7 +32,7 @@ namespace HolyLogger.Tests
             dal.ActiveLogId = id;
             dal.InsertBatch(Some("OLD", 3));
             undo = new DataAccess.ImportUndo { LogId = id, HighWaterQsoId = dal.MaxQsoId(id) };
-            dal.InsertBatch(Some("NEW", 2));
+            dal.InsertBatch(Some("NEW", 2), undo: undo);
             return dal;
         }
 
@@ -42,6 +42,38 @@ namespace HolyLogger.Tests
             Check.Equal(0, dal.SettleReplace(undo, true), "nothing removed");
             Check.Equal("OLD0 OLD1 OLD2", Calls(dal, id), "the log as it was");
             Check.Equal(2, dal.GetQsoCountForLog(other), "the other log untouched");
+        }
+
+        // Found before the release (2026-12-27): "everything newer than the start" was taken out, his own QSOs too.
+        [Test] public static void Stopping_an_import_keeps_what_was_logged_meanwhile()
+        {
+            DataAccess dal = Halfway(out long id, out long other, out var undo);
+            dal.Insert(Some("MINE", 1)[0]);
+            dal.InsertBatch(Some("MORE", 2), undo: undo);
+            Check.Equal(4, undo.AddedQsoCount, "noted");
+            Check.Equal(4, dal.UndoImport(undo, out _), "only the file's own");
+            Check.Equal("MINE0 OLD0 OLD1 OLD2", Calls(dal, id), "his own stays");
+            Check.Equal(2, dal.GetQsoCountForLog(other), "the other log untouched");
+        }
+
+        [Test] public static void A_replace_keeps_what_was_logged_meanwhile()
+        {
+            foreach (bool failed in new[] { false, true })
+            {
+                DataAccess dal = Halfway(out long id, out long other, out var undo);
+                dal.Insert(Some("MINE", 1)[0]);
+                dal.SettleReplace(undo, failed);
+                Check.Equal(failed ? "MINE0 OLD0 OLD1 OLD2" : "MINE0 NEW0 NEW1", Calls(dal, id), "failed: " + failed);
+            }
+        }
+
+        [Test] public static void An_import_goes_into_the_log_it_began_in()
+        {
+            DataAccess dal = Halfway(out long id, out long other, out var undo);
+            dal.ActiveLogId = other;
+            dal.InsertBatch(Some("MORE", 2), undo: undo);
+            Check.Equal(2, dal.GetQsoCountForLog(other), "not into the log opened meanwhile");
+            Check.Equal(7, dal.GetQsoCountForLog(id), "but here");
         }
 
         [Test] public static void A_good_import_replaces_the_log()

@@ -291,6 +291,7 @@ namespace HolyLogger
                         sb.AppendLine("  Nothing was kept. The log created for this import is removed when you");
                         sb.AppendLine("  stop it, so your logs are as they were before you started. Import the");
                         sb.AppendLine("  file again when you want it - it starts from the beginning.");
+                        sb.AppendLine("  (If you logged other QSOs in it meanwhile, it stays, with only those.)");
                     }
                     else
                     {

@@ -41,6 +41,11 @@ namespace HolyLogger
     // shown meanwhile.
     public partial class MainWindow
     {
+        // From the start of the reading until the last message about it is closed: until then the import still has its
+        // log to finish, or to take away again.
+        System.Threading.Tasks.TaskCompletionSource<bool> _importDone;
+        internal bool ImportRunning { get { return _importDone != null && !_importDone.Task.IsCompleted; } }
+
         private void AdifHandlerWorker_ProgressChanged(object sender, ProgressChangedEventArgs e)
         {
             // A PROGRESS REPORT THAT ARRIVES AFTER THE END IS THROWN AWAY.
@@ -388,7 +393,7 @@ namespace HolyLogger
                                     lastReportedPercent = percent;
                                     AdifHandlerWorker.ReportProgress(percent, $"Saving to log {savePercent}%");
                                 }
-                            }, refused, statusesFromQso: true);
+                            }, refused, statusesFromQso: true, undo: undo);
                         }
 
                         // A QSO the database itself refused. It parsed fine, so its record is rebuilt
@@ -589,6 +594,7 @@ namespace HolyLogger
                 ReplaceTakenBack = replaceTakenBack,
                 NewLogId = _importChoice == ImportChoice.NewLog && dal != null ? dal.ActiveLogId : 0,
                 NewLogName = _importChoice == ImportChoice.NewLog ? logName : null,
+                Undo = undo,
             };
             this.Dispatcher.Invoke(() => ImportFileQ.Clear());
         }

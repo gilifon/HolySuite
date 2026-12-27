@@ -86,6 +86,7 @@ namespace HolyLogger
             // offer to take it away again. 0 when the import went into a log that already existed.
             public long NewLogId { get; set; }
             public string NewLogName { get; set; }
+            public DataAccess.ImportUndo Undo { get; set; }
         }
 
         // One record that did not make it into the log, from whichever stage turned it away: the
@@ -137,6 +138,28 @@ namespace HolyLogger
         // which meant a file DROPPED on the log went in by a path of its own: no name, no choice of log,
         // no merge-or-replace, nothing asked at all. One file, one set of questions, however it arrives.
         public async System.Threading.Tasks.Task ImportAdifFile(string path)
+        {
+            // ONE AT A TIME (2026-12-27). The answers given for a second file were taken by the import still running: a
+            // "Replace" meant for the second emptied the log the first was only being added to.
+            if (_importAsking || ImportRunning)
+            {
+                HolyMessageBox.ShowWarning("Another file is being imported.\n\nWait until it has finished, then import this one.", "Import", this);
+                return;
+            }
+            _importAsking = true;
+            try { await AskAndImport(path); }
+            finally { _importAsking = false; }
+        }
+
+        bool _importAsking;     // the questions about a file are on the screen
+
+        /// <summary>Until the import that was started is over, its messages too.</summary>
+        internal async System.Threading.Tasks.Task ImportFinished()
+        {
+            if (_importDone != null) await _importDone.Task;
+        }
+
+        private async System.Threading.Tasks.Task AskAndImport(string path)
         {
             // Offer to save an in-progress new QSO before an import reloads the log.
             GuardUnsavedQso("import the ADIF file");
@@ -970,6 +993,7 @@ namespace HolyLogger
 
             _importStopping = false;
             _importRunning = true;
+            _importDone = new System.Threading.Tasks.TaskCompletionSource<bool>(System.Threading.Tasks.TaskCreationOptions.RunContinuationsAsynchronously);
             UploadProgress = "Starting import 0%";
             ToggleUploadProgress(Visibility.Visible);
             // AN IMPORT CAN BE STOPPED NOW. A 77 MB logbook is minutes of work and there was no way out
@@ -979,6 +1003,12 @@ namespace HolyLogger
         }
         
         private void AdifHandlerWorker_RunWorkerCompleted(object sender, RunWorkerCompletedEventArgs e)
+        {
+            try { ImportCompleted(e); }
+            finally { _importDone?.TrySetResult(true); }
+        }
+
+        private void ImportCompleted(RunWorkerCompletedEventArgs e)
         {
             // Whatever got past the per-file catch - the reload at the end of the import runs outside it,
             // and that is the very phase where a big log is most likely to run out of room. It gets the
@@ -1215,7 +1245,19 @@ namespace HolyLogger
                     long id = result.NewLogId;
                     // Closed BEFORE the row goes, so the active log id never names a log that is not
                     // there - the same order the Log Manager uses, and for the same reason.
+                    // Closing may also ADD to it: "save the QSO you are typing?" is asked first.
                     if (id == dal.ActiveLogId) CloseActiveLog();
+
+                    // A QSO THAT IS NOT FROM THE FILE - logged or synced while the import ran - keeps the log (2026-12-27).
+                    int others = result.Undo == null ? 0 : dal.GetQsoCountForLog(id) - result.Undo.AddedQsoCount;
+                    if (others > 0)
+                    {
+                        dal.UndoImport(result.Undo, out _);
+                        SwitchActiveLog(id);
+                        HolyMessageBox.ShowWarning("Import stopped.\n\nThe new log \"" + newLogName + "\" was kept. It holds "
+                            + others.ToString("N0") + (others == 1 ? " QSO that is" : " QSOs that are") + " not from the file.", "Import stopped", this);
+                        return;
+                    }
                     dal.DeleteLog(id);
                     RefreshCopyIndicator();
 

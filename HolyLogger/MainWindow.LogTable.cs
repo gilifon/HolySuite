@@ -195,7 +195,10 @@ namespace HolyLogger
             // Note that you can have more than one file.
             string[] files = (string[])e.Data.GetData(DataFormats.FileDrop);
             foreach (var file in files)
+            {
                 await ImportAdifFile(file);
+                await ImportFinished();     // the next file's questions wait for this one
+            }
         }
 
        

@@ -1601,8 +1601,11 @@ Environment.NewLine +
         // "already sent" (1) and only LoTW is taken from the QSO - what the LoTW restore has always done.
         public int InsertBatch(IEnumerable<QSO> qsos, Action<int> progressCallback = null,
                                List<KeyValuePair<QSO, string>> failed = null,
-                               bool statusesFromQso = false)
+                               bool statusesFromQso = false, ImportUndo undo = null)
         {
+            // undo: the import this belongs to. Its log is the one written to, and every row that goes in is noted there.
+            long intoLog = undo != null ? undo.LogId : ActiveLogId;
+            var stored = new List<long>();
             BumpContentVersion();   // this write can change who is in the log or what they are called
             lock (_dbLock)
             {
@@ -1613,7 +1616,7 @@ Environment.NewLine +
             int processedQso = 0;
 
             using (SQLiteTransaction transaction = con.BeginTransaction())
-            using (SQLiteCommand insertSQL = new SQLiteCommand("INSERT INTO qso (my_callsign,operator,my_square,my_locator,dx_locator,frequency,band,dx_callsign,rst_rcvd,rst_sent,date,time,mode,submode,exchange,comment,name,country,continent,prop_mode,sat_name,soapbox,cq_zone,itu_zone,lotw_status,lotw_qsl_rcvd,lotw_qsl_rdate,lotw_deleted_entity,qrz_qsl_rcvd,qrz_qsl_rdate,qrz_deleted_entity,eqsl_qsl_rcvd,eqsl_qsl_rdate,eqsl_deleted_entity,clublog_qsl_rcvd,clublog_qsl_rdate,clublog_deleted_entity,paper_qsl_rcvd,state,iota,sota_ref,pota_ref,wwff_ref,sig,sig_info,credit_granted,cnty,qsl_via,qsl_rdate,qsl_sent,contest_id,time_off,date_off,extra_adif,qth,dxcc,notes,my_wwff_ref,eqsl_status,qrz_status,clublog_status,my_pota_ref,log_id) VALUES (" + string.Join(",", Enumerable.Repeat("?", 62)) + "," + ActiveLogId + ")", con, transaction))
+            using (SQLiteCommand insertSQL = new SQLiteCommand("INSERT INTO qso (my_callsign,operator,my_square,my_locator,dx_locator,frequency,band,dx_callsign,rst_rcvd,rst_sent,date,time,mode,submode,exchange,comment,name,country,continent,prop_mode,sat_name,soapbox,cq_zone,itu_zone,lotw_status,lotw_qsl_rcvd,lotw_qsl_rdate,lotw_deleted_entity,qrz_qsl_rcvd,qrz_qsl_rdate,qrz_deleted_entity,eqsl_qsl_rcvd,eqsl_qsl_rdate,eqsl_deleted_entity,clublog_qsl_rcvd,clublog_qsl_rdate,clublog_deleted_entity,paper_qsl_rcvd,state,iota,sota_ref,pota_ref,wwff_ref,sig,sig_info,credit_granted,cnty,qsl_via,qsl_rdate,qsl_sent,contest_id,time_off,date_off,extra_adif,qth,dxcc,notes,my_wwff_ref,eqsl_status,qrz_status,clublog_status,my_pota_ref,log_id) VALUES (" + string.Join(",", Enumerable.Repeat("?", 62)) + "," + intoLog + ")", con, transaction))
             {
                 insertSQL.Parameters.Add(new SQLiteParameter("my_callsign"));
                 insertSQL.Parameters.Add(new SQLiteParameter("operator"));
@@ -1762,6 +1765,7 @@ Environment.NewLine +
                     try
                     {
                         insertSQL.ExecuteNonQuery();
+                        if (undo != null) stored.Add(con.LastInsertRowId);
                     }
                     catch (Exception ex)
                     {
@@ -1781,6 +1785,7 @@ Environment.NewLine +
                 try
                 {
                     transaction.Commit();
+                    if (undo != null) undo.AddedIds.AddRange(stored);
                 }
                 catch
                 {
@@ -5021,6 +5026,9 @@ Environment.NewLine +
                             l.Failed = true;
                             r.NoLog.Add(l);
                             r.Skipped++;
+                            // its copy target must not go to the next log in the batch
+                            if (copyTargets.Count > 0 && copyTargets[copyTargets.Count - 1].Key == -1)
+                                copyTargets.RemoveAt(copyTargets.Count - 1);
                         }
                     }
 
@@ -5645,9 +5653,10 @@ Environment.NewLine +
         // fields on rows that were already there. Both are undoable exactly, and neither needs the old
         // values kept:
         //
-        //   added rows  - every row this import wrote has a bigger Id than any row the log held before
-        //                 it started, because Id is AUTOINCREMENT and the import is the only writer
-        //                 while it runs. The high-water mark is the whole record of them.
+        //   added rows  - the Id of each one, noted by InsertBatch. "Everything above the high-water mark" is
+        //                 NOT it (2026-12-27): a QSO logged, or synced from the other computer, while the
+        //                 import ran is up there too, and Stop deleted it. The mark is only for Replace: what
+        //                 is at or below it are the log's old QSOs.
         //   filled fields - the merge only ever writes into a field that is EMPTY. So putting one back
         //                 means emptying it again; the old value was nothing, and nothing needs storing.
         //
@@ -5657,8 +5666,10 @@ Environment.NewLine +
         public sealed class ImportUndo
         {
             public long LogId;
-            // The largest QSO Id the log held BEFORE the import. Anything above it is this import's.
+            // The largest QSO Id the log held BEFORE the import.
             public long HighWaterQsoId = -1;
+            internal readonly List<long> AddedIds = new List<long>();
+            public int AddedQsoCount { get { return AddedIds.Count; } }
 
             internal readonly List<long> FilledIds = new List<long>();
             internal readonly List<int> FilledColumns = new List<int>();
@@ -5768,11 +5779,15 @@ Environment.NewLine +
                 using (SQLiteTransaction tx = con.BeginTransaction())
                 {
                     using (var del = new SQLiteCommand(
-                        "DELETE FROM qso WHERE log_id = @log AND Id > @hw", con, tx))
+                        "DELETE FROM qso WHERE log_id = @log AND Id = @id", con, tx))
                     {
                         del.Parameters.Add(new SQLiteParameter("@log", undo.LogId));
-                        del.Parameters.Add(new SQLiteParameter("@hw", undo.HighWaterQsoId));
-                        deleted = del.ExecuteNonQuery();
+                        del.Parameters.Add(new SQLiteParameter("@id"));
+                        foreach (long id in undo.AddedIds)
+                        {
+                            del.Parameters["@id"].Value = id;
+                            deleted += del.ExecuteNonQuery();
+                        }
                     }
 
                     // ONE PREPARED STATEMENT PER COMBINATION OF COLUMNS, not per QSO. A file fills the

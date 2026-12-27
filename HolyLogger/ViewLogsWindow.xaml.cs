@@ -400,6 +400,15 @@ namespace HolyLogger
             return true;
         }
 
+        // The rest of the file being imported would go into the other log. (2026-12-27)
+        private bool ImportIsInTheWay(string what)
+        {
+            if (!_main.ImportRunning) return false;
+            HolyMessageBox.ShowWarning("A file is being imported into the open log.\n\nWait until it has finished, then " + what + ".",
+                                       "Logs", this);
+            return true;
+        }
+
         private void OpenSelected()
         {
             if (!RequireSelection()) return;
@@ -410,6 +419,8 @@ namespace HolyLogger
                 try { _main.Activate(); _main.Focus(); } catch { }
                 return;
             }
+
+            if (ImportIsInTheWay("open another log")) return;
 
             // Opening a log puts ITS callsign into the main window, so a log for another callsign than
             // the one typed there is a real change of station - asked about, never done silently. It is
@@ -589,6 +600,7 @@ namespace HolyLogger
             // a row that no longer exists, so new QSOs went to a log nothing could read. Deleting the
             // open log now closes it - the id becomes 0 and the window says so.
             bool deletingOpenLog = id == _dal.ActiveLogId;
+            if (deletingOpenLog && ImportIsInTheWay("delete this log")) return;
 
             // Warn if OTHER logs copy their new QSOs INTO this one — deleting it turns their copying off.
             var sources = (LogsGrid.ItemsSource as System.Collections.Generic.IEnumerable<Row>)
