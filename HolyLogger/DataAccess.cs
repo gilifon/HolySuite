@@ -8010,6 +8010,9 @@ Environment.NewLine +
         public int ApplyFrequencyFixes(IList<FreqFix> fixes)
         {
             if (fixes == null || fixes.Count == 0) return 0;
+            // Under the lock like every other write (2026-12-27): beside them, a QSO saved at that moment
+            // could become part of this repair's save, and be undone with it.
+            lock (_dbLock)
             try
             {
                 using (var tx = con.BeginTransaction())
