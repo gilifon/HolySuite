@@ -154,6 +154,81 @@ namespace HolyLogger.Tests
             Check.Equal(0, Differences(a, b), "the same");
         }
 
+        // A QSO that cannot be put in is kept, and comes in after a start (2026-12-27; it was lost).
+        [Test] public static void A_QSO_that_could_not_be_made_is_tried_again_at_the_next_start()
+        {
+            Pc a = NewPc("A", 1), b = NewPc("B", 2);
+            Exec(b, "CREATE TRIGGER t_bad BEFORE INSERT ON qso WHEN NEW.dx_callsign = 'B4D' BEGIN SELECT RAISE(ABORT, 'bad line'); END");
+            Add(a, a.Main, new[] { Q("K1ABC"), Q("B4D"), Q("K2ABC") });
+            Read(b, a);
+            Check.Equal(2, Qsos(b), "the others came in");
+            Check.Equal(1, Waiting(b), "the bad one is kept");
+            Check.Equal(0, TriedIn(b, a), "not tried every minute");
+
+            SyncDiary.TriedAgain.Clear();   // a new start, still bad
+            Check.Equal(1, TriedIn(b, a), "tried once");
+            Check.Equal(0, TriedIn(b, a), "and only once");
+            Check.Equal(1, Waiting(b), "still kept, once");
+
+            Exec(b, "DROP TRIGGER t_bad");
+            SyncDiary.TriedAgain.Clear();
+            Read(b, a);
+            Check.Equal(0, Waiting(b), "nothing waits");
+            Check.Equal(0, Differences(a, b), "both have the same");
+        }
+
+        // The log itself could not be made: its QSOs wait for it, and all come in later.
+        [Test] public static void A_log_that_could_not_be_made_comes_with_its_QSOs_at_the_next_start()
+        {
+            Pc a = NewPc("A", 1), b = NewPc("B", 2);
+            Exec(b, "CREATE TRIGGER t_bad BEFORE INSERT ON logs WHEN NEW.name = 'Trip' BEGIN SELECT RAISE(ABORT, 'bad log'); END");
+            Add(a, a.Dal.CreateLog("Trip", ""), Enumerable.Range(0, 40).Select(i => Q("T" + i + "RP")));
+            Read(b, a);
+            Check.Equal(41, Waiting(b), "the log and its QSOs are kept");
+            Exec(b, "DROP TRIGGER t_bad");
+            SyncDiary.TriedAgain.Clear();
+            Read(b, a);
+            Check.Equal(0, Waiting(b), "nothing waits");
+            Check.Equal(0, Differences(a, b), "both have the same");
+        }
+
+        // Changed on the other computer while the old line was kept: the old one must not win.
+        [Test] public static void An_old_line_kept_aside_never_undoes_a_newer_change()
+        {
+            Pc a = NewPc("A", 1), b = NewPc("B", 2);
+            Exec(b, "CREATE TRIGGER t_bad BEFORE INSERT ON qso WHEN NEW.comment = 'old' BEGIN SELECT RAISE(ABORT, 'bad line'); END");
+            Add(a, a.Main, new[] { Q("K1ABC", "old"), Q("K2ABC", "old") });
+            Read(b, a);
+            Check.Equal(2, Waiting(b), "both kept");
+            System.Threading.Thread.Sleep(5);
+            List<long> ids = Ids(a, "SELECT Id FROM qso ORDER BY Id");
+            Exec(a, "UPDATE qso SET comment = 'new' WHERE Id = @0", ids[0]);
+            a.Dal.Delete((int)ids[1]);
+            Read(b, a);
+            Exec(b, "DROP TRIGGER t_bad");
+            SyncDiary.TriedAgain.Clear();
+            Read(b, a);
+            Check.Equal(0, Waiting(b), "nothing waits");
+            Check.Equal(0, Differences(a, b), "the new one stays, the deleted one stays away");
+        }
+
+        // A full disk is not the line's fault: nothing is made and nothing is passed over.
+        [Test] public static void With_a_full_disk_nothing_is_passed_over()
+        {
+            Pc a = NewPc("A", 1), b = NewPc("B", 2);
+            Add(a, a.Main, Enumerable.Range(0, 2000).Select(i => Q("F" + i + "UL", new string('x', 200))));
+            long pages = TestDb.Scalar(b.Dal, "PRAGMA page_count");
+            Exec(b, "PRAGMA max_page_count = " + (pages + 40));
+            string error = null;
+            try { Read(b, a); } catch (Exception ex) { error = ex.Message; }
+            Console.WriteLine("      " + error);
+            Check.True(error != null, "the read stops and says so");
+            Exec(b, "PRAGMA max_page_count = 1000000");
+            Read(b, a);
+            Check.Equal(0, Waiting(b), "nothing waits");
+            Check.Equal(0, Differences(a, b), "every QSO came");
+        }
+
         // As many as the friend has, kept by the version he runs.
         [Test] public static void A_hundred_thousand_waiting_QSOs_cost_nothing_each_minute()
         {

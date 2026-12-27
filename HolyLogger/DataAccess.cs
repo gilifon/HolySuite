@@ -4593,15 +4593,22 @@ Environment.NewLine +
             "(SELECT sync_id FROM logs WHERE sync_id IS NOT NULL UNION " +
             "SELECT a.sync_id FROM sync_alias a JOIN logs l ON l.Id = a.row_id WHERE a.kind = 'logs')";
 
+        // A LINE THAT COULD NOT BE MADE WAITS TOO (2026-12-27): it was thrown away, and that QSO never came to
+        // this computer. It is kept under this name in place of its log's, and tried again once at every
+        // start (SyncDiary.TakeReadyWaiting) - not every minute, as it may fail every time.
+        private const string FailedLine = "!failed";
+
         // The next waiting lines of this diary whose log is here, oldest first, as seq -> line.
-        public List<KeyValuePair<long, string>> ReadReadyWaiting(string diary, long afterSeq, long upToSeq, int max)
+        // failed = the lines that could not be made, instead.
+        public List<KeyValuePair<long, string>> ReadReadyWaiting(string diary, long afterSeq, long upToSeq, int max, bool failed = false)
         {
             var list = new List<KeyValuePair<long, string>>();
             lock (_dbLock)
             {
                 if (con == null || con.State != ConnectionState.Open) return list;
                 using (var cmd = new SQLiteCommand(
-                    "SELECT seq, line FROM sync_waiting INDEXED BY idx_sync_waiting_log WHERE diary = @d AND log_sync IN " + LogsHereSql +
+                    "SELECT seq, line FROM sync_waiting INDEXED BY idx_sync_waiting_log WHERE diary = @d AND log_sync " +
+                    (failed ? "= '" + FailedLine + "'" : "IN " + LogsHereSql) +
                     " AND seq > @a AND seq <= @u ORDER BY seq LIMIT " + max, con))
                 {
                     cmd.Parameters.AddWithValue("@d", diary);
@@ -4671,6 +4678,7 @@ Environment.NewLine +
 
         private static string LogNamedBy(SyncLine l)
         {
+            if (l.Failed) return FailedLine;
             return l.Fields != null && l.Fields.TryGetValue("log", out object g) && g != null ? Convert.ToString(g) : "";
         }
 
@@ -4732,7 +4740,7 @@ Environment.NewLine +
                         while (rdr.Read())
                         {
                             string log = rdr.IsDBNull(0) ? "" : rdr.GetString(0);
-                            list.Add(rdr.GetInt64(1) + " QSO(s) " + (log.Length == 0 ? "that name no log"
+                            list.Add(rdr.GetInt64(1) + " QSO(s) " + (log == FailedLine ? "that could not be made" : log.Length == 0 ? "that name no log"
                                 : "for log " + log + (rdr.IsDBNull(2) ? ", never seen here" : ", last change or delete known here " + rdr.GetString(2))));
                         }
                 }
@@ -4758,6 +4766,7 @@ Environment.NewLine +
             public string At, What, Op, Id;
             public Dictionary<string, object> Fields;
             public string Raw;   // the line as it was in the diary, kept if it has to wait (NoLog)
+            public bool Failed;  // it could not be made: it waits, and is tried again at the next start
         }
 
         public sealed class SyncApplyResult
@@ -4766,6 +4775,7 @@ Environment.NewLine +
             public bool ActiveLogTouched;
             // QSOs whose log is not on this computer (yet): kept until it is here (sync_waiting), never
             // thrown away (2026-11-17, a friend's laptop lost 598 QSOs this way). Counted in Skipped too.
+            // The lines that could not be made (SyncLine.Failed) are here too, for the same reason.
             public List<SyncLine> NoLog = new List<SyncLine>();
         }
 
@@ -4975,9 +4985,13 @@ Environment.NewLine +
                             NoteSyncTime(timeId, l.At, tx);
                             r.Applied++;
                         }
-                        catch (Exception ex)
+                        // The computer's trouble, not the line's (a full disk): the whole batch is undone, and
+                        // the same lines are read again the next minute.
+                        catch (Exception ex) when (!IsDatabaseTrouble(ex))
                         {
-                            Log.Warn("Sync: a change from " + fromMachine + " could not be made - " + ex.Message);
+                            Log.Warn("Sync: a change from " + fromMachine + " could not be made, it is kept and tried again at the next start - " + ex.Message);
+                            l.Failed = true;
+                            r.NoLog.Add(l);
                             r.Skipped++;
                         }
                     }
@@ -5004,6 +5018,27 @@ Environment.NewLine +
                 }
             }
             return r;
+        }
+
+        private static bool IsDatabaseTrouble(Exception ex)
+        {
+            if (ex is OutOfMemoryException) return true;
+            if (!(ex is SQLiteException sq)) return false;
+            switch ((SQLiteErrorCode)((int)sq.ResultCode & 0xFF))   // without the extended part
+            {
+                case SQLiteErrorCode.Full:
+                case SQLiteErrorCode.IoErr:
+                case SQLiteErrorCode.Busy:
+                case SQLiteErrorCode.Locked:
+                case SQLiteErrorCode.NoMem:
+                case SQLiteErrorCode.ReadOnly:
+                case SQLiteErrorCode.CantOpen:
+                case SQLiteErrorCode.Corrupt:
+                case SQLiteErrorCode.NotADb:
+                    return true;
+                default:
+                    return false;
+            }
         }
 
         // The columns another computer's line may fill, each with what "left out" means for it: the

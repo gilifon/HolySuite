@@ -785,7 +785,7 @@ namespace HolyLogger
             Log.Warn("Sync: from " + machine + ": " + applied + " change(s) made, " + older
                      + " older than what is here, " + skipped + " skipped"
                      + (src.Parts.Count > 1 || src.InPieces ? " (read in pieces)" : "")
-                     + (waitingNow > 0 ? ", " + waitingNow + " QSO(s) kept aside until their log is here" : "") + ".");
+                     + (waitingNow > 0 ? ", " + waitingNow + " kept aside for later" : "") + ".");
             return touched;
         }
 
@@ -807,10 +807,18 @@ namespace HolyLogger
             var pace = new BatchPace();
             long after = 0, upTo = dal.LastWaitingSeq();   // a line put back is above upTo: not taken twice
             int made = 0;
+            // once in each run: the lines that could not be made before (DataAccess.FailedLine)
+            bool failed;
+            lock (TriedAgain) failed = TriedAgain.Add(mine + "|" + fileName);
             while (true)
             {
-                var some = dal.ReadReadyWaiting(fileName, after, upTo, pace.Size);
-                if (some.Count == 0) break;
+                var some = dal.ReadReadyWaiting(fileName, after, upTo, pace.Size, failed);
+                if (some.Count == 0)
+                {
+                    if (!failed) break;
+                    failed = false; after = 0;   // then those whose log is here now
+                    continue;
+                }
                 after = some[some.Count - 1].Key;
                 var batch = some.Select(kv => parse(kv.Value)).Where(l => l != null).ToList();
                 pace.Starting();
@@ -821,9 +829,11 @@ namespace HolyLogger
                 if (r.ActiveLogTouched) touched = true;
                 BatchPace.Rest();
             }
-            if (made > 0) Log.Warn("Sync: from " + who + ": " + made + " QSO(s) that waited for their log are in it now.");
+            if (made > 0) Log.Warn("Sync: from " + who + ": " + made + " change(s) that waited are made now.");
             return touched;
         }
+
+        internal static readonly HashSet<string> TriedAgain = new HashSet<string>();
 
         // Once in each run: what waits and why, for the next time somebody sends his holylogger.log.
         private static readonly HashSet<string> _toldWaiting = new HashSet<string>();
@@ -933,7 +943,7 @@ namespace HolyLogger
             dal.SetDbState("sync_dump_read_" + file.Name, "done");
             Log.Warn("Sync: all logs and QSOs of " + machine + " read: " + applied + " change(s) made, " + older
                      + " already here, " + skipped + " skipped"
-                     + (putAside > 0 ? ", " + putAside + " QSO(s) kept aside until their log is here" : "") + ".");
+                     + (putAside > 0 ? ", " + putAside + " kept aside for later" : "") + ".");
         }
 
         // ── STEP 5: THE WHOLE LOG IN DRIVE, FOR A NEW COMPUTER ───────────────────────────────────────
