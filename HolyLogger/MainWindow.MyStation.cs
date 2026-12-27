@@ -2617,6 +2617,7 @@ namespace HolyLogger
                     {
                         new WizardSpotlight.Part("Here you choose which columns the log table shows. Tick a column to show it, and untick it to hide it.\n"
                             + "The log table changes at once, so you see what you get. Date, Time and Callsign are always shown.\n"
+                            + "There are also columns for what was uploaded to LoTW, QRZ, eQSL and Club Log. The Log Workshop offers the same columns, and keeps its own choice.\n"
                             + "A hidden column is only out of sight. Nothing is deleted from your log.",
                             win.WizTicks),
                         new WizardSpotlight.Part("The six Received Confirmation columns are one tick. They are shown or hidden together.",

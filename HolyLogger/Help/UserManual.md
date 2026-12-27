@@ -787,6 +787,8 @@ Right-click anywhere on the log table and pick **Choose Columns…**. It is also
 - The six **Received Confirmation** columns are shown or hidden together.
 - **OK** keeps your choice. **Cancel** puts the table back as it was.
 - **Standard** brings back the columns HolyLogger comes with.
+- **LoTW Upload**, **QRZ Upload**, **eQSL Upload** and **Club Log Upload** show if a QSO was uploaded, is waiting or was not sent.
+- **Fixed** shows what the Log Fixer did with a QSO.
 
 ## In a contest
 
