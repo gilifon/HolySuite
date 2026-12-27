@@ -214,7 +214,7 @@ namespace HolyLogger
                     _importPhase = "reading the file from the disk";
                     lastReportedPercent = readPhasePercent;
                     AdifHandlerWorker.ReportProgress(lastReportedPercent, "Reading file 3%");
-                    string RawAdif = File.ReadAllText(filename, Encoding.UTF8);
+                    string RawAdif = AdifText.ReadFile(filename);
 
                     if (string.IsNullOrWhiteSpace(RawAdif))
                     {

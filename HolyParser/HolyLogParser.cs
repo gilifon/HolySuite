@@ -516,6 +516,8 @@ namespace HolyParser
             if (isN1MM(row))
                 return ParseN1MMRawQSO(row);
 
+            row = LengthsInLetters(row);
+
             QSO qso_row = new QSO();
             // Cleared per record, or a record carrying no <COUNTRY> would inherit the one before it.
             m_countryFromFile = null;
@@ -1038,6 +1040,62 @@ namespace HolyParser
         // which scans records with the same pattern to make sure a carried field is not written twice.
         internal static readonly Regex AdifTagPattern =
             new Regex(@"<([A-Za-z0-9_]+):(\d{1,7})(:[a-zA-Z])?>", RegexOptions.Compiled);
+
+        // SOME PROGRAMS COUNT BYTES, NOT LETTERS (2026-12-27). They write <name:5>Jose with an accent - four
+        // letters, five bytes - and the name was read with a piece of the next field, or, at the end of a
+        // record, not read at all; a country there even rejected the whole QSO. A length is put right only
+        // when, counted in letters, the value would run into the next tag or past the end, and counted in
+        // bytes it ends exactly where the value does. A record of plain letters is not touched.
+        public static string LengthsInLetters(string row)
+        {
+            bool plain = true;
+            foreach (char c in row) if (c > 127) { plain = false; break; }
+            if (plain) return row;
+
+            StringBuilder sb = null;
+            int copied = 0, pos = 0;
+            while (true)
+            {
+                Match m = AdifTagPattern.Match(row, pos);
+                if (!m.Success) break;
+                int start = m.Index + m.Length, len;
+                if (!int.TryParse(m.Groups[2].Value, out len)) { pos = start; continue; }
+                int right = LettersOf(row, start, len);
+                if (right != len)
+                {
+                    if (sb == null) sb = new StringBuilder(row.Length);
+                    sb.Append(row, copied, m.Groups[2].Index - copied).Append(right);
+                    copied = m.Groups[2].Index + m.Groups[2].Length;
+                }
+                pos = Math.Min(row.Length, start + right);
+            }
+            return sb == null ? row : sb.Append(row, copied, row.Length - copied).ToString();
+        }
+
+        private static int LettersOf(string row, int start, int len)
+        {
+            if (ValueEndsAt(row, start, (long)start + len)) return len;
+            int bytes = 0, i = start;
+            while (i < row.Length && bytes < len)
+            {
+                char c = row[i];
+                if (char.IsHighSurrogate(c) && i + 1 < row.Length && char.IsLowSurrogate(row[i + 1])) { bytes += 4; i += 2; continue; }
+                bytes += c < 0x80 ? 1 : c < 0x800 ? 2 : 3;
+                i++;
+            }
+            return bytes == len && ValueEndsAt(row, start, i) ? i - start : len;
+        }
+
+        // Is there no tag inside the value, and after it only spaces up to the next tag or the end?
+        private static bool ValueEndsAt(string row, int start, long end)
+        {
+            if (end > row.Length) return false;
+            int i = (int)end;
+            while (i < row.Length && char.IsWhiteSpace(row[i])) i++;
+            if (i < row.Length && row[i] != '<') return false;
+            Match tag = AdifTagPattern.Match(row, start);
+            return !tag.Success || tag.Index >= end;
+        }
 
         // The part of an imported record HolyLogger has no column for, returned as raw ADIF text ready to
         // be written straight back out, or null when the record holds nothing beyond what we understand.

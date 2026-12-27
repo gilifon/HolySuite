@@ -41,6 +41,34 @@ namespace HolyLogger
     // field, and a date as people read it.
     internal static class AdifText
     {
+        // A FILE THAT IS NOT UTF-8 (2026-12-27): older programs write in the Windows letters of their
+        // computer, and every Hebrew or accented letter came in as an unreadable mark, for good. A line that
+        // is not good UTF-8 is read in this computer's Windows letters; the good lines stay as they are.
+        internal static string ReadFile(string path)
+        {
+            try { return File.ReadAllText(path, new UTF8Encoding(false, true)); }
+            catch (DecoderFallbackException) { }
+            byte[] all = File.ReadAllBytes(path);
+            return Decode(all, all.Length);
+        }
+
+        internal static string Decode(byte[] bytes, int count, Encoding windows = null)
+        {
+            var strict = new UTF8Encoding(false, true);
+            try { return strict.GetString(bytes, 0, count); }
+            catch (DecoderFallbackException) { }
+            var sb = new StringBuilder(count);
+            for (int from = 0; from < count; )
+            {
+                int nl = Array.IndexOf(bytes, (byte)'\n', from, count - from);
+                int to = nl < 0 ? count : nl + 1;
+                try { sb.Append(strict.GetString(bytes, from, to - from)); }
+                catch (DecoderFallbackException) { sb.Append((windows ?? Encoding.Default).GetString(bytes, from, to - from)); }
+                from = to;
+            }
+            return sb.ToString();
+        }
+
         // The byte just after the last "<eor>" (any case) in the buffer, or -1 when there is none.
         internal static int LastEorEnd(byte[] buffer, int count)
         {

@@ -260,7 +260,7 @@ namespace HolyLogger
                         return true;
                     }
 
-                    string text = Encoding.UTF8.GetString(buffer, 0, end);
+                    string text = AdifText.Decode(buffer, end);
                     foreach (string piece in AdifText.SplitOnEor(text))
                     {
                         string record = UdpMessages.ExtractAdifRecord(piece + "<eor>");
