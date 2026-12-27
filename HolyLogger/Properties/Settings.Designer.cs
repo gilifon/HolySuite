@@ -2262,6 +2262,18 @@ namespace HolyLogger.Properties {
         [global::System.Configuration.UserScopedSettingAttribute()]
         [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
         [global::System.Configuration.DefaultSettingValueAttribute("")]
+        public string LogColumnsChosen {
+            get {
+                return ((string)(this["LogColumnsChosen"]));
+            }
+            set {
+                this["LogColumnsChosen"] = value;
+            }
+        }
+
+        [global::System.Configuration.UserScopedSettingAttribute()]
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
+        [global::System.Configuration.DefaultSettingValueAttribute("")]
         public string WorkshopColumnLayout {
             get {
                 return ((string)(this["WorkshopColumnLayout"]));

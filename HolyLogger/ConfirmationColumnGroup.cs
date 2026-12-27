@@ -27,6 +27,8 @@ namespace HolyLogger
             "CreditGranted"   // Granted (the ARRL's DXCC credit), under the same green bar since 2026-12-06
         };
 
+        public static bool IsMember(DataGridColumn col) => col != null && GroupOrder.Contains(col.SortMemberPath);
+
         // Guards against reacting to the DisplayIndex changes this class makes itself.
         private static bool _rearranging;
 

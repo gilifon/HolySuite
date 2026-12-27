@@ -729,6 +729,9 @@ namespace HolyLogger
             // who could not get in to turn it off. My Favorite Channels was moved out for this same
             // reason long ago; these three were left behind.
 
+            // The fields stored with every QSO that had no column, hidden until he picks them (Choose Columns).
+            LogTableColumns.AddTo(QSODataGrid);
+
             // Ctrl+C: tell every template column what it stands for, or the copy is headings only.
             GridCopy.Enable(QSODataGrid);
             EmptyGridScroll.Attach(QSODataGrid);   // the sideways scroll bar also with no QSOs yet

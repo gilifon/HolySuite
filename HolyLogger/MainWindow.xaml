@@ -764,6 +764,18 @@
                         <Separator/>
                         <MenuItem x:Name="SaveMyLayoutMenuItem" Header="Save My Layout" ToolTip="Remember where the Radio Control Panel, the log, the Cluster and the CW decoder are now" Click="SaveMyLayoutMenuItem_Click"/>
                     </MenuItem>
+                    <!-- Which columns the log table shows (MainWindow.LogTableColumns.cs); also a right-click on the table. -->
+                    <MenuItem x:Name="LogTableColumnsMenuItem" Header="Log Table Columns…" ToolTip="Choose which columns the log table shows" Click="LogTableColumnsMenuItem_Click">
+                        <MenuItem.Icon>
+                            <!-- A small table: its blue heads over three columns. -->
+                            <Canvas Width="16" Height="16">
+                                <Rectangle Canvas.Left="0" Canvas.Top="2" Width="16" Height="12" Fill="White" Stroke="#1565C0" StrokeThickness="1"/>
+                                <Rectangle Canvas.Left="0" Canvas.Top="2" Width="16" Height="4" Fill="#1565C0"/>
+                                <Rectangle Canvas.Left="5" Canvas.Top="6" Width="1" Height="8" Fill="#1565C0"/>
+                                <Rectangle Canvas.Left="10" Canvas.Top="6" Width="1" Height="8" Fill="#1565C0"/>
+                            </Canvas>
+                        </MenuItem.Icon>
+                    </MenuItem>
                     <Separator/>
                     <MenuItem x:Name="SignboardMenuItem" Header="Signboard" ToolTip="Open a Signboard with your callsign and square" Click="SignboardMenuItem_Click">
                         <MenuItem.Icon>

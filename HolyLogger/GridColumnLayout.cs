@@ -59,7 +59,9 @@ namespace HolyLogger
             foreach (var col in grid.Columns.OrderBy(c => c.DisplayIndex))
             {
                 // Rounded: a fractional pixel is noise, and it would rewrite the setting on every run.
-                int width = (int)Math.Round(col.ActualWidth);
+                // A hidden column has no width of its own (WPF says 20, the least there is): saved as 0, which
+                // Apply leaves alone, so it comes back as wide as it needs and not as a sliver.
+                int width = col.Visibility == Visibility.Visible ? (int)Math.Round(col.ActualWidth) : 0;
                 parts.Add(KeyOf(grid, col) + "=" + width.ToString(CultureInfo.InvariantCulture));
             }
             return string.Join(Separator.ToString(), parts);

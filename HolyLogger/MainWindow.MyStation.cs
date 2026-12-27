@@ -2231,7 +2231,7 @@ namespace HolyLogger
                         Enter = () => { CloseAllMenus(); it.IsSubmenuOpen = true; _tourReopen = () => it.IsSubmenuOpen = true; },
                         Above = () => PopupOf(it),
                     });
-                    if (name == "View") { AddWindowLayoutPart(parts, it); AddSpottedPart(parts, it); }
+                    if (name == "View") { AddWindowLayoutPart(parts, it); AddLogColumnsPart(parts, it); AddSpottedPart(parts, it); }
                     if (name == "Help") AddSupportParts(parts, it);
                     if (name == "File") { AddLogManagerPart(parts, it); AddProfileManagerPart(parts, it); }
                     if (name == "Tools") AddToolsWindowParts(parts, it);
@@ -2553,6 +2553,35 @@ namespace HolyLogger
                     // Left open (it was open before the tour): back on the folder it was on.
                     var win = (StatisticsWindow)w;
                     if (folderBefore >= 0 && folderBefore < win.LB_Source.Items.Count) win.LB_Source.SelectedIndex = folderBefore;
+                });
+        }
+
+        // VIEW > LOG TABLE COLUMNS, SHOWN (2026-12-27), after Window Layout. Closed by the tour without OK,
+        // so a tick tried out during it is put back.
+        private void AddLogColumnsPart(List<WizardSpotlight.Part> parts, MenuItem view)
+        {
+            AddGuidedWindowPart(parts, view, LogTableColumnsMenuItem, "Choose Columns opens.",
+                () =>
+                {
+                    var win = NewChooseColumnsWindow();
+                    win.Show();
+                    return (win, true);
+                },
+                w =>
+                {
+                    var win = (ChooseColumnsWindow)w;
+                    return new[]
+                    {
+                        new WizardSpotlight.Part("Here you choose which columns the log table shows. Tick a column to show it, and untick it to hide it.\n"
+                            + "The log table changes at once, so you see what you get. Date, Time and Callsign are always shown.\n"
+                            + "A hidden column is only out of sight. Nothing is deleted from your log.",
+                            win.WizTicks),
+                        new WizardSpotlight.Part("The six Received Confirmation columns are one tick. They are shown or hidden together.",
+                            win.WizConfirmations),
+                        new WizardSpotlight.Part("OK keeps your choice, and Cancel puts the table back as it was. Standard brings back the columns HolyLogger comes with.\n"
+                            + "You can also open this window with a right-click anywhere on the log table.",
+                            win.WizButtons),
+                    };
                 });
         }
 
@@ -4067,7 +4096,7 @@ namespace HolyLogger
                                    ">>*Deleted Logs, Copy, Search, Log Fixer", ">>*Export", ">>*Database sync",
                                    ">Profile Manager",
                                    ">>*Your profiles", ">>*Activate or stop", ">>*Save and store", ">>*Rename and delete", ">>*Export", ">>*Import",
-                                   "View", ">Window Layout", ">Who Spotted Me",
+                                   "View", ">Window Layout", ">Log Table Columns", ">>*The columns", ">>*Confirmations", ">>*OK and Standard", ">Who Spotted Me",
                                    ">>*Sources and colours", ">>*Who heard you", ">>*The map", ">>*Frequency, CW and CALL", "Tools", ">Upload queues", ">Log Workshop",
                                    ">>*Search boxes", ">>*Confirmed on", ">>*Uploaded to", ">>*Dates and Search",
                                    ">>*Statistics and Log Fixer", ">>*The QSOs found",

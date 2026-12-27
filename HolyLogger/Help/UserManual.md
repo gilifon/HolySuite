@@ -701,6 +701,29 @@ Next to **Freq** in the bar at the bottom of the window you choose where the fre
 
 When you switch the frequency from Manual back to CAT, the date and time go back to Auto as well.
 
+# Choosing the log table's columns
+
+You choose which columns the log table shows. A hidden column is only out of sight. Nothing is deleted from your log.
+
+## Opening it
+
+Right-click anywhere on the log table and pick **Choose Columns…**. It is also in the menu: **View > Log Table Columns…**.
+
+![Choose Columns](choose-columns.png)
+
+## Choosing
+
+- Tick a column to show it. Untick it to hide it. The table changes at once.
+- A new column joins at the right end of the table. Drag its name to move it.
+- **Date**, **Time** and **Callsign** are always shown.
+- The six **Received Confirmation** columns are shown or hidden together.
+- **OK** keeps your choice. **Cancel** puts the table back as it was.
+- **Standard** brings back the columns HolyLogger comes with.
+
+## In a contest
+
+A contest can have a log table of its own. When it does, **Choose Columns…** opens that contest's table, and your choice there is for that contest only.
+
 # Log Fixer
 
 The Log Fixer checks your QSOs for errors and offers corrections. Nothing is changed until you approve it.

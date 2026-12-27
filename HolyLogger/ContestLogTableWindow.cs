@@ -29,12 +29,18 @@ namespace HolyLogger
         private readonly Canvas _tickRow = new Canvas { Height = TickRowHeight, ClipToBounds = true };
         private double _tableHeight = 220;
         private bool _building;
+        private readonly bool _contestOn;
+        private readonly HashSet<string> _regular;   // what his regular table shows - see LogTableColumns
 
         public List<string> Result { get; private set; }
 
-        // chosen: this contest's columns left to right, or null for the regular table (all of them).
-        public ContestLogTableWindow(Contest contest, DataGrid source, IEnumerable sampleRows, IList<string> chosen)
+        // chosen: this contest's columns left to right, or null for the regular table (the columns he shows
+        // there). contestOn: the main window is showing a contest's own table now, not the regular one.
+        public ContestLogTableWindow(Contest contest, DataGrid source, IEnumerable sampleRows, IList<string> chosen,
+                                     bool contestOn = false)
         {
+            _contestOn = contestOn;
+            _regular = LogTableColumns.Parse(Properties.Settings.Default.LogColumnsChosen);
             _source = source;
             var rows = (sampleRows ?? new object[0]).Cast<object>().Take(SampleRows).ToList();
 
@@ -63,11 +69,12 @@ namespace HolyLogger
                 Margin = new Thickness(0, 4, 0, 8)
             });
 
-            var all = SourceColumns();
+            var all = SourceColumns(chosen);
+            var regular = all.Where(c => LogTableColumns.IsShown(c.Column, _regular)).Select(c => c.Key).ToList();
             var shown = chosen == null
-                ? all.Select(c => c.Key).ToList()
+                ? regular
                 : chosen.Where(k => all.Any(c => c.Key == k)).Distinct().ToList();
-            if (shown.Count == 0) shown = all.Select(c => c.Key).ToList();
+            if (shown.Count == 0) shown = regular;
 
             _building = true;
             _top = NewTable(rows, reorder: false);
@@ -89,7 +96,7 @@ namespace HolyLogger
 
             var buttons = new DockPanel { Margin = new Thickness(0, 12, 0, 0), LastChildFill = false };
             var standard = new Button { Content = "Standard", MinWidth = 110, Height = 34, FontSize = 16,
-                                        ToolTip = "Every column, as in your log table" };
+                                        ToolTip = "The same columns as in your log table" };
             standard.Click += (s, e) => BackToStandard(all);
             DockPanel.SetDock(standard, Dock.Left);
             var ok = new Button { Content = "OK", MinWidth = 120, Height = 34, FontSize = 16, FontWeight = FontWeights.Bold, IsDefault = true };
@@ -113,12 +120,15 @@ namespace HolyLogger
         // The main table's columns as he has them in a regular log: his order, his widths, without the hidden
         // Id column. With a contest's own table on (some columns hidden), the regular arrangement is the one
         // saved in LogColumnLayout, which the main window keeps untouched while a contest's table is on.
-        private List<(string Key, DataGridColumn Column, double Width)> SourceColumns()
+        //
+        // The fields that are not normally columns (LogTableColumns.IsExtra) are here only when he shows them in
+        // his regular table or this contest already has them: all of them would make the table twice as wide.
+        private List<(string Key, DataGridColumn Column, double Width)> SourceColumns(IList<string> chosen)
         {
             var list = new List<(string, DataGridColumn, double)>();
             if (_source == null) return list;
             var cols = _source.Columns.Where(c => c is DataGridTemplateColumn).ToList();
-            bool contestOn = cols.Any(c => c.Visibility == Visibility.Collapsed);
+            bool contestOn = _contestOn;
 
             var saved = new Dictionary<string, (int Index, double Width)>(StringComparer.Ordinal);
             if (contestOn)
@@ -139,6 +149,7 @@ namespace HolyLogger
             {
                 string key = GridColumnLayout.BaseHeader(col);
                 if (string.IsNullOrWhiteSpace(key) || key == "Id") continue;
+                if (LogTableColumns.IsExtra(key) && !_regular.Contains(key) && (chosen == null || !chosen.Contains(key))) continue;
                 double width = col.Visibility == Visibility.Visible ? col.ActualWidth : 0;
                 if (contestOn && saved.TryGetValue(key, out var p2) && p2.Width > 0) width = p2.Width;
                 list.Add((key, col, width));
@@ -320,9 +331,9 @@ namespace HolyLogger
         private void BackToStandard(List<(string Key, DataGridColumn Column, double Width)> all)
         {
             _building = true;
-            foreach (var t in _ticks.Values) t.IsChecked = true;
+            foreach (var c in all) _ticks[c.Key].IsChecked = LogTableColumns.IsShown(c.Column, _regular);
             _bottom.Columns.Clear();
-            foreach (var c in all) _bottom.Columns.Add(Clone(c.Column, c.Key, c.Width));
+            foreach (var c in all.Where(c => LogTableColumns.IsShown(c.Column, _regular))) _bottom.Columns.Add(Clone(c.Column, c.Key, c.Width));
             _building = false;
         }
 

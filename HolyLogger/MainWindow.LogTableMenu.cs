@@ -46,7 +46,9 @@ namespace HolyLogger
             var row = FindVisualParent<DataGridRow>(e.OriginalSource as DependencyObject);
             if (row == null)
             {
-                // Not on a data row (header / empty area) — suppress any menu.
+                // Not on a data row (header / empty area): only Choose Columns. The scroll bars keep nothing.
+                if (FindVisualParent<System.Windows.Controls.Primitives.ScrollBar>(e.OriginalSource as DependencyObject) == null)
+                    ShowChooseColumnsMenu();
                 e.Handled = true;
                 return;
             }
@@ -93,6 +95,8 @@ namespace HolyLogger
             // only this handler knows which CELL the mouse was over - by the time the item is clicked
             // the pointer has moved onto the menu.
             AddCopyItems(menu, QSODataGrid, e.OriginalSource);
+            AddChooseColumns(menu);
+            AddDeleteAndClose(menu, qso);
 
             menu.PlacementTarget = QSODataGrid;
             menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Top;
@@ -253,10 +257,8 @@ namespace HolyLogger
         {
             var res = QsoCtxMenuResources;
             var itemStyle = (Style)res["CtxItem"];
-            var dangerStyle = (Style)res["CtxItemDanger"];
             var sepStyle = (Style)res["CtxSep"];
             var blue = (Brush)new SolidColorBrush(Color.FromRgb(0x15, 0x65, 0xC0));
-            var red = (Brush)new SolidColorBrush(Color.FromRgb(0xC6, 0x28, 0x28));
 
             var menu = new ContextMenu { Style = (Style)res["CtxMenu"] };
 
@@ -295,18 +297,22 @@ namespace HolyLogger
                 dialog.Owner = this;
                 dialog.ShowDialog();
             };
+            spotItem.ToolTip = "Tell the Cluster that this station is on the air now. Only for a QSO from the last " + QsoText.SpotFreshnessMinutes + " minutes.";
             menu.Items.Add(spotItem);
 
             var setFreqItem = new MenuItem { Header = "Set Radio to Freq", Style = itemStyle, Icon = MakeMenuGlyph("", blue) };
             setFreqItem.Click += (s, e) => SetRadioToQsoFreq(qso);
+            setFreqItem.ToolTip = "Move the radio to the frequency and mode of this QSO.";
             menu.Items.Add(setFreqItem);
 
             var qrzItem = new MenuItem { Header = "Open QRZ Page", Style = itemStyle, Icon = MakeMenuGlyph("", blue) };
             qrzItem.Click += (s, e) => OpenQrzPage(qso.DXCall);
+            qrzItem.ToolTip = "Open this callsign's page on QRZ.com, in your browser.";
             menu.Items.Add(qrzItem);
 
             var searchItem = new MenuItem { Header = "Search", Style = itemStyle, Icon = MakeMenuGlyph("", blue) };
             searchItem.Click += (s, e) => OpenSearchWindow(qso.DXCall);
+            searchItem.ToolTip = "Open the Log Workshop and show the QSOs with this callsign.";
             menu.Items.Add(searchItem);
 
             // ONE QSO, READ BY AN AI. It reports and never writes - the same rule the Verify tool
@@ -316,6 +322,7 @@ namespace HolyLogger
             aiItem.Click += (s, e) =>
                 Dispatcher.BeginInvoke(new Action(() => OpenAiQsoCheck(qso)),
                                        System.Windows.Threading.DispatcherPriority.Background);
+            aiItem.ToolTip = "Let an AI look for mistakes in this QSO. It does not change anything in your log.";
             menu.Items.Add(aiItem);
 
             var copyItem = new MenuItem { Header = "Copy QSO Info", Style = itemStyle, Icon = MakeMenuGlyph("", blue) };
@@ -323,6 +330,7 @@ namespace HolyLogger
             {
                 try { Clipboard.SetText(QsoText.BuildQsoClipboardText(qso)); } catch (System.Exception swallowed) { Log.Swallow(swallowed); }
             };
+            copyItem.ToolTip = "Copy the details of this QSO as text, to paste in a mail or a message.";
             menu.Items.Add(copyItem);
 
             // ONE QSO TO ADIF. Only a selection of two or more could be exported before, which left the
@@ -333,6 +341,7 @@ namespace HolyLogger
             exportItem.Click += (s, e) =>
                 Dispatcher.BeginInvoke(new Action(() => ExportSelectedToAdif(new List<QSO> { qso })),
                                        System.Windows.Threading.DispatcherPriority.Background);
+            exportItem.ToolTip = "Save this QSO in an ADIF file, to send to someone or to open in another program.";
             menu.Items.Add(exportItem);
 
             // Into another log (his request, 2026-12-08). Deferred like Export: it opens a window.
@@ -340,6 +349,7 @@ namespace HolyLogger
             copyToLogItem.Click += (s, e) =>
                 Dispatcher.BeginInvoke(new Action(() => CopyQsosToAnotherLog(new List<QSO> { qso })),
                                        System.Windows.Threading.DispatcherPriority.Background);
+            copyToLogItem.ToolTip = "Put a copy of this QSO in another one of your logs. It stays in this log too.";
             menu.Items.Add(copyToLogItem);
 
             menu.Items.Add(new Separator { Style = sepStyle });
@@ -347,8 +357,22 @@ namespace HolyLogger
             // "Edit" in bold, as in the Search menu (his wish, 2026-12-22).
             var editItem = new MenuItem { Header = new TextBlock(new Run("Edit") { FontWeight = FontWeights.Bold }), Style = itemStyle, Icon = MakeMenuGlyph("", blue) };
             editItem.Click += (s, e) => EditQsoInFullView(qso);
+            editItem.ToolTip = "Open this QSO to change its details.";
             menu.Items.Add(editItem);
 
+            return menu;
+        }
+
+        // THE END OF A QSO'S MENU: Delete, then Close, the lowest of all (his word, 2026-12-27). Added after the
+        // copy lines and Choose Columns, which are added by the click itself (QSODataGrid_PreviewMouseRightButtonDown).
+        private void AddDeleteAndClose(ContextMenu menu, QSO qso)
+        {
+            var res = QsoCtxMenuResources;
+            var sepStyle = (Style)res["CtxSep"];
+            var dangerStyle = (Style)res["CtxItemDanger"];
+            var red = (Brush)new SolidColorBrush(Color.FromRgb(0xC6, 0x28, 0x28));
+
+            menu.Items.Add(new Separator { Style = sepStyle });
             var deleteItem = new MenuItem { Header = "Delete", Style = dangerStyle, Icon = MakeMenuGlyph("", red) };
             // Defer the delete until the context menu has fully closed. Showing the modal confirm
             // dialog synchronously here — while the menu is still dismissing and holding mouse
@@ -357,6 +381,7 @@ namespace HolyLogger
             deleteItem.Click += (s, e) =>
                 Dispatcher.BeginInvoke(new Action(() => DeleteSelectedQsos(new List<QSO> { qso })),
                                        System.Windows.Threading.DispatcherPriority.Background);
+            deleteItem.ToolTip = "Remove this QSO from the log. You are asked first, and Undo can bring it back.";
             menu.Items.Add(deleteItem);
 
             // A visible way out, as in the Workshop's menus. Centred under the items, which lines it up
@@ -366,8 +391,6 @@ namespace HolyLogger
             close.Margin = new Thickness(8, 8, 8, 4);
             menu.Items.Add(new Separator { Style = sepStyle });
             menu.Items.Add(close);
-
-            return menu;
         }
 
         // ── SEVERAL ROWS AT ONCE ───────────────────────────────────────────────────────────────────
@@ -426,21 +449,21 @@ namespace HolyLogger
             // holding mouse capture) cannot take the click.
             export.Click += (s, e) => Dispatcher.BeginInvoke(new Action(() => ExportSelectedToAdif(picked)),
                                                              System.Windows.Threading.DispatcherPriority.Background);
+            export.ToolTip = "Save these QSOs in one ADIF file, to send to someone or to open in another program.";
             menu.Items.Add(export);
 
             var copyToLog = new MenuItem { Header = string.Format("Copy these {0:N0} to another log…", n), Style = itemStyle, Icon = MakeMenuGlyph("", blue) };
             copyToLog.Click += (s, e) => Dispatcher.BeginInvoke(new Action(() => CopyQsosToAnotherLog(picked)),
                                                                 System.Windows.Threading.DispatcherPriority.Background);
+            copyToLog.ToolTip = "Put a copy of these QSOs in another one of your logs. They stay in this log too.";
             menu.Items.Add(copyToLog);
-
-            var del = new MenuItem { Header = string.Format("Delete these {0:N0} QSOs", n), Style = dangerStyle, Icon = MakeMenuGlyph("", red) };
-            del.Click += (s, e) => Dispatcher.BeginInvoke(new Action(() => DeleteSelectedQsos(picked)),
-                                                          System.Windows.Threading.DispatcherPriority.Background);
-            menu.Items.Add(del);
+            AddChooseColumns(menu);
 
             menu.Items.Add(new Separator { Style = sepStyle });
 
             var header = new MenuItem { Header = string.Format("Send these {0:N0} to upload queue for:", n), Style = itemStyle, IsEnabled = false, Icon = MakeMenuGlyph("", blue) };
+            header.ToolTip = "Tick the services, then press OK. These QSOs will wait in the queue of each one, even if they were sent before.";
+            ToolTipService.SetShowOnDisabled(header, true);
             menu.Items.Add(header);
 
             var s0 = Properties.Settings.Default;
@@ -458,14 +481,23 @@ namespace HolyLogger
                 menu.IsOpen = false;
             };
 
-            // Centred under the items, exactly as the one-row menu closes itself off.
-            var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(8, 8, 8, 4) };
-            buttons.Children.Add(ok);
-            var close = RowMenuParts.MakeCloseButton(menu);
-            close.Margin = new Thickness(10, 0, 0, 0);
-            buttons.Children.Add(close);
+            // OK belongs to the ticks above it. Delete, then Close, end the menu, as in the one-row menu.
+            ok.HorizontalAlignment = HorizontalAlignment.Center;
+            ok.Margin = new Thickness(8, 4, 8, 4);
+            menu.Items.Add(ok);
+
             menu.Items.Add(new Separator { Style = sepStyle });
-            menu.Items.Add(buttons);
+            var del = new MenuItem { Header = string.Format("Delete these {0:N0} QSOs", n), Style = dangerStyle, Icon = MakeMenuGlyph("", red) };
+            del.Click += (s, e) => Dispatcher.BeginInvoke(new Action(() => DeleteSelectedQsos(picked)),
+                                                          System.Windows.Threading.DispatcherPriority.Background);
+            del.ToolTip = "Remove these QSOs from the log. You are asked first, and Undo can bring them back.";
+            menu.Items.Add(del);
+
+            var close = RowMenuParts.MakeCloseButton(menu);
+            close.HorizontalAlignment = HorizontalAlignment.Center;
+            close.Margin = new Thickness(8, 8, 8, 4);
+            menu.Items.Add(new Separator { Style = sepStyle });
+            menu.Items.Add(close);
 
             return menu;
         }

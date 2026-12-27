@@ -236,6 +236,11 @@
     <Compile Include="Contests\ContestSettings.cs" />
     <Compile Include="Contests\RulesCheck.cs" />
     <Compile Include="ContestLogTableWindow.cs" />
+    <Compile Include="ChooseColumnsWindow.cs" />
+    <Compile Include="LogTableColumns.cs" />
+    <Compile Include="MainWindow.LogTableColumns.cs">
+      <DependentUpon>MainWindow.xaml</DependentUpon>
+    </Compile>
     <Compile Include="ContestSettingsWindow.cs" />
     <Compile Include="ContestRulesCheckWindow.cs" />
     <Compile Include="Contests\ContestModels.cs" />

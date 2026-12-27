@@ -201,6 +201,10 @@ namespace HolyLogger
                 Icon = CopyGlyph()
             };
             if (itemStyle != null) item.Style = itemStyle;
+            item.ToolTip = item.IsEnabled
+                ? "Copy only the box you right-clicked on. Paste it anywhere with Ctrl+V."
+                : "The box you right-clicked on is empty, so there is nothing to copy.";
+            ToolTipService.SetShowOnDisabled(item, true);
             item.Click += (s, e) => Put(cellText);
             return item;
         }
@@ -215,6 +219,7 @@ namespace HolyLogger
                 Icon = CopyGlyph()
             };
             if (itemStyle != null) item.Style = itemStyle;
+            item.ToolTip = (n > 1 ? "Copy these lines" : "Copy the whole line") + " of the table, with the column names. You can paste it in Excel.";
             item.Click += (s, e) => CopySelectedRows(grid);
             return item;
         }

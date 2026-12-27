@@ -1,0 +1,184 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Data;
+
+namespace HolyLogger
+{
+    // WHICH COLUMNS THE LOG TABLE SHOWS (his request, 2026-12-27): he ticks what he wants to see. Nothing
+    // else hangs on it - a hidden field is still stored, searched, edited and exported.
+    //
+    // Two kinds of columns: the ones the table always had (in MainWindow.xaml, shown unless he hides them),
+    // and fields that are stored with every QSO but had no column (Extra below, hidden until he asks).
+    //
+    // Date, Time and Callsign cannot be hidden (his word: a log line with no date is no log line), and the
+    // six confirmation columns are ONE choice, never divided.
+    internal static class LogTableColumns
+    {
+        public const string Confirmations = "Received Confirmation";
+
+        internal sealed class Choice
+        {
+            public string Key;        // the column's Header - what the layout remembers it by too
+            public string Label;      // what the tick says, when it is not the header itself
+            public string Path;       // the QSO property; only for the extra columns
+            public string Tip;
+            public bool Extra;        // not in the table until he asks for it
+            public bool Locked;       // always shown
+            public IValueConverter Converter;
+            public string Text => Label ?? Key;
+        }
+
+        internal sealed class Group
+        {
+            public string Name;
+            public int Column;        // where the frame stands in the Choose Columns window
+            public Choice[] Choices;
+        }
+
+        private static Choice Std(string key, string label = null, string tip = null, bool locked = false) =>
+            new Choice { Key = key, Label = label, Tip = tip, Locked = locked };
+
+        private static Choice Ext(string key, string path, string tip = null, IValueConverter converter = null, string label = null) =>
+            new Choice { Key = key, Label = label, Path = path, Tip = tip, Extra = true, Converter = converter };
+
+        // The order here is the order of the ticks, and the order the extra columns join the table in.
+        public static readonly Group[] Groups =
+        {
+            new Group { Name = "QSO", Column = 0, Choices = new[]
+            {
+                Std("Date", tip: "Always shown", locked: true),
+                Std("Time", tip: "Always shown", locked: true),
+                Std("Callsign", tip: "Always shown", locked: true),
+                Std("Frequency"), Std("Band"), Std("Mode"),
+                Ext("Submode", "SUBMode", "For example USB, LSB or FT4"),
+                Std("RST-R", "RST received"), Std("RST-S", "RST sent"),
+                Std("Exchange", "Exchange received"),
+                Ext("Sent Exchange", "STX", label: "Exchange sent"),
+                Std("Comment"), Std("Notes"),
+                Ext("End Time", "TimeOff", "When the QSO ended", new QsoTimeDisplayConverter()),
+            } },
+            new Group { Name = "The other station", Column = 1, Choices = new[]
+            {
+                Std("Name"), Std("Country"), Std("Country Code", tip: "The ARRL number of the country"), Std("QTH"),
+                Ext("State", "State"),
+                Ext("County", "Cnty"),
+                Ext("Grid", "DXLocator", "The other station's grid locator"),
+                Ext("Continent", "Continent"),
+                Ext("CQ Zone", "CQZone"),
+                Ext("ITU Zone", "ITUZone"),
+                Std("Km", tip: "The distance between the two stations"),
+            } },
+            new Group { Name = "Activities", Column = 2, Choices = new[]
+            {
+                Ext("IOTA", "Iota", "Islands"),
+                Ext("SOTA", "SotaRef", "Summits"),
+                Ext("POTA", "PotaRef", "Parks"),
+                Ext("WWFF", "WwffRef", "Nature parks"),
+                Ext("Activity", "ActivitySummary", "All the activities in one column"),
+            } },
+            new Group { Name = "My station", Column = 2, Choices = new[]
+            {
+                Ext("My Callsign", "MyCall"),
+                Ext("Operator", "Operator"),
+                Ext("My Locator", "MyLocator"),
+                Ext("My WWFF", "MyWwffRef", "The nature park you were in"),
+                Ext("My POTA", "MyPotaRef", "The park you were in"),
+            } },
+            new Group { Name = "Confirmations", Column = 3, Choices = new[]
+            {
+                Std(Confirmations, tip: "LoTW, QRZ, eQSL, Club, Paper and Grant, together"),
+                Std("Paper Sent", tip: "You sent a paper card"),
+                Ext("QSL Via", "QslVia", "Where to send the paper card"),
+            } },
+            new Group { Name = "Contest and satellite", Column = 3, Choices = new[]
+            {
+                Ext("Contest", "ContestId"),
+                Ext("Satellite", "SAT_NAME"),
+                Ext("Prop Mode", "PROP_MODE", "Propagation: SAT is a satellite QSO"),
+            } },
+        };
+
+        private static readonly Dictionary<string, Choice> ByKey =
+            Groups.SelectMany(g => g.Choices).ToDictionary(c => c.Key, StringComparer.Ordinal);
+
+        // Adds the extra columns to the log table, after its last one and hidden. Built here and not in the
+        // XAML: they are all alike, a line of text from one property.
+        public static void AddTo(DataGrid grid)
+        {
+            foreach (var c in Groups.SelectMany(g => g.Choices).Where(c => c.Extra))
+            {
+                var text = new FrameworkElementFactory(typeof(TextBlock));
+                text.SetBinding(TextBlock.TextProperty, new Binding(c.Path) { Mode = BindingMode.OneWay, Converter = c.Converter });
+                text.SetValue(FrameworkElement.HorizontalAlignmentProperty, HorizontalAlignment.Center);
+                text.SetValue(TextBlock.PaddingProperty, new Thickness(5, 0, 5, 0));
+                grid.Columns.Add(new DataGridTemplateColumn
+                {
+                    Header = c.Key,
+                    IsReadOnly = true,
+                    SortMemberPath = c.Path,
+                    Width = DataGridLength.Auto,
+                    Visibility = Visibility.Collapsed,
+                    CellTemplate = new DataTemplate { VisualTree = text }
+                });
+            }
+        }
+
+        // -- THE CHOICE, AS KEPT IN THE SETTING ------------------------------------------------------------
+        //
+        // Only what differs from the normal table: "-Km|+State". So a new installation has nothing saved,
+        // and a column added by a later version comes up as that version wants it.
+        public static HashSet<string> Parse(string choice)
+        {
+            var shown = new HashSet<string>(ByKey.Values.Where(c => !c.Extra).Select(c => c.Key), StringComparer.Ordinal);
+            foreach (string part in (choice ?? string.Empty).Split('|'))
+            {
+                if (part.Length < 2 || !ByKey.TryGetValue(part.Substring(1), out Choice c) || c.Locked) continue;
+                if (part[0] == '+') shown.Add(c.Key);
+                else if (part[0] == '-') shown.Remove(c.Key);
+            }
+            return shown;
+        }
+
+        public static string ToValue(ICollection<string> shown) =>
+            string.Join("|", ByKey.Values.Where(c => !c.Locked && shown.Contains(c.Key) != !c.Extra)
+                                         .Select(c => (c.Extra ? "+" : "-") + c.Key));
+
+        public static bool IsExtra(string header) => header != null && ByKey.TryGetValue(header, out Choice c) && c.Extra;
+
+        // The choice a column belongs to: its own, or the confirmation group's.
+        private static string ChoiceOf(DataGridColumn col)
+        {
+            if (ConfirmationColumnGroup.IsMember(col)) return Confirmations;
+            string header = GridColumnLayout.BaseHeader(col);
+            return header != null && ByKey.ContainsKey(header) ? header : null;
+        }
+
+        // Is this column shown in his regular table? (While a contest has a table of its own, what is on the
+        // screen says nothing about that.) A column this list does not know is left to show.
+        public static bool IsShown(DataGridColumn col, HashSet<string> shown)
+        {
+            string key = ChoiceOf(col);
+            return key == null || shown.Contains(key);
+        }
+
+        // Puts the choice on the table. Returns the first column that was hidden until now, or null.
+        public static DataGridColumn Apply(DataGrid grid, string choice)
+        {
+            if (grid == null) return null;
+            var shown = Parse(choice);
+            DataGridColumn first = null;
+            foreach (var col in grid.Columns)
+            {
+                if (GridColumnLayout.BaseHeader(col) == "Id") continue;   // the hidden row number, never shown
+                var want = IsShown(col, shown) ? Visibility.Visible : Visibility.Collapsed;
+                if (col.Visibility == want) continue;
+                col.Visibility = want;
+                if (want == Visibility.Visible && first == null) first = col;
+            }
+            return first;
+        }
+    }
+}

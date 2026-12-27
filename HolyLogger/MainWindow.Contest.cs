@@ -389,13 +389,7 @@ namespace HolyLogger
         {
             if (!_contestLogTableOn || QSODataGrid == null) return;
             _contestLogTableOn = false;
-            try
-            {
-                foreach (var col in QSODataGrid.Columns)
-                    if (!IsIdColumn(col)) col.Visibility = Visibility.Visible;
-            }
-            catch (Exception ex) { Log.Swallow(ex); }
-            ApplyLogColumnLayout();
+            ApplyLogColumnLayout();   // his own choice of columns too (LogTableColumns)
         }
 
         private static bool IsIdColumn(DataGridColumn col) => GridColumnLayout.BaseHeader(col) == "Id";
@@ -412,15 +406,20 @@ namespace HolyLogger
                 Contests.ContestSettingsStore.Save(c.Id, new Dictionary<string, string> { { Contests.ContestLogTable.Key, Contests.ContestLogTable.ToValue(keys) } });
         }
 
+        private ContestLogTableWindow NewContestLogTableWindow(Window owner, Contests.Contest c, IList<string> chosen)
+        {
+            var rows = QSODataGrid == null ? new List<object>()
+                : QSODataGrid.Items.Cast<object>().Where(i => i != System.Windows.Data.CollectionView.NewItemPlaceholder).Take(40).ToList();
+            return new ContestLogTableWindow(c, QSODataGrid, rows, chosen, _contestLogTableOn) { Owner = owner ?? this };
+        }
+
         // Contest Settings > Log Table > Customize: the two tables. What he picks is saved with the rest on Save.
         private void OpenContestLogTable(Window owner, Contests.Contest c)
         {
             var settings = owner as ContestSettingsWindow;
             string pending = settings?.Pending(Contests.ContestLogTable.Key);
             var chosen = pending != null ? Contests.ContestLogTable.Parse(pending) : Contests.ContestLogTable.Chosen(c.Id);
-            var rows = QSODataGrid == null ? new List<object>()
-                : QSODataGrid.Items.Cast<object>().Where(i => i != System.Windows.Data.CollectionView.NewItemPlaceholder).Take(40).ToList();
-            var win = new ContestLogTableWindow(c, QSODataGrid, rows, chosen) { Owner = owner ?? this };
+            var win = NewContestLogTableWindow(owner, c, chosen);
             if (win.ShowDialog() == true && win.Result != null && settings != null)
                 settings.SetPending(Contests.ContestLogTable.Key, Contests.ContestLogTable.ToValue(win.Result));
         }

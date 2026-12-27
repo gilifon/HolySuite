@@ -147,6 +147,13 @@ namespace HolyLogger
 
         private void UpdateConfirmationStripPosition()
         {
+            // Both ends of the group on the screen, or no caption: with the group hidden (Choose Columns, or a
+            // contest's own table) it would be left standing over whatever column took its place.
+            var want = QSODataGrid.Columns.Count(c => c.Visibility == Visibility.Visible
+                           && (c.SortMemberPath == "LotwStatusRank" || c.SortMemberPath == "CreditGranted")) == 2
+                       ? Visibility.Visible : Visibility.Collapsed;
+            if (ConfirmationStripLabel.Visibility != want) ConfirmationStripLabel.Visibility = want;
+            if (want != Visibility.Visible) return;
             ConfirmationStripHelper.UpdatePosition(QSODataGrid, ConfirmationStripLabel, ref _confirmationStripLastRect,
                 "LotwStatusRank", "CreditGranted");
         }
@@ -257,6 +264,9 @@ namespace HolyLogger
             try
             {
                 _applyingLogColumnLayout = true;
+
+                // Which columns show, first: a hidden column is not given its saved width.
+                LogTableColumns.Apply(QSODataGrid, Properties.Settings.Default.LogColumnsChosen);
 
                 // Nothing saved by this scheme yet - so this is either a new installation or the first run
                 // after upgrading from the per-column settings. Seed from those, so an operator who has
