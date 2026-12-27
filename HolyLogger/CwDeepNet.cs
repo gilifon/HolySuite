@@ -43,6 +43,23 @@ namespace HolyLogger
             public float[] lnW, lnB;
         }
 
+        // An IEEE half: 1 sign bit, 5 of exponent, 10 of fraction (.NET Framework has no type for it).
+        internal static float HalfToFloat(int h)
+        {
+            int e = (h >> 10) & 31, m = h & 1023;
+            double v = e == 0 ? m * Math.Pow(2, -24)
+                     : e == 31 ? (m == 0 ? double.PositiveInfinity : double.NaN)
+                     : (1024 + m) * _halfScale[e];
+            return (float)((h & 0x8000) != 0 ? -v : v);
+        }
+        static readonly double[] _halfScale = MakeHalfScale();
+        static double[] MakeHalfScale()
+        {
+            var s = new double[32];
+            for (int e = 1; e < 32; e++) s[e] = Math.Pow(2, e - 25);
+            return s;
+        }
+
         public bool Load(string path, out string error)
         {
             error = null;
@@ -54,15 +71,20 @@ namespace HolyLogger
                     // "CWD2" (2026-10-19): the same network, trained to read frames centred on the station being
                     // followed - see CwDeepDecoder.SpectrogramCentred.
                     string magic = new string(r.ReadChars(4));
-                    if (magic != "CWD1" && magic != "CWD2") { error = "not a CW network file"; return false; }
-                    Centred = magic == "CWD2";
+                    // "CWH2" (2026-12-27): "CWD2" with every number in half precision, 2 bytes in place of 4, so
+                    // the installation file stays under GitHub's 100 MB. Made full floats here, on loading:
+                    // the reading itself is as before. Written by Research/CwDecode/tools/half_weights.py.
+                    if (magic != "CWD1" && magic != "CWD2" && magic != "CWH2") { error = "not a CW network file"; return false; }
+                    bool half = magic == "CWH2";
+                    Centred = magic != "CWD1";
                     D = r.ReadInt32(); Heads = r.ReadInt32(); Ff = r.ReadInt32(); Blocks = r.ReadInt32(); K = r.ReadInt32();
                     C1 = r.ReadInt32(); C2 = r.ReadInt32(); C3 = r.ReadInt32(); NBins = r.ReadInt32(); NClass = r.ReadInt32(); FBins = r.ReadInt32();
                     Func<int, float[]> read = n =>
                     {
                         var a = new float[n];
-                        var bytes = r.ReadBytes(n * 4);
-                        Buffer.BlockCopy(bytes, 0, a, 0, bytes.Length);
+                        var bytes = r.ReadBytes(n * (half ? 2 : 4));
+                        if (half) for (int i = 0; i < bytes.Length / 2; i++) a[i] = HalfToFloat(bytes[2 * i] | bytes[2 * i + 1] << 8);
+                        else Buffer.BlockCopy(bytes, 0, a, 0, bytes.Length);
                         return a;
                     };
                     f0w = read(C1 * 9); f0b = read(C1);
