@@ -4766,6 +4766,7 @@ Environment.NewLine +
             public string At, What, Op, Id;
             public Dictionary<string, object> Fields;
             public string Raw;   // the line as it was in the diary, kept if it has to wait (NoLog)
+            public int Version;  // which fields the version that wrote it knows (NewerFields); 0 = before 2026-12-27
             public bool Failed;  // it could not be made: it waits, and is tried again at the next start
         }
 
@@ -4778,6 +4779,17 @@ Environment.NewLine +
             // The lines that could not be made (SyncLine.Failed) are here too, for the same reason.
             public List<SyncLine> NoLog = new List<SyncLine>();
         }
+
+        // AN OLDER VERSION SAYS NOTHING OF A NEWER FIELD (2026-12-27). A field left out of a line means "empty",
+        // so a QSO edited on a computer with an older HolyLogger came back here with its own POTA park
+        // emptied. Every line says which version of the fields its writer knows; a field that is newer than
+        // that and is left out stays as it is here. EVERY NEW qso COLUMN goes in this list with the next
+        // number (SyncVersionTests fails until it does).
+        internal static readonly Dictionary<string, int> NewerFields = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
+        {
+            { "my_pota_ref", 1 },
+        };
+        internal static readonly int FieldsVersion = NewerFields.Values.Max();
 
         // Makes the changes in these lines in this database, in one transaction.
         //
@@ -4909,7 +4921,10 @@ Environment.NewLine +
                                     if (f.TryGetValue("copy_target", out object ct)) copyTargets.Add(new KeyValuePair<long, string>(-1, Convert.ToString(ct)));
                                 }
                                 else if (!f.TryGetValue(c.Key, out v) || v == null)
+                                {
+                                    if (localId.HasValue && table == "qso" && NewerFields.TryGetValue(c.Key, out int since) && l.Version < since) continue;
                                     v = c.Value;   // left out = empty: "" for text, NULL otherwise
+                                }
                                 values[c.Key] = v ?? DBNull.Value;
                             }
                             if (values == null)

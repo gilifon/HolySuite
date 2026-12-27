@@ -373,6 +373,8 @@ namespace HolyLogger
                     sid = id.ToString();
                     line["id"] = sid;
                     line["fields"] = Fields(row, logSync, qsoSync);
+                    // which fields this version knows (DataAccess.NewerFields); last, as LineOp and LineKey want the start
+                    if (n.Kind == "qso") line["v"] = DataAccess.FieldsVersion;
                 }
                 sb.Append(line.ToString(Formatting.None)).Append('\n');
                 times[sid] = n.AtUtc;
@@ -578,8 +580,10 @@ namespace HolyLogger
                 dal.SetDbState("sync_machine_" + fileName, machine);
                 return null;
             }
+            int.TryParse(Convert.ToString((j["v"] as JValue)?.Value), out int v);
             var line = new DataAccess.SyncLine
             {
+                Version = v,
                 At = (string)j["at"], What = (string)j["what"], Op = (string)j["op"], Id = (string)j["id"], Raw = raw,
             };
             if (j["fields"] is JObject fo)
