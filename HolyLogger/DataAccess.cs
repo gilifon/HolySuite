@@ -1866,6 +1866,9 @@ Environment.NewLine +
                 qso.FillDistance();   // the grids may have been edited, so measure again
                 try
                 {
+                    // the QSO and its copy in another log: both or none (2026-12-27)
+                    using (var tx = ids.Count > 1 && con.AutoCommit ? con.BeginTransaction() : null)
+                    {
                     foreach (var uid in ids)
                     {
                         using (SQLiteCommand insertSQL = new SQLiteCommand(sql, con))
@@ -1922,6 +1925,8 @@ Environment.NewLine +
                         insertSQL.ExecuteNonQuery();
                         }
                     }
+                    tx?.Commit();
+                    }
                 }
                 catch (Exception ex)
                 {
@@ -1972,6 +1977,9 @@ Environment.NewLine +
 
                 try
                 {
+                    // the QSO and its copies in other logs: all or none (2026-12-27)
+                    using (var tx = ids.Count > 1 && con.AutoCommit ? con.BeginTransaction() : null)
+                    {
                     foreach (var delId in ids)
                     {
                         using (var del = new SQLiteCommand("DELETE FROM qso WHERE Id = ?", con))
@@ -1982,6 +1990,8 @@ Environment.NewLine +
                         // And what the Log Fixer wrote down about it: a record of a change to a
                         // contact that no longer exists is not history, it is litter.
                         ForgetFixHistory(delId);
+                    }
+                    tx?.Commit();
                     }
                 }
                 catch (Exception ex)
@@ -3606,9 +3616,12 @@ Environment.NewLine +
         // NOTE: copies this log made into OTHER logs are intentionally NOT deleted (they survive) —
         // whole-log delete is archiving, not per-QSO correction. Any OTHER log that was copying INTO this
         // one has its copy-target cleared so it doesn't dangle.
+        //
+        // ALL OR NOTHING (2026-12-27): each part was a save of its own, so a crash or a full disk between two
+        // of them left an empty log, or a delete note for every one of its QSOs.
         public void DeleteLog(long id)
         {
-            lock (_dbLock)
+            RunInTransaction(() =>
             {
                 using (var cc = new SQLiteCommand("UPDATE logs SET copy_target_log_id = NULL WHERE copy_target_log_id = ?", con))
                 {
@@ -3656,7 +3669,7 @@ Environment.NewLine +
                     dl.Parameters.Add(new SQLiteParameter(null, id));
                     dl.ExecuteNonQuery();
                 }
-            }
+            });
         }
 
         public string GetLogName(long id)
