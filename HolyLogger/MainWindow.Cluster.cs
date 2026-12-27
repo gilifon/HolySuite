@@ -172,6 +172,8 @@ namespace HolyLogger
         // "Only", under the bell: the table shows nothing but the spots the Alerts list asks for.
         bool clusterOnlyAlertsOn = Properties.Settings.Default.ClusterOnlyAlerts;
         Button clusterOnlyAlertsBtn = null;
+        // A right-click on the bell turns every alert off for a while; the Alerts list is kept.
+        bool clusterAlertsOn = Properties.Settings.Default.ClusterAlertsOn;
         FrameworkElement clusterAlertsFrame = null;                 // the frame round the bell and "Only"
 
         // ── Alerts: the watch list ────────────────────────────────────────────────────────────────

@@ -503,6 +503,9 @@ namespace HolyLogger
         // The ? button: what stood at the top of the window, and what each kind of alert looks and
         // sounds like in the cluster (user, 2026-12-13). The same is told at length in the User Manual
         // under "Cluster alerts" - a change here belongs there too.
+        // The bell's right-click turns the alerts off; the title says so, or a new line would seem not to work.
+        internal void ShowAlertsOn(bool on) => Title = on ? "Alerts" : "Alerts are off - right-click the bell to turn them on";
+
         private void BtnWhat_Click(object sender, RoutedEventArgs e) => BuildHelp(this).ShowDialog();
 
         // A SAMPLE SPOT UNDER EACH EXPLANATION (user, 2026-12-14): a colour is seen, not described.

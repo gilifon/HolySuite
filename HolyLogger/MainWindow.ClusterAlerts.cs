@@ -47,9 +47,10 @@ namespace HolyLogger
         //
         // A NEW ONE EVERY TIME, not a shared instance: a WPF element belongs to one parent only, so a
         // single bell could hang in one place at a time.
-        internal static FrameworkElement MakeAlertBell(double size)
+        internal static FrameworkElement MakeAlertBell(double size, bool on = true)
         {
-            var red = new SolidColorBrush(Color.FromRgb(0xD9, 0x3B, 0x3B));
+            // Gray while the alerts are turned off.
+            var red = new SolidColorBrush(on ? Color.FromRgb(0xD9, 0x3B, 0x3B) : Color.FromRgb(0x9E, 0x9E, 0x9E));
             red.Freeze();
 
             var art = new Canvas { Width = 24, Height = 24 };
@@ -109,7 +110,7 @@ namespace HolyLogger
             };
 
             var content = new Grid();
-            content.Children.Add(MakeAlertBell(28));
+            content.Children.Add(MakeAlertBell(28, clusterAlertsOn));
             content.Children.Add(clusterAlertsCountText);
 
             var btn = new Button
@@ -121,13 +122,14 @@ namespace HolyLogger
                 BorderThickness = new Thickness(0),
                 Padding = new Thickness(0),
                 Cursor = Cursors.Hand,
-                ToolTip = "Alerts: the callsigns, entities, USA states and modes you are waiting for. A spot for one of them rings and is framed in purple.",
+                ToolTip = ClusterAlertsBellTip(),
                 Content = content
             };
             // Opt out of the app-wide themed Button style, whose padding would squeeze the icon — the
             // undo icon just above it does the same.
             btn.Style = null;
             btn.Click += (s, e) => OpenClusterAlertsWindow();
+            btn.MouseRightButtonUp += (s, e) => { e.Handled = true; ToggleClusterAlerts(); };
 
             UpdateClusterAlertsCount();
             return btn;
@@ -148,6 +150,7 @@ namespace HolyLogger
             };
             clusterOnlyAlertsBtn.Click += (s, e) => ToggleClusterOnlyAlerts();
             bell.Margin = new Thickness(0, -2, 0, 0);
+            ShowClusterOnlyButton();
 
             var both = new StackPanel();
             both.Children.Add(bell);
@@ -169,8 +172,12 @@ namespace HolyLogger
             clusterOnlyAlertsOn = !clusterOnlyAlertsOn;
             Properties.Settings.Default.ClusterOnlyAlerts = clusterOnlyAlertsOn;
             try { Properties.Settings.Default.Save(); } catch (Exception swallowed) { Log.Swallow(swallowed); }
-            if (clusterOnlyAlertsBtn != null)
-                clusterOnlyAlertsBtn.Style = MakeClusterBandFilterBtnStyle(clusterOnlyAlertsOn);
+            ShowClusterOnlyButton();
+            AfterClusterOnlyChange();
+        }
+
+        private void AfterClusterOnlyChange()
+        {
             RefreshClusterVisibleSpots();
 
             // As with "Latest": the whole table changed, so Live Scale is lined up again after the layout.
@@ -181,10 +188,64 @@ namespace HolyLogger
             }
         }
 
+        // With the alerts off "Only" has nothing to show, so it rests: gray, and it hides no spot. It is itself
+        // again when they are turned on.
+        private void ShowClusterOnlyButton()
+        {
+            if (clusterOnlyAlertsBtn == null) return;
+            clusterOnlyAlertsBtn.Style = MakeClusterBandFilterBtnStyle(clusterOnlyAlertsOn && clusterAlertsOn);
+            clusterOnlyAlertsBtn.IsEnabled = clusterAlertsOn;
+            clusterOnlyAlertsBtn.Opacity = clusterAlertsOn ? 1 : 0.45;
+        }
+
+        // ALL THE ALERTS OFF FOR A WHILE, THE LIST KEPT (asked for by 4X1BQ; the right-click is the user's
+        // idea, 2026-12-27). Off: no purple or green frame, no pinned line, no alert sound - every spot looks
+        // as if the list were empty, in the decoders too. New entity and unconfirmed are not on the list and
+        // go on. Remembered; the gray bell says it is off.
+        private void ToggleClusterAlerts()
+        {
+            clusterAlertsOn = !clusterAlertsOn;
+            Properties.Settings.Default.ClusterAlertsOn = clusterAlertsOn;
+            try { Properties.Settings.Default.Save(); } catch (Exception swallowed) { Log.Swallow(swallowed); }
+
+            var art = clusterAlertsBtn == null ? null : clusterAlertsBtn.Content as Grid;
+            if (art != null)
+            {
+                art.Children.RemoveAt(0);
+                art.Children.Insert(0, MakeAlertBell(28, clusterAlertsOn));
+                clusterAlertsBtn.ToolTip = ClusterAlertsBellTip();
+            }
+            ShowClusterOnlyButton();
+            if (clusterAlertsWindow != null) clusterAlertsWindow.ShowAlertsOn(clusterAlertsOn);
+
+            if (clusterAllSpots != null)
+            {
+                MarkClusterNeededFor();
+                foreach (var spot in clusterAllSpots) MarkClusterAlertSpot(spot);
+            }
+            AfterClusterOnlyChange();
+            CallsignLook.RaiseChanged();   // the decoded text looks the same
+        }
+
+        private string ClusterAlertsBellTip()
+        {
+            return clusterAlertsOn
+                ? "Alerts: the callsigns, entities, USA states and modes you are waiting for. A spot for one of them rings and is framed in purple."
+                  + Environment.NewLine + "Click: open the list. Right-click: turn the alerts off."
+                : "The alerts are off. Your list is kept."
+                  + Environment.NewLine + "Click: open the list. Right-click: turn the alerts on.";
+        }
+
+        // What a ticked certificate needs this spot for; nothing while the alerts are off.
+        private string ClusterNeededFor(string callsign, string band, string mode, DXCC dxcc = null)
+        {
+            return clusterAlertsOn ? CertificateWatch.NeededFor(callsign, band, mode, dxcc) : null;
+        }
+
         // The purple frames and the green ones: the certificates ticked are on the Alerts list too.
         private bool IsClusterSpotLetByOnly(ClusterSpotViewItem spot)
         {
-            return !clusterOnlyAlertsOn || spot.IsAlertCallsign || spot.NeededFor != null;
+            return !clusterOnlyAlertsOn || !clusterAlertsOn || spot.IsAlertCallsign || spot.NeededFor != null;
         }
 
         // THE NUMBER IS ALWAYS THERE, zero included (user, 2026-09-05): a bell reading 0 says the list
@@ -739,6 +800,7 @@ namespace HolyLogger
         private bool IsClusterAlertSpot(string callsign, string mode, bool isDxpedition, string bandText, int dxccCode,
                                         int feedCq, int feedItu)
         {
+            if (!clusterAlertsOn) return false;
             if (isDxpedition && ClusterAlertOnDxpeditions) return true;
 
             if (IsClusterAlertCallsign(callsign))
@@ -760,7 +822,7 @@ namespace HolyLogger
         // none. Shown in the popup of a pinned alert line, and of the entity name in the table.
         private string ClusterAlertReason(ClusterSpotViewItem spot)
         {
-            if (spot == null) return null;
+            if (spot == null || !clusterAlertsOn) return null;
             var why = new List<string>();
             string call = (spot.DXCallsign ?? string.Empty).Trim();
             string mode = (spot.Mode ?? string.Empty).Trim();
@@ -832,6 +894,7 @@ namespace HolyLogger
 
         private bool HasClusterAlerts()
         {
+            if (!clusterAlertsOn) return false;
             return GetClusterAlertCallSet().Count > 0 || GetClusterAlertModes().Count > 0
                    || GetClusterAlertBands().Count > 0
                    || GetClusterAlertEntities().Count > 0
@@ -1162,6 +1225,7 @@ namespace HolyLogger
             }
             clusterAlertsWindow = new ClusterAlertsWindow(this);
             clusterAlertsWindow.Closed += (s, e) => clusterAlertsWindow = null;
+            clusterAlertsWindow.ShowAlertsOn(clusterAlertsOn);
             clusterAlertsWindow.Show();
         }
 

@@ -13,6 +13,7 @@ New
 - S meter: double-click it to write the strongest signal of the contact in RST S.
 - Matrix: 4 and 6 meters are now in it too.
 - Cluster: the Only button, under the bell, shows only the spots on your Alerts list.
+- Cluster: right-click the bell to turn the alerts off, and again to turn them on. Your list is kept.
 - Log Fixer: it finds country names with wrong capital letters, like israel or ISRAEL, and offers Israel.
 - What's New: you can use HolyLogger while this window is open.
 - View menu: a green light shows which windows are open now.

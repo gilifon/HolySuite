@@ -529,7 +529,7 @@ namespace HolyLogger
             item.IsNeededCountry = IsNeededCountry(dxcc, workedCountries);
             item.IsUnconfirmedCountry = IsUnconfirmedCountry(dxcc, workedCountries, confirmedEntities);
             item.IsLotwUser = LotwUserService.IsLotwUser(dx);
-            item.NeededFor = CertificateWatch.NeededFor(dx, item.BandText, item.Mode, dxcc);
+            item.NeededFor = ClusterNeededFor(dx, item.BandText, item.Mode, dxcc);
             MarkClusterAlertSpot(item);
         }
 

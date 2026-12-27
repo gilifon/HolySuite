@@ -88,18 +88,23 @@ namespace HolyLogger
                 {
                     UpdateClusterAlertsCount();   // the bell counts the watched certificates
                     if (clusterAllSpots == null) return;
-                    var known = new Dictionary<string, string>();   // the same station on the same band and mode: asked once
-                    foreach (var spot in clusterAllSpots)
-                    {
-                        string same = spot.DXCallsign + "|" + spot.BandText + "|" + spot.Mode, why;
-                        if (!known.TryGetValue(same, out why))
-                            known[same] = why = CertificateWatch.NeededFor(spot.DXCallsign, spot.BandText, spot.Mode);
-                        spot.NeededFor = why;
-                    }
+                    MarkClusterNeededFor();
                     if (clusterOnlyAlertsOn) RefreshClusterVisibleSpotsKeepingRows();   // "Only" goes by it
                 }
                 catch (Exception swallowed) { Log.Swallow(swallowed); }
             }));
+        }
+
+        private void MarkClusterNeededFor()
+        {
+            var known = new Dictionary<string, string>();   // the same station on the same band and mode: asked once
+            foreach (var spot in clusterAllSpots)
+            {
+                string same = spot.DXCallsign + "|" + spot.BandText + "|" + spot.Mode, why;
+                if (!known.TryGetValue(same, out why))
+                    known[same] = why = ClusterNeededFor(spot.DXCallsign, spot.BandText, spot.Mode);
+                spot.NeededFor = why;
+            }
         }
 
         // A SPOTTED STATION'S QRZ RECORD CAME (SpotHome, for the certificates that count states,
@@ -119,7 +124,7 @@ namespace HolyLogger
                         if (!string.Equals((spot.DXCallsign ?? "").Trim(), callsign, StringComparison.OrdinalIgnoreCase)) continue;
                         spot.UsaState = CertificateWatch.StateToShow(spot.DXCallsign, spot.DxccCode);
                         bool before = spot.NeededFor != null;
-                        spot.NeededFor = CertificateWatch.NeededFor(spot.DXCallsign, spot.BandText, spot.Mode);
+                        spot.NeededFor = ClusterNeededFor(spot.DXCallsign, spot.BandText, spot.Mode);
                         if (clusterOnlyAlertsOn && before != (spot.NeededFor != null)) alertsChanged = true;   // "Only" goes by it
                         if (!before && spot.NeededFor != null && ClusterSpotQualifiesForCertificateAlert(spot)) ring = true;
 

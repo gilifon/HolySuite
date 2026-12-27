@@ -1780,7 +1780,8 @@ namespace HolyLogger
                         clusterUndoButton),
                     new WizardSpotlight.Part("The bell is for the spots you want to be told about. The number shows how many things you wait "
                         + "for.\n"
-                        + "Click it to open the Alerts window.",
+                        + "Click it to open the Alerts window.\n"
+                        + "Right-click it to turn all the alerts off, and again to turn them on. The bell is gray while they are off.",
                         clusterAlertsBtn),
                     new WizardSpotlight.Part("Only shows nothing but the spots on your Alerts list. The button is blue while it is on.\n"
                         + "Click it again to see all the spots.",

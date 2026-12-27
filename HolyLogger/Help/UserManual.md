@@ -421,6 +421,8 @@ Click the red bell in the Cluster window. The number on the bell is how many ale
 
 Click **Only**, under the bell, to see only the spots on your Alerts list. The button is blue while it is on. Click it again to see all the spots.
 
+Right-click the bell to turn all the alerts off for a while. The bell becomes gray, and there are no alert frames and no alert sounds. Your list is kept. Right-click the bell again to turn the alerts on.
+
 ![The Alerts window](cluster-alerts.png)
 
 - **A callsign:** type it on the empty line at the bottom of the table. 4Z5SL also finds 4Z5SL/M and 4Z5SL/P. You can also right-click a spot and choose **Copy to Alert**.
