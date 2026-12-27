@@ -298,7 +298,9 @@ namespace HolyLogger
             {
                 try
                 {
-                    string name = File.Exists(LastPath) ? File.ReadAllText(LastPath).Trim() : null;
+                    // Nothing written yet: profiles saved before 2026-12-26 08:35 had no last.txt. The newest one was the last saved.
+                    if (!File.Exists(LastPath)) return Names().OrderByDescending(n => File.GetLastWriteTimeUtc(PathOf(n))).FirstOrDefault();
+                    string name = File.ReadAllText(LastPath).Trim();
                     return Names().FirstOrDefault(n => string.Equals(n, name, StringComparison.OrdinalIgnoreCase));
                 }
                 catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) { Log.Swallow(ex); return null; }

@@ -605,6 +605,9 @@ namespace HolyLogger.Tests
                     var p = new SetupProfile { Radio = m.Name, Mode = "USB" }; p.Settings["Power"] = 50;
                     files.Save(n, p);
                 }
+                // Saved before the last one was written down: the newest.
+                File.SetLastWriteTimeUtc(Path.Combine(files.Folder, "SSB.json"), DateTime.UtcNow.AddHours(-1));
+                Check.Equal("CW", files.Last);
                 files.Last = "SSB";
                 Check.Equal("SSB", new SetupProfiles(m).Last);
                 Check.Equal("CW|SSB", string.Join("|", files.Names()));
