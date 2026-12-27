@@ -184,7 +184,7 @@ namespace HolyLogger
         void WriteLocal(string name, Dictionary<string, string> d)
         {
             Directory.CreateDirectory(LocalDir);
-            File.WriteAllText(PathFor(name), JsonConvert.SerializeObject(d, Formatting.Indented));
+            ProfileManager.WriteWhole(PathFor(name), JsonConvert.SerializeObject(d, Formatting.Indented));
         }
 
         // The last copy before it is replaced or deleted, in Profiles\Old - the Profiles window lists

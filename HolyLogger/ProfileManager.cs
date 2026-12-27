@@ -308,11 +308,38 @@ namespace HolyLogger
                 }
                 catch (Exception swallowed) { Log.Swallow(swallowed); }
 
-                File.WriteAllText(PathFor(name),
+                WriteWhole(PathFor(name),
                     JsonConvert.SerializeObject(values, Formatting.Indented));
                 return true;
             }
             catch (Exception ex) { return Failed(ex); }
+        }
+
+        // THE OLD FILE STAYS UNTIL THE NEW ONE IS WHOLE (2026-12-27). Written straight over the old one, a
+        // crash, a full disk or a power cut in the middle left half a profile, which cannot be read at all.
+        // Now it is written beside it, is on the disk, and then takes its place in one step. No other name
+        // ending in .json is made, so the list of profiles never shows it.
+        internal static void WriteWhole(string path, string text)
+        {
+            string tmp = path + ".tmp";
+            try
+            {
+                byte[] bytes = new System.Text.UTF8Encoding(false).GetBytes(text);
+                using (var f = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.None))
+                {
+                    f.Write(bytes, 0, bytes.Length);
+                    f.Flush(true);
+                }
+                if (!File.Exists(path)) File.Move(tmp, path);
+                else
+                {
+                    // some disks (a network folder) cannot do it in one step
+                    try { File.Replace(tmp, path, null); }
+                    catch (Exception ex) when ((ex is IOException || ex is UnauthorizedAccessException || ex is PlatformNotSupportedException) && File.Exists(tmp))
+                    { File.Copy(tmp, path, true); }
+                }
+            }
+            finally { try { if (File.Exists(tmp)) File.Delete(tmp); } catch (Exception swallowed) { Log.Swallow(swallowed); } }
         }
 
         // Writes ONE setting's current value into the active profile file, leaving the rest of it as it
@@ -340,7 +367,7 @@ namespace HolyLogger
                     return;
 
                 saved[settingName] = now;
-                File.WriteAllText(PathFor(name), JsonConvert.SerializeObject(saved, Formatting.Indented));
+                WriteWhole(PathFor(name), JsonConvert.SerializeObject(saved, Formatting.Indented));
             }
             catch (Exception swallowed) { Log.Swallow(swallowed); }
         }
@@ -369,7 +396,7 @@ namespace HolyLogger
                 var file = ReadFile(name);
                 var now = CaptureCurrent();
                 foreach (string k in settings) if (now.TryGetValue(k, out string value)) file[k] = value;
-                File.WriteAllText(PathFor(name), JsonConvert.SerializeObject(file, Formatting.Indented));
+                WriteWhole(PathFor(name), JsonConvert.SerializeObject(file, Formatting.Indented));
                 return true;
             }
             catch (Exception ex) { return Failed(ex); }
@@ -435,7 +462,7 @@ namespace HolyLogger
                 foreach (var kv in CaptureCurrent())
                     if (!values.ContainsKey(kv.Key) && !string.IsNullOrEmpty(kv.Value)) { values[kv.Key] = kv.Value; added = true; }
                 if (added)
-                    File.WriteAllText(PathFor(name), JsonConvert.SerializeObject(values, Formatting.Indented));
+                    WriteWhole(PathFor(name), JsonConvert.SerializeObject(values, Formatting.Indented));
             }
             catch (Exception swallowed) { Log.Swallow(swallowed); }
         }
@@ -987,7 +1014,7 @@ namespace HolyLogger
                     // The recordings have places on THIS computer now; the profile must know them, or the
                     // next start would put the main computer's paths back.
                     values[ProfileParts.AudioKey] = ProfileParts.CaptureAudio();
-                    File.WriteAllText(PathFor(name), JsonConvert.SerializeObject(values, Formatting.Indented));
+                    WriteWhole(PathFor(name), JsonConvert.SerializeObject(values, Formatting.Indented));
                 }
             }
             catch (Exception swallowed) { Log.Swallow(swallowed); }
