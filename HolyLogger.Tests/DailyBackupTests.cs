@@ -73,6 +73,26 @@ namespace HolyLogger.Tests
             Check.False(dal.CheckDailyBackup().Made, "and it is done once");
         }
 
+        // Found before the release (2026-12-27): one leftover that is no log stopped every backup after it.
+        [Test] public static void A_leftover_that_is_no_log_stops_nothing()
+        {
+            string dir;
+            DataAccess dal = NewLog(30, out dir);
+            string empty = Path.Combine(dir, "logDB-2020-02-01.db.new"), held = Path.Combine(dir, "logDB-2020-02-02.db.new");
+            File.WriteAllBytes(empty, new byte[0]);
+            dal.CopyDatabaseTo(held);
+            AtStart(dal);
+            using (new FileStream(held, FileMode.Open, FileAccess.ReadWrite, FileShare.None))    // nobody can read this one now
+            {
+                var r = dal.CheckDailyBackup();
+                Check.True(r.Made && DailyBackupCheck.Message(r) == null, "today's is made");
+            }
+            Check.True(File.Exists(Path.Combine(dir, Today)), "it is there");
+            Check.False(File.Exists(empty) || File.Exists(Path.Combine(dir, "logDB-2020-02-01.db")), "the empty one is gone and is no backup");
+            dal.CheckDailyBackup();
+            Check.True(File.Exists(Path.Combine(dir, "logDB-2020-02-02.db")), "the other is taken the next time");
+        }
+
         [Test] public static void A_bad_copy_of_a_good_log_is_made_again()
         {
             string dir;

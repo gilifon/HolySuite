@@ -40,9 +40,13 @@ namespace HolyLogger
             {
                 string name = file.Substring(0, file.Length - NewSuffix.Length);
                 if (string.Equals(name, todays, StringComparison.OrdinalIgnoreCase)) continue;
-                // HolyLogger was closed that day before it was read.
-                if (!File.Exists(name) && FaultIn(file, 0) == null) { File.Move(file, name); result.Made = true; }
-                else File.Delete(file);
+                // HolyLogger was closed that day before it was read. One that cannot be read now never stops today's.
+                try
+                {
+                    if (!File.Exists(name) && FaultIn(file, 0) == null) { File.Move(file, name); result.Made = true; }
+                    else File.Delete(file);
+                }
+                catch (Exception swallowed) { Log.Swallow(swallowed); }
             }
 
             if (!File.Exists(todays) && (failed != null || File.Exists(fresh)))
@@ -89,6 +93,8 @@ namespace HolyLogger
                             string line = Convert.ToString(r.GetValue(0));
                             if (line != "ok" && !OnlyAboutAValue(line)) return line;
                         }
+                    using (var cmd = new SQLiteCommand("SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'qso'", c))
+                        if (Convert.ToInt64(cmd.ExecuteScalar()) == 0) return "there is no log in it";
                     using (var cmd = new SQLiteCommand("SELECT count(*) FROM qso", c))
                     {
                         long n = Convert.ToInt64(cmd.ExecuteScalar());

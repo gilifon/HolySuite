@@ -317,7 +317,9 @@ namespace HolyLogger
                     {
                         if (!string.IsNullOrWhiteSpace(qso.Freq))
                         {
-                            qso.Band = HolyLogParser.convertFreqToBand(qso.Freq);
+                            // A band this table does not have (630 m) stays as the other program named it.
+                            string band = HolyLogParser.convertFreqToBand(qso.Freq);
+                            if (!string.IsNullOrWhiteSpace(band)) qso.Band = band;
                         }
                         if (!string.IsNullOrWhiteSpace(qso.MyCall) && !string.IsNullOrWhiteSpace(qso.Band)
                             && !string.IsNullOrWhiteSpace(qso.Mode) && !string.IsNullOrWhiteSpace(qso.DXCall))
@@ -356,7 +358,12 @@ namespace HolyLogger
                             BroadcastQsoLogged(q);
                         }
                     }
-                    if (!isValid) return;   // nothing was stored, so the table stays as it is
+                    if (!isValid)   // nothing was stored, so the table stays as it is
+                    {
+                        Log.Warn("QSO from another program NOT logged, something is missing: call=" + qso.DXCall + " band=" + qso.Band
+                                 + " mode=" + qso.Mode + " freq=" + qso.Freq + " my call=" + qso.MyCall);
+                        return;
+                    }
 
                     if (QSODataGrid.Items != null && QSODataGrid.Items.Count > 0)
                         QSODataGrid.ScrollIntoView(QSODataGrid.Items[0]);
