@@ -1,6 +1,7 @@
 == 10.0.38 ==
 
 New
+- Matrix: 4 and 6 meters are now in it too.
 - Log Fixer: it finds country names with wrong capital letters, like israel or ISRAEL, and offers Israel.
 
 Fixed

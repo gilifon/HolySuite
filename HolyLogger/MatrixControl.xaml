@@ -5,12 +5,13 @@
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008" 
              xmlns:local="clr-namespace:HolyLogger"
              mc:Ignorable="d" 
-             d:DesignHeight="48" d:DesignWidth="780">
-    <Grid Width="780" Background="{DynamicResource FormBg}">
+             d:DesignHeight="48" d:DesignWidth="788">
+    <Grid Width="788" Background="{DynamicResource FormBg}">
         <Grid.Resources>
             <!-- Band labels follow the theme so they read on the dark backing. -->
             <Style TargetType="Label">
                 <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+                <Setter Property="Padding" Value="0"/>
             </Style>
         </Grid.Resources>
         <Grid.LayoutTransform>
@@ -18,70 +19,83 @@
         </Grid.LayoutTransform>
         <!--<ListBox ItemsSource="{Binding}" ItemTemplate="{StaticResource MyDataTemplate}"
              HorizontalContentAlignment="Stretch" Grid.Row="3"/>-->
-        <Label Content="10" HorizontalAlignment="Left" Margin="27,1,0,0" VerticalAlignment="Top" FontSize="16" />
-        <Label Content="12" HorizontalAlignment="Left" Margin="47,1,0,0" VerticalAlignment="Top" FontSize="16" />
-        <Label Content="15" HorizontalAlignment="Left" Margin="67,1,0,0" VerticalAlignment="Top" FontSize="16" />
-        <Label Content="17" HorizontalAlignment="Left" Margin="87,1,0,0" VerticalAlignment="Top" FontSize="16" />
-        <Label Content="20" HorizontalAlignment="Left" Margin="107,1,0,0" VerticalAlignment="Top" FontSize="16" />
-        <Label Content="30" HorizontalAlignment="Left" Margin="127,1,0,0" VerticalAlignment="Top" FontSize="16" />
-        <Label Content="40" HorizontalAlignment="Left" Margin="147,1,0,0" VerticalAlignment="Top" FontSize="16" />
-        <Label Content="80" HorizontalAlignment="Left" Margin="167,1,0,0" VerticalAlignment="Top" FontSize="16" />
-        <Label Content="160" HorizontalAlignment="Left" Margin="184,1,0,0" VerticalAlignment="Top" FontSize="16" />
-        <Image x:Name="SSB10" HorizontalAlignment="Left" Height="16" Margin="31,27,0,0" VerticalAlignment="Top" Width="16" Source="Images/x_small.png"/>
-        <Image x:Name="SSB12" HorizontalAlignment="Left" Height="16" Margin="51,27,0,0" VerticalAlignment="Top" Width="16" Source="Images/x_small.png"/>
-        <Image x:Name="SSB15" HorizontalAlignment="Left" Height="16" Margin="71,27,0,0" VerticalAlignment="Top" Width="16" Source="Images/x_small.png"/>
-        <Image x:Name="SSB17" HorizontalAlignment="Left" Height="16" Margin="91,27,0,0" VerticalAlignment="Top" Width="16" Source="Images/x_small.png"/>
-        <Image x:Name="SSB20" HorizontalAlignment="Left" Height="16" Margin="111,27,0,0" VerticalAlignment="Top" Width="16" Source="Images/x_small.png"/>
-        <Image x:Name="SSB30" HorizontalAlignment="Left" Height="16" Margin="131,27,0,0" VerticalAlignment="Top" Width="16" Source="Images/x_small.png"/>
-        <Image x:Name="SSB40" HorizontalAlignment="Left" Height="16" Margin="151,27,0,0" VerticalAlignment="Top" Width="16" Source="Images/x_small.png"/>
-        <Image x:Name="SSB80" HorizontalAlignment="Left" Height="16" Margin="171,27,0,0" VerticalAlignment="Top" Width="16" Source="Images/x_small.png"/>
-        <Image x:Name="SSB160" HorizontalAlignment="Left" Height="16" Margin="191,27,0,0" VerticalAlignment="Top" Width="16" Source="Images/x_small.png"/>
-        <Image x:Name="SSBSAT" HorizontalAlignment="Left" Height="32" Margin="211,11,0,0" VerticalAlignment="Top" Width="32" Source="Images/satX.png"/>
-        <Label Content="10" HorizontalAlignment="Left" Margin="288,1,0,0" VerticalAlignment="Top" FontSize="16" />
-        <Label Content="12" HorizontalAlignment="Left" Margin="308,1,0,0" VerticalAlignment="Top" FontSize="16" />
-        <Label Content="15" HorizontalAlignment="Left" Margin="328,1,0,0" VerticalAlignment="Top" FontSize="16" />
-        <Label Content="17" HorizontalAlignment="Left" Margin="348,1,0,0" VerticalAlignment="Top" FontSize="16" />
-        <Label Content="20" HorizontalAlignment="Left" Margin="368,1,0,0" VerticalAlignment="Top" FontSize="16" />
-        <Label Content="30" HorizontalAlignment="Left" Margin="388,1,0,0" VerticalAlignment="Top" FontSize="16" />
-        <Label Content="40" HorizontalAlignment="Left" Margin="408,1,0,0" VerticalAlignment="Top" FontSize="16" />
-        <Label Content="80" HorizontalAlignment="Left" Margin="428,1,0,0" VerticalAlignment="Top" FontSize="16" />
-        <Label Content="160" HorizontalAlignment="Left" Margin="445,1,0,0" VerticalAlignment="Top" FontSize="16" />
-        <Image x:Name="CW10" HorizontalAlignment="Left" Height="16" Margin="292,27,0,0" VerticalAlignment="Top" Width="16" Source="Images/x_small.png"/>
-        <Image x:Name="CW12" HorizontalAlignment="Left" Height="16" Margin="312,27,0,0" VerticalAlignment="Top" Width="16" Source="Images/x_small.png"/>
-        <Image x:Name="CW15" HorizontalAlignment="Left" Height="16" Margin="332,27,0,0" VerticalAlignment="Top" Width="16" Source="Images/x_small.png"/>
-        <Image x:Name="CW17" HorizontalAlignment="Left" Height="16" Margin="352,27,0,0" VerticalAlignment="Top" Width="16" Source="Images/x_small.png"/>
-        <Image x:Name="CW20" HorizontalAlignment="Left" Height="16" Margin="372,27,0,0" VerticalAlignment="Top" Width="16" Source="Images/x_small.png"/>
-        <Image x:Name="CW30" HorizontalAlignment="Left" Height="16" Margin="392,27,0,0" VerticalAlignment="Top" Width="16" Source="Images/x_small.png"/>
-        <Image x:Name="CW40" HorizontalAlignment="Left" Height="16" Margin="412,27,0,0" VerticalAlignment="Top" Width="16" Source="Images/x_small.png"/>
-        <Image x:Name="CW80" HorizontalAlignment="Left" Height="16" Margin="432,27,0,0" VerticalAlignment="Top" Width="16" Source="Images/x_small.png"/>
-        <Image x:Name="CW160" HorizontalAlignment="Left" Height="16" Margin="452,27,0,0" VerticalAlignment="Top" Width="16" Source="Images/x_small.png"/>
-        <Image x:Name="CWSAT" HorizontalAlignment="Left" Height="32" Margin="472,11,0,0" VerticalAlignment="Top" Width="32" Source="Images/satX.png"/>
-        <Label Content="10" HorizontalAlignment="Left" Margin="556,1,0,0" VerticalAlignment="Top" FontSize="16" />
-        <Label Content="12" HorizontalAlignment="Left" Margin="576,1,0,0" VerticalAlignment="Top" FontSize="16" />
-        <Label Content="15" HorizontalAlignment="Left" Margin="596,1,0,0" VerticalAlignment="Top" FontSize="16" />
-        <Label Content="17" HorizontalAlignment="Left" Margin="616,1,0,0" VerticalAlignment="Top" FontSize="16" />
-        <Label Content="20" HorizontalAlignment="Left" Margin="636,1,0,0" VerticalAlignment="Top" FontSize="16" />
-        <Label Content="30" HorizontalAlignment="Left" Margin="656,1,0,0" VerticalAlignment="Top" FontSize="16" />
-        <Label Content="40" HorizontalAlignment="Left" Margin="676,1,0,0" VerticalAlignment="Top" FontSize="16" />
-        <Label Content="80" HorizontalAlignment="Left" Margin="696,1,0,0" VerticalAlignment="Top" FontSize="16" />
-        <Label Content="160" HorizontalAlignment="Left" Margin="713,1,0,0" VerticalAlignment="Top" FontSize="16" />
-        <Image x:Name="DIGI10" HorizontalAlignment="Left" Height="16" Margin="560,27,0,0" VerticalAlignment="Top" Width="16" Source="Images/x_small.png"/>
-        <Image x:Name="DIGI12" HorizontalAlignment="Left" Height="16" Margin="580,27,0,0" VerticalAlignment="Top" Width="16" Source="Images/x_small.png"/>
-        <Image x:Name="DIGI15" HorizontalAlignment="Left" Height="16" Margin="600,27,0,0" VerticalAlignment="Top" Width="16" Source="Images/x_small.png"/>
-        <Image x:Name="DIGI17" HorizontalAlignment="Left" Height="16" Margin="620,27,0,0" VerticalAlignment="Top" Width="16" Source="Images/x_small.png"/>
-        <Image x:Name="DIGI20" HorizontalAlignment="Left" Height="16" Margin="640,27,0,0" VerticalAlignment="Top" Width="16" Source="Images/x_small.png"/>
-        <Image x:Name="DIGI30" HorizontalAlignment="Left" Height="16" Margin="660,27,0,0" VerticalAlignment="Top" Width="16" Source="Images/x_small.png"/>
-        <Image x:Name="DIGI40" HorizontalAlignment="Left" Height="16" Margin="680,27,0,0" VerticalAlignment="Top" Width="16" Source="Images/x_small.png"/>
-        <Image x:Name="DIGI80" HorizontalAlignment="Left" Height="16" Margin="700,27,0,0" VerticalAlignment="Top" Width="16" Source="Images/x_small.png"/>
-        <Image x:Name="DIGI160" HorizontalAlignment="Left" Height="16" Margin="720,27,0,0" VerticalAlignment="Top" Width="16" Source="Images/x_small.png"/>
-        <Image x:Name="DIGISAT" HorizontalAlignment="Left" Height="32" Margin="740,11,0,0" VerticalAlignment="Top" Width="32" Source="Images/satX.png"/>
-        <Label x:Name="L_SSB" Content="SSB" HorizontalAlignment="Left" Height="28" Margin="-3,18,0,0" VerticalAlignment="Top" FontSize="16"/>
-        <Label x:Name="L_CW" Content="CW" HorizontalAlignment="Left" Height="28" Margin="258,18,0,0" VerticalAlignment="Top" FontSize="16"/>
-        <Label x:Name="L_DIGI" Content="DIGI" HorizontalAlignment="Left" Height="28" Margin="519,18,0,0" VerticalAlignment="Top" FontSize="16"/>
-
-        
-        
-        
-
+        <!-- 4 and 6 m joined the row on 2026-12-27. Eleven bands three times over do not fit beside three
+             32 px dishes, so each dish is smaller and stands above the name of its mode. The row ends at
+             784 of 788: anything wider runs under the frame of the form. -->
+        <!-- SSB -->
+        <Image x:Name="SSBSAT" HorizontalAlignment="Left" Height="22" Margin="3.5,1,0,0" VerticalAlignment="Top" Width="23.5" Stretch="Fill" Source="Images/satX.png"/>
+        <Label x:Name="L_SSB" Content="SSB" HorizontalAlignment="Left" Margin="1.5,23,0,0" VerticalAlignment="Top" FontSize="16"/>
+        <Label Content="4" HorizontalAlignment="Left" Margin="36.2,4,0,0" VerticalAlignment="Top" FontSize="16"/>
+        <Image x:Name="SSB4" HorizontalAlignment="Left" Height="16" Margin="32.5,27,0,0" VerticalAlignment="Top" Width="16" Source="Images/x_small.png"/>
+        <Label Content="6" HorizontalAlignment="Left" Margin="54.8,4,0,0" VerticalAlignment="Top" FontSize="16"/>
+        <Image x:Name="SSB6" HorizontalAlignment="Left" Height="16" Margin="51.1,27,0,0" VerticalAlignment="Top" Width="16" Source="Images/x_small.png"/>
+        <Label Content="10" HorizontalAlignment="Left" Margin="69.7,4,0,0" VerticalAlignment="Top" FontSize="16"/>
+        <Image x:Name="SSB10" HorizontalAlignment="Left" Height="16" Margin="70.3,27,0,0" VerticalAlignment="Top" Width="16" Source="Images/x_small.png"/>
+        <Label Content="12" HorizontalAlignment="Left" Margin="89.6,4,0,0" VerticalAlignment="Top" FontSize="16"/>
+        <Image x:Name="SSB12" HorizontalAlignment="Left" Height="16" Margin="90.2,27,0,0" VerticalAlignment="Top" Width="16" Source="Images/x_small.png"/>
+        <Label Content="15" HorizontalAlignment="Left" Margin="109.4,4,0,0" VerticalAlignment="Top" FontSize="16"/>
+        <Image x:Name="SSB15" HorizontalAlignment="Left" Height="16" Margin="110,27,0,0" VerticalAlignment="Top" Width="16" Source="Images/x_small.png"/>
+        <Label Content="17" HorizontalAlignment="Left" Margin="129.3,4,0,0" VerticalAlignment="Top" FontSize="16"/>
+        <Image x:Name="SSB17" HorizontalAlignment="Left" Height="16" Margin="129.9,27,0,0" VerticalAlignment="Top" Width="16" Source="Images/x_small.png"/>
+        <Label Content="20" HorizontalAlignment="Left" Margin="149.1,4,0,0" VerticalAlignment="Top" FontSize="16"/>
+        <Image x:Name="SSB20" HorizontalAlignment="Left" Height="16" Margin="149.8,27,0,0" VerticalAlignment="Top" Width="16" Source="Images/x_small.png"/>
+        <Label Content="30" HorizontalAlignment="Left" Margin="169,4,0,0" VerticalAlignment="Top" FontSize="16"/>
+        <Image x:Name="SSB30" HorizontalAlignment="Left" Height="16" Margin="169.6,27,0,0" VerticalAlignment="Top" Width="16" Source="Images/x_small.png"/>
+        <Label Content="40" HorizontalAlignment="Left" Margin="188.9,4,0,0" VerticalAlignment="Top" FontSize="16"/>
+        <Image x:Name="SSB40" HorizontalAlignment="Left" Height="16" Margin="189.5,27,0,0" VerticalAlignment="Top" Width="16" Source="Images/x_small.png"/>
+        <Label Content="80" HorizontalAlignment="Left" Margin="208.7,4,0,0" VerticalAlignment="Top" FontSize="16"/>
+        <Image x:Name="SSB80" HorizontalAlignment="Left" Height="16" Margin="209.4,27,0,0" VerticalAlignment="Top" Width="16" Source="Images/x_small.png"/>
+        <Label Content="160" HorizontalAlignment="Left" Margin="228.6,4,0,0" VerticalAlignment="Top" FontSize="16"/>
+        <Image x:Name="SSB160" HorizontalAlignment="Left" Height="16" Margin="233.5,27,0,0" VerticalAlignment="Top" Width="16" Source="Images/x_small.png"/>
+        <!-- CW -->
+        <Image x:Name="CWSAT" HorizontalAlignment="Left" Height="22" Margin="265.8,1,0,0" VerticalAlignment="Top" Width="23.5" Stretch="Fill" Source="Images/satX.png"/>
+        <Label x:Name="L_CW" Content="CW" HorizontalAlignment="Left" Margin="265.1,23,0,0" VerticalAlignment="Top" FontSize="16"/>
+        <Label Content="4" HorizontalAlignment="Left" Margin="297.3,4,0,0" VerticalAlignment="Top" FontSize="16"/>
+        <Image x:Name="CW4" HorizontalAlignment="Left" Height="16" Margin="293.6,27,0,0" VerticalAlignment="Top" Width="16" Source="Images/x_small.png"/>
+        <Label Content="6" HorizontalAlignment="Left" Margin="315.9,4,0,0" VerticalAlignment="Top" FontSize="16"/>
+        <Image x:Name="CW6" HorizontalAlignment="Left" Height="16" Margin="312.2,27,0,0" VerticalAlignment="Top" Width="16" Source="Images/x_small.png"/>
+        <Label Content="10" HorizontalAlignment="Left" Margin="330.8,4,0,0" VerticalAlignment="Top" FontSize="16"/>
+        <Image x:Name="CW10" HorizontalAlignment="Left" Height="16" Margin="331.4,27,0,0" VerticalAlignment="Top" Width="16" Source="Images/x_small.png"/>
+        <Label Content="12" HorizontalAlignment="Left" Margin="350.6,4,0,0" VerticalAlignment="Top" FontSize="16"/>
+        <Image x:Name="CW12" HorizontalAlignment="Left" Height="16" Margin="351.3,27,0,0" VerticalAlignment="Top" Width="16" Source="Images/x_small.png"/>
+        <Label Content="15" HorizontalAlignment="Left" Margin="370.5,4,0,0" VerticalAlignment="Top" FontSize="16"/>
+        <Image x:Name="CW15" HorizontalAlignment="Left" Height="16" Margin="371.1,27,0,0" VerticalAlignment="Top" Width="16" Source="Images/x_small.png"/>
+        <Label Content="17" HorizontalAlignment="Left" Margin="390.4,4,0,0" VerticalAlignment="Top" FontSize="16"/>
+        <Image x:Name="CW17" HorizontalAlignment="Left" Height="16" Margin="391,27,0,0" VerticalAlignment="Top" Width="16" Source="Images/x_small.png"/>
+        <Label Content="20" HorizontalAlignment="Left" Margin="410.2,4,0,0" VerticalAlignment="Top" FontSize="16"/>
+        <Image x:Name="CW20" HorizontalAlignment="Left" Height="16" Margin="410.8,27,0,0" VerticalAlignment="Top" Width="16" Source="Images/x_small.png"/>
+        <Label Content="30" HorizontalAlignment="Left" Margin="430.1,4,0,0" VerticalAlignment="Top" FontSize="16"/>
+        <Image x:Name="CW30" HorizontalAlignment="Left" Height="16" Margin="430.7,27,0,0" VerticalAlignment="Top" Width="16" Source="Images/x_small.png"/>
+        <Label Content="40" HorizontalAlignment="Left" Margin="449.9,4,0,0" VerticalAlignment="Top" FontSize="16"/>
+        <Image x:Name="CW40" HorizontalAlignment="Left" Height="16" Margin="450.6,27,0,0" VerticalAlignment="Top" Width="16" Source="Images/x_small.png"/>
+        <Label Content="80" HorizontalAlignment="Left" Margin="469.8,4,0,0" VerticalAlignment="Top" FontSize="16"/>
+        <Image x:Name="CW80" HorizontalAlignment="Left" Height="16" Margin="470.4,27,0,0" VerticalAlignment="Top" Width="16" Source="Images/x_small.png"/>
+        <Label Content="160" HorizontalAlignment="Left" Margin="489.7,4,0,0" VerticalAlignment="Top" FontSize="16"/>
+        <Image x:Name="CW160" HorizontalAlignment="Left" Height="16" Margin="494.6,27,0,0" VerticalAlignment="Top" Width="16" Source="Images/x_small.png"/>
+        <!-- DIGI -->
+        <Image x:Name="DIGISAT" HorizontalAlignment="Left" Height="22" Margin="529.9,1,0,0" VerticalAlignment="Top" Width="23.5" Stretch="Fill" Source="Images/satX.png"/>
+        <Label x:Name="L_DIGI" Content="DIGI" HorizontalAlignment="Left" Margin="526.1,23,0,0" VerticalAlignment="Top" FontSize="16"/>
+        <Label Content="4" HorizontalAlignment="Left" Margin="564.3,4,0,0" VerticalAlignment="Top" FontSize="16"/>
+        <Image x:Name="DIGI4" HorizontalAlignment="Left" Height="16" Margin="560.6,27,0,0" VerticalAlignment="Top" Width="16" Source="Images/x_small.png"/>
+        <Label Content="6" HorizontalAlignment="Left" Margin="582.9,4,0,0" VerticalAlignment="Top" FontSize="16"/>
+        <Image x:Name="DIGI6" HorizontalAlignment="Left" Height="16" Margin="579.2,27,0,0" VerticalAlignment="Top" Width="16" Source="Images/x_small.png"/>
+        <Label Content="10" HorizontalAlignment="Left" Margin="597.8,4,0,0" VerticalAlignment="Top" FontSize="16"/>
+        <Image x:Name="DIGI10" HorizontalAlignment="Left" Height="16" Margin="598.5,27,0,0" VerticalAlignment="Top" Width="16" Source="Images/x_small.png"/>
+        <Label Content="12" HorizontalAlignment="Left" Margin="617.7,4,0,0" VerticalAlignment="Top" FontSize="16"/>
+        <Image x:Name="DIGI12" HorizontalAlignment="Left" Height="16" Margin="618.3,27,0,0" VerticalAlignment="Top" Width="16" Source="Images/x_small.png"/>
+        <Label Content="15" HorizontalAlignment="Left" Margin="637.6,4,0,0" VerticalAlignment="Top" FontSize="16"/>
+        <Image x:Name="DIGI15" HorizontalAlignment="Left" Height="16" Margin="638.2,27,0,0" VerticalAlignment="Top" Width="16" Source="Images/x_small.png"/>
+        <Label Content="17" HorizontalAlignment="Left" Margin="657.4,4,0,0" VerticalAlignment="Top" FontSize="16"/>
+        <Image x:Name="DIGI17" HorizontalAlignment="Left" Height="16" Margin="658.1,27,0,0" VerticalAlignment="Top" Width="16" Source="Images/x_small.png"/>
+        <Label Content="20" HorizontalAlignment="Left" Margin="677.3,4,0,0" VerticalAlignment="Top" FontSize="16"/>
+        <Image x:Name="DIGI20" HorizontalAlignment="Left" Height="16" Margin="677.9,27,0,0" VerticalAlignment="Top" Width="16" Source="Images/x_small.png"/>
+        <Label Content="30" HorizontalAlignment="Left" Margin="697.1,4,0,0" VerticalAlignment="Top" FontSize="16"/>
+        <Image x:Name="DIGI30" HorizontalAlignment="Left" Height="16" Margin="697.8,27,0,0" VerticalAlignment="Top" Width="16" Source="Images/x_small.png"/>
+        <Label Content="40" HorizontalAlignment="Left" Margin="717,4,0,0" VerticalAlignment="Top" FontSize="16"/>
+        <Image x:Name="DIGI40" HorizontalAlignment="Left" Height="16" Margin="717.6,27,0,0" VerticalAlignment="Top" Width="16" Source="Images/x_small.png"/>
+        <Label Content="80" HorizontalAlignment="Left" Margin="736.9,4,0,0" VerticalAlignment="Top" FontSize="16"/>
+        <Image x:Name="DIGI80" HorizontalAlignment="Left" Height="16" Margin="737.5,27,0,0" VerticalAlignment="Top" Width="16" Source="Images/x_small.png"/>
+        <Label Content="160" HorizontalAlignment="Left" Margin="756.7,4,0,0" VerticalAlignment="Top" FontSize="16"/>
+        <Image x:Name="DIGI160" HorizontalAlignment="Left" Height="16" Margin="761.7,27,0,0" VerticalAlignment="Top" Width="16" Source="Images/x_small.png"/>
     </Grid>
 </UserControl>

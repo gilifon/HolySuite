@@ -60,6 +60,8 @@ namespace HolyLogger
         }
         public void ClearMatrix()
         {
+            SSB4.Source = x;
+            SSB6.Source = x;
             SSB10.Source = x;
             SSB15.Source = x;
             SSB20.Source = x;
@@ -68,6 +70,8 @@ namespace HolyLogger
             SSB160.Source = x;
             SSBSAT.Source = satx;
 
+            CW4.Source = x;
+            CW6.Source = x;
             CW10.Source = x;
             CW15.Source = x;
             CW20.Source = x;
@@ -76,6 +80,8 @@ namespace HolyLogger
             CW160.Source = x;
             CWSAT.Source = satx;
 
+            DIGI4.Source = x;
+            DIGI6.Source = x;
             DIGI10.Source = x;
             DIGI15.Source = x;
             DIGI20.Source = x;
@@ -90,6 +96,8 @@ namespace HolyLogger
             switch (mode)
             {
                 case Mode.SSB:
+                    if (band == "4M") SSB4.Source = v;
+                    if (band == "6M") SSB6.Source = v;
                     if (band == "10M") SSB10.Source = v;
                     if (band == "15M") SSB15.Source = v;
                     if (band == "20M") SSB20.Source = v;
@@ -99,6 +107,8 @@ namespace HolyLogger
                     if (band == "13CM") SSBSAT.Source = satv;
                     break;
                 case Mode.CW:
+                    if (band == "4M") CW4.Source = v;
+                    if (band == "6M") CW6.Source = v;
                     if (band == "10M") CW10.Source = v;
                     if (band == "15M") CW15.Source = v;
                     if (band == "20M") CW20.Source = v;
@@ -108,6 +118,8 @@ namespace HolyLogger
                     if (band == "13CM") CWSAT.Source = satv;
                     break;
                 case Mode.DIGI:
+                    if (band == "4M") DIGI4.Source = v;
+                    if (band == "6M") DIGI6.Source = v;
                     if (band == "10M") DIGI10.Source = v;
                     if (band == "15M") DIGI15.Source = v;
                     if (band == "20M") DIGI20.Source = v;
