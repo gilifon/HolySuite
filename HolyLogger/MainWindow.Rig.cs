@@ -528,6 +528,7 @@ namespace HolyLogger
                              + _omniRigFailureRepeats + " more times.");
                 }
 
+                UnsubscribeFromEvents();    // else the next one that starts is never listened to
                 OmniRigEngine = null;
                 Status = "Not installed";
 
@@ -601,6 +602,7 @@ namespace HolyLogger
         }
         private void StopOmniRig()
         {
+            _omniRigRevival.Forget();       // let go of on purpose: not to be started again behind his back
             StopTransmittingBeforeRadioChange();
             // Detach only — do NOT kill OmniRig.exe. OmniRig is a shared automation server that other
             // apps (e.g. HolyCluster's CAT server) also use to control the same radio; killing the

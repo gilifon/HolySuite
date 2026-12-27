@@ -52,8 +52,10 @@ namespace HolyLogger
 
                 if (!_omniRigRevival.TimeToTry(_lookClock.ElapsedMilliseconds)) return;
                 // Quiet until the last try: that one says what is wrong, and what to do.
-                _omniRigProblemReported = !_omniRigRevival.LastTry;
+                bool quiet = !_omniRigRevival.LastTry;
+                _omniRigProblemReported = quiet;
                 await StartOmniRigAsync();
+                if (quiet) _omniRigProblemReported = false;     // a start that HE asks for between the tries may speak
                 if (_isShutdownCleanupDone || !Properties.Settings.Default.EnableOmniRigCAT || Hamlib.InUse) return;
                 if (OmniRigEngine != null) OmniRigIsBack();
                 else _omniRigRevival.Failed(_lookClock.ElapsedMilliseconds);
@@ -86,9 +88,11 @@ namespace HolyLogger
         void LetGoOfDeadOmniRig()
         {
             // The radio may have been left on transmit. A connection of its own says receive, and starts OmniRig for it.
-            try { if (_pcMsgKeyed) StopPcMessage(); } catch (Exception swallowed) { Log.Swallow(swallowed); }
+            // A message that keys the radio by a COM port or by VOX does not need OmniRig, and goes on.
+            bool messageGoesOn = _pcMsgKeyed && _pcMsgKeyedVia != AudioMessages.PttCat;
+            try { if (_pcMsgKeyed && !messageGoesOn) StopPcMessage(); } catch (Exception swallowed) { Log.Swallow(swallowed); }
             try { if (_rttyTransmitOn) StopRtty(); } catch (Exception swallowed) { Log.Swallow(swallowed); }
-            _txGuard.ConnectionGone();
+            if (!messageGoesOn) _txGuard.ConnectionGone();
 
             UnsubscribeFromEvents();
             foreach (object held in new object[] { SafeOmniRig.Raw(Rig), OmniRigEngine })

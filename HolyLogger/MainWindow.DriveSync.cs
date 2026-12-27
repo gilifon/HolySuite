@@ -370,7 +370,11 @@ namespace HolyLogger
                 System.Diagnostics.Process.Start(System.Reflection.Assembly.GetExecutingAssembly().Location);
             }
             catch (Exception ex) { Log.Swallow(ex); }
-            finally { Environment.Exit(0); }
+            finally
+            {
+                TransmitGuard.ProgramIsCrashing(2500);      // nothing else says receive on this way out
+                Environment.Exit(0);
+            }
             return true;
         }
     }

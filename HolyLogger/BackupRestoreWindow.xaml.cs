@@ -560,6 +560,7 @@ namespace HolyLogger
             }
             finally
             {
+                TransmitGuard.ProgramIsCrashing(2500);      // nothing else says receive on this way out
                 Environment.Exit(0);
             }
         }
