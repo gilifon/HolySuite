@@ -15,6 +15,8 @@ namespace HolyLogger
         public int ExitCode { get; set; }
         // The QSOs TQSL left out, with its reason. They did not reach LoTW.
         public List<LotwRefusal> Refused { get; set; } = new List<LotwRefusal>();
+        // How many QSOs TQSL says it uploaded. -1 = it cannot be read (TQSL in another language).
+        public int Uploaded { get; set; } = -1;
         // Full TQSL stdout+stderr, for writing to a diagnostic log file.
         public string Detail { get; set; }
     }
@@ -27,7 +29,7 @@ namespace HolyLogger
 
         internal static string KeyOf(params string[] parts)
         {
-            for (int i = 0; i < parts.Length; i++) parts[i] = (parts[i] ?? string.Empty).Trim().ToUpperInvariant();
+            for (int i = 0; i < parts.Length; i++) parts[i] = Encoding.ASCII.GetString(Encoding.ASCII.GetBytes((parts[i] ?? string.Empty).Trim().ToUpperInvariant()));     // the file is ASCII, so TQSL says "?" for an odd letter
             return string.Join("|", parts);
         }
     }
@@ -119,11 +121,11 @@ namespace HolyLogger
                           || exitCode == 8 && ReadRefused(tqslOutput, stationLocation).Count > 0;
             if (!perQso) ThrowIfSetupProblem(tqslOutput, stationLocation, exitCode);
 
-            // TQSL exit codes, from its own source (ConvertLogToString in tqsl.cpp), with "-a all":
-            //   0 = every QSO was signed and uploaded
+            // TQSL exit codes, from its own source (UploadLogFile in tqsl.cpp, 2.7.2 to 2.8.6), with "-u -a all":
+            //   0 = the upload was accepted. SOME QSOs MAY STILL HAVE BEEN REFUSED: the 9 of the signing is
+            //       thrown away once the upload itself went well, and only the text names them (2026-12-27)
             //   8 = not one QSO was signed: all were refused
-            //   9 = some were signed and uploaded, the others were refused
-            // 9 was read here as "all were duplicates", and the refused QSOs were marked as sent (2026-12-26).
+            //   9 = some were refused (comes from the signing; read the same way as 0)
             // "-a all" sends the duplicates again, so what is left out is always a refused QSO.
             switch (exitCode)
             {
@@ -134,7 +136,8 @@ namespace HolyLogger
                     {
                         Success = true,
                         ExitCode = exitCode,
-                        Refused = exitCode == 0 ? new List<LotwRefusal>() : ReadRefused(tqslOutput, stationLocation),
+                        Refused = ReadRefused(tqslOutput, stationLocation),
+                        Uploaded = ReadUploaded(tqslOutput),
                         Detail = tqslOutput
                     };
                 case 1:
@@ -250,6 +253,27 @@ namespace HolyLogger
             return list;
         }
 
+        /// <summary>The number in "Attempting to upload 12 QSOs". TQSL translates that line, so in another language it is
+        /// known by its place: the last line with a number before the one that names the .tq8 file. -1 = not found.</summary>
+        internal static int ReadUploaded(string tqslOutput)
+        {
+            string text = tqslOutput ?? string.Empty;
+            var english = System.Text.RegularExpressions.Regex.Match(text, @"Attempting to upload (\d+|one) QSO",
+                System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.RightToLeft);
+            int n;
+            if (english.Success) return int.TryParse(english.Groups[1].Value, out n) ? n : 1;
+
+            string[] lines = text.Split('\n');
+            int end = Array.FindIndex(lines, l => l.IndexOf(".tq8", StringComparison.OrdinalIgnoreCase) >= 0);
+            for (int i = end - 1; i >= 0; i--)
+            {
+                if (System.Text.RegularExpressions.Regex.IsMatch(lines[i], "^[A-Z][A-Z0-9_]*: ?")) break;   // a QSO's own fields
+                var number = System.Text.RegularExpressions.Regex.Match(lines[i], @"(?<![\w.])\d+(?![\w.])");
+                if (number.Success && int.TryParse(number.Value, out n)) return n;
+            }
+            return -1;
+        }
+
         private static string Value(Dictionary<string, string> fields, string name)
         {
             string v;
@@ -269,6 +293,11 @@ namespace HolyLogger
         {
             sent = new List<QSO>();
             if (result.ExitCode == 8) return result.Refused.Count > 0;
+            // As many as the file holds: every one went. What TQSL printed then were duplicates, which it sends - in
+            // another language their words are not known here.
+            // And success with a file of one QSO is that QSO.
+            if (result.Uploaded == inFile.Count || result.ExitCode == 0 && inFile.Count == 1) { result.Refused.Clear(); sent.AddRange(inFile); return true; }
+
             var refused = new HashSet<string>(StringComparer.Ordinal);
             foreach (var r in result.Refused) refused.Add(r.Key);
             if (result.ExitCode == 9 && refused.Count == 0) return false;
@@ -279,7 +308,8 @@ namespace HolyLogger
                 string key = LotwRefusal.KeyOf(q.DXCall, q.Date?.Replace("-", ""), q.Time?.Replace(":", ""), q.Band, q.Mode);
                 if (refused.Contains(key)) found.Add(key); else sent.Add(q);
             }
-            if (found.Count == refused.Count) return true;
+            // What is left must also be as many as TQSL counted, when it can be read.
+            if (found.Count == refused.Count && (result.Uploaded < 0 || result.Uploaded == sent.Count)) return true;
             sent.Clear();
             return false;
         }
