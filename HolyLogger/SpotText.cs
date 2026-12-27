@@ -59,6 +59,12 @@ namespace HolyLogger
         }
     }
 
+    /// <summary>The cluster took the spot and said no error, but the spot is nowhere to be seen.</summary>
+    internal sealed class SpotNotConfirmedException : InvalidOperationException
+    {
+        public SpotNotConfirmedException(string message) : base(message) { }
+    }
+
     // The cluster's lines, one at a time. A read that ran out of time goes on, and the next one takes it over:
     // the stream does not allow a second read beside it.
     internal sealed class ClusterLines
@@ -80,18 +86,22 @@ namespace HolyLogger
             return line;
         }
 
-        /// <summary>A question whose answer only goes into the record. Never throws; at most 3 seconds.</summary>
-        public async Task AskAsync(StreamWriter writer, string question)
+        /// <summary>Asks, and says if a line of the answer is the one looked for. All of it goes into the record.
+        /// Never throws; at most 3 seconds.</summary>
+        public async Task<bool> AskAsync(StreamWriter writer, string question, Func<string, bool> wanted = null)
         {
             try
             {
                 _record.Add("> " + question);
                 await writer.WriteLineAsync(question);
                 var clock = Stopwatch.StartNew();
-                while (clock.ElapsedMilliseconds < 3000 && await ReadAsync(1500) != null) { }
+                string line;
+                while (clock.ElapsedMilliseconds < 3000 && (line = await ReadAsync(1500)) != null)
+                    if (wanted != null && wanted(line)) return true;
             }
             catch (TimeoutException) { }   // it has said all it had to say
             catch (Exception ex) { _record.Add("no answer: " + ex.Message); }
+            return false;
         }
     }
 
@@ -122,6 +132,41 @@ namespace HolyLogger
             }
 
             return builder.ToString();
+        }
+
+        // How old our line in the cluster's list may be. More than a moment: a spot sent again is dropped by the
+        // cluster as a double, and the list goes on showing the first one.
+        private const int ListMinutes = 10;
+
+        /// <summary>Our own fresh spot in the answer to SH/DX, for example
+        /// "10136.0  EX7DY       27-Dec-2026 1933Z  FT8                       &lt;4X1ZQ&gt;".</summary>
+        internal static bool IsOurSpotInList(string line, string spotterCallsign, string dxCallsign, double frequencyKhz, DateTime nowUtc)
+        {
+            Match match = Regex.Match(line ?? string.Empty,
+                @"^\s*(?<freq>[0-9]+(?:\.[0-9]+)?)\s+(?<dx>[A-Z0-9/\-]+)\s+(?<time>[0-9]{1,2}-[A-Z]{3}-[0-9]{4}\s+[0-9]{4})Z.*<(?<spotter>[A-Z0-9/\-]+)>\s*$",
+                RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+            DateTime? time = match.Success ? ParseClusterTime(match.Groups["time"].Value) : null;
+            return time != null
+                && string.Equals(match.Groups["spotter"].Value, spotterCallsign, StringComparison.OrdinalIgnoreCase)
+                && string.Equals(match.Groups["dx"].Value, dxCallsign, StringComparison.OrdinalIgnoreCase)
+                && Math.Abs(double.Parse(match.Groups["freq"].Value, CultureInfo.InvariantCulture) - frequencyKhz) <= 1.0
+                && Math.Abs((nowUtc - time.Value).TotalMinutes) <= ListMinutes;
+        }
+
+        /// <summary>The cluster's clock, from its prompt "4X1ZQ de AI9T 27-Dec-2026 1933Z   CCC >"; null on any other line.</summary>
+        internal static DateTime? ClusterTime(string line)
+        {
+            Match match = Regex.Match(line ?? string.Empty,
+                @"^\s*\S+ de \S+\s+(?<time>[0-9]{1,2}-[A-Z]{3}-[0-9]{4}\s+[0-9]{4})Z.*>\s*$",
+                RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+            return match.Success ? ParseClusterTime(match.Groups["time"].Value) : null;
+        }
+
+        private static DateTime? ParseClusterTime(string text)
+        {
+            DateTime time;
+            return DateTime.TryParseExact(Regex.Replace(text, @"\s+", " "), "d-MMM-yyyy HHmm", CultureInfo.InvariantCulture, DateTimeStyles.None, out time)
+                ? time : (DateTime?)null;
         }
 
         internal static bool IsSpotConfirmationLine(string line, string spotterCallsign, string dxCallsign, double expectedFrequencyKhz)

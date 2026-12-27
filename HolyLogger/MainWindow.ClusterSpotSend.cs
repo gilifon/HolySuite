@@ -44,6 +44,7 @@ namespace HolyLogger
         {
             List<string> clusterLines = new List<string>();
             string spotCommand = null;
+            string howConfirmed;
             var record = new SpotRecord();
 
             spotterCallsign = (spotterCallsign ?? string.Empty).Trim().ToUpperInvariant();
@@ -117,35 +118,62 @@ namespace HolyLogger
 
                     try
                     {
-                        await ExpectClusterLineAsync(
-                            lines,
-                            line => SpotText.IsSpotConfirmationLine(line, spotterCallsign, dxCallsign, frequency),
-                            new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
-                            {
-                                { "command error", "The cluster rejected the spot command." },
-                                { "Error - DX", "The cluster rejected the spot." },
-                                { "Error - invalid frequency", "The cluster rejected the frequency." },
-                                { "Error - Invalid Dx Call", "The cluster rejected the DX callsign." }
-                            },
-                            "The cluster did not confirm that the spot was received.",
-                            clusterLines);
+                        howConfirmed = await ConfirmSpotAsync(lines, writer, spotterCallsign, dxCallsign, frequency, clusterLines, SpotEchoWaitMs);
                     }
                     catch (InvalidOperationException)
                     {
-                        // Only for the log: does the cluster have the spot, and what does it keep back from this callsign?
-                        await lines.AskAsync(writer, "SH/DX " + dxCallsign);
+                        // Only for the log: what does the cluster keep back from this callsign?
                         await lines.AskAsync(writer, "SH/SETTINGS");
                         throw;
                     }
                 }
 
-                Log.Warn(record.Text("confirmed", spotterCallsign, spotCommand));
+                Log.Warn(record.Text(howConfirmed, spotterCallsign, spotCommand));
             }
             catch (Exception ex)
             {
                 Log.Warn(record.Text("FAILED: " + ex.Message + (ex.InnerException != null ? " (" + ex.InnerException.Message + ")" : ""), spotterCallsign, spotCommand));
                 throw new InvalidOperationException(ex.Message + SpotText.BuildSpotDevelopmentDetails(spotCommand, clusterLines), ex);
             }
+        }
+
+        private const int SpotEchoWaitMs = 3000;
+
+        // IS THE SPOT PUBLISHED? The cluster shows a new spot to everybody, us too, and that line is the usual proof.
+        // But a cluster can be set not to show some modes to a callsign: 4X1ZQ never saw his own FT8 spots, and was told
+        // they were not sent while they stood in the cluster's list (his log, 2026-12-27: "Req FT8 Spots: No"). So when
+        // the spot does not come back, the cluster is asked for its list of that station, twice, a few seconds apart.
+        internal static async Task<string> ConfirmSpotAsync(ClusterLines lines, StreamWriter writer, string spotter, string dx, double frequencyKhz, IList<string> clusterLines, int echoWaitMs)
+        {
+            for (int ask = 0; ask < 2; ask++)
+            {
+                try
+                {
+                    await ExpectClusterLineAsync(
+                        lines,
+                        line => SpotText.IsSpotConfirmationLine(line, spotter, dx, frequencyKhz),
+                        new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                        {
+                            { "command error", "The cluster rejected the spot command." },
+                            { "Error - DX", "The cluster rejected the spot." },
+                            { "Error - invalid frequency", "The cluster rejected the frequency." },
+                            { "Error - Invalid Dx Call", "The cluster rejected the DX callsign." }
+                        },
+                        "",
+                        clusterLines,
+                        echoWaitMs);
+                    return "confirmed";
+                }
+                catch (InvalidOperationException ex) when (ex.InnerException is TimeoutException) { }
+
+                // The list has the cluster's own time, so it is measured by the cluster's clock and not by this computer's.
+                DateTime now = clusterLines.Select(SpotText.ClusterTime).LastOrDefault(t => t != null) ?? DateTime.UtcNow;
+                if (await lines.AskAsync(writer, "SH/DX " + dx, line =>
+                        SpotText.IsOurSpotInList(line, spotter, dx, frequencyKhz, now)
+                        || SpotText.IsSpotConfirmationLine(line, spotter, dx, frequencyKhz)))
+                    return "confirmed, it is in the cluster's list";
+            }
+            throw new SpotNotConfirmedException("The spot is not in the cluster's list.");
         }
 
         private async Task<TcpClient> ConnectToSpotClusterAsync(SpotRecord record)
@@ -175,9 +203,9 @@ namespace HolyLogger
                 lastError);
         }
 
-        private static async Task<string> ExpectClusterLineAsync(ClusterLines reader, Func<string, bool> validLine, IDictionary<string, string> invalidLines, string timeoutMessage, IList<string> clusterLines)
+        private static async Task<string> ExpectClusterLineAsync(ClusterLines reader, Func<string, bool> validLine, IDictionary<string, string> invalidLines, string timeoutMessage, IList<string> clusterLines, int timeoutMs = SpotClusterReadTimeoutMs)
         {
-            DateTime deadlineUtc = DateTime.UtcNow.AddMilliseconds(SpotClusterReadTimeoutMs);
+            DateTime deadlineUtc = DateTime.UtcNow.AddMilliseconds(timeoutMs);
 
             while (true)
             {
@@ -188,9 +216,9 @@ namespace HolyLogger
                 {
                     line = await reader.ReadAsync(remainingTimeoutMs);
                 }
-                catch (TimeoutException)
+                catch (TimeoutException ex)
                 {
-                    throw new InvalidOperationException(timeoutMessage);
+                    throw new InvalidOperationException(timeoutMessage, ex);
                 }
 
                 if (line == null)

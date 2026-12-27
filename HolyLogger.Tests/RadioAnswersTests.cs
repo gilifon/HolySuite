@@ -175,6 +175,74 @@ namespace HolyLogger.Tests
             finally { listen.Stop(); }
         }
 
+        // 4X1ZQ, 2026-12-27: the cluster took his FT8 spot and never showed it back. The lines are from his log.
+        const string InList = " 10136.0  EX7DY       27-Dec-2026 1933Z  FT8                       <4X1ZQ>";
+        const string Prompt = "4X1ZQ de AI9T 27-Dec-2026 1937Z   CCC >";
+
+        [Test] public static void Our_spot_in_the_clusters_list()
+        {
+            DateTime now = SpotText.ClusterTime(Prompt).Value;
+            Check.Equal(new DateTime(2026, 12, 27, 19, 37, 0), now, "the cluster's clock");
+            Check.True(SpotText.ClusterTime(InList) == null && SpotText.ClusterTime(null) == null, "not a prompt");
+            Check.True(SpotText.IsOurSpotInList(InList, "4X1ZQ", "EX7DY", 10136.0, now), "ours, sent again after 4 minutes");
+            Check.False(SpotText.IsOurSpotInList(InList, "4X1ZQ", "EX7DY", 10136.0, now.AddMinutes(20)), "an old one");
+            Check.False(SpotText.IsOurSpotInList(InList, "4X1ZQ", "EX7DY", 10136.0, now.AddDays(1)), "yesterday's");
+            Check.False(SpotText.IsOurSpotInList(InList, "4Z5SL", "EX7DY", 10136.0, now), "another spotter");
+            Check.False(SpotText.IsOurSpotInList(InList, "4X1ZQ", "EX7D", 10136.0, now), "another station");
+            Check.False(SpotText.IsOurSpotInList(InList, "4X1ZQ", "EX7DY", 14074.0, now), "another band");
+            Check.False(SpotText.IsOurSpotInList(null, "4X1ZQ", "EX7DY", 10136.0, now), "nothing");
+        }
+
+        // A made-up cluster that shows nothing back, and answers each SH/DX with the next of the given answers.
+        static string Confirm(string first, params string[] answers)
+        {
+            var listen = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+            listen.Start();
+            try
+            {
+                using (var client = new System.Net.Sockets.TcpClient())
+                {
+                    client.Connect((System.Net.IPEndPoint)listen.LocalEndpoint);
+                    using (var server = listen.AcceptTcpClient())
+                    using (var reader = new System.IO.StreamReader(client.GetStream()))
+                    using (var writer = new System.IO.StreamWriter(client.GetStream()) { NewLine = "\n", AutoFlush = true })
+                    {
+                        System.Threading.Tasks.Task.Run(() =>
+                        {
+                            var r = new System.IO.StreamReader(server.GetStream());
+                            var w = new System.IO.StreamWriter(server.GetStream()) { AutoFlush = true };
+                            w.WriteLine(first);
+                            foreach (string a in answers)
+                            {
+                                if (r.ReadLine() != "SH/DX EX7DY") return;
+                                w.WriteLine(a);
+                                w.WriteLine(Prompt);
+                            }
+                        });
+                        var heard = new System.Collections.Generic.List<string>();
+                        return MainWindow.ConfirmSpotAsync(new ClusterLines(reader, new SpotRecord()), writer, "4X1ZQ", "EX7DY", 10136.0, heard, 300)
+                            .GetAwaiter().GetResult();
+                    }
+                }
+            }
+            finally { listen.Stop(); }
+        }
+
+        [Test] public static void A_spot_the_cluster_does_not_show_back_is_looked_up_in_its_list()
+        {
+            const string other = " 10136.0  EX7DY       27-Dec-2026 1930Z  FT8                       <IZ8NVV>";
+            Check.Equal("confirmed", Confirm("DX de 4X1ZQ:    10136.0  EX7DY        FT8                            1937Z"), "shown back");
+            Check.Equal("confirmed, it is in the cluster's list", Confirm(Prompt, other + "\n" + InList), "in the list");
+            Check.Equal("confirmed, it is in the cluster's list", Confirm(Prompt, other, other + "\n" + InList), "in the list only at the second look");
+
+            string failed = null;
+            try { Confirm(Prompt, other, other); } catch (SpotNotConfirmedException ex) { failed = ex.Message; }
+            Check.Equal("The spot is not in the cluster's list.", failed, "nowhere");
+            failed = null;
+            try { Confirm("Error - invalid frequency"); } catch (InvalidOperationException ex) { failed = ex.Message; }
+            Check.Equal("The cluster rejected the frequency.", failed, "a refusal stays a refusal");
+        }
+
         [Test] public static void The_details_shown_when_a_spot_did_not_go_through()
         {
             string nl = Environment.NewLine;

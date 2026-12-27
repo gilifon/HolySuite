@@ -209,9 +209,10 @@ namespace HolyLogger
                 }
                 catch (Exception ex)
                 {
+                    bool notConfirmed = ex.InnerException is SpotNotConfirmedException;
                     HolyMessageBox.ShowError(
-                        "The spot was not sent.\n\n" + ex.Message + "\n\n"
-                        + "The cluster may be busy or down. Nothing in your log changed.",
+                        (notConfirmed ? "The spot was not confirmed." : "The spot was not sent.") + "\n\n" + ex.Message + "\n\n"
+                        + (notConfirmed ? "" : "The cluster may be busy or down. ") + "Nothing in your log changed.",
                         "Spot Failed", dialog);
                 }
                 finally
