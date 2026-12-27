@@ -129,7 +129,7 @@
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
-        <!-- Type a frequency, press Enter, the radio goes there. -->
+        <!-- The radio's frequency. Read only: the wheel and the buttons move the radio, nothing is typed. -->
         <Grid Grid.Row="0">
             <!-- Three columns, the outer two equal: the box itself sits dead centre of the panel, and
                  "kHz" stands beside it in the right-hand column without pulling the box off centre. -->
@@ -196,16 +196,15 @@
                 <Canvas x:Name="FreqZoneLayer" Width="126" Height="34" ClipToBounds="True" IsHitTestVisible="False">
                     <Rectangle x:Name="FreqZoneMark" Fill="{DynamicResource EditFieldBg}" Visibility="Collapsed"/>
                 </Canvas>
-                <TextBox x:Name="TB_Frequency" Width="126" Height="34" FontSize="18" FontWeight="Bold" MaxLength="9"
+                <TextBox x:Name="TB_Frequency" Width="126" Height="34" FontSize="18" FontWeight="Bold"
+                         IsReadOnly="True" Focusable="False" ContextMenu="{x:Null}"
                          VerticalContentAlignment="Center" HorizontalContentAlignment="Center"
                          Padding="0,0,14,0"
                          Background="Transparent" Foreground="{DynamicResource TextBrush}"
                          BorderBrush="Transparent" BorderThickness="1"
-                         KeyDown="TB_Frequency_KeyDown" PreviewTextInput="TB_Frequency_PreviewTextInput"
                          Cursor="ScrollNS"
                          PreviewMouseWheel="TB_Frequency_PreviewMouseWheel"
-                         MouseMove="TB_Frequency_MouseMove" MouseLeave="TB_Frequency_MouseLeave"
-                         LostFocus="TB_Frequency_LostFocus"/>
+                         MouseMove="TB_Frequency_MouseMove" MouseLeave="TB_Frequency_MouseLeave"/>
                 <TextBlock x:Name="FreqWheelSign" Text="&#x21C5;" FontSize="15" FontWeight="Bold"
                            HorizontalAlignment="Right" VerticalAlignment="Center"
                            Margin="0,0,6,0" IsHitTestVisible="False"

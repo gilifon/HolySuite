@@ -55,11 +55,6 @@ namespace HolyLogger
                 || string.Equals(mode, "RTTY", StringComparison.OrdinalIgnoreCase);
         }
 
-        // True while the box is showing the radio's own frequency. The first character typed wipes
-        // that reading and starts a fresh number - nobody edits 14246.660 into 14250 digit by digit -
-        // and until Enter is pressed, or the box is left, the radio no longer writes into it.
-        private bool _boxShowsRadio = true;
-
         // One colour per mode, and one brush shared by every lit button (see PanelLitBrush in the
         // XAML), so the band button and the mode button always agree about which mode the panel is
         // on - pressing RTTY paints the current band's own button the same yellow as the RTTY button.
@@ -159,10 +154,6 @@ namespace HolyLogger
             BuildButtons();
             ShowRigState(false, 0, null);
             RestorePosition();
-
-            // Typing is filtered by PreviewTextInput; a paste does not go through it, so it is caught
-            // here as well - otherwise a right-click Paste could drop a callsign into the box.
-            DataObject.AddPastingHandler(TB_Frequency, TB_Frequency_Pasting);
 
             // Right-click anywhere on the band buttons: a menu, its first item resets the band memories.
             // Transparent, not null, so the gaps between the buttons answer the right-click too.
@@ -622,12 +613,12 @@ namespace HolyLogger
             // A dead box marks nothing: the band goes out with the radio.
             if (!rigOnline) { ShowWheelZone(); return; }
 
-            // The box shows where the radio is, until it is typed in - written the way the LED on the
+            // The box shows where the radio is and cannot be typed in (his rule, 2026-12-27) - written the way the LED on the
             // main window writes it, so the two never disagree about where the radio is.
-            if (_boxShowsRadio && khz > 0)
+            if (khz > 0)
             {
-                // 10.489.500.000 needs the whole box: smaller digits, and the wheel sign gives up its place.
-                bool wide = khz >= 10000000;
+                // 2.400.200.000 and up need the whole box: smaller digits, and the wheel sign gives up its place.
+                bool wide = khz >= 1000000;
                 TB_Frequency.FontSize = wide ? 16 : 18;
                 TB_Frequency.Padding = new Thickness(0, 0, wide ? 0 : 14, 0);
                 FreqWheelSign.Opacity = wide ? 0 : 1;   // its Visibility belongs to the wheel lock
@@ -689,9 +680,9 @@ namespace HolyLogger
             SetTxBlink(showTx && _transmitting == true);
 
             // CHASE DX WITH SPLIT ON: THE WHEEL OVER THE FREQUENCY BOX IS LOCKED, AND THE BOX MUST NOT
-            // PROMISE OTHERWISE (his point, 2026-12-04): the ordinary text pointer in place of the
+            // PROMISE OTHERWISE (his point, 2026-12-04): the ordinary arrow in place of the
             // scroll pointer, the two arrows beside the number gone, no band under the digits.
-            TB_Frequency.Cursor = WheelLocked ? Cursors.IBeam : Cursors.ScrollNS;
+            TB_Frequency.Cursor = WheelLocked ? Cursors.Arrow : Cursors.ScrollNS;
             FreqWheelSign.Visibility = WheelLocked ? Visibility.Hidden : Visibility.Visible;
             if (WheelLocked) FreqZoneMark.Visibility = Visibility.Collapsed;
 
@@ -1170,53 +1161,6 @@ namespace HolyLogger
             _main.OpenOptionsOnRadioPanelPage();
         }
 
-        // ---- only a frequency can be typed into the box ------------------------------------
-        //
-        // Digits and one decimal point, nothing else: no letters, no spaces, no second point. The
-        // check is made on what the box WOULD hold after the keystroke, so it also refuses a point
-        // pasted or typed into the middle of a number that already has one.
-
-        private void TB_Frequency_PreviewTextInput(object sender, TextCompositionEventArgs e)
-        {
-            StartTypingIfShowingRadio();
-            e.Handled = !StaysAFrequency(e.Text);
-        }
-
-        /// <summary>
-        /// The first character typed (or pasted) empties the box, so the operator types the new
-        /// frequency into an empty field instead of editing the radio's reading.
-        /// </summary>
-        private void StartTypingIfShowingRadio()
-        {
-            if (!_boxShowsRadio) return;
-
-            _boxShowsRadio = false;
-            TB_Frequency.Clear();
-        }
-
-        private void TB_Frequency_Pasting(object sender, DataObjectPastingEventArgs e)
-        {
-            string pasted = e.DataObject.GetDataPresent(DataFormats.UnicodeText)
-                ? (string)e.DataObject.GetData(DataFormats.UnicodeText)
-                : null;
-
-            StartTypingIfShowingRadio();
-            if (pasted == null || !StaysAFrequency(pasted)) e.CancelCommand();
-        }
-
-        private bool StaysAFrequency(string typed)
-        {
-            string text = TB_Frequency.Text ?? string.Empty;
-            int start = TB_Frequency.SelectionStart;
-            int length = TB_Frequency.SelectionLength;
-
-            if (start > text.Length) start = text.Length;
-            if (start + length > text.Length) length = text.Length - start;
-
-            string after = text.Substring(0, start) + typed + text.Substring(start + length);
-            return System.Text.RegularExpressions.Regex.IsMatch(after, @"^[0-9]*\.?[0-9]*$");
-        }
-
         // ---- the wheel tunes ---------------------------------------------------------------
         //
         // A notch of the wheel over the box moves the radio one kHz, up or down. What that means for
@@ -1247,9 +1191,7 @@ namespace HolyLogger
             // I am DX with split on: the wheel stops at the From..To listening range.
             target = _main.LimitWheelForIAmDx(target.Value);
 
-            // The box follows the radio again, and no mode is named: turning the dial is not a
-            // request to change from data to SSB.
-            _boxShowsRadio = true;
+            // No mode is named: turning the dial is not a request to change from data to SSB.
             TB_Frequency.Text = RadioText(target.Value);
             ShowWheelZone();   // the digits just moved under the pointer; the band moves with them
 
@@ -1260,18 +1202,13 @@ namespace HolyLogger
         }
 
         /// <summary>
-        /// The radio's frequency as the box shows it: 7.157.030 - a point after the MHz and one after
-        /// the kHz, the same as the LED on the main window (his request, 2026-12-04: the LED had the
-        /// point after the MHz and this box did not). This is only how the READING is written. What
-        /// is typed into the box is still kHz with one point, and the box is emptied at the first
-        /// key, so a reading is never edited or read back as a number.
+        /// The radio's frequency as the box shows it, written as the main window writes it: 7.157.030,
+        /// and from 1 GHz up a point after the GHz too, 10.489.500.000 (his requests, 2026-12-04 and
+        /// 2026-12-27).
         /// </summary>
         private static string RadioText(double khz)
         {
-            long hz = (long)Math.Round(khz * 1000.0);
-            return (hz / 1000000).ToString(CultureInfo.InvariantCulture) + "."
-                 + (hz / 1000 % 1000).ToString("D3", CultureInfo.InvariantCulture) + "."
-                 + (hz % 1000).ToString("D3", CultureInfo.InvariantCulture);
+            return FreqEntry.Format((long)Math.Round(khz * 1000.0));
         }
 
         /// <summary>
@@ -1388,41 +1325,6 @@ namespace HolyLogger
                 Log.Swallow(swallowed);
                 FreqZoneMark.Visibility = Visibility.Collapsed;
             }
-        }
-
-        private void TB_Frequency_KeyDown(object sender, KeyEventArgs e)
-        {
-            if ((e.Key == Key.Back || e.Key == Key.Delete) && _boxShowsRadio)
-            {
-                StartTypingIfShowingRadio();
-                e.Handled = true;
-                return;
-            }
-
-            if (e.Key != Key.Enter) return;
-            e.Handled = true;
-
-            string typed = (TB_Frequency.Text ?? string.Empty).Trim();
-            // Nothing but digits and one point can be in the box, so the only things left that do
-            // not parse are an empty box or a bare point. Neither is a frequency; neither is worth a
-            // message either.
-            if (!double.TryParse(typed, NumberStyles.Float, CultureInfo.InvariantCulture, out double khz) || khz <= 0)
-                return;
-
-            // Handed back to the radio: from here the box follows the reading again, which is also
-            // how the operator sees that the radio actually went where it was sent.
-            _boxShowsRadio = true;
-            _main.TuneRadioToKhz(khz, _mode);
-        }
-
-        /// <summary>
-        /// Leaving the box without pressing Enter abandons what was typed: the radio was not moved,
-        /// so the box goes back to showing where the radio actually is.
-        /// </summary>
-        private void TB_Frequency_LostFocus(object sender, RoutedEventArgs e)
-        {
-            _boxShowsRadio = true;
-            ShowRigState(_rigOnline, _rigKhz, _mode);
         }
     }
 }
