@@ -34,6 +34,8 @@ Changed
 - The frequency in the log always has at least three digits after the point: 14.200 and not 14.2.
 - Satellite mode: when you can type the receive frequency, it looks like a box to type in.
 - View menu: the Map, the Cluster and the Radio Control Panel are now the first windows in the list.
+- Factory Layout now opens the Radio Control Panel and the Cluster if they are closed.
+- My Layout now remembers which windows were open too. Choose Save My Layout once more, so it knows.
 - Radio Control Panel: the frequency is only shown there. The mouse wheel and the buttons still change it.
 - Omni-Rig starts together with HolyLogger, so the radio's frequency shows sooner.
 

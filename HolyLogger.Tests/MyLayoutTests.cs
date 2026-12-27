@@ -22,6 +22,21 @@ namespace HolyLogger.Tests
             foreach (var kv in places) Check.Equal(kv.Value, back[kv.Key], kv.Key);
         }
 
+        [Test] public static void The_open_windows_are_remembered_beside_the_places()
+        {
+            string places = MainWindow.FormatMyLayout(new Dictionary<string, Rect> { ["Main"] = new Rect(1, 2, 3, 4), ["Cluster"] = new Rect(5, 6, 7, 8) });
+
+            string text = places + ";" + MainWindow.FormatMyLayoutOpen(new[] { "Panel", "CwDecode" });
+            Check.Equal(2, MainWindow.ParseMyLayout(text).Count, "the places are read as before");
+            var open = MainWindow.ParseMyLayoutOpen(text);
+            Check.True(open.Contains("Panel") && open.Contains("CwDecode") && !open.Contains("Cluster"), "the two that were open");
+
+            text = places + ";" + MainWindow.FormatMyLayoutOpen(new string[0]);
+            Check.Equal(0, MainWindow.ParseMyLayoutOpen(text).Count, "all closed is an answer");
+            Check.True(MainWindow.ParseMyLayoutOpen(places) == null, "a layout from before does not say");
+            Check.True(MainWindow.ParseMyLayoutOpen("") == null && MainWindow.ParseMyLayoutOpen(null) == null, "no layout");
+        }
+
         [Test] public static void Bad_or_empty_text_gives_no_layout()
         {
             Check.Equal(0, MainWindow.ParseMyLayout("").Count, "nothing saved");

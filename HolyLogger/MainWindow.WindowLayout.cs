@@ -35,8 +35,29 @@ namespace HolyLogger
 
         private void ResetWindowLayoutMenuItem_Click(object sender, RoutedEventArgs e)
         {
-            try { ResetWindowLayout(); LayoutChosen("Factory"); }
+            try { FactoryLayout(); LayoutChosen("Factory"); }
             catch (Exception swallowed) { Log.Swallow(swallowed); }
+        }
+
+        // FACTORY LAYOUT SHOWS ALL THREE WINDOWS (his word, 2026-12-27): the Radio Control Panel and the
+        // Cluster open when he had closed them. My Layout is the one that keeps a window closed.
+        // The places are saved first, so a window that opens here opens in its place. Once it is drawn
+        // the layout is worked out again: only an open window can be measured.
+        private void FactoryLayout()
+        {
+            bool openPanel = radioPanel == null, openCluster = clusterWindow == null;
+            ResetWindowLayout();
+            if (!openPanel && !openCluster) return;
+
+            if (openPanel) RadioControlPanelMenuItem_Click(null, null);
+            if (openCluster) ClusterMenuItem_Click(null, null);
+            Log.Warn("WINDOW LAYOUT opened:" + (openPanel ? " Radio Control Panel" : "") + (openCluster ? " Cluster" : ""));
+
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                try { ResetWindowLayout(); Activate(); }
+                catch (Exception swallowed) { Log.Swallow(swallowed); }
+            }), System.Windows.Threading.DispatcherPriority.ContextIdle);
         }
 
         // HE KNOWS THE TWO LAYOUTS (his request, 2026-12-14: "make sure the user ... be aware of My
@@ -64,7 +85,7 @@ namespace HolyLogger
 
         internal const string LayoutFactoryWord = "Use Factory Layout", LayoutKeepWord = "Keep my windows as they are";
         internal const string LayoutQuestion =
-            "Factory Layout: the Radio Control Panel, the log and the Cluster stand side by side.\n\n" +
+            "Factory Layout: the Radio Control Panel, the log and the Cluster stand side by side. A closed one opens.\n\n" +
             "My Layout: your own places. Your windows stay where they are now, and HolyLogger remembers them.\n\n" +
             "You can change this at any time in View > Window Layout. Moved your windows? Choose Save My Layout there.";
 
@@ -75,7 +96,25 @@ namespace HolyLogger
         // decoder are now and their sizes; My Layout puts them back. One setting, MyWindowLayout,
         // kept out of profiles like every other window place - it belongs to this computer's screens.
         // A window whose saved place is on no screen now (a monitor taken away) is left where it is.
+        //
+        // AND WHICH OF THEM WERE OPEN (his word, 2026-12-27): "only those windows will pop up". My Layout
+        // opens the ones that were open at Save My Layout and closes the ones that were closed. The list
+        // is one more part, "Open=Panel,Cluster"; ParseMyLayout passes over it, and so does an older
+        // version. A layout saved before this has no list: it opens and closes nothing.
         internal static readonly string[] MyLayoutWindows = { "Panel", "Main", "Cluster", "CwDecode" };
+        private const string MyLayoutOpenKey = "Open=";
+
+        internal static string FormatMyLayoutOpen(IEnumerable<string> open) => MyLayoutOpenKey + string.Join(",", open);
+
+        // The windows that were open, or null when the layout does not say.
+        internal static HashSet<string> ParseMyLayoutOpen(string text)
+        {
+            foreach (string part in (text ?? "").Split(';'))
+                if (part.StartsWith(MyLayoutOpenKey, StringComparison.Ordinal))
+                    return new HashSet<string>(part.Substring(MyLayoutOpenKey.Length)
+                        .Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries), StringComparer.Ordinal);
+            return null;
+        }
 
         internal static string FormatMyLayout(IDictionary<string, Rect> places)
         {
@@ -134,7 +173,12 @@ namespace HolyLogger
                 if (cwDecodeWindow != null) places["CwDecode"] = PlaceOf(cwDecodeWindow);
                 else if (WindowBounds.TryGetSaved("CwDecode", out Rect cw)) places["CwDecode"] = cw;
 
-                s.MyWindowLayout = FormatMyLayout(places);
+                var open = new List<string>();
+                if (radioPanel != null) open.Add("Panel");
+                if (clusterWindow != null) open.Add("Cluster");
+                if (cwDecodeWindow != null) open.Add("CwDecode");
+
+                s.MyWindowLayout = FormatMyLayout(places) + ";" + FormatMyLayoutOpen(open);
                 s.Save();
                 Log.Warn("MY LAYOUT saved: " + s.MyWindowLayout);
                 LayoutChosen("Mine");
@@ -226,8 +270,30 @@ namespace HolyLogger
             }
 
             s.Save();
+
+            // After the places: a window that opens here opens in the place just written.
+            HashSet<string> open = ParseMyLayoutOpen(s.MyWindowLayout);
+            if (open != null) OpenAndCloseLikeMyLayout(open);
+
             Log.Warn("MY LAYOUT put back: " + s.MyWindowLayout
                      + (skipped.Count > 0 ? "; left alone, on no screen now: " + string.Join(", ", skipped) : ""));
+        }
+
+        private void OpenAndCloseLikeMyLayout(HashSet<string> open)
+        {
+            bool opened = false;
+
+            if (!open.Contains("Panel")) radioPanel?.Close();
+            else if (radioPanel == null) { RadioControlPanelMenuItem_Click(null, null); opened = true; }
+
+            if (!open.Contains("Cluster")) clusterWindow?.Close();
+            else if (clusterWindow == null) { ClusterMenuItem_Click(null, null); opened = true; }
+
+            // Closed by the program, not by him: it still opens when the radio comes into CW.
+            if (!open.Contains("CwDecode")) CloseCwDecodeByProgram("My Layout was saved with it closed");
+            else if (cwDecodeWindow == null) { OpenCwDecodeWindow(); opened = true; }
+
+            if (opened) Activate();
         }
 
         internal sealed class WindowLayoutPlan

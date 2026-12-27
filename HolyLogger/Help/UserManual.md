@@ -765,6 +765,9 @@ The **View** menu opens the other windows of HolyLogger.
 - Below the line are the **Signboard**, the **Timer**, the **Matrix** and **Who Spotted Me**.
 - **A green light at the end of a line means that this window is open now.** No light means that it is closed.
 - Click **Map** to open the map, and click it again to close it.
+- **Window Layout > Factory Layout** puts the Radio Control Panel, the log and the Cluster side by side. It opens the Radio Control Panel and the Cluster if they are closed.
+- **Window Layout > Save My Layout** remembers where the Radio Control Panel, the log, the Cluster and the CW Decoder are now, and which of them are open.
+- **Window Layout > My Layout** puts them back the same way. A window that was closed when you saved is closed again.
 
 # Choosing the log table's columns
 

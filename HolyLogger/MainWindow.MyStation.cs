@@ -2747,9 +2747,9 @@ namespace HolyLogger
             foreach (var m in new[] { WindowLayoutMenuItem, ResetWindowLayoutMenuItem, MyLayoutMenuItem, SaveMyLayoutMenuItem })
                 if (m != null) _tourGuided[m] = at;
             parts.Add(new WizardSpotlight.Part("Window Layout sets where your windows stand.\n"
-                + "Factory Layout puts the Radio Control Panel, the log and the Cluster side by side.\n"
+                + "Factory Layout puts the Radio Control Panel, the log and the Cluster side by side. It opens them if they are closed.\n"
                 + "Save My Layout remembers where the Radio Control Panel, the log, the Cluster and the CW Decoder "
-                + "are now. My Layout puts them back there.", view)
+                + "are now, and which of them are open. My Layout puts them back the same way.", view)
             {
                 Enter = () =>
                 {

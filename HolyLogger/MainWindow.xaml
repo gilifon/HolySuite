@@ -765,10 +765,40 @@
                                 <Rectangle Canvas.Left="12" Canvas.Top="3" Width="4" Height="2.5" Fill="#1565C0"/>
                             </Canvas>
                         </MenuItem.Icon>
-                        <MenuItem x:Name="ResetWindowLayoutMenuItem" Header="Factory Layout" ToolTip="Put the Radio Control Panel, the log and the Cluster side by side" Click="ResetWindowLayoutMenuItem_Click"/>
-                        <MenuItem x:Name="MyLayoutMenuItem" Header="My Layout" ToolTip="Put the windows back where you saved them" Click="MyLayoutMenuItem_Click"/>
+                        <MenuItem x:Name="ResetWindowLayoutMenuItem" Header="Factory Layout" ToolTip="Put the Radio Control Panel, the log and the Cluster side by side, and open them if they are closed" Click="ResetWindowLayoutMenuItem_Click">
+                            <MenuItem.Icon>
+                                <!-- A factory: saw-tooth roof, chimney, three windows. -->
+                                <Canvas Width="16" Height="16">
+                                    <Path Data="M1,15 V7.5 L5.5,4.5 V7.5 L10,4.5 V7.5 H11.2 L11.8,1 H14 L15,7.5 V15 Z" Fill="#1565C0"/>
+                                    <Rectangle Canvas.Left="3" Canvas.Top="10" Width="2" Height="2" Fill="White"/>
+                                    <Rectangle Canvas.Left="7" Canvas.Top="10" Width="2" Height="2" Fill="White"/>
+                                    <Rectangle Canvas.Left="11" Canvas.Top="10" Width="2" Height="2" Fill="White"/>
+                                </Canvas>
+                            </MenuItem.Icon>
+                        </MenuItem>
+                        <MenuItem x:Name="MyLayoutMenuItem" Header="My Layout" ToolTip="Put the windows back the way you saved them: the same places, and only the ones that were open" Click="MyLayoutMenuItem_Click">
+                            <MenuItem.Icon>
+                                <!-- A person: his own layout. -->
+                                <Canvas Width="16" Height="16">
+                                    <Ellipse Canvas.Left="4.5" Canvas.Top="1" Width="7" Height="7" Fill="#1565C0"/>
+                                    <Path Data="M1.5,15 C1.5,11 4,9 8,9 C12,9 14.5,11 14.5,15 Z" Fill="#1565C0"/>
+                                </Canvas>
+                            </MenuItem.Icon>
+                        </MenuItem>
                         <Separator/>
-                        <MenuItem x:Name="SaveMyLayoutMenuItem" Header="Save My Layout" ToolTip="Remember where the Radio Control Panel, the log, the Cluster and the CW decoder are now" Click="SaveMyLayoutMenuItem_Click"/>
+                        <MenuItem x:Name="SaveMyLayoutMenuItem" Header="Save My Layout" ToolTip="Remember where the Radio Control Panel, the log, the Cluster and the CW decoder are now, and which of them are open" Click="SaveMyLayoutMenuItem_Click">
+                            <MenuItem.Icon>
+                                <!-- The floppy disk, the usual sign for Save: blue disk, metal shutter above, white label below. -->
+                                <Canvas Width="16" Height="16">
+                                    <Path Data="M1,1 H12.5 L15,3.5 V15 H1 Z" Fill="#1565C0"/>
+                                    <Rectangle Canvas.Left="4" Canvas.Top="1" Width="7" Height="4.5" Fill="White"/>
+                                    <Rectangle Canvas.Left="8" Canvas.Top="1.75" Width="2" Height="3" Fill="#1565C0"/>
+                                    <Rectangle Canvas.Left="3.5" Canvas.Top="8.5" Width="9" Height="6.5" Fill="White"/>
+                                    <Rectangle Canvas.Left="5" Canvas.Top="10.25" Width="6" Height="1" Fill="#1565C0"/>
+                                    <Rectangle Canvas.Left="5" Canvas.Top="12.5" Width="6" Height="1" Fill="#1565C0"/>
+                                </Canvas>
+                            </MenuItem.Icon>
+                        </MenuItem>
                     </MenuItem>
                     <!-- Which columns the log table shows (MainWindow.LogTableColumns.cs); also a right-click on the table. -->
                     <MenuItem x:Name="LogTableColumnsMenuItem" Header="Log Table Columns…" ToolTip="Choose which columns the log table shows" Click="LogTableColumnsMenuItem_Click">
