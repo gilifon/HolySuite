@@ -252,6 +252,60 @@ Select the profile and click the red **Delete this profile** button. Only the pr
 
 Everything the profile brought stays as it is: all the settings, the eQSL accounts, Contest Radio Setup and the rest. From then on HolyLogger simply remembers your changes as you make them, with no profile to save them into and no question when you close.
 
+# Importing an ADIF file
+
+An ADIF file holds QSOs from another program, from another computer or from a log you exported. HolyLogger can take all of them in at once.
+
+## How to import
+
+1. Open **File > Import ADIF** and choose the file. You can also drag the file onto the log table, or press **Import ADIF** in the Log Manager.
+2. Choose where the QSOs go. **New log** makes a new log just for this file. **Current log** adds them to the log that is open now.
+3. If the current log already has QSOs, choose **Merge** or **Replace**. **Merge** adds the QSOs of the file to it. **Replace** first saves a backup of the log, and then puts the QSOs of the file in place of the old ones.
+4. When it is finished, a report tells you what went in.
+
+- **Import Duplicates:** when it is off, a contact that is in the file more than once is stored only once.
+- You can import one file at a time. Wait until it has finished before you start the next one.
+
+# Backups and Restore
+
+A backup holds **all** your logs. HolyLogger makes one by itself once a day, when it starts, and keeps the newest 12. Everything is in **File > Backups & Restore**.
+
+## Backup Now
+
+Click **Backup Now** to make a backup at any time. The newest 4 of these are kept.
+
+## Extra copies in another folder
+
+If this computer breaks, its backups are lost with it. So keep a copy in another place, for example a cloud folder (Dropbox, OneDrive or Google Drive) or an external drive.
+
+1. Tick **Keep an extra copy of my backups in another folder**.
+2. Choose the folder.
+3. If you want one more copy, tick **Keep one more copy in a second folder** and choose another folder.
+
+From now on, each backup is copied there. **Each QSO is saved there too, as you log it**, so you do not lose the QSOs of today.
+
+- If the folder is not there, for example when the drive is not connected, HolyLogger tries again until it is.
+- Each computer has its own folder inside the folder you chose. Two computers can use the same cloud folder.
+
+## Bringing back a backup
+
+1. Open **File > Backups & Restore** and click a backup in the list. On the right you see what is in it.
+2. Click **Restore This Backup...** and confirm.
+3. If you logged QSOs after that backup, HolyLogger asks if you want them added. Click **Yes** to have them back too.
+4. HolyLogger restarts with the logs of the backup.
+
+The logs you had before are not deleted. They are kept as one more backup in the list.
+
+If you changed or deleted a QSO after the backup, that change is not in it.
+
+## On a new computer
+
+The list is empty there. Click **Other Folder...** and choose the folder where you keep your extra copies. Their backups show in the list, with the name of the computer that made them. Click **This Computer** to go back.
+
+## A log you deleted
+
+When you delete a log in the Log Manager, its QSOs are first saved as an ADIF file in the folder under **Deleted logs**. To bring the log back, use **Import ADIF**.
+
 # Record QSO and PLAY
 
 In SSB, two buttons sit in one frame above the four Msg buttons. **Record QSO** records what you hear from the radio. **PLAY** sends a recording on the air, or plays it to you on the computer's speakers.
@@ -639,7 +693,7 @@ A red **!** in place of the green arrow means that the frequency you send is not
 You can change either frequency, and the other one changes with it.
 
 - **With the mouse wheel.** Roll it over the number. A yellow band shows which digits will change. When HolyLogger is connected to your radio, this tunes the radio.
-- **By typing.** This works when Freq & Mode is on Manual, or when no radio is connected. Click the number, type the new frequency and press **Enter**. Press **Esc** to go back to the frequency that was there.
+- **By typing.** This works when Freq & Mode is on Manual, or when no radio is connected. The numbers are then on a pink background, with a red frame. Click the number, type the new frequency and press **Enter**. Press **Esc** to go back to the frequency that was there.
 
 ## When you finish
 
@@ -700,6 +754,15 @@ Next to **Freq** in the bar at the bottom of the window you choose where the fre
 - **Manual:** you type the frequency in the light red box at the top, and you choose the mode in the light red **Mode** box. **Manual** is light red in the bottom bar too.
 
 When you switch the frequency from Manual back to CAT, the date and time go back to Auto as well.
+
+# The View menu
+
+The **View** menu opens the other windows of HolyLogger.
+
+- The first windows in the list are the **Map**, the **Cluster**, the **Radio Control Panel**, the **CW Keyer**, the **CW Decoder** and the **RTTY Decoder**.
+- Below the line are the **Signboard**, the **Timer**, the **Matrix** and **Who Spotted Me**.
+- **A green light at the end of a line means that this window is open now.** No light means that it is closed.
+- Click **Map** to open the map, and click it again to close it.
 
 # Choosing the log table's columns
 

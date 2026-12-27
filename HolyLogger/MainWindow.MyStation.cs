@@ -1237,10 +1237,45 @@ namespace HolyLogger
         }
 
         internal static WizardSpotlight.Part BackupPart(BackupRestoreWindow win)
-            => new WizardSpotlight.Part("Do you want an extra copy of your backups? Tick this and choose a folder.\n"
+            => new WizardSpotlight.Part("Do you want an extra copy of your backups? Tick this and choose a folder. Each QSO is saved there too, as you log it.\n"
                 + "A cloud folder or an external drive is best: it is safe if this computer breaks.\n"
                 + "If you do not want it, leave it unticked and press OK.",
                 BorderOf(win.TB_ExtraFolder));
+
+        // BACKUPS & RESTORE (2026-12-26, with Backup Now and the second folder). KEEP IN STEP with the Subs of
+        // the wizard's step. Opened here as an ordinary window: from the menu it is a dialog, which a tour cannot use.
+        private BackupRestoreWindow _backupTourWindow;
+
+        internal void TourBackups(Action done, Action lost = null)
+        {
+            TourOwnWindow(() => _backupTourWindow, () =>
+            {
+                var win = new BackupRestoreWindow(dal.BackupsFolder) { Owner = this };
+                win.Closed += (s, e) => { if (_backupTourWindow == win) _backupTourWindow = null; };
+                _backupTourWindow = win;
+                win.Show();
+            }, () => _backupTourWindow?.Close(), w => BackupParts((BackupRestoreWindow)w), done, lost);
+        }
+
+        internal static WizardSpotlight.Part[] BackupParts(BackupRestoreWindow win) => new[]
+        {
+            new WizardSpotlight.Part("HolyLogger makes a backup of all your logs once a day, when it starts.\n"
+                + "Press Backup Now to make one more at any time.",
+                win.Btn_BackupNow),
+            new WizardSpotlight.Part("These are your backups. Click one to see what is in it.\n"
+                + "Restore This Backup puts all your logs back as they were then. The logs you have now are kept too.\n"
+                + "If you logged QSOs after that backup, HolyLogger asks you if it should add them.",
+                win.LB_Backups, win.Btn_Restore),
+            new WizardSpotlight.Part("On a new computer this list is empty.\n"
+                + "Press Other Folder and choose the folder where you keep your extra copies. Their backups then show in the list.",
+                win.Btn_OtherFolder),
+            BackupPart(win),
+            new WizardSpotlight.Part("You can choose a second folder too, for example an external drive beside a cloud folder.",
+                win.CB_ExtraCopy2, win.TB_ExtraFolder2, win.Btn_Browse2),
+            new WizardSpotlight.Part("When you delete a log, its QSOs are first saved in this folder.\n"
+                + "To bring the log back, use Import ADIF.",
+                BorderOf(win.TB_DeletedFolder)),
+        };
 
         internal static WizardSpotlight.Part LogPart(ViewLogsWindow win)
             => new WizardSpotlight.Part("Double-click your log to open it.\n"
@@ -1594,7 +1629,7 @@ namespace HolyLogger
                     new WizardSpotlight.Part(() => (SatRxBezel.IsVisible
                             ? "Satellite mode is on, so the green number is the frequency you receive. The box beside it is the mode.\n"
                               + (FreqNoCatBezel.IsVisible
-                                  ? "Type the green number, or roll the mouse wheel over it. The frequency you send changes with it.\n"
+                                  ? "Its background is pink, because you can type in it. Type the frequency, or roll the mouse wheel over it. The frequency you send changes with it.\n"
                                   : "Roll the mouse wheel over the green number to tune the radio. The frequency you send changes with it.\n")
                             : "These are the band and the mode. The band follows the frequency.\n")
                         + "When Mode is light blue, the radio sets it.\n"
@@ -1627,7 +1662,7 @@ namespace HolyLogger
                         contest ? (FrameworkElement)ContestRxPanel : TB_Exchange),
                     new WizardSpotlight.Part("RST is the signal report. S is the one you send, and R is the one you get."
                         + (contest ? ""
-                           : SMeter.IsVisible ? "\nThe bar below them is the S meter of your radio: green up to S9, red over S9. The value is beside it."
+                           : SMeter.IsVisible ? "\nThe bar below them is the S meter of your radio: green up to S9, red over S9. The value is beside it.\nDouble-click the bar to write the strongest signal of this contact in the S box."
                            : "\nWith CAT on, many radios also show their S meter here, as a bar. The list of radios is in Help > User Manual, under S Meter."),
                         contest ? new FrameworkElement[] { ContestRxPanel, ContestTxPanel }
                                 : SMeter.IsVisible ? new FrameworkElement[] { L_RstSLabel, TB_RSTSent, L_RstRLabel, TB_RSTRcvd, SMeter }
@@ -1658,12 +1693,13 @@ namespace HolyLogger
                     new WizardSpotlight.Part("Spot tells other hams about this station on the DX Cluster.\n"
                         + "A small window opens first, with the callsign from the DX Callsign box. If the box is empty, it "
                         + "takes your last QSO, when it is not older than 2 minutes.", Btn_Spot),
-                    new WizardSpotlight.Part("Worked before shows the bands you worked this station on, in SSB, CW and DIGI."
+                    new WizardSpotlight.Part("Worked before shows the bands you worked this station on, in SSB, CW and DIGI. The bands go from 4 to 160 meters, and the dish is for satellite."
                         + (MatrixC.IsVisible ? "" : "\nIt shows below these boxes when you tick it in Tools > Options > User Interface."),
                         MatrixC.IsVisible ? (FrameworkElement)MatrixC : TB_DXCallsign),
                     new WizardSpotlight.Part("This is the log table, with your QSOs.\n"
                         + "Double-click a QSO to change it in the boxes above. Add becomes Update, and Clear becomes Exit.\n"
                         + "Right-click a QSO to open its QRZ.com page, edit it, copy it, export it or delete it.\n"
+                        + "Right-click also has Choose Columns, to pick which columns you see.\n"
                         + "White on black marks a deleted country, one that no longer counts.",
                         QSODataGrid),
                     new WizardSpotlight.Part("Qso/Hour shows how many QSOs you made in the last 60 minutes.\n"
@@ -1746,6 +1782,9 @@ namespace HolyLogger
                         + "for.\n"
                         + "Click it to open the Alerts window.",
                         clusterAlertsBtn),
+                    new WizardSpotlight.Part("Only shows nothing but the spots on your Alerts list. The button is blue while it is on.\n"
+                        + "Click it again to see all the spots.",
+                        clusterOnlyAlertsBtn),
                     new WizardSpotlight.Part("This is the state of the sun and the radio waves, from NOAA. It is read once an hour.\n"
                         + "For A and K, lower is better. For SFI, higher is better.",
                         _propagationFrame),
@@ -2189,8 +2228,9 @@ namespace HolyLogger
                 const string hover = "\nRest the mouse on an item to read what it does. Items do not open during the tour.";
                 var says = new Dictionary<string, string>
                 {
-                    { "File", "The File menu is for your logs. It has the Log Manager, export to ADIF, Cabrillo or CSV, Send Log to IARC, "
-                        + "backups and restore, Google Drive Sync, Compact the Database, the reports folder, Profile Manager and Exit." },
+                    { "File", "The File menu is for your logs. It has the Log Manager, Import ADIF, export to ADIF, Cabrillo or CSV, Send Log to IARC, "
+                        + "backups and restore, Google Drive Sync, Compact the Database, the reports folder, Profile Manager and Exit.\n"
+                        + "Import ADIF takes the QSOs from an ADIF file. It asks you if they go into a new log or into the log that is open now." },
                     { "View", "The View menu has the colors, the window layout and the other windows: Map, Cluster, Radio Control Panel, CW Keyer, "
                         + "CW and RTTY Decoders, Signboard, Timer, Matrix and Who Spotted Me.\n"
                         + "A green light at the end of a line means that this window is open now." },
@@ -2357,7 +2397,7 @@ namespace HolyLogger
                                         win.LogsGrid),
                                     new WizardSpotlight.Part("These buttons create a new, empty log. It can be a regular log or a contest log.",
                                         win.Btn_NewRegularLog, win.Btn_NewContestLog),
-                                    new WizardSpotlight.Part("Import ADIF takes QSOs from an ADIF file into a new log or the current one.\n"
+                                    new WizardSpotlight.Part("Import ADIF takes QSOs from an ADIF file into a new log or the current one. It is in the File menu too.\n"
                                         + "Import Deleted Log brings back a log you deleted.",
                                         win.Btn_Import, win.Btn_ImportDeleted),
                                     new WizardSpotlight.Part("After Activate & Open Log, the program writes into the selected log.\n"
@@ -4420,7 +4460,7 @@ namespace HolyLogger
                 {
                     Title = "Cluster Window",
                     Subs = new[] { "The spots", "Right-click and sort", "The colour names", "Callsign colours", "Callsign marks", "Bands", "Modes",
-                                   "Selected, All, Active", "Live Scale", "Last minutes", "Latest", "Undo", "The bell",
+                                   "Selected, All, Active", "Live Scale", "Last minutes", "Latest", "Undo", "The bell", "Only",
                                    "A, K and SFI", "The gear", "Keep on top" },
                     Text = "The stations other hams report now, and how to choose which of them you see.",
                     Buttons = new (string, Action)[] { ("Show the Cluster", () =>
@@ -4448,6 +4488,19 @@ namespace HolyLogger
                         var done = Done();
                         Hide();
                         _main.TourClusterAlerts(done, () => { if (!IsVisible) Show(); Activate(); });
+                    }) }
+                },
+                // KEEP IN STEP with BackupParts.
+                new Step
+                {
+                    Title = "Backups & Restore",
+                    Subs = new[] { "Backup Now", "Restore a backup", "Other Folder", "An extra copy", "A second folder", "Deleted logs" },
+                    Text = "Keep your logs safe, and bring them back if something happens.",
+                    Buttons = new (string, Action)[] { ("Open Backups & Restore", () =>
+                    {
+                        var done = Done();
+                        Hide();
+                        _main.TourBackups(done, () => { if (!IsVisible) Show(); Activate(); });
                     }) }
                 },
                 // KEEP IN STEP with TourCheckSettings and CheckSettingsParts. Last, when he has been through
