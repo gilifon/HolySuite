@@ -740,7 +740,7 @@
                         </MenuItem.Icon>
                     </MenuItem>
                 </MenuItem>
-                <MenuItem Header="View" FontSize="16">
+                <MenuItem Header="View" FontSize="16" SubmenuOpened="ViewMenu_SubmenuOpened">
                     <!-- Populated in code from ThemePalette.Schemes (one radio-checked item per
                          scheme), so adding a scheme to the palette automatically adds it here. -->
                     <MenuItem x:Name="ColorSchemeMenuItem" Header="Color Scheme" ToolTip="Choose the application's color scheme"/>
@@ -777,9 +777,47 @@
                         </MenuItem.Icon>
                     </MenuItem>
                     <Separator/>
-                    <MenuItem x:Name="SignboardMenuItem" Header="Signboard" ToolTip="Open a Signboard with your callsign and square" Click="SignboardMenuItem_Click">
+                    <!-- Map, Cluster and Radio Control Panel first: the windows open most of the time (his order, 2026-12-27). -->
+                    <!-- Also the only way to close a PINNED map, which has no title bar and so no X. -->
+                    <MenuItem x:Name="MapMenuItem" Header="Map" ToolTip="Open or close the map window" Click="MapMenuItem_Click">
                         <MenuItem.Icon>
-                            <Image Source="Images/sign.png" Stretch="UniformToFill" Width="16" Height="16"/>
+                            <!-- A folded paper map with a red place pin. Drawn here like the CW key and
+                                 the radio panel below: the fold lines take the theme's text colour, the
+                                 panels a light sea blue and the pin the same red as the map's markers. -->
+                            <Viewbox Width="16" Height="16">
+                                <Canvas Width="24" Height="24">
+                                    <Polygon Points="2,5 8,3 16,5 22,3 22,19 16,21 8,19 2,21" Fill="#B8E8EE"
+                                             Stroke="{DynamicResource TextBrush}" StrokeThickness="1.6" StrokeLineJoin="Round"/>
+                                    <Line X1="8" Y1="3" X2="8" Y2="19" Stroke="{DynamicResource TextBrush}" StrokeThickness="1.4"/>
+                                    <Line X1="16" Y1="5" X2="16" Y2="21" Stroke="{DynamicResource TextBrush}" StrokeThickness="1.4"/>
+                                    <Path Data="M12,6.5 C9.6,6.5 8.6,8.4 8.6,9.8 C8.6,12.4 12,16 12,16 C12,16 15.4,12.4 15.4,9.8 C15.4,8.4 14.4,6.5 12,6.5 Z"
+                                          Fill="#D7263D" Stroke="#8F1422" StrokeThickness="0.8"/>
+                                    <Ellipse Canvas.Left="10.9" Canvas.Top="8.7" Width="2.2" Height="2.2" Fill="White"/>
+                                </Canvas>
+                            </Viewbox>
+                        </MenuItem.Icon>
+                    </MenuItem>
+                    <MenuItem x:Name="ClusterMenuItem" Header="Cluster" ToolTip="Open cluster window" Click="ClusterMenuItem_Click">
+                        <MenuItem.Icon>
+                            <Image Source="Images/onair.png" Stretch="UniformToFill" Width="16" Height="16"/>
+                        </MenuItem.Icon>
+                    </MenuItem>
+                    <MenuItem x:Name="RadioControlPanelMenuItem" Header="Radio Control Panel" ToolTip="Open the radio control panel - frequency, bands and mode" Click="RadioControlPanelMenuItem_Click">
+                        <MenuItem.Icon>
+                            <!-- A front panel seen head on: a knob and two sliders. Drawn here rather
+                                 than fetched from anywhere - it costs five shapes, carries no licence
+                                 to honour, and takes the theme's text colour like the CW key below. -->
+                            <Viewbox Width="16" Height="16">
+                                <Canvas Width="24" Height="24">
+                                    <Rectangle Canvas.Left="2" Canvas.Top="3.5" Width="20" Height="17" RadiusX="2" RadiusY="2"
+                                               Stroke="{DynamicResource TextBrush}" StrokeThickness="1.8" Fill="Transparent"/>
+                                    <Ellipse Canvas.Left="5" Canvas.Top="6.5" Width="6" Height="6"
+                                             Stroke="{DynamicResource TextBrush}" StrokeThickness="1.6" Fill="Transparent"/>
+                                    <Rectangle Canvas.Left="7.6" Canvas.Top="6.9" Width="1.5" Height="3" Fill="{DynamicResource TextBrush}"/>
+                                    <Rectangle Canvas.Left="13.5" Canvas.Top="8.4" Width="6" Height="1.6" RadiusX="0.8" RadiusY="0.8" Fill="{DynamicResource TextBrush}"/>
+                                    <Rectangle Canvas.Left="5" Canvas.Top="15.4" Width="14" Height="1.6" RadiusX="0.8" RadiusY="0.8" Fill="{DynamicResource TextBrush}"/>
+                                </Canvas>
+                            </Viewbox>
                         </MenuItem.Icon>
                     </MenuItem>
                     <!-- Greyed while the radio is not in CW, or not reachable: the keyer has nothing
@@ -843,25 +881,12 @@
                             </Viewbox>
                         </MenuItem.Icon>
                     </MenuItem>
-                    <MenuItem x:Name="RadioControlPanelMenuItem" Header="Radio Control Panel" ToolTip="Open the radio control panel - frequency, bands and mode" Click="RadioControlPanelMenuItem_Click">
+                    <Separator/>
+                    <MenuItem x:Name="SignboardMenuItem" Header="Signboard" ToolTip="Open a Signboard with your callsign and square" Click="SignboardMenuItem_Click">
                         <MenuItem.Icon>
-                            <!-- A front panel seen head on: a knob and two sliders. Drawn here rather
-                                 than fetched from anywhere - it costs five shapes, carries no licence
-                                 to honour, and takes the theme's text colour like the CW key above. -->
-                            <Viewbox Width="16" Height="16">
-                                <Canvas Width="24" Height="24">
-                                    <Rectangle Canvas.Left="2" Canvas.Top="3.5" Width="20" Height="17" RadiusX="2" RadiusY="2"
-                                               Stroke="{DynamicResource TextBrush}" StrokeThickness="1.8" Fill="Transparent"/>
-                                    <Ellipse Canvas.Left="5" Canvas.Top="6.5" Width="6" Height="6"
-                                             Stroke="{DynamicResource TextBrush}" StrokeThickness="1.6" Fill="Transparent"/>
-                                    <Rectangle Canvas.Left="7.6" Canvas.Top="6.9" Width="1.5" Height="3" Fill="{DynamicResource TextBrush}"/>
-                                    <Rectangle Canvas.Left="13.5" Canvas.Top="8.4" Width="6" Height="1.6" RadiusX="0.8" RadiusY="0.8" Fill="{DynamicResource TextBrush}"/>
-                                    <Rectangle Canvas.Left="5" Canvas.Top="15.4" Width="14" Height="1.6" RadiusX="0.8" RadiusY="0.8" Fill="{DynamicResource TextBrush}"/>
-                                </Canvas>
-                            </Viewbox>
+                            <Image Source="Images/sign.png" Stretch="UniformToFill" Width="16" Height="16"/>
                         </MenuItem.Icon>
                     </MenuItem>
-                    <Separator/>
                     <MenuItem x:Name="TimerItem" Header="Timer" ToolTip="Open a 1 hour countdown timer" Click="TimerMenuItem_Click">
                         <MenuItem.Icon>
                             <Image Source="Images/timer.png" Stretch="UniformToFill" Width="16" Height="16"/>
@@ -870,11 +895,6 @@
                     <MenuItem x:Name="MatrixMenuItem" Header="Matrix" ToolTip="Open a matrix presentation for the DX station" Click="MatrixMenuItem_Click">
                         <MenuItem.Icon>
                             <Image Source="Images/matrix.png" Stretch="UniformToFill" Width="16" Height="16"/>
-                        </MenuItem.Icon>
-                    </MenuItem>
-                    <MenuItem x:Name="ClusterMenuItem" Header="Cluster" ToolTip="Open cluster window" Click="ClusterMenuItem_Click">
-                        <MenuItem.Icon>
-                            <Image Source="Images/onair.png" Stretch="UniformToFill" Width="16" Height="16"/>
                         </MenuItem.Icon>
                     </MenuItem>
                     <MenuItem x:Name="SpottedMenuItem" Header="Who Spotted Me" ToolTip="Who heard or spotted you: Cluster, RBN and PSK Reporter" Click="SpottedMenuItem_Click">
@@ -891,27 +911,6 @@
                                     <Path Data="M19,5.5 A9,9 0 0 1 19,18.5" Stroke="#E07B00" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
                                     <Path Data="M2,2.5 A13,13 0 0 0 2,21.5" Stroke="#9B4DCA" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
                                     <Path Data="M22,2.5 A13,13 0 0 1 22,21.5" Stroke="#9B4DCA" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
-                                </Canvas>
-                            </Viewbox>
-                        </MenuItem.Icon>
-                    </MenuItem>
-                    <!-- Ticked while the map window is open. Also the only way to close a PINNED map,
-                         which has no title bar and so no X. The tick is set in code (IsCheckable would
-                         flip it before the click handler has decided anything). -->
-                    <MenuItem x:Name="MapMenuItem" Header="Map" ToolTip="Open or close the map window" Click="MapMenuItem_Click">
-                        <MenuItem.Icon>
-                            <!-- A folded paper map with a red place pin. Drawn here like the CW key and
-                                 the radio panel above: the fold lines take the theme's text colour, the
-                                 panels a light sea blue and the pin the same red as the map's markers. -->
-                            <Viewbox Width="16" Height="16">
-                                <Canvas Width="24" Height="24">
-                                    <Polygon Points="2,5 8,3 16,5 22,3 22,19 16,21 8,19 2,21" Fill="#B8E8EE"
-                                             Stroke="{DynamicResource TextBrush}" StrokeThickness="1.6" StrokeLineJoin="Round"/>
-                                    <Line X1="8" Y1="3" X2="8" Y2="19" Stroke="{DynamicResource TextBrush}" StrokeThickness="1.4"/>
-                                    <Line X1="16" Y1="5" X2="16" Y2="21" Stroke="{DynamicResource TextBrush}" StrokeThickness="1.4"/>
-                                    <Path Data="M12,6.5 C9.6,6.5 8.6,8.4 8.6,9.8 C8.6,12.4 12,16 12,16 C12,16 15.4,12.4 15.4,9.8 C15.4,8.4 14.4,6.5 12,6.5 Z"
-                                          Fill="#D7263D" Stroke="#8F1422" StrokeThickness="0.8"/>
-                                    <Ellipse Canvas.Left="10.9" Canvas.Top="8.7" Width="2.2" Height="2.2" Fill="White"/>
                                 </Canvas>
                             </Viewbox>
                         </MenuItem.Icon>

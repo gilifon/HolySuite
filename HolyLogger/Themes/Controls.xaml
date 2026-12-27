@@ -873,6 +873,10 @@
                             <ContentPresenter x:Name="HeaderHost" Grid.Column="1" ContentSource="Header" RecognizesAccessKey="True" Margin="6,4,8,4" VerticalAlignment="Center"/>
                             <TextBlock x:Name="GestureText" Grid.Column="2" Text="{TemplateBinding InputGestureText}" Margin="8,0,12,0" VerticalAlignment="Center" Opacity="0.65"/>
                             <Path x:Name="Arrow" Grid.Column="3" Margin="2,0,8,0" VerticalAlignment="Center" Data="M0,0 L0,7 L4,3.5 Z" Fill="{TemplateBinding Foreground}" Visibility="Collapsed"/>
+                            <!-- THE GREEN LIGHT (his choice, 2026-12-27): the window this item opens is open now.
+                                 Lit by Tag="WindowOpen" - see ViewMenu_SubmenuOpened. -->
+                            <Ellipse x:Name="OpenLight" Grid.Column="3" Width="12" Height="12" Margin="2,0,12,0" VerticalAlignment="Center"
+                                     Fill="#22B573" Stroke="#0F6E56" StrokeThickness="1" Visibility="Collapsed"/>
                             <Popup x:Name="PART_Popup" AllowsTransparency="True" Focusable="False" PopupAnimation="Fade"
                                    IsOpen="{Binding IsSubmenuOpen, RelativeSource={RelativeSource TemplatedParent}}" Placement="Bottom">
                                 <!-- Elevated flyout surface: lighter-than-base background + border + drop shadow
@@ -913,6 +917,9 @@
                         <Trigger Property="IsChecked" Value="True">
                             <Setter TargetName="Check" Property="Visibility" Value="Visible"/>
                             <Setter TargetName="Icon" Property="Visibility" Value="Collapsed"/>
+                        </Trigger>
+                        <Trigger Property="Tag" Value="WindowOpen">
+                            <Setter TargetName="OpenLight" Property="Visibility" Value="Visible"/>
                         </Trigger>
                         <Trigger Property="IsHighlighted" Value="True">
                             <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SelectionBg}"/>

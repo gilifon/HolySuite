@@ -620,7 +620,6 @@ namespace HolyLogger
             map.BackgroundPickRequested += () => Dispatcher.BeginInvoke(new Action(() => PickCustomTokenColor("MapBg")));
             _mapWindow.ClosedByOperator += () => RememberMapShown(false);
             _mapWindow.PlacementChanged += ApplyQrzPhotoPlacement;
-            MapMenuItem.IsChecked = Properties.Settings.Default.ShowMapWindow;
 
             // THE MAP COMES BACK AS HE LEFT IT: View > Map and the window's own X are remembered
             // (his ruling, 2026-12-14 - there were too many places to set it, and the tick in
@@ -643,7 +642,6 @@ namespace HolyLogger
             if (_mapWindow == null) return;
             bool wasShowing = _mapWindow.IsVisible;
             _mapWindow.ShowWithOwner(this, unseenUntilDrawn: !wasShowing);
-            MapMenuItem.IsChecked = true;
             if (wasShowing) return;
 
             // Nothing was drawn on it while it was closed, so it gets the picture of now: the DX
@@ -667,10 +665,9 @@ namespace HolyLogger
             RememberMapShown(open);
         }
 
-        // The operator himself opened or closed the map: the menu's tick says so, and so does the next start.
+        // The operator himself opened or closed the map: the next start does the same.
         private void RememberMapShown(bool shown)
         {
-            MapMenuItem.IsChecked = shown;
             if (Properties.Settings.Default.ShowMapWindow == shown) return;
             Properties.Settings.Default.ShowMapWindow = shown;
             try { Properties.Settings.Default.Save(); }
@@ -710,7 +707,7 @@ namespace HolyLogger
 
         public ToolsUserControls.MapUserControl Map { get; }
 
-        // The X, pressed by the operator. The main window keeps its View > Map tick in step.
+        // The X, pressed by the operator. The main window remembers it for the next start.
         public event Action ClosedByOperator;
 
         // Pinned, unpinned, shown or hidden: the picture area of the main window has just been taken

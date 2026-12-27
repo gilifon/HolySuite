@@ -808,6 +808,29 @@ namespace HolyLogger
             try { _mapWindow?.Map.ApplyBackground(); } catch (System.Exception swallowed) { Log.Swallow(swallowed); }             // the area around the polar globe
         }
 
+        // THE GREEN LIGHT AT THE END OF A LINE IN VIEW (his choice, 2026-12-27, in place of the map's tick):
+        // this window is open now. Worked out each time the menu opens, from the windows themselves, so no
+        // window has to report that it opened or closed. A minimized window is open too. The light itself
+        // is in the menu item's template (Themes/Controls.xaml).
+        private void ViewMenu_SubmenuOpened(object sender, RoutedEventArgs e)
+        {
+            ShowOpenLight(ClusterMenuItem, clusterWindow);
+            ShowOpenLight(RadioControlPanelMenuItem, radioPanel);
+            ShowOpenLight(CwKeyboardMenuItem, cwKeyboard);
+            ShowOpenLight(CwDecodeMenuItem, cwDecodeWindow);
+            ShowOpenLight(RttyDecodeMenuItem, rttyDecodeWindow);
+            ShowOpenLight(SignboardMenuItem, signboard);
+            ShowOpenLight(TimerItem, timerscreen);
+            ShowOpenLight(MatrixMenuItem, matrix);
+            ShowOpenLight(SpottedMenuItem, _spottedWindow);
+            ShowOpenLight(MapMenuItem, _mapWindow);
+        }
+
+        private static void ShowOpenLight(MenuItem item, Window window)
+        {
+            item.Tag = window != null && window.IsVisible ? "WindowOpen" : null;
+        }
+
         private void SignboardMenuItem_Click(object sender, RoutedEventArgs e)
         {
             if (signboard != null)

@@ -1937,7 +1937,7 @@ namespace HolyLogger
                 Action close = () =>
                 {
                     mark("");
-                    try { if (opened && _mapWindow != null && _mapWindow.IsVisible) { _mapWindow.HideMap(); MapMenuItem.IsChecked = false; } }
+                    try { if (opened && _mapWindow != null && _mapWindow.IsVisible) _mapWindow.HideMap(); }
                     catch (Exception swallowed) { Log.Swallow(swallowed); }
                 };
                 Func<FrameworkElement> floating = () => _mapWindow != null && _mapWindow.IsVisible && !_mapWindow.IsPinned ? _mapWindow : null;
@@ -2191,8 +2191,9 @@ namespace HolyLogger
                 {
                     { "File", "The File menu is for your logs. It has the Log Manager, export to ADIF, Cabrillo or CSV, Send Log to IARC, "
                         + "backups and restore, Google Drive Sync, Compact the Database, the reports folder, Profile Manager and Exit." },
-                    { "View", "The View menu has the colors, the window layout and the other windows: Signboard, CW Keyer, "
-                        + "CW and RTTY Decoders, Radio Control Panel, Timer, Matrix, Cluster, Who Spotted Me and Map." },
+                    { "View", "The View menu has the colors, the window layout and the other windows: Map, Cluster, Radio Control Panel, CW Keyer, "
+                        + "CW and RTTY Decoders, Signboard, Timer, Matrix and Who Spotted Me.\n"
+                        + "A green light at the end of a line means that this window is open now." },
                     { "Tools", "The Tools menu has Check My Settings (what is set and what is missing), this Setup Wizard, " + (Hamlib.InUse ? "Open Hamlib" : "Open OmniRig") + " (your radio and its COM port), Radio Setup (your radio's settings on one page), Audio Messages, "
                         + "Reset QSO Counter, Full-Log QRZ Service, Remove Duplicates, the upload queues, Log Workshop, Statistics and Options.\n"
                         + "Right-click an upload queue to view or clear it." },

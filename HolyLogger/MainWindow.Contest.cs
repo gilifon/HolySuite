@@ -851,7 +851,7 @@ namespace HolyLogger
                         break;
                     case Contests.ContestSettingsCatalog.WinMap:
                         if (wanted) ShowMapWindow();
-                        else { _mapWindow?.HideMap(); MapMenuItem.IsChecked = false; }
+                        else _mapWindow?.HideMap();
                         break;
                     case Contests.ContestSettingsCatalog.WinMatrix:
                         if (wanted) MatrixMenuItem_Click(null, null); else matrix?.Close();
