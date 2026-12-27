@@ -299,6 +299,8 @@ namespace HolyLogger
                         return "The country name is right — only its code is wrong, so the QSO counts for another entity";
                     case "Country spelled differently":
                         return "The same entity in other words — nothing counts wrongly";
+                    case CountryCapitals:
+                        return "The country is right — only its capital letters are not. The fix writes israel or ISRAEL as Israel";
                     case "Wrong continent":
                         return "The continent does not match the entity the QSO counts for";
                 }
@@ -1461,7 +1463,9 @@ namespace HolyLogger
         {
             if (q == null || q.ReviewState == 0) return false;
             if (AnsweredByOperator(q)) return true;
-            return !IsCountryKind(problem) && problem != WrongCountryCode;
+            // The capital letters are asked here too: the check is newer (2026-12-27) than the runs that
+            // marked these QSOs clean, so nobody has ever been told about them.
+            return !IsCountryKind(problem) && problem != WrongCountryCode && problem != CountryCapitals;
         }
 
         private async Task RunCheck()
@@ -2324,6 +2328,8 @@ namespace HolyLogger
                 }
             }
 
+            CheckCountryCapitals(qsos, lookup, findings);
+
             // --- the same contact logged twice ---------------------------------------------------
             //
             // Every check above asks its question of ONE QSO. This one is about the log as a whole,
@@ -2462,6 +2468,7 @@ namespace HolyLogger
             // A name that belongs to another country is worth reading before a mere wording, because a
             // log that SAYS United States while counting as Galapagos misleads whoever reads it.
             if (problem == "Wrong country name") return 9;
+            if (problem == CountryCapitals) return 12;
             if (problem == "Country spelled differently") return 11;   // last: nothing counts wrongly
             return 10;
         }
@@ -4821,6 +4828,105 @@ namespace HolyLogger
         // The country NAME in the log is already right and only its code is not, so the QSO counts for
         // a country it does not say. Named for what is wrong, like "Wrong country name" beside it.
         internal const string WrongCountryCode = "Wrong country code";
+
+        // ── CAPITAL LETTERS IN THE COUNTRY NAME (his request, 2026-12-27) ───────────────────────────
+        //
+        // Every word of a country name starts with a capital: "united states" and "UNITED STATES" are
+        // both put as "United States". Every other country check compares names without regard to case,
+        // so none of them ever saw this.
+        internal const string CountryCapitals = "Country name: capital letters";
+
+        // Little words that stay small inside a name. cty.dat itself writes "Isle of Man" and "Fernando
+        // de Noronha", and a log changed to "Isle Of Man" would differ from every new QSO.
+        private static readonly HashSet<string> SmallWords = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+            { "of", "the", "and", "on", "de", "da", "do", "du", "la", "le" };
+
+        // The name as it should be written, or the same name when nothing is wrong with it. `known` maps
+        // any casing of an entity's name to the program's own wording; a name it does not hold is put
+        // right word by word. Only letters' case ever changes - never the wording.
+        internal static string ProperCountryName(string name, IDictionary<string, string> known)
+        {
+            string n = (name ?? string.Empty).Trim();
+            if (n.Length == 0) return n;
+
+            string official = null;
+            if (known != null) known.TryGetValue(n, out official);
+            if (string.Equals(official, n, StringComparison.Ordinal)) return n;
+
+            // A name with no small letter at all is shouted - unless every word in it is short, which is
+            // an abbreviation ("USA", "ITU HQ"; the second is no DXCC entity, so `known` lacks it).
+            bool noSmall = !n.Any(char.IsLower);
+            if (noSmall && official != null && official.Any(char.IsLower)) return official;
+            bool shouted = noSmall && Regex.IsMatch(n, @"\p{L}{4}");
+
+            var sb = new StringBuilder(n.Length);
+            int i = 0;
+            bool first = true;
+            while (i < n.Length)
+            {
+                if (!char.IsLetter(n[i])) { sb.Append(n[i++]); continue; }
+
+                // An apostrophe keeps the word going: "Cote d'Ivoire".
+                int start = i;
+                while (i < n.Length && (char.IsLetter(n[i]) || n[i] == '\'')) i++;
+                string word = n.Substring(start, i - start);
+
+                bool small = !first && SmallWords.Contains(word);
+                bool elided = word.Length > 2 && word[1] == '\'' && char.ToLowerInvariant(word[0]) == 'd';
+                if (small) sb.Append(shouted ? word.ToLowerInvariant() : word);
+                else if (elided)
+                    sb.Append(shouted ? 'd' : word[0]).Append('\'').Append(char.ToUpperInvariant(word[2]))
+                      .Append(shouted ? word.Substring(3).ToLowerInvariant() : word.Substring(3));
+                else
+                    sb.Append(char.ToUpperInvariant(word[0]))
+                      .Append(shouted ? word.Substring(1).ToLowerInvariant() : word.Substring(1));
+                first = false;
+            }
+
+            string made = sb.ToString();
+            if (string.Equals(made, n, StringComparison.Ordinal)) return n;   // nothing wrong with it
+            return official ?? made;
+        }
+
+        // Every entity name the program knows, looked up without regard to case.
+        private static Dictionary<string, string> KnownCountryNames(CountryLookup lookup)
+        {
+            var known = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            try
+            {
+                // Today's countries first: a deleted one may share the wording.
+                foreach (var e in lookup.AllEntities().OrderBy(x => x.Deleted))
+                    if (!string.IsNullOrWhiteSpace(e.Name) && !known.ContainsKey(e.Name)) known[e.Name] = e.Name;
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+            return known;
+        }
+
+        // Asked of every QSO, after the other checks and whatever they found: a QSO with an unreadable
+        // date or an unknown callsign has a country name too. One whose Country already carries a
+        // finding is left out - that fix writes the right name, capitals and all.
+        private static void CheckCountryCapitals(List<QSO> qsos, CountryLookup lookup, List<Finding> findings)
+        {
+            Dictionary<string, string> known = KnownCountryNames(lookup);
+            var done = new HashSet<QSO>(findings.Where(f => f.Qso != null && ColumnOf(f) == "Country").Select(f => f.Qso));
+            var proper = new Dictionary<string, string>(StringComparer.Ordinal);   // each wording worked out once
+
+            foreach (QSO q in qsos)
+            {
+                string stored = (q.Country ?? string.Empty).Trim();
+                if (stored.Length == 0 || done.Contains(q)) continue;
+
+                string right;
+                if (!proper.TryGetValue(stored, out right)) proper[stored] = right = ProperCountryName(stored, known);
+                if (string.Equals(right, stored, StringComparison.Ordinal)) continue;
+
+                Finding f = New(q, CountryCapitals, stored, right, "capital letters only");
+                f.Field = "CountryName";
+                f.NewValue = right;
+                f.Fixable = true;
+                findings.Add(f);
+            }
+        }
 
         private const string LocatorProblem = "DX Locator is wrong";
         private const string LocatorMismatch = "DX Locator does not match the entity";
