@@ -11,6 +11,7 @@ namespace HolyLogger
     // OK keeps it; Cancel, or closing the window, puts the table back as it was.
     public class ChooseColumnsWindow : Window
     {
+        private readonly LogTableColumns _table;
         private readonly string _before;
         private readonly Action<string> _changed;
         private readonly HashSet<string> _shown;
@@ -24,11 +25,13 @@ namespace HolyLogger
         internal FrameworkElement WizButtons { get; private set; }
 
         // choice: as kept in the setting. changed: told of every tick, and of the way back on Cancel.
-        public ChooseColumnsWindow(string choice, Action<string> changed)
+        internal ChooseColumnsWindow(LogTableColumns table, string choice, Action<string> changed)
         {
+            _table = table;
+            bool workshop = table == LogTableColumns.Workshop;
             _before = choice ?? string.Empty;
             _changed = changed;
-            _shown = LogTableColumns.Parse(_before);
+            _shown = _table.Parse(_before);
 
             Title = "Choose Columns";
             SizeToContent = SizeToContent.WidthAndHeight;
@@ -40,14 +43,15 @@ namespace HolyLogger
             var root = new StackPanel { Margin = new Thickness(16) };
             root.Children.Add(new TextBlock
             {
-                Text = "Tick the columns to show in the log table",
+                Text = "Tick the columns to show in the " + (workshop ? "Log Workshop" : "log table"),
                 FontSize = 17,
                 FontWeight = FontWeights.Bold,
                 Foreground = ThemeManager.Brush("AccentBrush")
             });
             var note = new TextBlock
             {
-                Text = "A hidden column is only out of sight. Nothing is deleted from your log.",
+                Text = "A hidden column is only out of sight. Nothing is deleted from your log."
+                     + (workshop ? "\nA column you search by shows even when it is not ticked." : ""),
                 FontSize = 16,
                 Margin = new Thickness(0, 4, 0, 6)
             };
@@ -57,7 +61,7 @@ namespace HolyLogger
             _building = true;
             var frames = new Grid();
             var stacks = new List<StackPanel>();
-            for (int i = 0; i <= LogTableColumns.Groups.Max(g => g.Column); i++)
+            for (int i = 0; i <= _table.Groups.Max(g => g.Column); i++)
             {
                 frames.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
                 var stack = new StackPanel { Margin = new Thickness(i == 0 ? 0 : 12, 0, 0, 0) };
@@ -65,7 +69,7 @@ namespace HolyLogger
                 frames.Children.Add(stack);
                 stacks.Add(stack);
             }
-            foreach (var g in LogTableColumns.Groups)
+            foreach (var g in _table.Groups)
             {
                 var list = new StackPanel { Margin = new Thickness(2, 2, 6, 4) };
                 foreach (var c in g.Choices) list.Children.Add(TickFor(c));
@@ -99,8 +103,8 @@ namespace HolyLogger
             root.Children.Add(buttons);
 
             Content = root;
-            Closed += (s, e) => { if (!_accepted && LogTableColumns.ToValue(_shown) != _before) _changed?.Invoke(_before); };
-            WindowBounds.Attach(this, "ChooseColumns");
+            Closed += (s, e) => { if (!_accepted && _table.ToValue(_shown) != _before) _changed?.Invoke(_before); };
+            WindowBounds.Attach(this, workshop ? "ChooseWorkshopColumns" : "ChooseColumns");
         }
 
         private CheckBox TickFor(LogTableColumns.Choice c)
@@ -127,18 +131,18 @@ namespace HolyLogger
         {
             if (_building) return;
             if (on) _shown.Add(key); else _shown.Remove(key);
-            _changed?.Invoke(LogTableColumns.ToValue(_shown));
+            _changed?.Invoke(_table.ToValue(_shown));
         }
 
         private void BackToStandard()
         {
-            var normal = LogTableColumns.Parse(null);
+            var normal = _table.Parse(null);
             _building = true;
             foreach (var t in _ticks) t.Value.IsChecked = normal.Contains(t.Key);
             _building = false;
             _shown.Clear();
             _shown.UnionWith(normal);
-            _changed?.Invoke(LogTableColumns.ToValue(_shown));
+            _changed?.Invoke(_table.ToValue(_shown));
         }
     }
 }

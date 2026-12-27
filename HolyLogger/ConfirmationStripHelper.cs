@@ -71,6 +71,13 @@ namespace HolyLogger
                 var lastColumn = grid.Columns.FirstOrDefault(c => c.SortMemberPath == lastColumnSortPath);
                 if (firstColumn == null || lastColumn == null) return;
 
+                // Both ends of the group on the screen, or no caption: with the group hidden (Choose Columns, or
+                // a contest's own table) it would be left standing over whatever column took its place.
+                bool shown = firstColumn.Visibility == Visibility.Visible && lastColumn.Visibility == Visibility.Visible;
+                var want = shown ? Visibility.Visible : Visibility.Collapsed;
+                if (overlay.Visibility != want) overlay.Visibility = want;
+                if (!shown) return;
+
                 DataGridColumnHeader firstHeader, lastHeader;
                 if (!TryGetHeaders(grid, firstColumn, lastColumn, out firstHeader, out lastHeader)) return;
                 if (!firstHeader.IsVisible || !lastHeader.IsVisible) return;

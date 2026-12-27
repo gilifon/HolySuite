@@ -261,7 +261,20 @@ namespace HolyLogger
         private void ResultsGrid_PreviewMouseRightButtonDown(object sender, MouseButtonEventArgs e)
         {
             var row = FindVisualParent<DataGridRow>(e.OriginalSource as DependencyObject);
-            if (row == null) { e.Handled = true; return; }     // header / empty area: no menu
+            if (row == null)
+            {
+                // The column names, or the empty part of the table: only Choose Columns.
+                if (FindVisualParent<System.Windows.Controls.Primitives.ScrollBar>(e.OriginalSource as DependencyObject) == null)
+                {
+                    var only = new ContextMenu { Style = (Style)CtxRes["CtxMenu"] };
+                    only.Items.Add(ChooseColumnsItem());
+                    only.Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint;
+                    only.PlacementTarget = ResultsGrid;
+                    only.IsOpen = true;
+                }
+                e.Handled = true;
+                return;
+            }
             var qso = row.Item as QSO;
             if (qso == null) { e.Handled = true; return; }
 
@@ -287,7 +300,10 @@ namespace HolyLogger
 
             // Copy the cell under the mouse, or the selected rows. Added here because only this
             // handler knows which cell was right-clicked - see GridCopy.
-            AddCopyItems(menu, ResultsGrid, e.OriginalSource);
+            AddCopyItems(menu, ResultsGrid, e.OriginalSource, many ? (Action)null : () => CopyOneRow(qso));
+            menu.Items.Add(new Separator { Style = (Style)CtxRes["CtxSep"] });
+            menu.Items.Add(ChooseColumnsItem());
+            AddDeleteAndClose(menu, qso, many ? picked : null);
 
             menu.Closed += (s, _) => { if (!_hlKeep) ClearHighlight(); _hlKeep = false; };
             menu.Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint;
@@ -298,7 +314,7 @@ namespace HolyLogger
 
         // A separator and the two copy items, in the menu's own style. The twin of the main window's
         // AddCopyItems; both tables get the same two commands so the habit carries between them.
-        private static void AddCopyItems(ContextMenu menu, DataGrid grid, object rightClickedOn)
+        private static void AddCopyItems(ContextMenu menu, DataGrid grid, object rightClickedOn, Action copyClicked)
         {
             if (menu == null || grid == null) return;
             try
@@ -319,9 +335,26 @@ namespace HolyLogger
 
                 menu.Items.Add(sepStyle == null ? new Separator() : new Separator { Style = sepStyle });
                 menu.Items.Add(GridCopy.CopyCellItem(cellText, itemStyle));
-                menu.Items.Add(GridCopy.CopyRowsItem(grid, itemStyle));
+                menu.Items.Add(GridCopy.CopyRowsItem(grid, itemStyle, copyClicked));
             }
             catch (Exception swallowed) { Log.Swallow(swallowed); }
+        }
+
+        // "Copy this row" for a QSO that is not ticked. The table copies what is selected, so the row is
+        // selected for the copy alone - with the ticks held off (_syncingPicks) - and the selection is then
+        // put back from the ticks. Until 2026-12-27 the line was always grey here.
+        private void CopyOneRow(QSO qso)
+        {
+            try
+            {
+                _syncingPicks = true;
+                ResultsGrid.UnselectAll();
+                ResultsGrid.SelectedItems.Add(qso);
+                GridCopy.CopySelectedRows(ResultsGrid);
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+            finally { _syncingPicks = false; }
+            SyncSelectionFromPicks();
         }
 
         // The same styled menu resources the main window's log right-click menu uses (rounded white card,
@@ -466,10 +499,8 @@ namespace HolyLogger
         {
             var res = CtxRes;
             var itemStyle = (Style)res["CtxItem"];
-            var dangerStyle = (Style)res["CtxItemDanger"];
             var sepStyle = (Style)res["CtxSep"];
             var blue = (Brush)new SolidColorBrush(Color.FromRgb(0x15, 0x65, 0xC0));
-            var red = (Brush)new SolidColorBrush(Color.FromRgb(0xC6, 0x28, 0x28));
 
             var menu = new ContextMenu { Style = (Style)res["CtxMenu"] };
 
@@ -482,6 +513,7 @@ namespace HolyLogger
 
             var qrz = new MenuItem { Header = "Search QRZ", Style = itemStyle, Icon = MakeMenuGlyph("", blue) };
             qrz.Click += (s, e) => OpenQrz(qso.DXCall);
+            qrz.ToolTip = "Open this callsign's page on QRZ.com, in your browser.";
             menu.Items.Add(qrz);
 
             // ONE QSO, READ BY AN AI. Reports only; it never writes to the log. The same item, with the
@@ -493,6 +525,7 @@ namespace HolyLogger
                 Dispatcher.BeginInvoke(new Action(() => OpenAiQsoCheck(qso)),
                                        System.Windows.Threading.DispatcherPriority.Background);
             };
+            ai.ToolTip = "Let an AI look for mistakes in this QSO. It does not change anything in your log.";
             menu.Items.Add(ai);
 
             // ONE QSO TO ADIF - see the same item in the main window's row menu. Deferred for the same
@@ -507,6 +540,7 @@ namespace HolyLogger
                     finally { _hlKeep = false; ClearHighlight(); }
                 }), System.Windows.Threading.DispatcherPriority.Background);
             };
+            export.ToolTip = "Save this QSO in an ADIF file, to send to someone or to open in another program.";
             menu.Items.Add(export);
 
             // Into another log (his request, 2026-12-08) - the same item as in the main window's row menu.
@@ -521,6 +555,7 @@ namespace HolyLogger
                     finally { _hlKeep = false; ClearHighlight(); }
                 }), System.Windows.Threading.DispatcherPriority.Background);
             };
+            copyToLog.ToolTip = "Put a copy of this QSO in another one of your logs. It stays in this log too.";
             menu.Items.Add(copyToLog);
 
             // Edit / Delete are deferred until the menu has fully closed (the editor is modal; running it
@@ -537,19 +572,14 @@ namespace HolyLogger
                 _hlKeep = true;
                 Dispatcher.BeginInvoke(new Action(() => EditQso(qso, row)), System.Windows.Threading.DispatcherPriority.Background);
             };
+            edit.ToolTip = "Open this QSO to see all its details and change them.";
             menu.Items.Add(edit);
-
-            var del = new MenuItem { Header = "Delete", Style = dangerStyle, Icon = MakeMenuGlyph("", red) };
-            del.Click += (s, e) =>
-            {
-                _hlKeep = true;
-                Dispatcher.BeginInvoke(new Action(() => DeleteQso(qso)), System.Windows.Threading.DispatcherPriority.Background);
-            };
-            menu.Items.Add(del);
 
             menu.Items.Add(new Separator { Style = sepStyle });
 
             var header = new MenuItem { Header = "Send to upload queue for:", Style = itemStyle, IsEnabled = false, Icon = MakeMenuGlyph("", blue) };
+            header.ToolTip = "Tick the services, then press OK. This QSO will wait in the queue of each one, even if it was sent before.";
+            ToolTipService.SetShowOnDisabled(header, true);
             menu.Items.Add(header);
 
             // Real CheckBox controls (not checkable menu items) so each logger shows a visible box. Hosting
@@ -575,32 +605,80 @@ namespace HolyLogger
                                cbEqsl.IsChecked == true, cbClub.IsChecked == true);
                 menu.IsOpen = false;
             };
-            menu.Items.Add(MakeButtonRow(ok, RowMenuParts.MakeCloseButton(menu)));
+            menu.Items.Add(CentredButton(ok));
 
             return menu;
         }
 
-        // OK and Close side by side at the foot of the card. OK belongs to the logger boxes above it;
-        // Close ends the menu whether or not anything was ticked.
-        //
-        // CENTRED UNDER THE CARD, not indented to the menu's text margin. Every other line here begins
-        // at 40px because it is a line of text with a glyph to its left; these two are not a line of
-        // text, they are the pair of buttons the card ends with, and starting them at the text indent
-        // left them hanging off to one side of a card whose width is set by the longest item above.
-        // Centring costs nothing and needs no number: the pair sits in the middle of whatever width
-        // the menu turns out to be.
-        private static UIElement MakeButtonRow(Button ok, Button close)
+        // CHOOSE COLUMNS, as in the main window's log table, with a choice of its own (his request, 2026-12-27).
+        // Deferred like Edit: a dialog opened while the menu is still closing cannot take the click.
+        private MenuItem ChooseColumnsItem()
         {
-            close.Margin = new Thickness(10, 0, 0, 0);
-            var row = new StackPanel
+            var item = new MenuItem
             {
-                Orientation = Orientation.Horizontal,
-                HorizontalAlignment = HorizontalAlignment.Center,
-                Margin = new Thickness(8, 6, 8, 4)
+                Header = "Choose Columns…",
+                Style = (Style)CtxRes["CtxItem"],
+                ToolTip = "Choose which columns the Log Workshop shows.",
+                Icon = MakeMenuGlyph("\uE71D", new SolidColorBrush(Color.FromRgb(0x15, 0x65, 0xC0)))
             };
-            row.Children.Add(ok);
-            row.Children.Add(close);
-            return row;
+            item.Click += (s, e) => Dispatcher.BeginInvoke(new Action(() =>
+                new ChooseColumnsWindow(LogTableColumns.Workshop, Properties.Settings.Default.WorkshopColumnsChosen, SetColumnsChosen)
+                    { Owner = this }.ShowDialog()), System.Windows.Threading.DispatcherPriority.Background);
+            return item;
+        }
+
+        private void SetColumnsChosen(string choice)
+        {
+            Properties.Settings.Default.WorkshopColumnsChosen = choice;
+            SettingsFlush.RequestSave();
+            LogTableColumns.ScrollTo(ResultsGrid, ApplyChosenColumns());
+        }
+
+        // His ticks, and the columns of the search boxes in use (ShowFilterColumn), ticked or not.
+        private DataGridColumn ApplyChosenColumns() =>
+            LogTableColumns.Workshop.Apply(ResultsGrid, Properties.Settings.Default.WorkshopColumnsChosen,
+                                           col => _filterColumnsInUse.Contains(col));
+
+        // THE END OF BOTH MENUS: Delete, then Close, the lowest of all (his word, 2026-12-27), as in the main
+        // window's log table. Added by the click itself, after the copy lines.
+        private void AddDeleteAndClose(ContextMenu menu, QSO qso, List<QSO> picked)
+        {
+            var res = CtxRes;
+            var sepStyle = (Style)res["CtxSep"];
+            var dangerStyle = (Style)res["CtxItemDanger"];
+            var red = (Brush)new SolidColorBrush(Color.FromRgb(0xC6, 0x28, 0x28));
+
+            menu.Items.Add(new Separator { Style = sepStyle });
+            if (picked == null)
+            {
+                var del = new MenuItem { Header = "Delete", Style = dangerStyle, Icon = MakeMenuGlyph("", red) };
+                del.Click += (s, e) =>
+                {
+                    _hlKeep = true;
+                    Dispatcher.BeginInvoke(new Action(() => DeleteQso(qso)), System.Windows.Threading.DispatcherPriority.Background);
+                };
+                del.ToolTip = "Remove this QSO from the log. You are asked first, and Undo can bring it back.";
+                menu.Items.Add(del);
+            }
+            else
+            {
+                int n = picked.Count;
+                var del = new MenuItem { Header = $"Delete these {n:N0} QSOs", Style = dangerStyle, Icon = MakeMenuGlyph("", red) };
+                del.Click += (s, e) => Dispatcher.BeginInvoke(new Action(() => DeleteQsos(picked)),
+                                                              System.Windows.Threading.DispatcherPriority.Background);
+                del.ToolTip = "Remove these QSOs from the log. You are asked first, and Undo can bring them back.";
+                menu.Items.Add(del);
+            }
+            menu.Items.Add(new Separator { Style = sepStyle });
+            menu.Items.Add(CentredButton(RowMenuParts.MakeCloseButton(menu)));
+        }
+
+        // A button in the middle of the card, whatever width the menu turns out to be.
+        private static Button CentredButton(Button button)
+        {
+            button.HorizontalAlignment = HorizontalAlignment.Center;
+            button.Margin = new Thickness(8, 6, 8, 4);
+            return button;
         }
 
         // The menu for a MULTI-ROW selection: opened by right-clicking a row that is part of it.
@@ -613,10 +691,8 @@ namespace HolyLogger
         {
             var res = CtxRes;
             var itemStyle = (Style)res["CtxItem"];
-            var dangerStyle = (Style)res["CtxItemDanger"];
             var sepStyle = (Style)res["CtxSep"];
             var blue = (Brush)new SolidColorBrush(Color.FromRgb(0x15, 0x65, 0xC0));
-            var red = (Brush)new SolidColorBrush(Color.FromRgb(0xC6, 0x28, 0x28));
             int n = picked.Count;
 
             var menu = new ContextMenu { Style = (Style)res["CtxMenu"] };
@@ -633,6 +709,7 @@ namespace HolyLogger
             // dismissing (and holding mouse capture) cannot take the click.
             export.Click += (s, e) => Dispatcher.BeginInvoke(new Action(() => ExportQsosToAdif(picked)),
                                                              System.Windows.Threading.DispatcherPriority.Background);
+            export.ToolTip = "Save these QSOs in one ADIF file, to send to someone or to open in another program.";
             menu.Items.Add(export);
 
             var copyToLog = new MenuItem { Header = $"Copy these {n:N0} to another log…", Style = itemStyle, Icon = MakeMenuGlyph("", blue) };
@@ -641,6 +718,7 @@ namespace HolyLogger
                 try { await CopyToLog.Run(this, DataAccess.GetInstance(), picked, 0, null, picked.Count, null); }
                 catch (Exception ex) { Log.Swallow(ex); }
             }), System.Windows.Threading.DispatcherPriority.Background);
+            copyToLog.ToolTip = "Put a copy of these QSOs in another one of your logs. They stay in this log too.";
             menu.Items.Add(copyToLog);
 
             // GROUP EDIT (his request, 2026-12-17): only the fields that are the same for a whole group.
@@ -651,20 +729,19 @@ namespace HolyLogger
             var groupEdit = new MenuItem { Header = groupEditHeader, Style = itemStyle, Icon = MakeMenuGlyph("", blue) };
             groupEdit.Click += (s, e) => Dispatcher.BeginInvoke(new Action(() => GroupEdit(picked)),
                                                                 System.Windows.Threading.DispatcherPriority.Background);
+            groupEdit.ToolTip = "Change the same detail in all these QSOs at once.";
             menu.Items.Add(groupEdit);
 
             var clear = new MenuItem { Header = "Clear selection", Style = itemStyle, Icon = MakeMenuGlyph("", blue) };
             clear.Click += (s, e) => { ClearPicks(); UpdatePickState(); };
+            clear.ToolTip = "Untick all the QSOs. Nothing is deleted.";
             menu.Items.Add(clear);
-
-            var del = new MenuItem { Header = $"Delete these {n:N0} QSOs", Style = dangerStyle, Icon = MakeMenuGlyph("", red) };
-            del.Click += (s, e) => Dispatcher.BeginInvoke(new Action(() => DeleteQsos(picked)),
-                                                          System.Windows.Threading.DispatcherPriority.Background);
-            menu.Items.Add(del);
 
             menu.Items.Add(new Separator { Style = sepStyle });
 
             var header = new MenuItem { Header = $"Send these {n:N0} to upload queue for:", Style = itemStyle, IsEnabled = false, Icon = MakeMenuGlyph("", blue) };
+            header.ToolTip = "Tick the services, then press OK. These QSOs will wait in the queue of each one, even if they were sent before.";
+            ToolTipService.SetShowOnDisabled(header, true);
             menu.Items.Add(header);
 
             var s0 = Properties.Settings.Default;
@@ -688,7 +765,7 @@ namespace HolyLogger
                                cbEqsl.IsChecked == true, cbClub.IsChecked == true);
                 menu.IsOpen = false;
             };
-            menu.Items.Add(MakeButtonRow(ok, RowMenuParts.MakeCloseButton(menu)));
+            menu.Items.Add(CentredButton(ok));
 
             return menu;
         }
@@ -1207,6 +1284,8 @@ namespace HolyLogger
 
             // Before the saved layout is applied, so these columns are placed and remembered like the rest.
             AddFilterColumns();
+            LogTableColumns.Workshop.AddTo(ResultsGrid);   // fields that have no column here, hidden until he picks them
+            ApplyChosenColumns();                          // before the widths: a hidden column is not given one
 
             // Where the operator put each column, and how wide they made it, kept between sessions - the
             // same as the main window's log table. See GridColumnLayout.
@@ -2766,10 +2845,11 @@ namespace HolyLogger
         // ---- Columns that appear with their filter -----------------------------------------------
         //
         // One per filter that has no column in the table. Hidden until a search uses that filter (see
-        // RunSearch). Appended after Notes, so no column the operator knows the place of moves, and
+        // RunSearch), unless he ticked it in Choose Columns. Appended after Notes, so no column the operator knows the place of moves, and
         // keyed by header like every other column, so a drag or a width is remembered. The upload
         // headers say "Upload" because "LoTW", "QRZ"... already name the confirmation columns.
         private readonly Dictionary<string, DataGridColumn> _filterColumns = new Dictionary<string, DataGridColumn>();
+        private readonly HashSet<DataGridColumn> _filterColumnsInUse = new HashSet<DataGridColumn>();
 
         private void AddFilterColumns()
         {
@@ -2817,8 +2897,10 @@ namespace HolyLogger
         private void ShowFilterColumn(string header, bool show)
         {
             DataGridColumn col;
-            if (_filterColumns.TryGetValue(header, out col))
-                col.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+            if (!_filterColumns.TryGetValue(header, out col)) return;
+            if (show) _filterColumnsInUse.Add(col); else _filterColumnsInUse.Remove(col);
+            bool ticked = LogTableColumns.Workshop.IsShown(col, LogTableColumns.Workshop.Parse(Properties.Settings.Default.WorkshopColumnsChosen));
+            col.Visibility = show || ticked ? Visibility.Visible : Visibility.Collapsed;
         }
 
         // The same words the Fixed filter offers, so a column and its filter never disagree.

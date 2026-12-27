@@ -587,6 +587,9 @@
     <Setting Name="LogColumnsChosen" Type="System.String" Scope="User">
       <Value Profile="(Default)" />
     </Setting>
+    <Setting Name="WorkshopColumnsChosen" Type="System.String" Scope="User">
+      <Value Profile="(Default)" />
+    </Setting>
     <Setting Name="WorkshopColumnLayout" Type="System.String" Scope="User">
       <Value Profile="(Default)" />
     </Setting>

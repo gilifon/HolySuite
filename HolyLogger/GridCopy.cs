@@ -209,18 +209,20 @@ namespace HolyLogger
             return item;
         }
 
-        public static MenuItem CopyRowsItem(DataGrid grid, Style itemStyle = null)
+        // copyClicked: how to copy the row under the mouse when no row is selected (the Log Workshop, where a
+        // right-click selects nothing). Without it the line is grey then.
+        public static MenuItem CopyRowsItem(DataGrid grid, Style itemStyle = null, Action copyClicked = null)
         {
             int n = grid == null || grid.SelectedItems == null ? 0 : grid.SelectedItems.Count;
             var item = new MenuItem
             {
                 Header = n > 1 ? "Copy these " + n.ToString("N0") + " rows" : "Copy this row",
-                IsEnabled = n > 0,
+                IsEnabled = n > 0 || copyClicked != null,
                 Icon = CopyGlyph()
             };
             if (itemStyle != null) item.Style = itemStyle;
             item.ToolTip = (n > 1 ? "Copy these lines" : "Copy the whole line") + " of the table, with the column names. You can paste it in Excel.";
-            item.Click += (s, e) => CopySelectedRows(grid);
+            item.Click += (s, e) => { if (n == 0 && copyClicked != null) copyClicked(); else CopySelectedRows(grid); };
             return item;
         }
     }

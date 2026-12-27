@@ -40,7 +40,7 @@ namespace HolyLogger
                                      bool contestOn = false)
         {
             _contestOn = contestOn;
-            _regular = LogTableColumns.Parse(Properties.Settings.Default.LogColumnsChosen);
+            _regular = LogTableColumns.Main.Parse(Properties.Settings.Default.LogColumnsChosen);
             _source = source;
             var rows = (sampleRows ?? new object[0]).Cast<object>().Take(SampleRows).ToList();
 
@@ -70,7 +70,7 @@ namespace HolyLogger
             });
 
             var all = SourceColumns(chosen);
-            var regular = all.Where(c => LogTableColumns.IsShown(c.Column, _regular)).Select(c => c.Key).ToList();
+            var regular = all.Where(c => LogTableColumns.Main.IsShown(c.Column, _regular)).Select(c => c.Key).ToList();
             var shown = chosen == null
                 ? regular
                 : chosen.Where(k => all.Any(c => c.Key == k)).Distinct().ToList();
@@ -149,7 +149,7 @@ namespace HolyLogger
             {
                 string key = GridColumnLayout.BaseHeader(col);
                 if (string.IsNullOrWhiteSpace(key) || key == "Id") continue;
-                if (LogTableColumns.IsExtra(key) && !_regular.Contains(key) && (chosen == null || !chosen.Contains(key))) continue;
+                if (LogTableColumns.Main.IsExtra(key) && !_regular.Contains(key) && (chosen == null || !chosen.Contains(key))) continue;
                 double width = col.Visibility == Visibility.Visible ? col.ActualWidth : 0;
                 if (contestOn && saved.TryGetValue(key, out var p2) && p2.Width > 0) width = p2.Width;
                 list.Add((key, col, width));
@@ -331,9 +331,9 @@ namespace HolyLogger
         private void BackToStandard(List<(string Key, DataGridColumn Column, double Width)> all)
         {
             _building = true;
-            foreach (var c in all) _ticks[c.Key].IsChecked = LogTableColumns.IsShown(c.Column, _regular);
+            foreach (var c in all) _ticks[c.Key].IsChecked = LogTableColumns.Main.IsShown(c.Column, _regular);
             _bottom.Columns.Clear();
-            foreach (var c in all.Where(c => LogTableColumns.IsShown(c.Column, _regular))) _bottom.Columns.Add(Clone(c.Column, c.Key, c.Width));
+            foreach (var c in all.Where(c => LogTableColumns.Main.IsShown(c.Column, _regular))) _bottom.Columns.Add(Clone(c.Column, c.Key, c.Width));
             _building = false;
         }
 

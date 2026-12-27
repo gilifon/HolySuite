@@ -730,7 +730,7 @@ namespace HolyLogger
             // reason long ago; these three were left behind.
 
             // The fields stored with every QSO that had no column, hidden until he picks them (Choose Columns).
-            LogTableColumns.AddTo(QSODataGrid);
+            LogTableColumns.Main.AddTo(QSODataGrid);
 
             // Ctrl+C: tell every template column what it stands for, or the copy is headings only.
             GridCopy.Enable(QSODataGrid);

@@ -34,50 +34,14 @@ namespace HolyLogger
         }
 
         private ChooseColumnsWindow NewChooseColumnsWindow() =>
-            new ChooseColumnsWindow(Properties.Settings.Default.LogColumnsChosen, SetLogColumnsChosen) { Owner = this };
+            new ChooseColumnsWindow(LogTableColumns.Main, Properties.Settings.Default.LogColumnsChosen, SetLogColumnsChosen) { Owner = this };
 
         private void SetLogColumnsChosen(string choice)
         {
             Properties.Settings.Default.LogColumnsChosen = choice;
             SettingsFlush.RequestSave();
             if (_contestLogTableOn) return;   // only the wizard gets here then: seen when he leaves the contest's log
-            var added = LogTableColumns.Apply(QSODataGrid, choice);
-            if (added != null) ScrollToLogColumn(added);
-        }
-
-        // A column just ticked usually joins at the far right, out of sight on a narrow window: the table
-        // scrolls sideways to it, so a tick is seen to do something.
-        private void ScrollToLogColumn(DataGridColumn col)
-        {
-            Dispatcher.BeginInvoke(new Action(() =>
-            {
-                try
-                {
-                    var scroller = FindLogScroller(QSODataGrid);
-                    if (scroller == null || col.Visibility != Visibility.Visible) return;
-                    double left = QSODataGrid.Columns.Where(c => c.Visibility == Visibility.Visible && c.DisplayIndex < col.DisplayIndex)
-                                                     .Sum(c => c.ActualWidth);
-                    double right = left + col.ActualWidth;
-                    if (right > scroller.HorizontalOffset + scroller.ViewportWidth)
-                        // To the very end for the last one, so the row header's width cannot leave it half cut.
-                        scroller.ScrollToHorizontalOffset(right + QSODataGrid.RowHeaderActualWidth - scroller.ViewportWidth);
-                    else if (left < scroller.HorizontalOffset)
-                        scroller.ScrollToHorizontalOffset(left);
-                }
-                catch (Exception swallowed) { Log.Swallow(swallowed); }
-            }), System.Windows.Threading.DispatcherPriority.ContextIdle);
-        }
-
-        private static ScrollViewer FindLogScroller(DependencyObject d)
-        {
-            if (d == null) return null;
-            if (d is ScrollViewer sv) return sv;
-            for (int i = 0; i < VisualTreeHelper.GetChildrenCount(d); i++)
-            {
-                var found = FindLogScroller(VisualTreeHelper.GetChild(d, i));
-                if (found != null) return found;
-            }
-            return null;
+            LogTableColumns.ScrollTo(QSODataGrid, LogTableColumns.Main.Apply(QSODataGrid, choice));
         }
 
         // The line itself, in the row menus' own look. Opened only once the menu has gone: a dialog opened

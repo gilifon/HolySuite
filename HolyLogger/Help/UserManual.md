@@ -724,6 +724,10 @@ Right-click anywhere on the log table and pick **Choose Columns…**. It is also
 
 A contest can have a log table of its own. When it does, **Choose Columns…** opens that contest's table, and your choice there is for that contest only.
 
+## In the Log Workshop
+
+The Log Workshop has its own choice of columns. Right-click its table and pick **Choose Columns…**. A column you search by shows even when it is not ticked.
+
 # Log Fixer
 
 The Log Fixer checks your QSOs for errors and offers corrections. Nothing is changed until you approve it.

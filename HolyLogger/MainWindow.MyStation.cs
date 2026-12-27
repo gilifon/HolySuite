@@ -2495,7 +2495,8 @@ namespace HolyLogger
                         new WizardSpotlight.Part("These are the QSOs found. Right-click a QSO to edit it, delete it, export it, copy it to another "
                             + "log or send it to an upload queue.\n"
                             + "Tick several QSOs to do it to all of them at once. Edit these QSOs changes the same thing in all "
-                            + "of them, like your locator, the contest or the band.",
+                            + "of them, like your locator, the contest or the band.\n"
+                            + "Right-click also has Choose Columns, to pick which columns you see here.",
                             win.ResultsGrid),
                     };
                 });
