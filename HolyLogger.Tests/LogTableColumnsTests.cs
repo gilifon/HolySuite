@@ -45,14 +45,9 @@ namespace HolyLogger.Tests
             var heads = Regex.Matches(grid, "<DataGrid\\w+Column [^>]*?Header=\"([^\"]+)\"").Cast<Match>().Select(m => m.Groups[1].Value).ToList();
             Check.True(heads.Count > 20, "found the table's columns");
 
-            foreach (var c in All().Where(c => c.Extra))
-            {
-                Check.True(typeof(HolyParser.QSO).GetProperty(c.Path) != null, "a QSO has " + c.Path);
-                Check.True(!heads.Contains(c.Key), c.Key + " is not already a column");
-            }
             var group = new[] { "LoTW", "QRZ", "eQSL", "Club", "Paper", "Grant" };
-            foreach (var c in All().Where(c => !c.Extra && c.Key != LogTableColumns.Confirmations))
-                Check.True(heads.Contains(c.Key), "the table has " + c.Key);
+            foreach (var c in All().Where(c => c.Key != LogTableColumns.Confirmations && !heads.Contains(c.Key)))
+                Check.True(c.Extra && c.Path != null && typeof(HolyParser.QSO).GetProperty(c.Path) != null, "a hidden column, or a QSO field, for " + c.Key);
             foreach (string h in heads.Where(h => h != "Id" && !group.Contains(h)))
                 Check.True(All().Any(c => c.Key == h), "a tick for " + h);
         }
@@ -78,10 +73,9 @@ namespace HolyLogger.Tests
             Check.True(both.Count > 30, "fields in both: " + both.Count);
             foreach (string path in both) Check.Equal(main[path], workshop[path], path);
 
-            Func<LogTableColumns, string[]> order = t => t.Groups.SelectMany(g => g.Choices).Select(c => c.Text).ToArray();
-            string[] a = order(LogTableColumns.Main), b = order(LogTableColumns.Workshop);
-            Check.Equal(string.Join("|", a.Intersect(b)), string.Join("|", b.Intersect(a)), "and the same order");
-            Check.Equal("", string.Join("|", a.Except(b)), "the Workshop has all of the main table's");
+            Func<LogTableColumns, string> list = t => string.Join("\n", t.Groups.SelectMany(g =>
+                g.Choices.Select(c => g.Name + " / " + g.Column + " / " + c.Text + " / " + c.Key + " / " + c.Tip + " / " + c.Locked)));
+            Check.Equal(list(LogTableColumns.Main), list(LogTableColumns.Workshop), "the two lists are the same, line by line");
         }
 
         [Test] public static void A_choice_and_a_place_saved_under_an_old_name_are_kept()
@@ -95,6 +89,20 @@ namespace HolyLogger.Tests
             GridColumnLayout.Apply(grid, "Grid=77|Date=90|Time=64");
             Check.Equal(0, grid.Columns[2].DisplayIndex, "its place");
             Check.Equal(77.0, grid.Columns[2].Width.Value, "its width");
+        }
+
+        [Test] public static void An_upload_that_ends_is_seen_in_the_log_table()
+        {
+            var qso = new HolyParser.QSO { LotwStatus = 0 };
+            var told = new System.Collections.Generic.List<string>();
+            qso.PropertyChanged += (s, e) => told.Add(e.PropertyName);
+            qso.LotwStatus = 1; qso.LotwStatus = 1; qso.QrzStatus = 2; qso.EqslStatus = 1; qso.ClublogStatus = 1; qso.ReviewState = 3;
+            Check.Equal("LotwStatus|QrzStatus|EqslStatus|ClublogStatus|ReviewState", string.Join("|", told), "each change once");
+
+            Func<string, int, string> cell = (key, v) => (string)LogTableColumns.Main.Groups.SelectMany(g => g.Choices)
+                .First(c => c.Key == key).Converter.Convert(v, typeof(string), null, null);
+            Check.Equal("Waiting|Uploaded|Not sent", cell("LoTW Upload", 0) + "|" + cell("QRZ Upload", 1) + "|" + cell("Club Log Upload", 2));
+            Check.Equal("Fixed", cell("Fixed", 1));
         }
 
         [Test] public static void A_hidden_column_is_saved_without_a_width()
@@ -117,16 +125,9 @@ namespace HolyLogger.Tests
             Check.True(heads.Count > 20 && filters.Count > 10, "found the table's columns");
 
             var all = LogTableColumns.Workshop.Groups.SelectMany(g => g.Choices).ToArray();
-            foreach (var c in all.Where(c => c.Key != LogTableColumns.Confirmations))
-            {
-                if (c.Path != null)
-                {
-                    Check.True(typeof(HolyParser.QSO).GetProperty(c.Path) != null, "a QSO has " + c.Path);
-                    Check.True(c.Extra && !heads.Contains(c.Key) && !filters.Contains(c.Key), c.Key + " is not there already");
-                }
-                else if (c.Extra) Check.True(filters.Contains(c.Key), "a hidden column for " + c.Key);
-                else Check.True(heads.Contains(c.Key), "the table has " + c.Key);
-            }
+            foreach (var c in all.Where(c => c.Key != LogTableColumns.Confirmations && !heads.Contains(c.Key)))
+                Check.True(c.Extra && (filters.Contains(c.Key) || (c.Path != null && typeof(HolyParser.QSO).GetProperty(c.Path) != null)),
+                           "a hidden column, or a QSO field, for " + c.Key);
             var group = new[] { "LoTW", "QRZ", "eQSL", "Club", "Paper", "Grant" };
             foreach (string h in heads.Concat(filters).Where(h => !group.Contains(h)))
                 Check.True(all.Any(c => c.Key == h), "a tick for " + h);

@@ -794,7 +794,7 @@ A contest can have a log table of its own. When it does, **Choose Columns…** o
 
 ## In the Log Workshop
 
-The Log Workshop has its own choice of columns. Right-click its table and pick **Choose Columns…**. A column you search by shows even when it is not ticked.
+The Log Workshop offers the same columns, and has its own choice of them. Right-click its table and pick **Choose Columns…**. A column you search by shows even when it is not ticked.
 
 # Log Fixer
 

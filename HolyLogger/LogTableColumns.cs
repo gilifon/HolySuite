@@ -16,9 +16,10 @@ namespace HolyLogger
     // Date, Time and Callsign cannot be hidden (his word: a log line with no date is no log line), and the
     // six confirmation columns are ONE choice, never divided.
     //
-    // One list per table: Main is the main window's, Workshop the Log Workshop's (his request, 2026-12-27). Each
-    // keeps its own choice. The same field has the same name in both, the one the Edit QSO window uses (4X1ZQ asked,
-    // 2026-12-27). A name changed goes into Renamed: the saved choice, order and widths are filed under the names.
+    // ONE LIST FOR BOTH TABLES (his word, 2026-12-27): the main window's and the Log Workshop's. All() is the only
+    // place a column is written, so the two can never offer different ones. Main and Workshop differ only in what
+    // each shows before he chooses, and each keeps its own choice. The names are the Edit QSO window's. A name changed
+    // goes into Renamed: the saved choice, order and widths are filed under the names.
     internal sealed class LogTableColumns
     {
         public const string Confirmations = "Received Confirmation";
@@ -36,9 +37,9 @@ namespace HolyLogger
         {
             public string Key;        // the column's Header - what the layout remembers it by too
             public string Label;      // what the tick says, when it is not the header itself
-            public string Path;       // the QSO property; only for the columns AddTo makes
+            public string Path;       // the QSO property, for a table that has no such column of its own: AddTo makes it
             public string Tip;
-            public bool Extra;        // hidden until he asks for it (one with a Path is also made here, by AddTo)
+            public bool Extra;        // hidden until he asks for it
             public bool Locked;       // always shown
             public IValueConverter Converter;
             public string Text => Label ?? Key;
@@ -55,13 +56,13 @@ namespace HolyLogger
             new Choice { Key = key, Label = label, Tip = tip, Locked = locked };
 
         private static Choice Ext(string key, string path, string tip = null, IValueConverter converter = null, string label = null) =>
-            new Choice { Key = key, Label = label, Path = path, Tip = tip, Extra = true, Converter = converter };
+            new Choice { Key = key, Label = label, Path = path, Tip = tip, Converter = converter };
 
-        // The Workshop's own columns for its search boxes (AddFilterColumns): there already, and hidden.
-        private static Choice Hid(string key, string tip = null, string label = null) => new Choice { Key = key, Label = label, Tip = tip, Extra = true };
+        // The same words as in the Workshop's own column.
+        private static readonly IValueConverter Upload = new FuncConverter(v => SearchWindow.UploadText((int)v));
 
         // The order here is the order of the ticks, and the order the extra columns join the table in.
-        public static readonly LogTableColumns Main = new LogTableColumns(new[]
+        private static Group[] All() => new[]
         {
             new Group { Name = "QSO", Column = 0, Choices = new[]
             {
@@ -74,6 +75,7 @@ namespace HolyLogger
                 Std("Exchange", "Exchange received"),
                 Ext("Sent Exchange", "STX", "The exchange you sent", label: "Exchange sent"),
                 Std("Comment"), Std("Notes"),
+                Ext("Soapbox", "SOAPBOX"),
                 Ext("End Time", "TimeOff", "When the QSO ended", new QsoTimeDisplayConverter()),
             } },
             new Group { Name = "The other station", Column = 1, Choices = new[]
@@ -85,7 +87,7 @@ namespace HolyLogger
                 Ext("Continent", "Continent"),
                 Ext("CQ Zone", "CQZone"),
                 Ext("ITU Zone", "ITUZone"),
-                Std("Km", tip: "The distance between the two stations"),
+                Ext("Km", "Distance", "The distance between the two stations"),
             } },
             new Group { Name = "Activities", Column = 2, Choices = new[]
             {
@@ -109,90 +111,48 @@ namespace HolyLogger
                 Std("Paper Sent", tip: "You sent a paper card"),
                 Ext("QSL Via", "QslVia", "Where to send the paper card"),
             } },
+            new Group { Name = "Uploads and Log Fixer", Column = 3, Choices = new[]
+            {
+                Ext("LoTW Upload", "LotwStatus", "Uploaded, waiting or not sent", Upload),
+                Ext("QRZ Upload", "QrzStatus", "Uploaded, waiting or not sent", Upload),
+                Ext("eQSL Upload", "EqslStatus", "Uploaded, waiting or not sent", Upload),
+                Ext("Club Log Upload", "ClublogStatus", "Uploaded, waiting or not sent", Upload),
+                Ext("Fixed", "ReviewState", "What the Log Fixer did with this QSO", new FuncConverter(v => SearchWindow.ReviewText((int)v))),
+            } },
             new Group { Name = "Contest and satellite", Column = 3, Choices = new[]
             {
                 Ext("Contest", "ContestId"),
                 Ext("Sat Name", "SAT_NAME"),
                 Ext("Prop Mode", "PROP_MODE", "Propagation: SAT is a satellite QSO"),
             } },
-        });
+        };
 
-        public static readonly LogTableColumns Workshop = new LogTableColumns(new[]
+        // What a table shows before he chooses: these in both, and what each table always had besides.
+        private static readonly string[] Normal =
         {
-            new Group { Name = "QSO", Column = 0, Choices = new[]
-            {
-                Std("Date", tip: "Always shown", locked: true),
-                Std("Time", tip: "Always shown", locked: true),
-                Std("Callsign", tip: "Always shown", locked: true),
-                Std("Frequency"), Std("Band"), Std("Mode"),
-                Hid("Submode", "For example USB, LSB or FT4"),
-                Std("RST-R", "RST received"), Std("RST-S", "RST sent"),
-                Std("Exchange", "Exchange received"),
-                Hid("Sent Exchange", "The exchange you sent", "Exchange sent"),
-                Std("Comment"), Std("Notes"),
-                Hid("Soapbox"),
-                Ext("End Time", "TimeOff", "When the QSO ended", new QsoTimeDisplayConverter()),
-            } },
-            new Group { Name = "The other station", Column = 1, Choices = new[]
-            {
-                Std("Name"), Std("Country"), Std("Country Code", tip: "The ARRL number of the country"), Std("QTH"),
-                Hid("State"),
-                Std("County"),
-                Hid("DX Locator", "The other station's grid locator"),
-                Hid("Continent"), Hid("CQ Zone"), Hid("ITU Zone"),
-                Ext("Km", "Distance", "The distance between the two stations"),
-            } },
-            new Group { Name = "Activities", Column = 2, Choices = new[]
-            {
-                Ext("IOTA", "Iota", "Islands"),
-                Ext("SOTA", "SotaRef", "Summits"),
-                Ext("POTA", "PotaRef", "Parks"),
-                Ext("WWFF", "WwffRef", "Nature parks"),
-                Std("Activity", tip: "All the activities in one column"),
-            } },
-            new Group { Name = "My station", Column = 2, Choices = new[]
-            {
-                Hid("My Callsign"), Hid("Operator"),
-                Hid("My Locator", "Your grid locator"),
-                Std("My Fauna", tip: "The WWFF nature park you were in"),
-                Ext("My POTA", "MyPotaRef", "The park you were in"),
-            } },
-            new Group { Name = "Confirmations", Column = 3, Choices = new[]
-            {
-                Std(Confirmations, tip: "LoTW, QRZ, eQSL, Club, Paper and Grant, together"),
-                Std("Paper Sent", tip: "You sent a paper card"),
-                Std("QSL Via", tip: "Where to send the paper card"),
-            } },
-            new Group { Name = "Uploads and Log Fixer", Column = 3, Choices = new[]
-            {
-                Hid("LoTW Upload", "Uploaded, waiting or not sent"),
-                Hid("QRZ Upload", "Uploaded, waiting or not sent"),
-                Hid("eQSL Upload", "Uploaded, waiting or not sent"),
-                Hid("Club Log Upload", "Uploaded, waiting or not sent"),
-                Hid("Fixed", "What the Log Fixer did with this QSO"),
-            } },
-            new Group { Name = "Contest and satellite", Column = 3, Choices = new[]
-            {
-                Std("Contest"),
-                Hid("Sat Name"),
-                Hid("Prop Mode", "Propagation: SAT is a satellite QSO"),
-            } },
-        });
+            "Date", "Time", "Callsign", "Frequency", "Band", "Mode", "RST-R", "RST-S", "Exchange", "Comment", "Notes",
+            "Name", "Country", "Country Code", "QTH", Confirmations, "Paper Sent"
+        };
+
+        public static readonly LogTableColumns Main = new LogTableColumns("Km");
+        public static readonly LogTableColumns Workshop = new LogTableColumns("County", "Activity", "My Fauna", "QSL Via", "Contest");
 
         public readonly Group[] Groups;
         private readonly Dictionary<string, Choice> ByKey;
 
-        private LogTableColumns(Group[] groups)
+        private LogTableColumns(params string[] alsoNormal)
         {
-            Groups = groups;
-            ByKey = groups.SelectMany(g => g.Choices).ToDictionary(c => c.Key, StringComparer.Ordinal);
+            Groups = All();
+            foreach (var c in Groups.SelectMany(g => g.Choices)) c.Extra = !Normal.Contains(c.Key) && !alsoNormal.Contains(c.Key);
+            ByKey = Groups.SelectMany(g => g.Choices).ToDictionary(c => c.Key, StringComparer.Ordinal);
         }
 
-        // Adds the extra columns to the log table, after its last one and hidden. Built here and not in the
+        // Adds the columns the table does not have yet, after its last one and hidden. Built here and not in the
         // XAML: they are all alike, a line of text from one property.
         public void AddTo(DataGrid grid)
         {
-            foreach (var c in Groups.SelectMany(g => g.Choices).Where(c => c.Path != null))
+            var there = new HashSet<string>(grid.Columns.Select(GridColumnLayout.BaseHeader).Where(h => h != null), StringComparer.Ordinal);
+            foreach (var c in Groups.SelectMany(g => g.Choices).Where(c => c.Path != null && !there.Contains(c.Key)))
             {
                 var text = new FrameworkElementFactory(typeof(TextBlock));
                 text.SetBinding(TextBlock.TextProperty, new Binding(c.Path) { Mode = BindingMode.OneWay, Converter = c.Converter });

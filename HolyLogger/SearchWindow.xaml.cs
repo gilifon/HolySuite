@@ -2904,7 +2904,7 @@ namespace HolyLogger
         }
 
         // The same words the Fixed filter offers, so a column and its filter never disagree.
-        private static string ReviewText(int state)
+        internal static string ReviewText(int state)
         {
             switch (state)
             {
@@ -2919,7 +2919,7 @@ namespace HolyLogger
         }
 
         // The same words the "Uploaded to" filters offer - see UploadStateMatches.
-        private static string UploadText(int status)
+        internal static string UploadText(int status)
         {
             if (status == 1) return UploadSent;
             if (status == 0) return UploadWaiting;

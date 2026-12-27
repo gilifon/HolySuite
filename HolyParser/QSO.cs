@@ -203,11 +203,13 @@ namespace HolyParser
 
         // eQSL upload state: 0 = pending (waiting to be sent), 1 = sent/handled (won't be auto-sent),
         // 2 = permanently rejected by eQSL. Not serialized to the contest server.
-        public int EqslStatus { get; set; }
+        public int EqslStatus { get => _eqslStatus; set => SetShown(ref _eqslStatus, value); }
+        private int _eqslStatus;
 
         // QRZ.com Logbook real-time upload state: 0 = pending (waiting to be pushed), 1 = uploaded,
         // 2 = permanently rejected by QRZ (auth/subscription/bad record). Not serialized to the server.
-        public int QrzStatus { get; set; }
+        public int QrzStatus { get => _qrzStatus; set => SetShown(ref _qrzStatus, value); }
+        private int _qrzStatus;
 
         // The transaction id QRZ returns (LOGID) after a successful Logbook insert, kept locally next
         // to the QSO for cross-referencing or a future deletion routine.
@@ -216,11 +218,13 @@ namespace HolyParser
         // LoTW (ARRL Logbook of the World) upload state: 0 = pending (waiting to be signed and
         // uploaded), 1 = uploaded (accepted by ARRL gateway), 2 = permanently rejected.
         // Not serialized to the contest server.
-        public int LotwStatus { get; set; }
+        public int LotwStatus { get => _lotwStatus; set => SetShown(ref _lotwStatus, value); }
+        private int _lotwStatus;
 
         // Club Log upload state: 0 = pending (waiting to be sent), 1 = uploaded (accepted by Club Log),
         // 2 = permanently rejected. Not serialized to the contest server.
-        public int ClublogStatus { get; set; }
+        public int ClublogStatus { get => _clublogStatus; set => SetShown(ref _clublogStatus, value); }
+        private int _clublogStatus;
 
         // WHAT AN IMPORTED ADIF FILE SAID ABOUT EACH SERVICE, in the same 0/1/2 as the statuses above,
         // or null when the file says nothing clear. Read from the official fields only: LOTW_QSL_SENT,
@@ -254,7 +258,8 @@ namespace HolyParser
         // NOT AN ADIF FIELD, and never exported: it is a note about this operator's own reviewing, not
         // a fact about the contact, and it means nothing in anybody else's log.
         [JsonIgnore]
-        public int ReviewState { get; set; }
+        public int ReviewState { get => _reviewState; set => SetShown(ref _reviewState, value); }
+        private int _reviewState;
 
         // LoTW CONFIRMATION: 1 when the other station has confirmed this QSO in Logbook of The World.
         // Not the same thing as LotwStatus, which only says whether WE uploaded it - a QSO can be
@@ -434,6 +439,14 @@ namespace HolyParser
         // Raised for IsPicked and nothing else. The rest of a QSO's fields are re-read when the grid
         // rebuilds a row, but a ticked row has to change colour the instant the box is clicked.
         public event PropertyChangedEventHandler PropertyChanged;
+
+        // The upload states and the Log Fixer's mark change by themselves while the log table shows them.
+        private void SetShown(ref int field, int value, [System.Runtime.CompilerServices.CallerMemberName] string name = null)
+        {
+            if (field == value) return;
+            field = value;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+        }
 
         public QSO()
         {
