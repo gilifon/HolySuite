@@ -1,4 +1,4 @@
-== 10.0.38 ==
+== 10.0.39 ==
 
 New
 - File > Backups & Restore: a Backup Now button.
@@ -15,6 +15,7 @@ New
 - Cluster: the Only button, under the bell, shows only the spots on your Alerts list.
 - Cluster: right-click the bell to turn the alerts off, and again to turn them on. Your list is kept.
 - Log Fixer: it finds country names with wrong capital letters, like israel or ISRAEL, and offers Israel.
+- CW Decoder: a new AI for weak signals. It reads more words right.
 - What's New: you can use HolyLogger while this window is open.
 - View menu: a green light shows which windows are open now.
 - Setup Wizard and User Manual: Import ADIF, choosing columns, the View menu, backups, the S meter and the Only button.
