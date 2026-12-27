@@ -2679,8 +2679,8 @@ namespace HolyLogger
             ShowFilterColumn("State",        state != null);
             ShowFilterColumn("My Callsign",  myCall != null);
             ShowFilterColumn("Operator",     !string.IsNullOrEmpty(oper));
-            ShowFilterColumn("My Grid",      !string.IsNullOrEmpty(myGrid));
-            ShowFilterColumn("My Square",    !string.IsNullOrEmpty(mySquare));
+            ShowFilterColumn("My Locator",   !string.IsNullOrEmpty(myGrid));
+            ShowFilterColumn("Sent Exchange",!string.IsNullOrEmpty(mySquare));
             ShowFilterColumn("Fixed",        review != null);
             ShowFilterColumn("LoTW Upload",  upLotw != null);
             ShowFilterColumn("QRZ Upload",   upQrz != null);
@@ -2861,8 +2861,8 @@ namespace HolyLogger
             AddFilterColumn("State",       "State");
             AddFilterColumn("My Callsign", "MyCall");
             AddFilterColumn("Operator",    "Operator");
-            AddFilterColumn("My Grid",     "MyLocator");
-            AddFilterColumn("My Square",   "STX");
+            AddFilterColumn("My Locator",  "MyLocator");
+            AddFilterColumn("Sent Exchange","STX");
             AddFilterColumn("Fixed",       "ReviewState", new FuncConverter(v => ReviewText((int)v)));
             var upload = new FuncConverter(v => UploadText((int)v));
             AddFilterColumn("LoTW Upload",     "LotwStatus",    upload);

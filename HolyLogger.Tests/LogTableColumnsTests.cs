@@ -57,6 +57,46 @@ namespace HolyLogger.Tests
                 Check.True(All().Any(c => c.Key == h), "a tick for " + h);
         }
 
+        // 4X1ZQ, 2026-12-27: the two lists called the same field by different names.
+        [Test] public static void Both_lists_use_the_same_names()
+        {
+            string src = Environment.GetEnvironmentVariable("HOLY_SRC");
+            Func<string, string, string> pathIn = (file, key) =>
+            {
+                string text = File.ReadAllText(Path.Combine(src, file));
+                var m = Regex.Match(text, "Header=\"" + Regex.Escape(key) + "\"[^>]*?SortMemberPath=\"([^\"]+)\"");
+                if (!m.Success) m = Regex.Match(text, "AddFilterColumn\\(\"" + Regex.Escape(key) + "\",\\s*\"([^\"]+)\"");
+                return m.Success ? m.Groups[1].Value : null;
+            };
+            Func<LogTableColumns, string[], System.Collections.Generic.Dictionary<string, string>> fields = (table, files) =>
+                table.Groups.SelectMany(g => g.Choices).Where(c => c.Key != LogTableColumns.Confirmations)
+                     .Select(c => new { c.Text, Path = c.Path ?? files.Select(f => pathIn(f, c.Key)).FirstOrDefault(p => p != null) })
+                     .Where(c => c.Path != null).ToDictionary(c => c.Path, c => c.Text);
+            var main = fields(LogTableColumns.Main, new[] { "MainWindow.xaml" });
+            var workshop = fields(LogTableColumns.Workshop, new[] { "SearchWindow.xaml", "SearchWindow.xaml.cs" });
+            var both = main.Keys.Intersect(workshop.Keys).ToList();
+            Check.True(both.Count > 30, "fields in both: " + both.Count);
+            foreach (string path in both) Check.Equal(main[path], workshop[path], path);
+
+            Func<LogTableColumns, string[]> order = t => t.Groups.SelectMany(g => g.Choices).Select(c => c.Text).ToArray();
+            string[] a = order(LogTableColumns.Main), b = order(LogTableColumns.Workshop);
+            Check.Equal(string.Join("|", a.Intersect(b)), string.Join("|", b.Intersect(a)), "and the same order");
+            Check.Equal("", string.Join("|", a.Except(b)), "the Workshop has all of the main table's");
+        }
+
+        [Test] public static void A_choice_and_a_place_saved_under_an_old_name_are_kept()
+        {
+            Check.Equal("+Sent Exchange|+DX Locator|+My Fauna|+Sat Name",
+                LogTableColumns.Main.ToValue(LogTableColumns.Main.Parse("+Grid|+Satellite|+My WWFF|+Sent Exchange")));
+            Check.Equal("+Sent Exchange|+My Locator", LogTableColumns.Workshop.ToValue(LogTableColumns.Workshop.Parse("+My Grid|+My Square")));
+
+            var grid = new DataGrid();
+            foreach (string h in new[] { "Date", "Time", "DX Locator" }) grid.Columns.Add(new DataGridTextColumn { Header = h });
+            GridColumnLayout.Apply(grid, "Grid=77|Date=90|Time=64");
+            Check.Equal(0, grid.Columns[2].DisplayIndex, "its place");
+            Check.Equal(77.0, grid.Columns[2].Width.Value, "its width");
+        }
+
         [Test] public static void A_hidden_column_is_saved_without_a_width()
         {
             var grid = new DataGrid();

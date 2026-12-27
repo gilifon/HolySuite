@@ -83,7 +83,7 @@ namespace HolyLogger
             {
                 if (part.Length == 0) continue;
                 int eq = part.LastIndexOf('=');
-                string key = eq < 0 ? part : part.Substring(0, eq);
+                string key = LogTableColumns.NameNow(eq < 0 ? part : part.Substring(0, eq));
                 string widthText = eq < 0 ? string.Empty : part.Substring(eq + 1);
 
                 var col = grid.Columns.FirstOrDefault(c =>

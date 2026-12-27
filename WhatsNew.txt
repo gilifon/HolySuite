@@ -23,6 +23,7 @@ Fixed
 - QSOs from JTDX, WSJT-X and other programs now go to eQSL, QRZ.com and Club Log at once, like the QSOs you type.
 - Google Drive Sync: it no longer goes on for ever, and no longer freezes the window, when QSOs came from another computer without their log.
 - These QSOs are kept, and go into their log when it arrives.
+- Cluster: an FT8 spot that was sent no longer shows the message that it was not sent.
 - UDP ports: no more message that a port could not be opened when you close HolyLogger and open it again at once.
 - LoTW: a QSO that LoTW refused is no longer marked as sent.
 - Import ADIF: stopping an import never deletes a QSO that is not from the file.
@@ -31,6 +32,7 @@ Fixed
 - Hamlib: a radio above 2147 MHz now shows its frequency and can be tuned, for example QO-100 with SDR Console.
 
 Changed
+- Choose Columns: the main log and the Log Workshop now use the same names and the same order.
 - The frequency in the log always has at least three digits after the point: 14.200 and not 14.2.
 - Satellite mode: when you can type the receive frequency, it looks like a box to type in.
 - View menu: the Map, the Cluster and the Radio Control Panel are now the first windows in the list.

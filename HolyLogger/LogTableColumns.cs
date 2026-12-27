@@ -17,11 +17,20 @@ namespace HolyLogger
     // six confirmation columns are ONE choice, never divided.
     //
     // One list per table: Main is the main window's, Workshop the Log Workshop's (his request, 2026-12-27). Each
-    // keeps its own choice. The names of the columns differ a little between the two, and stay as they are:
-    // the saved order and widths are filed under them.
+    // keeps its own choice. The same field has the same name in both, the one the Edit QSO window uses (4X1ZQ asked,
+    // 2026-12-27). A name changed goes into Renamed: the saved choice, order and widths are filed under the names.
     internal sealed class LogTableColumns
     {
         public const string Confirmations = "Received Confirmation";
+
+        private static readonly Dictionary<string, string> Renamed = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            { "Grid", "DX Locator" }, { "Satellite", "Sat Name" }, { "My WWFF", "My Fauna" },   // the main window's
+            { "My Grid", "My Locator" }, { "My Square", "Sent Exchange" },                      // the Log Workshop's
+        };
+
+        /// <summary>The name a column has today, for one that was saved under its old name.</summary>
+        public static string NameNow(string saved) => saved != null && Renamed.TryGetValue(saved, out string now) ? now : saved;
 
         internal sealed class Choice
         {
@@ -49,7 +58,7 @@ namespace HolyLogger
             new Choice { Key = key, Label = label, Path = path, Tip = tip, Extra = true, Converter = converter };
 
         // The Workshop's own columns for its search boxes (AddFilterColumns): there already, and hidden.
-        private static Choice Hid(string key, string tip = null) => new Choice { Key = key, Tip = tip, Extra = true };
+        private static Choice Hid(string key, string tip = null, string label = null) => new Choice { Key = key, Label = label, Tip = tip, Extra = true };
 
         // The order here is the order of the ticks, and the order the extra columns join the table in.
         public static readonly LogTableColumns Main = new LogTableColumns(new[]
@@ -63,7 +72,7 @@ namespace HolyLogger
                 Ext("Submode", "SUBMode", "For example USB, LSB or FT4"),
                 Std("RST-R", "RST received"), Std("RST-S", "RST sent"),
                 Std("Exchange", "Exchange received"),
-                Ext("Sent Exchange", "STX", label: "Exchange sent"),
+                Ext("Sent Exchange", "STX", "The exchange you sent", label: "Exchange sent"),
                 Std("Comment"), Std("Notes"),
                 Ext("End Time", "TimeOff", "When the QSO ended", new QsoTimeDisplayConverter()),
             } },
@@ -72,7 +81,7 @@ namespace HolyLogger
                 Std("Name"), Std("Country"), Std("Country Code", tip: "The ARRL number of the country"), Std("QTH"),
                 Ext("State", "State"),
                 Ext("County", "Cnty"),
-                Ext("Grid", "DXLocator", "The other station's grid locator"),
+                Ext("DX Locator", "DXLocator", "The other station's grid locator"),
                 Ext("Continent", "Continent"),
                 Ext("CQ Zone", "CQZone"),
                 Ext("ITU Zone", "ITUZone"),
@@ -90,8 +99,8 @@ namespace HolyLogger
             {
                 Ext("My Callsign", "MyCall"),
                 Ext("Operator", "Operator"),
-                Ext("My Locator", "MyLocator"),
-                Ext("My WWFF", "MyWwffRef", "The nature park you were in"),
+                Ext("My Locator", "MyLocator", "Your grid locator"),
+                Ext("My Fauna", "MyWwffRef", "The WWFF nature park you were in"),
                 Ext("My POTA", "MyPotaRef", "The park you were in"),
             } },
             new Group { Name = "Confirmations", Column = 3, Choices = new[]
@@ -103,7 +112,7 @@ namespace HolyLogger
             new Group { Name = "Contest and satellite", Column = 3, Choices = new[]
             {
                 Ext("Contest", "ContestId"),
-                Ext("Satellite", "SAT_NAME"),
+                Ext("Sat Name", "SAT_NAME"),
                 Ext("Prop Mode", "PROP_MODE", "Propagation: SAT is a satellite QSO"),
             } },
         });
@@ -119,7 +128,7 @@ namespace HolyLogger
                 Hid("Submode", "For example USB, LSB or FT4"),
                 Std("RST-R", "RST received"), Std("RST-S", "RST sent"),
                 Std("Exchange", "Exchange received"),
-                Hid("My Square", "The exchange you sent"),
+                Hid("Sent Exchange", "The exchange you sent", "Exchange sent"),
                 Std("Comment"), Std("Notes"),
                 Hid("Soapbox"),
                 Ext("End Time", "TimeOff", "When the QSO ended", new QsoTimeDisplayConverter()),
@@ -135,16 +144,16 @@ namespace HolyLogger
             } },
             new Group { Name = "Activities", Column = 2, Choices = new[]
             {
-                Std("Activity", tip: "All the activities in one column"),
                 Ext("IOTA", "Iota", "Islands"),
                 Ext("SOTA", "SotaRef", "Summits"),
                 Ext("POTA", "PotaRef", "Parks"),
                 Ext("WWFF", "WwffRef", "Nature parks"),
+                Std("Activity", tip: "All the activities in one column"),
             } },
             new Group { Name = "My station", Column = 2, Choices = new[]
             {
                 Hid("My Callsign"), Hid("Operator"),
-                Hid("My Grid", "Your grid locator"),
+                Hid("My Locator", "Your grid locator"),
                 Std("My Fauna", tip: "The WWFF nature park you were in"),
                 Ext("My POTA", "MyPotaRef", "The park you were in"),
             } },
@@ -210,7 +219,7 @@ namespace HolyLogger
             var shown = new HashSet<string>(ByKey.Values.Where(c => !c.Extra).Select(c => c.Key), StringComparer.Ordinal);
             foreach (string part in (choice ?? string.Empty).Split('|'))
             {
-                if (part.Length < 2 || !ByKey.TryGetValue(part.Substring(1), out Choice c) || c.Locked) continue;
+                if (part.Length < 2 || !ByKey.TryGetValue(NameNow(part.Substring(1)), out Choice c) || c.Locked) continue;
                 if (part[0] == '+') shown.Add(c.Key);
                 else if (part[0] == '-') shown.Remove(c.Key);
             }
