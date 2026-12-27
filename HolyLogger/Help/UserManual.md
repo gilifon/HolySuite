@@ -700,3 +700,21 @@ Next to **Freq** in the bar at the bottom of the window you choose where the fre
 - **Manual:** you type the frequency in the light red box at the top, and you choose the mode in the light red **Mode** box. **Manual** is light red in the bottom bar too.
 
 When you switch the frequency from Manual back to CAT, the date and time go back to Auto as well.
+
+# Log Fixer
+
+The Log Fixer checks your QSOs for errors and offers corrections. Nothing is changed until you approve it.
+
+- Open **Tools > Log Workshop** and press **Log Fixer**.
+- The kinds of errors it found are listed at the top. Tick a kind to choose all its QSOs.
+- On each row, red is what your log says now, and green is what it would become.
+- Tick **Fix** to take the correction, or **Do not change** to keep the QSO as it is.
+- Press **Fix selected** to write the corrections you ticked.
+
+## Capital letters in country names
+
+Every word of a country name should start with a capital letter. When a name is written another way, the Log Fixer shows it under **Country name: capital letters**.
+
+- **israel** or **ISRAEL** becomes **Israel**, and **united states** becomes **United States**.
+- Small words like **of** stay small: **Isle of Man**.
+- Only the letters change. The country itself stays the same.
