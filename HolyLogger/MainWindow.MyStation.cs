@@ -1632,7 +1632,7 @@ namespace HolyLogger
                                   ? "Its background is pink, because you can type in it. Type the frequency, or roll the mouse wheel over it. The frequency you send changes with it.\n"
                                   : "Roll the mouse wheel over the green number to tune the radio. The frequency you send changes with it.\n")
                             : "These are the band and the mode. The band follows the frequency.\n")
-                        + "When Mode is light blue, the radio sets it.\n"
+                        + "When Mode is light blue, the radio sets it, and the box has no list to open.\n"
                         + "When Mode is light red, you choose it yourself.",
                         TB_Band, CB_Band, SatRxBezel, CB_Mode),
                     new WizardSpotlight.Part("Freq & Mode sets where the frequency and the mode come from.\n"
@@ -1693,7 +1693,8 @@ namespace HolyLogger
                     new WizardSpotlight.Part("Spot tells other hams about this station on the DX Cluster.\n"
                         + "A small window opens first, with the callsign from the DX Callsign box. If the box is empty, it "
                         + "takes your last QSO, when it is not older than 2 minutes.", Btn_Spot),
-                    new WizardSpotlight.Part("Worked before shows the bands you worked this station on, in SSB, CW and DIGI. The bands go from 70 cm to 160 meters, and the dish is for satellite."
+                    new WizardSpotlight.Part("Worked before shows the bands you worked this station on, in SSB, CW and DIGI. The bands go from 70 cm to 160 meters, and the dish is for satellite.\n"
+                        + "The frame of each mode has its color: SSB is blue, CW is red and DIGI is purple."
                         + (MatrixC.IsVisible ? "" : "\nIt shows below these boxes when you tick it in Tools > Options > User Interface."),
                         MatrixC.IsVisible ? (FrameworkElement)MatrixC : TB_DXCallsign),
                     new WizardSpotlight.Part("This is the log table, with your QSOs.\n"
@@ -1761,7 +1762,8 @@ namespace HolyLogger
                         + "Rest the mouse on a band to see only its spots for a moment.\n"
                         + "Right-click a band to change its colour.",
                         clusterBandSelectorPanel),
-                    new WizardSpotlight.Part("Tick the modes you want to see.", clusterModeSelectorPanel),
+                    new WizardSpotlight.Part("Tick the modes you want to see.\n"
+                        + "In the list, SSB is blue, CW is red and the digital modes are purple.", clusterModeSelectorPanel),
                     new WizardSpotlight.Part("Selected shows the bands you ticked.\n"
                         + "All Bands shows every band.\n"
                         + "Active Band shows only the band your radio is on.",
@@ -2750,7 +2752,7 @@ namespace HolyLogger
             parts.Add(new WizardSpotlight.Part("Window Layout sets where your windows stand.\n"
                 + "Factory Layout puts the Radio Control Panel, the log and the Cluster side by side, and in CW the CW Decoder too. Other windows close.\n"
                 + "Save My Layout remembers the windows that are open now, their places and their sizes. "
-                + "My Layout puts them back the same way.\nA green light shows the layout you chose last.", view)
+                + "My Layout puts them back the same way.\nA green light shows the layout you chose last. HolyLogger starts with that layout.", view)
             {
                 Enter = () =>
                 {
@@ -4006,7 +4008,8 @@ namespace HolyLogger
                                     + "Record QSO needs it too. With System default it stays gray.\n"
                                     + "Press Set the radio for CW decoding once, before you first use the CW Decoder.",
                                     MainWindow.GroupBoxOf(g.CB_CwDecodeDevice)),
-                                new WizardSpotlight.Part("UDP Ports Manager receives information from other software, and sends yours out to it.",
+                                new WizardSpotlight.Part("UDP Ports Manager receives information from other software, and sends yours out to it.\n"
+                                    + "Its window shows what to write to reach one program, one PC or every PC. A line sends nothing until you tick it.",
                                     g.BTN_UdpPorts),
                                 new WizardSpotlight.Part("ADIF Monitor Manager adds new contacts from ADIF files that other software writes.",
                                     g.BTN_AdifMonitor),

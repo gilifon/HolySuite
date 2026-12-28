@@ -265,6 +265,28 @@ An ADIF file holds QSOs from another program, from another computer or from a lo
 
 - **Import Duplicates:** when it is off, a contact that is in the file more than once is stored only once.
 - You can import one file at a time. Wait until it has finished before you start the next one.
+- WWFF and POTA parks from other programs go into the park fields of the QSO.
+
+# Exporting an ADIF file
+
+Open **File > Export ADIF (Active Log)** to save the log in a file that other programs and web sites can read.
+
+- Your park, and the park of the other station, are also written where WWFF and POTA look for them.
+- A contact with both a WWFF and a POTA park has the WWFF park there. The POTA site may then ask you for the park.
+- The contest serial number is also written as a number.
+
+# UDP Ports Manager
+
+HolyLogger can receive QSOs from other programs, and send yours to them. Open **Tools > Options > General > UDP Ports Manager**.
+
+In the **Send** part, the address says who gets the message:
+
+- **127.0.0.1** is one program on this PC.
+- **The address of another PC**, for example 192.168.1.20, is one program on that PC.
+- **255.255.255.255** is broadcast. It goes to every PC on your home network.
+- **An address that starts with 224 to 239** is multicast. It goes only to programs that use the same group address.
+
+The port chooses the program on that PC. The example lines send nothing until you tick them.
 
 # Backups and Restore
 
