@@ -240,6 +240,7 @@
     <Compile Include="ContestLogTableWindow.cs" />
     <Compile Include="ChooseColumnsWindow.cs" />
     <Compile Include="SoundBrowserWindow.cs" />
+    <Compile Include="SoundFinder.cs" />
     <Compile Include="LogTableColumns.cs" />
     <Compile Include="MainWindow.LogTableColumns.cs">
       <DependentUpon>MainWindow.xaml</DependentUpon>

@@ -72,6 +72,37 @@ namespace HolyLogger.Tests
             finally { Directory.Delete(dir, true); }
         }
 
+        [Test] public static void Find_My_Sounds_takes_every_MP3_but_WAV_only_from_his_own_folders()
+        {
+            string disk = NewFolder("top.mp3", "top.wav");
+            try
+            {
+                foreach (string f in new[] { @"Music\a.wav", @"Music\Old\b.mp3", @"Other\c.mp3", @"Other\c.wav", @"Windows\w.mp3",
+                                             @"Program Files\p.mp3", @"Other\Windows\d.mp3", @"Secret\s.mp3" })
+                {
+                    Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(disk, f)));
+                    File.WriteAllText(Path.Combine(disk, f), "x");
+                }
+                File.SetAttributes(Path.Combine(disk, "Secret"), FileAttributes.Directory | FileAttributes.Hidden);
+
+                var got = new System.Collections.Generic.List<string>();
+                SoundFinder.Search(new[] { Path.Combine(disk, "Music"), null }, new[] { disk }, () => false, got.AddRange);
+                Check.Equal(@"Music\a.wav|Music\Old\b.mp3|top.mp3|Other\c.mp3|Other\Windows\d.mp3",
+                    string.Join("|", got.Select(f => f.Substring(disk.Length + 1))), "found, his own folders first, each one once");
+
+                got.Clear();
+                SoundFinder.Search(new string[0], new[] { disk }, () => true, got.AddRange);
+                Check.Equal(0, got.Count, "stopped");
+            }
+            finally { Directory.Delete(disk, true); }
+        }
+
+        [Test] public static void He_chooses_MP3_or_WAV()
+        {
+            Check.True(SoundBrowserWindow.Shown("a.MP3", true, false) && !SoundBrowserWindow.Shown("a.wav", true, false), "MP3 only");
+            Check.True(!SoundBrowserWindow.Shown("a.mp3", false, true) && SoundBrowserWindow.Shown("a.WAV", false, true), "WAV only");
+        }
+
         [Test] public static void The_length_is_easy_to_read()
         {
             Check.Equal("1.5 seconds", SoundBrowserWindow.Length(1.5), "short");

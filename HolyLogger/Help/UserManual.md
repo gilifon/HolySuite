@@ -507,7 +507,11 @@ Every **Browse...** button for a sound opens the same window. It shows all the W
 1. Press the **↓** and **↑** keys, or click **Next** and **Previous**. Each sound plays when you come to it.
 2. Press **Space** to stop the sound, or to hear it again.
 3. To see another folder, choose it in **Folder**, or click **Other Folder...**.
-4. When you like a sound, click **OK**. **Cancel** changes nothing.
+4. If you do not know where your sounds are, click **Find My Sounds**. The MP3 files are first in the list, then the WAV files. You can listen while it still searches.
+5. Under **Show**, tick **MP3 files**, **WAV files** or both.
+6. When you like a sound, click **OK**. **Cancel** changes nothing.
+
+**Find My Sounds** finds the MP3 files on all the disks of your computer. It finds WAV files only in Music, Documents, Desktop and Downloads. It does not look in Windows, in installed programs or in hidden folders.
 
 The words **in use now** show the sound you have today.
 
@@ -864,6 +868,7 @@ The Log Fixer checks your QSOs for errors and offers corrections. Nothing is cha
 - Open **Tools > Log Workshop** and press **Log Fixer**.
 - The kinds of errors it found are listed at the top. Tick a kind to choose all its QSOs.
 - On each row, red is what your log says now, and green is what it would become.
+- Click the name of a kind to see only its QSOs. The **Fix** and **Do not change** boxes appear then.
 - Tick **Fix** to take the correction, or **Do not change** to keep the QSO as it is.
 - Press **Fix selected** to write the corrections you ticked.
 

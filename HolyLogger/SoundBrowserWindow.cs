@@ -41,13 +41,16 @@ namespace HolyLogger
             public string Value;                // what is handed back
             public string Path;                 // null for a name
             public bool InUse { get; set; }
-            public string Mark { get { return InUse ? "in use now" : string.Empty; } }
+            public string Where;                // the folder, shown when the list is from many folders
+            public string Mark { get { return InUse ? "in use now" : Where ?? string.Empty; } }
+            public string Tip { get { return Where != null ? Path : Name; } }
             public override string ToString() { return Name; }   // typing a letter goes to the name
         }
 
         private sealed class Place
         {
             public string Name, Folder;
+            public bool Mine;                   // not a folder: what Find My Sounds found
             public override string ToString() { return Name; }
         }
 
@@ -63,6 +66,19 @@ namespace HolyLogger
         private readonly object _gate = new object();
         private volatile int _turn;             // moving on makes what is still being read out of date
         private volatile AudioClipPlayer _playing;
+
+        // What Find My Sounds found is kept until HolyLogger closes: the next Browse need not search again.
+        private static List<string> _mine;
+        private volatile int _search;           // a new search, another folder or closing ends the one that runs
+        private readonly TextBlock _found = new TextBlock { FontSize = 16, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8), Visibility = Visibility.Collapsed };
+        // Moves while the disks are searched: the words alone were not noticed.
+        private readonly ProgressBar _busy = new ProgressBar { Height = 14, Margin = new Thickness(0, 0, 0, 8), Visibility = Visibility.Collapsed };
+        private readonly Button _find;
+        private bool _searching;
+
+        // Which kinds the list shows (his request): kept until HolyLogger closes. Never none of them.
+        private static bool _showMp3 = true, _showWav = true;
+        private readonly CheckBox _mp3 = KindBox("MP3"), _wav = KindBox("WAV");
 
         // A folder he went to stays in the list of folders until HolyLogger closes.
         private static string _otherFolder;
@@ -87,7 +103,7 @@ namespace HolyLogger
         {
             _ask = ask;
             Title = ask.Title;
-            Width = 600; Height = 620; MinWidth = 520; MinHeight = 430;
+            Width = 680; Height = 680; MinWidth = 600; MinHeight = 500;
             ResizeMode = ResizeMode.CanResize;
             ShowInTaskbar = false;
             WindowStartupLocation = WindowStartupLocation.CenterOwner;
@@ -112,11 +128,33 @@ namespace HolyLogger
             other.Margin = new Thickness(8, 0, 0, 0);
             DockPanel.SetDock(label, Dock.Left);
             DockPanel.SetDock(other, Dock.Right);
+            _find = MakeKey("Find My Sounds", "Find the MP3 files on this computer, and the WAV files in Music, Documents, Desktop and Downloads.", FindMine);
+            _find.Margin = new Thickness(8, 0, 0, 0);
+            DockPanel.SetDock(_find, Dock.Right);
             top.Children.Add(label);
+            top.Children.Add(_find);
             top.Children.Add(other);
             top.Children.Add(_places);
             DockPanel.SetDock(top, Dock.Top);
             root.Children.Add(top);
+
+            var kindsRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 8) };
+            var show = new TextBlock { Text = "Show:", FontSize = 16, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 12, 0) };
+            show.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
+            kindsRow.Children.Add(show);
+            kindsRow.Children.Add(_mp3);
+            kindsRow.Children.Add(_wav);
+            _mp3.IsChecked = _showMp3;
+            _wav.IsChecked = _showWav;
+            _mp3.Click += (s, e) => KindClicked(_wav);
+            _wav.Click += (s, e) => KindClicked(_mp3);
+            DockPanel.SetDock(kindsRow, Dock.Top);
+            root.Children.Add(kindsRow);
+            _found.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
+            DockPanel.SetDock(_found, Dock.Top);
+            root.Children.Add(_found);
+            DockPanel.SetDock(_busy, Dock.Top);
+            root.Children.Add(_busy);
 
             var bottom = new DockPanel { Margin = new Thickness(0, 12, 0, 0), LastChildFill = false };
             _ok = MakeKey(ask.OkText, null, Accept);
@@ -164,14 +202,49 @@ namespace HolyLogger
             Content = root;
 
             _wait.Tick += (s, e) => { _wait.Stop(); PlaySelected(); };
-            _places.SelectionChanged += (s, e) => { if (!_filling && _places.SelectedItem is Place p) ShowFolder(p.Folder); };
+            _places.SelectionChanged += (s, e) => { if (!_filling && _places.SelectedItem is Place p) { if (p.Mine) ShowMine(); else ShowFolder(p.Folder); } };
 
             FillPlaces();
             ShowFolder(StartFolder());
 
             Loaded += (s, e) => FocusSelected();
-            Closed += (s, e) => { _wait.Stop(); StopSound(); };
+            Closed += (s, e) => { _search++; _wait.Stop(); StopSound(); };
             WindowBounds.Attach(this, "SoundBrowser");
+        }
+
+        private static CheckBox KindBox(string kind)
+        {
+            // The kind in bold: he did not notice the boxes without it.
+            var text = new TextBlock();
+            text.Inlines.Add(new System.Windows.Documents.Run(kind) { FontWeight = FontWeights.Bold });
+            text.Inlines.Add(new System.Windows.Documents.Run(" files"));
+            var box = new CheckBox { Content = text, FontSize = 16, VerticalContentAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 24, 0) };
+            box.SetResourceReference(ForegroundProperty, "TextBrush");
+            return box;
+        }
+
+        // With both unticked the list would be empty for no reason: taking one off puts the other one on.
+        private void KindClicked(CheckBox other)
+        {
+            if (_mp3.IsChecked != true && _wav.IsChecked != true) other.IsChecked = true;
+            _showMp3 = _mp3.IsChecked == true;
+            _showWav = _wav.IsChecked == true;
+            var place = _places.SelectedItem as Place;
+            if (place == null) return;
+            if (!place.Mine) { ShowFolder(place.Folder); return; }
+            StopSound();
+            _wait.Stop();
+            _status.Text = string.Empty;
+            _filling = true;
+            ((System.Windows.Data.ListCollectionView)_list.ItemsSource).Refresh();   // a search that runs goes on
+            _filling = false;
+            ShowFound();
+            ShowKeys();
+        }
+
+        internal static bool Shown(string file, bool mp3, bool wav)
+        {
+            return Mp3File.IsMp3(file) ? mp3 : wav;
         }
 
         private static Button MakeKey(string text, string tip, Action click)
@@ -191,7 +264,7 @@ namespace HolyLogger
             mark.SetValue(MarginProperty, new Thickness(12, 3, 6, 3));
             var name = new FrameworkElementFactory(typeof(TextBlock));
             name.SetBinding(TextBlock.TextProperty, new System.Windows.Data.Binding("Name"));
-            name.SetBinding(ToolTipProperty, new System.Windows.Data.Binding("Name"));
+            name.SetBinding(ToolTipProperty, new System.Windows.Data.Binding("Tip"));
             name.SetValue(TextBlock.TextTrimmingProperty, TextTrimming.CharacterEllipsis);
             name.SetValue(MarginProperty, new Thickness(4, 3, 0, 3));
             row.AppendChild(mark);
@@ -211,6 +284,7 @@ namespace HolyLogger
             AddPlace(null, _otherFolder);
             AddPlace(null, _ask.Folder);
             if (IsPath(_ask.Current)) AddPlace(null, FolderOf(_ask.Current));
+            if (_mine != null) MinePlace();
             _filling = false;
         }
 
@@ -263,11 +337,125 @@ namespace HolyLogger
             public IntPtr Handle { get; private set; }
         }
 
+        // ── Find My Sounds ──
+
+        private Place MinePlace()
+        {
+            var place = _places.Items.Cast<Place>().FirstOrDefault(p => p.Mine);
+            if (place == null) _places.Items.Add(place = new Place { Name = "My sounds", Mine = true });
+            return place;
+        }
+
+        private Entry FoundEntry(string file)
+        {
+            return new Entry
+            {
+                Name = Path.GetFileName(file), Path = file, Value = file,
+                Where = Path.GetFileName(Path.GetDirectoryName(file)),
+                InUse = string.Equals(file, (_ask.Current ?? string.Empty).Trim(), StringComparison.OrdinalIgnoreCase)
+            };
+        }
+
+        private System.Collections.ObjectModel.ObservableCollection<Entry> StartMine(IEnumerable<string> files)
+        {
+            StopSound();
+            _wait.Stop();
+            _search++;
+            var all = new System.Collections.ObjectModel.ObservableCollection<Entry>(files.Select(FoundEntry));
+            _filling = true;
+            _places.SelectedItem = MinePlace();
+            _places.ToolTip = null;
+            // No groups with a title here: WPF's list fell over (a null in VirtualizingStackPanel) when a group was
+            // still empty. AddFound keeps the MP3 files first, and the two boxes divide the list.
+            var view = new System.Windows.Data.ListCollectionView(all);
+            view.Filter = e => Shown(((Entry)e).Name, _showMp3, _showWav);
+            _list.ItemsSource = view;
+            _list.SelectedItem = all.FirstOrDefault(e => e.InUse);
+            _filling = false;
+            if (_list.SelectedItem != null) _list.ScrollIntoView(_list.SelectedItem);
+            _status.Text = string.Empty;
+            _found.Visibility = Visibility.Visible;
+            Searching(false);
+            ShowKeys();
+            return all;
+        }
+
+        private void ShowMine()
+        {
+            if (_mine == null) { FindMine(); return; }
+            StartMine(_mine);
+            ShowFound();
+        }
+
+        private void Searching(bool on)
+        {
+            _searching = on;
+            _find.IsEnabled = !on;
+            _busy.IsIndeterminate = on;
+            _busy.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+            _found.FontWeight = on ? FontWeights.Bold : FontWeights.Normal;
+        }
+
+        private void ShowFound()
+        {
+            int n = _list.Items.Count;
+            _found.Text = !_searching ? HowMany(n) : n == 0 ? "Searching..." : "Searching... " + HowMany(n) + " You can listen meanwhile.";
+        }
+
+        internal static string HowMany(int n)
+        {
+            return n == 0 ? "No sounds were found." : n == 1 ? "1 sound found." : n + " sounds found.";
+        }
+
+        // The list fills while the search runs, and he can listen meanwhile.
+        internal void FindMine()
+        {
+            var all = StartMine(new string[0]);
+            int mine = _search;
+            Searching(true);
+            ShowFound();
+            _list.Focus();
+
+            var files = new List<string>();
+            int mp3s = 0;
+            var worker = new System.Threading.Thread(() =>
+            {
+                try
+                {
+                    SoundFinder.Search(() => mine != _search, here => InSearch(mine, () =>
+                    {
+                        foreach (string f in here)
+                        {
+                            int at = Mp3File.IsMp3(f) ? mp3s++ : files.Count;   // MP3 first, then WAV
+                            files.Insert(at, f);
+                            all.Insert(at, FoundEntry(f));
+                        }
+                        ShowFound();
+                        ShowKeys();
+                    }));
+                }
+                catch (Exception swallowed) { Log.Swallow(swallowed); }
+                InSearch(mine, () => { _mine = files; Searching(false); ShowFound(); });
+            });
+            worker.IsBackground = true;
+            worker.Priority = System.Threading.ThreadPriority.BelowNormal;
+            worker.Name = "SoundFinder";
+            worker.Start();
+        }
+
+        private void InSearch(int turn, Action what)
+        {
+            Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() => { if (turn == _search) what(); }));
+        }
+
         internal void ShowFolder(string folder)
         {
             StopSound();
             _wait.Stop();
-            var all = folder == null ? new List<Entry>() : Entries(folder, _ask);
+            _search++;
+            Searching(false);
+            _found.Visibility = Visibility.Collapsed;
+            var all = folder == null ? new List<Entry>() : Entries(folder, _ask).Where(e => e.Path == null || Shown(e.Name, _showMp3, _showWav)).ToList();
             _filling = true;
             _places.SelectedItem = _places.Items.Cast<Place>().FirstOrDefault(p => Same(p.Folder, folder));
             _places.ToolTip = folder;
@@ -275,7 +463,7 @@ namespace HolyLogger
             _list.SelectedItem = all.FirstOrDefault(e => e.InUse);   // shown, not played: nothing sounds before he moves
             _filling = false;
             if (_list.SelectedItem != null) _list.ScrollIntoView(_list.SelectedItem);
-            _status.Text = all.Count == 0 ? "No WAV or MP3 files in this folder. Choose another folder." : string.Empty;
+            _status.Text = all.Count == 0 ? "No " + (!_showWav ? "MP3" : !_showMp3 ? "WAV" : "WAV or MP3") + " files in this folder. Choose another folder." : string.Empty;
             ShowKeys();
         }
 
