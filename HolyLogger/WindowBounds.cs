@@ -423,6 +423,7 @@ namespace HolyLogger
         private static void OnLoaded(object sender, RoutedEventArgs e)
         {
             var w = sender as Window;
+            KeepOffTheTaskbar(w);
             if (w == null || _states.ContainsKey(w) || IsLeftAlone(w)) return;
             try { Attach(w); }
             catch (Exception swallowed) { Log.Swallow(swallowed); }
@@ -499,6 +500,49 @@ namespace HolyLogger
             EventHandler painted = null;
             painted = (s, a) => { w.ContentRendered -= painted; FitNow(w, st); };
             w.ContentRendered += painted;
+        }
+
+        // ---- full screen ---------------------------------------------------------------------------
+        //
+        // A window with no Windows frame (WindowStyle None: the log, the Cluster, the Log Workshop ...) is
+        // maximized by Windows over the whole monitor and 7 pixels past it on every side - measured on a
+        // 1920 x 1080 screen: 47 pixels of the bottom behind the taskbar, and the log table's bottom scroll
+        // bar with them (4X1ZQ, 2026-12-28). So such a window says itself how big full screen is: the work
+        // area of the screen it is on.
+        private const int WM_GETMINMAXINFO = 0x0024;
+
+        [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+        private struct MINMAXINFO { public int ReservedX, ReservedY, MaxW, MaxH, MaxX, MaxY, MinTrackW, MinTrackH, MaxTrackW, MaxTrackH; }
+
+        private static void KeepOffTheTaskbar(Window w)
+        {
+            try
+            {
+                if (w == null || w.WindowStyle != WindowStyle.None || w.AllowsTransparency) return;
+                var source = PresentationSource.FromVisual(w) as System.Windows.Interop.HwndSource;
+                if (source == null) return;
+                source.RemoveHook(FullScreenIsTheWorkArea);   // Loaded can come more than once
+                source.AddHook(FullScreenIsTheWorkArea);
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+        }
+
+        private static IntPtr FullScreenIsTheWorkArea(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+        {
+            if (msg != WM_GETMINMAXINFO || lParam == IntPtr.Zero) return IntPtr.Zero;
+            try
+            {
+                var screen = System.Windows.Forms.Screen.FromHandle(hwnd);
+                var info = (MINMAXINFO)System.Runtime.InteropServices.Marshal.PtrToStructure(lParam, typeof(MINMAXINFO));
+                // The place is counted from the corner of the monitor, not of the desktop.
+                info.MaxX = screen.WorkingArea.Left - screen.Bounds.Left;
+                info.MaxY = screen.WorkingArea.Top - screen.Bounds.Top;
+                info.MaxW = screen.WorkingArea.Width;
+                info.MaxH = screen.WorkingArea.Height;
+                System.Runtime.InteropServices.Marshal.StructureToPtr(info, lParam, false);
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+            return IntPtr.Zero;      // not "handled": WPF still puts in the smallest and biggest size
         }
 
         // ---- the edges -----------------------------------------------------------------------------

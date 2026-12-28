@@ -229,7 +229,7 @@ namespace HolyLogger
         public string BackupFolder2;                 // the second extra folder, the same way
         public bool? BackupFolder2Found;
 
-        public string Layout;                        // "Factory", "Mine", "Seen", or empty: never looked at
+        public string Layout;                        // "Factory", "Mine", "Mine2", "Seen", or empty: never looked at
         public bool MyLayoutSaved, ClusterReviewed;
         public bool RadioChosen;             // a radio is set up in OmniRig, connected now or not
         public bool CwMacrosReviewed, OwnCwMacros, SsbReviewed, OwnSsbMessages;
@@ -344,10 +344,11 @@ namespace HolyLogger
             all.Add(backup);
 
             // LOOKED AT ONCE (his request, 2026-12-14): the program works without it, but he should know
-            // that there are two layouts, and which spots the cluster shows. A saved My Layout is proof.
+            // that there are layouts, and which spots the cluster shows. A saved My Layout is proof.
             var windows = new CheckSubject { Title = "Windows and cluster" };
             string layout = f.Layout == "Factory" ? "Factory Layout"
-                          : f.Layout == "Mine" || f.MyLayoutSaved ? "My Layout"
+                          : MainWindow.IsMyLayout(f.Layout) ? "My Layout " + MainWindow.NumberOf(f.Layout)
+                          : f.MyLayoutSaved ? "My Layout"
                           : !string.IsNullOrEmpty(f.Layout) ? "Reviewed" : null;
             Add(windows, "Window layout", CheckGoTo.Layout, layout != null ? CheckMark.Ready : CheckMark.NotFinished, layout ?? "Not reviewed yet");
             Add(windows, "Cluster settings", CheckGoTo.Cluster, f.ClusterReviewed ? CheckMark.Ready : CheckMark.NotFinished,

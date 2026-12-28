@@ -43,14 +43,14 @@ namespace HolyLogger
         // in his saved layout and did not come back at the start). Once the log and the windows that open
         // with it are drawn. The windows that go with a mode (CW keyer, CW decoder, RTTY decoder) are not
         // closed here: they have just come up with the radio's mode, by their own rule.
-        // "Factory", "Mine", or null: no layout decides which windows open at the start.
+        // "Factory", "Mine", "Mine2", or null: no layout decides which windows open at the start.
         private string LayoutToFollowAtStart()
         {
             if (_firstStartLayout) return null;      // it sets its own places
             string chosen = Properties.Settings.Default.WindowLayoutChosen;
             if (chosen == "Factory") return chosen;
             // A layout saved before it held every window has only places, and those come back by themselves.
-            return chosen == "Mine" && HasAllWindows(Properties.Settings.Default.MyWindowLayout) ? chosen : null;
+            return IsMyLayout(chosen) && HasAllWindows(MyLayoutText(NumberOf(chosen))) ? chosen : null;
         }
 
         private void FollowLayoutAtStart()
@@ -67,7 +67,7 @@ namespace HolyLogger
                     string chosen = LayoutToFollowAtStart();
                     if (chosen == null) return;
                     Log.Step("painted: window layout - starting (" + chosen + ")");
-                    if (chosen == "Mine") ApplyMyLayout(atStart: true); else FactoryLayout(atStart: true);
+                    if (IsMyLayout(chosen)) ApplyMyLayout(NumberOf(chosen), atStart: true); else FactoryLayout(atStart: true);
                     Log.Step("painted: window layout - done");
                 }
                 catch (Exception swallowed) { Log.Swallow(swallowed); }
@@ -167,7 +167,7 @@ namespace HolyLogger
         private static bool IsOpenNow(Window w) => w != null && w.IsVisible;
 
         // HE KNOWS THE TWO LAYOUTS (his request, 2026-12-14: "make sure the user ... be aware of My
-        // Layout"). "Factory" or "Mine", the one he chose last; "Seen" when the menu tour showed them.
+        // Layout"). "Factory", "Mine" or "Mine2", the one he chose last; "Seen" when the menu tour showed them.
         // Empty: Check My Settings says so. The Factory Layout a new install gets by itself is not a choice.
         private void LayoutChosen(string what)
         {
@@ -182,18 +182,19 @@ namespace HolyLogger
         // Check My Settings > Window layout > Set. The X changes nothing.
         private void AskWindowLayout()
         {
-            bool factory = HolyMessageBox.ShowConfirm(LayoutQuestion, "Window Layout", HolyMsgType.Info,
+            int keepAs = NumberOf(Properties.Settings.Default.WindowLayoutChosen);   // the one in use; 1 when none is
+            bool factory = HolyMessageBox.ShowConfirm(LayoutQuestion(keepAs), "Window Layout", HolyMsgType.Info,
                 (Window)_checkSettings ?? this, out bool dismissed, LayoutFactoryWord, LayoutKeepWord);
             if (dismissed) return;
             if (factory) ResetWindowLayoutMenuItem_Click(null, null);
-            else SaveMyLayoutMenuItem_Click(null, null);
+            else SaveMyLayout(keepAs);
         }
 
         internal const string LayoutFactoryWord = "Use Factory Layout", LayoutKeepWord = "Keep my windows as they are";
-        internal const string LayoutQuestion =
+        internal static string LayoutQuestion(int keepAs) =>
             "Factory Layout: the Radio Control Panel, the log and the Cluster stand side by side. In CW, the CW Decoder too. Other windows close.\n\n" +
-            "My Layout: your own places. Your windows stay where they are now, and HolyLogger remembers them.\n\n" +
-            "You can change this at any time in View > Window Layout. Moved your windows? Choose Save My Layout there.";
+            "Keep: your own places. Your windows stay where they are now, and HolyLogger remembers them as My Layout " + keepAs + ".\n\n" +
+            "You can change this at any time in View > Window Layout. You can have two layouts of your own there: My Layout 1 and My Layout 2.";
 
         // ── MY LAYOUT ────────────────────────────────────────────────────────────────────────────
         //
@@ -211,19 +212,53 @@ namespace HolyLogger
         // ALL THE OTHER OPEN WINDOWS TOO, since 2026-12-28 (SideWindows). "All=1" says that the list covers
         // them; without it - a layout saved before - they are left as they are. A pinned map has no place of
         // its own: open, but with no place, means pinned.
+        //
+        // TWO OF THEM, My Layout 1 and My Layout 2, each with its own Save (his word, 2026-12-28: "it's only a
+        // matter of time until users will ask for more than one"). Two saves and not one: with one he would
+        // have to remember which layout he is in, and a mistake writes over the good one. The layout saved
+        // before there were two is number 1: its setting (MyWindowLayout) and its mark ("Mine") are as they were.
+        internal static bool IsMyLayout(string chosen) => chosen == "Mine" || chosen == "Mine2";
+        internal static int NumberOf(string chosen) => chosen == "Mine2" ? 2 : 1;
+        internal static string MarkOf(int number) => number == 2 ? "Mine2" : "Mine";
+        private static string MyLayoutText(int number) =>
+            number == 2 ? Properties.Settings.Default.MyWindowLayout2 : Properties.Settings.Default.MyWindowLayout;
+
         private const string MyLayoutAllMark = "All=1";
         private const string MyLayoutOpenKey = "Open=";
 
+        // AND WHICH OF THEM FILLED THE SCREEN (4X1ZQ, 2026-12-28: "does not save my layout"). A maximized
+        // window has the place it goes back to written like any other, so without this it came back small.
+        // A layout saved before has no such part: nothing is maximized, as it was.
+        private const string MyLayoutMaxKey = "Max=";
+
         internal static string FormatMyLayoutOpen(IEnumerable<string> open) => MyLayoutOpenKey + string.Join(",", open);
 
+        internal static string FormatMyLayoutMax(IEnumerable<string> maximized) => MyLayoutMaxKey + string.Join(",", maximized);
+
         // The windows that were open, or null when the layout does not say.
-        internal static HashSet<string> ParseMyLayoutOpen(string text)
+        internal static HashSet<string> ParseMyLayoutOpen(string text) => ParseMyLayoutList(text, MyLayoutOpenKey);
+
+        internal static HashSet<string> ParseMyLayoutMax(string text) =>
+            ParseMyLayoutList(text, MyLayoutMaxKey) ?? new HashSet<string>(StringComparer.Ordinal);
+
+        private static HashSet<string> ParseMyLayoutList(string text, string key)
         {
             foreach (string part in (text ?? "").Split(';'))
-                if (part.StartsWith(MyLayoutOpenKey, StringComparison.Ordinal))
-                    return new HashSet<string>(part.Substring(MyLayoutOpenKey.Length)
+                if (part.StartsWith(key, StringComparison.Ordinal))
+                    return new HashSet<string>(part.Substring(key.Length)
                         .Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries), StringComparer.Ordinal);
             return null;
+        }
+
+        // Every window that can be in the layout and is open now, by its name there.
+        private IEnumerable<KeyValuePair<string, Window>> LayoutWindowsNow()
+        {
+            yield return new KeyValuePair<string, Window>("Main", this);
+            if (radioPanel != null) yield return new KeyValuePair<string, Window>("Panel", radioPanel);
+            if (clusterWindow != null) yield return new KeyValuePair<string, Window>("Cluster", clusterWindow);
+            if (cwDecodeWindow != null) yield return new KeyValuePair<string, Window>("CwDecode", cwDecodeWindow);
+            foreach (var side in SideWindows())
+                if (side.Open != null && IsOpenNow(side.Window())) yield return new KeyValuePair<string, Window>(side.Key, side.Window());
         }
 
         internal static string FormatMyLayout(IDictionary<string, Rect> places)
@@ -269,7 +304,9 @@ namespace HolyLogger
                 : w.RestoreBounds;
         }
 
-        private void SaveMyLayoutMenuItem_Click(object sender, RoutedEventArgs e)
+        private void SaveMyLayoutMenuItem_Click(object sender, RoutedEventArgs e) => SaveMyLayout(sender == SaveMyLayout2MenuItem ? 2 : 1);
+
+        private void SaveMyLayout(int number)
         {
             try
             {
@@ -296,38 +333,45 @@ namespace HolyLogger
                     if (side.Key != "Map" || !_mapWindow.IsPinned) places[side.Key] = PlaceOf(side.Window());
                 }
 
-                s.MyWindowLayout = FormatMyLayout(places) + ";" + FormatMyLayoutOpen(open) + ";" + MyLayoutAllMark;
+                string text = FormatMyLayout(places) + ";" + FormatMyLayoutOpen(open) + ";" + MyLayoutAllMark;
+                var maximized = LayoutWindowsNow().Where(w => w.Value.WindowState == WindowState.Maximized).Select(w => w.Key).ToList();
+                if (maximized.Count > 0) text += ";" + FormatMyLayoutMax(maximized);
+                if (number == 2) s.MyWindowLayout2 = text; else s.MyWindowLayout = text;
                 s.Save();
-                Log.Warn("MY LAYOUT saved: " + s.MyWindowLayout);
-                LayoutChosen("Mine");
+                Log.Warn("MY LAYOUT " + number + " saved: " + text);
+                LayoutChosen(MarkOf(number));
             }
             catch (Exception swallowed) { Log.Swallow(swallowed); }
         }
 
         private void MyLayoutMenuItem_Click(object sender, RoutedEventArgs e)
         {
-            try { ApplyMyLayout(); LayoutChosen("Mine"); }
+            int number = sender == MyLayout2MenuItem ? 2 : 1;
+            try { ApplyMyLayout(number); LayoutChosen(MarkOf(number)); }
             catch (Exception swallowed) { Log.Swallow(swallowed); }
         }
 
-        // "My Layout" can only be chosen once there is one.
+        // "My Layout 1" and "2" can each only be chosen once it is saved.
         private void WindowLayoutMenuItem_SubmenuOpened(object sender, RoutedEventArgs e)
         {
             try
             {
-                MyLayoutMenuItem.IsEnabled = ParseMyLayout(Properties.Settings.Default.MyWindowLayout).Count > 0;
+                MyLayoutMenuItem.IsEnabled = ParseMyLayout(MyLayoutText(1)).Count > 0;
+                MyLayout2MenuItem.IsEnabled = ParseMyLayout(MyLayoutText(2)).Count > 0;
                 // The green light: the layout chosen last (his request, 2026-12-28).
                 string chosen = Properties.Settings.Default.WindowLayoutChosen;
                 ResetWindowLayoutMenuItem.Tag = chosen == "Factory" ? "WindowOpen" : null;
                 MyLayoutMenuItem.Tag = chosen == "Mine" ? "WindowOpen" : null;
+                MyLayout2MenuItem.Tag = chosen == "Mine2" ? "WindowOpen" : null;
             }
             catch (Exception swallowed) { Log.Swallow(swallowed); }
         }
 
-        private void ApplyMyLayout(bool atStart = false)
+        private void ApplyMyLayout(int number, bool atStart = false)
         {
             var s = Properties.Settings.Default;
-            var places = ParseMyLayout(s.MyWindowLayout);
+            string text = MyLayoutText(number);
+            var places = ParseMyLayout(text);
             var skipped = new List<string>();
             Rect r;
 
@@ -397,14 +441,23 @@ namespace HolyLogger
             s.Save();
 
             // After the places: a window that opens here opens in the place just written.
-            HashSet<string> open = ParseMyLayoutOpen(s.MyWindowLayout);
+            HashSet<string> open = ParseMyLayoutOpen(text);
             if (open != null)
             {
-                if (HasAllWindows(s.MyWindowLayout)) PutSideWindowsBack(open, places, skipped, atStart);
+                if (HasAllWindows(text)) PutSideWindowsBack(open, places, skipped, atStart);
                 OpenAndCloseLikeMyLayout(open, atStart);
             }
 
-            Log.Warn("MY LAYOUT put back: " + s.MyWindowLayout
+            // Last, when every window has its place: that place is where it goes when he makes it small again,
+            // and the screen it is on is the one it fills.
+            HashSet<string> full = ParseMyLayoutMax(text);
+            foreach (var w in LayoutWindowsNow().Where(w => full.Contains(w.Key) && !skipped.Contains(w.Key)).ToList())
+            {
+                try { w.Value.WindowState = WindowState.Maximized; }
+                catch (Exception swallowed) { Log.Swallow(swallowed); }
+            }
+
+            Log.Warn("MY LAYOUT " + number + " put back: " + text
                      + (skipped.Count > 0 ? "; left alone, on no screen now: " + string.Join(", ", skipped) : ""));
         }
 

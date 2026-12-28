@@ -882,7 +882,7 @@ namespace HolyLogger
             f.BackupFolder2 = s.ExtraBackupFolder2;
             if (_watchedFolder2 == (s.ExtraBackupFolder2 ?? string.Empty).Trim()) f.BackupFolder2Found = _watchedFolder2Found;
             f.Layout = s.WindowLayoutChosen;
-            f.MyLayoutSaved = ParseMyLayout(s.MyWindowLayout).Count > 0;
+            f.MyLayoutSaved = ParseMyLayout(s.MyWindowLayout).Count > 0 || ParseMyLayout(s.MyWindowLayout2).Count > 0;
             f.ClusterReviewed = s.ClusterSettingsReviewed;
 
             f.CwMacrosReviewed = s.CwMacrosReviewed;
@@ -966,7 +966,7 @@ namespace HolyLogger
         {
             "EnableOmniRigCAT", "CatVia", "HamlibRig", "HamlibRadio1", "HamlibRadio2", "HamlibRadio3", "CwVia", "CwKeyPort", "UseLotwService", "LotwCallsignLocations", "UseEqslService",
             "UseQrzLogbook", "qrz_api_key", "qrz_logbook_key_valid", "UseClublogService", "ClublogEmail", "ClublogPassword",
-            "CwDecodeInputDevice", "SoundOutputDevice", "ExtraBackupFolder", "ExtraBackupFolder2", "WindowLayoutChosen", "MyWindowLayout",
+            "CwDecodeInputDevice", "SoundOutputDevice", "ExtraBackupFolder", "ExtraBackupFolder2", "WindowLayoutChosen", "MyWindowLayout", "MyWindowLayout2",
             "ClusterSettingsReviewed", "CwMacrosReviewed", "SsbMessagesReviewed",
             "CwKeyerButtonsJson", "CwKeyerButtonsSpJson", "CwKeyerButtonsOffJson", "CwMsgText1", "CwMsgText2", "CwMsgText3", "CwMsgText4",
         };
@@ -2743,16 +2743,16 @@ namespace HolyLogger
         }
 
         // VIEW > WINDOW LAYOUT (his request, 2026-12-10): the View menu and its Window Layout list open,
-        // and the bubble says what its three items do. A click on any of them during the tour comes here.
+        // and the bubble says what its items do. A click on any of them during the tour comes here.
         private void AddWindowLayoutPart(List<WizardSpotlight.Part> parts, MenuItem view)
         {
             int at = parts.Count;
-            foreach (var m in new[] { WindowLayoutMenuItem, ResetWindowLayoutMenuItem, MyLayoutMenuItem, SaveMyLayoutMenuItem })
+            foreach (var m in new[] { WindowLayoutMenuItem, ResetWindowLayoutMenuItem, MyLayoutMenuItem, MyLayout2MenuItem, SaveMyLayoutMenuItem, SaveMyLayout2MenuItem })
                 if (m != null) _tourGuided[m] = at;
             parts.Add(new WizardSpotlight.Part("Window Layout sets where your windows stand.\n"
                 + "Factory Layout puts the Radio Control Panel, the log and the Cluster side by side, and in CW the CW Decoder too. Other windows close.\n"
-                + "Save My Layout remembers the windows that are open now, their places and their sizes. "
-                + "My Layout puts them back the same way.\nA green light shows the layout you chose last. HolyLogger starts with that layout.", view)
+                + "You can also have two layouts of your own. Save My Layout 1 remembers the windows that are open now, their places and their sizes. "
+                + "My Layout 1 puts them back the same way. My Layout 2 works the same.\nA green light shows the layout you chose last. HolyLogger starts with that layout.", view)
             {
                 Enter = () =>
                 {

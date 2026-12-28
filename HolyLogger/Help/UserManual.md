@@ -799,9 +799,10 @@ The **View** menu opens the other windows of HolyLogger.
 - **A green light at the end of a line means that this window is open now.** No light means that it is closed.
 - Click **Map** to open the map, and click it again to close it.
 - **Window Layout > Factory Layout** puts the Radio Control Panel, the log and the Cluster side by side. When the mode is CW, the CW Decoder is there too. The other windows close. A window that is in the middle of a job, such as an upload, stays open.
-- **Window Layout > Save My Layout** remembers the windows that are open now, their places and their sizes.
-- **Window Layout > My Layout** puts them back the same way. A window that was closed when you saved is closed again.
-- **A green light** shows which layout you chose last. HolyLogger starts with that layout. If you moved a window or opened another one, choose **Save My Layout** to keep it.
+- **Window Layout > Save My Layout 1** remembers the windows that are open now, their places and their sizes. A window open to the full screen comes back that way.
+- **Window Layout > My Layout 1** puts them back the same way. A window that was closed when you saved is closed again.
+- **My Layout 2** and **Save My Layout 2** work the same. So you can have two layouts, for example one for FT8 and one for CW. The layout you saved before is My Layout 1.
+- **A green light** shows which layout you chose last. HolyLogger starts with that layout. If you moved a window or opened another one, choose **Save My Layout 1** or **Save My Layout 2** to keep it.
 
 # Choosing the log table's columns
 

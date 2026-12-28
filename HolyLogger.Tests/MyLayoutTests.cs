@@ -48,6 +48,18 @@ namespace HolyLogger.Tests
             Check.Equal(2, MainWindow.ParseMyLayoutOpen(text + ";All=1").Count, "nor an open window");
         }
 
+        [Test] public static void A_full_screen_window_is_remembered()
+        {
+            string text = MainWindow.FormatMyLayout(new Dictionary<string, Rect> { ["Main"] = new Rect(1, 2, 3, 4) })
+                          + ";" + MainWindow.FormatMyLayoutOpen(new[] { "Cluster" }) + ";All=1";
+            Check.Equal(0, MainWindow.ParseMyLayoutMax(text).Count, "a layout from before has none");
+            text += ";" + MainWindow.FormatMyLayoutMax(new[] { "Main", "Cluster", "Channels", "Workshop" });
+            Check.True(MainWindow.ParseMyLayoutMax(text).Contains("Main"), "the log was full screen");
+            Check.Equal(1, MainWindow.ParseMyLayout(text).Count, "the list is not a place");
+            Check.Equal(1, MainWindow.ParseMyLayoutOpen(text).Count, "nor an open window");
+            Check.True(MainWindow.HasAllWindows(text), "the mark is still seen");
+        }
+
         [Test] public static void Bad_or_empty_text_gives_no_layout()
         {
             Check.Equal(0, MainWindow.ParseMyLayout("").Count, "nothing saved");

@@ -107,6 +107,10 @@ namespace HolyLogger.Tests
             Check.Equal(2, SettingsCheck.NotReady(SettingsCheck.Build(f), true));   // so the "!" is up
             f.MyLayoutSaved = true;
             Check.Equal("My Layout", Row(f, "Window layout").Text);
+            f.Layout = "Mine";
+            Check.Equal("My Layout 1", Row(f, "Window layout").Text);
+            f.Layout = "Mine2";
+            Check.Equal("My Layout 2", Row(f, "Window layout").Text);
             f.Layout = "Factory";   // chosen after he had saved his own
             Check.Equal("Factory Layout", Row(f, "Window layout").Text);
             f.ClusterReviewed = true;
