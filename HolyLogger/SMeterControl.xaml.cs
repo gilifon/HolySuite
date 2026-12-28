@@ -68,12 +68,14 @@ namespace HolyLogger
         protected override void OnRender(DrawingContext dc)
         {
             base.OnRender(dc);
-            Brush ink = TryFindResource("TextBrush") as Brush ?? Brushes.Black;
+            Brush ink = Brushes.Black;      // always on the white plate, so never the theme's own light text colour
             dc.DrawRectangle(Brushes.Transparent, null, new Rect(0, 0, ActualWidth, ActualHeight));      // the tooltip, over all of it
             if (_radio == null || ActualWidth <= BarLeft) return;
 
             SMeterScale scale = _radio.Scale;
             double wide = ActualWidth - BarLeft, place = scale.PlaceOf(_value), green = Math.Min(place, SMeterScale.S9), s9 = wide * SMeterScale.S9;
+            // A white plate behind the bar and its marks (his choice from a picture, 2026-12-28): they stand out on it.
+            dc.DrawRectangle(Brushes.White, null, new Rect(BarLeft - 2, LineTop - 2, wide + 4, BarTop + BarHeight - LineTop + 4));
             dc.DrawRectangle(PaleGreen, null, new Rect(BarLeft, BarTop, s9, BarHeight));
             dc.DrawRectangle(PaleOver, null, new Rect(BarLeft + s9, BarTop, wide - s9, BarHeight));
             if (green > 0) dc.DrawRectangle(Green, null, new Rect(BarLeft, BarTop, wide * green, BarHeight));
