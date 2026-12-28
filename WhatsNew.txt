@@ -1,3 +1,8 @@
+== 10.0.43 ==
+
+Changed
+- The sound when a QSO is saved is much louder. If it is now too loud, turn it down in Options > General > Audio Alerts.
+
 == 10.0.42 ==
 
 New

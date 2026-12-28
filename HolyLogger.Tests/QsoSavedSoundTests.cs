@@ -39,6 +39,18 @@ namespace HolyLogger.Tests
             Check.Equal(1.0, QsoSavedSound.Level(300), "over");
         }
 
+        [Test] public static void A_weak_file_is_made_as_loud_as_it_can_be()
+        {
+            var weak = new short[] { 0, 1000, -2000, 500 };
+            short[] loud = QsoSavedSound.Loud(weak);
+            Check.True(loud[2] <= -31700 && loud[2] > -32768, "the highest peak is just under full");
+            Check.True(Math.Abs(loud[1] * 2 + loud[2]) <= 2, "the shape of the sound is the same");
+            Check.Equal(-2000, (int)weak[2], "the samples it was given are not touched");
+            Check.Equal(-32768, (int)QsoSavedSound.Loud(new short[] { 5, -32768 })[1], "a full one stays");
+            Check.Equal(30, (int)QsoSavedSound.Loud(new short[] { 1 })[0], "near silence is not made into noise");
+            Check.Equal(0, (int)QsoSavedSound.Loud(new short[] { 0 })[0], "silence");
+        }
+
         [Test] public static void Off_until_he_ticks_it_and_the_file_stays_on_this_computer()
         {
             var p = Properties.Settings.Default.Properties;

@@ -59,11 +59,28 @@ namespace HolyLogger
             get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Media", "Windows Notify.wav"); }
         }
 
+        // 100% IS AS LOUD AS THE FILE CAN BE (friends' complaint, 2026-12-28: too weak even at 100%). The Windows
+        // sounds are recorded very low - the chime's highest peak is 7% of full - and the volume can only turn a
+        // sound down. So the highest peak of any file is brought up to just under full, which cannot distort it.
+        // At most 30 times, so that a file of near silence does not become loud noise.
+        // A new array: an MP3's samples belong to Mp3File, which keeps them for the other players.
+        internal static short[] Loud(short[] samples)
+        {
+            int peak = 0;
+            foreach (short v in samples) peak = Math.Max(peak, Math.Abs((int)v));
+            if (peak == 0) return samples;
+            double gain = Math.Min(30, 0.97 * short.MaxValue / peak);
+            if (gain <= 1) return samples;
+            var loud = new short[samples.Length];
+            for (int i = 0; i < samples.Length; i++) loud[i] = (short)Math.Round(samples[i] * gain);
+            return loud;
+        }
+
         static bool Read(string file, string chime)
         {
             short[] samples; int rate; string key;
             if (!Choose(file, chime, _loadedKey, out key, out samples, out rate)) return false;
-            if (samples != null) { _loadedKey = key; _samples = samples; _rate = rate; }
+            if (samples != null) { _loadedKey = key; _samples = Loud(samples); _rate = rate; }
             return true;
         }
 
