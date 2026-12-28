@@ -22,6 +22,20 @@ namespace HolyLogger.Tests
             };
         }
 
+        [Test] public static void The_example_send_lines_are_complete_and_switched_off()
+        {
+            var lines = UdpBroadcastStore.Examples();
+            Check.Equal(4, lines.Count);
+            Check.Equal(4, lines.Select(l => l.Port).Distinct().Count());   // one number on every line looks like a rule
+            foreach (var line in lines)
+            {
+                Check.Equal(false, line.IsOn);
+                Check.Equal(true, line.PortNumber > 0);
+                System.Net.IPAddress address;
+                Check.Equal(true, System.Net.IPAddress.TryParse(line.Address, out address));
+            }
+        }
+
         [Test] public static void Numbers_are_written_high_byte_first_and_read_back_the_same()
         {
             var bytes = new List<byte>();

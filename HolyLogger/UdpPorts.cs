@@ -154,6 +154,21 @@ namespace HolyLogger
 
     public static class UdpBroadcastStore
     {
+        // THE EXAMPLE LINES: one for each kind of address, shown while the operator has no line of his
+        // own. The name says what the address does. They are switched off, so nothing is sent until he
+        // ticks one. The ports are all different on purpose: one number on every line read as "this is the port".
+        // Only the window asks for them: Load() stays what he really saved.
+        public static List<UdpBroadcastEntry> Examples()
+        {
+            return new List<UdpBroadcastEntry>
+            {
+                new UdpBroadcastEntry { Name = "Example: one program on this PC",    Address = "127.0.0.1",       Port = "2240" },
+                new UdpBroadcastEntry { Name = "Example: one program on another PC", Address = "192.168.1.20",    Port = "2350" },
+                new UdpBroadcastEntry { Name = "Example: broadcast, to every PC",    Address = "255.255.255.255", Port = "2460" },
+                new UdpBroadcastEntry { Name = "Example: multicast, to a group",     Address = "239.255.0.1",     Port = "2570" },
+            };
+        }
+
         public static List<UdpBroadcastEntry> Load()
         {
             try

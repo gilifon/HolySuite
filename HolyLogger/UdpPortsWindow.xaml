@@ -2,7 +2,7 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="clr-namespace:HolyLogger"
-        Title="UDP Ports Manager" Height="700" MinHeight="560" Width="740" MinWidth="600"
+        Title="UDP Ports Manager" Height="970" MinHeight="800" Width="860" MinWidth="780"
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False" ResizeMode="CanResize"
         Icon="Images/crown.png"
         Background="{DynamicResource WindowBg}"
@@ -12,9 +12,10 @@
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
-            <RowDefinition Height="*"/>
+            <RowDefinition Height="2*"/>
             <RowDefinition Height="Auto"/>
-            <RowDefinition Height="*"/>
+            <!-- More room: four example lines and the blank one, and its rows are taller (the drop-down). -->
+            <RowDefinition Height="3*"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
@@ -82,7 +83,7 @@
 
         <TextBlock Grid.Row="3" FontSize="16" FontWeight="Bold" Margin="0,14,0,4"
                    Foreground="{DynamicResource TextBrush}"
-                   Text="Broadcast — what HolyLogger sends out"/>
+                   Text="Send — what HolyLogger sends to other programs"/>
 
         <!-- Two columns a receiving line does not need. WHERE, because a packet we send has to be
              addressed (127.0.0.1 is a program on this same PC); and WHAT, because nothing arrives to be
@@ -137,8 +138,54 @@
             </DataGrid.Columns>
         </DataGrid>
 
-        <TextBlock Grid.Row="5" FontSize="16" TextWrapping="Wrap" Margin="0,8,0,0"
-                   Foreground="{DynamicResource MutedTextBrush}"><Run Text="Address: 127.0.0.1 is a program on this same computer. For a program on another computer, put that computer's address."/><LineBreak/><Run Text="To remove a line, click it and press the Delete key."/></TextBlock>
+        <!-- WHAT TO WRITE IN ADDRESS. The address alone decides who gets the message - nothing else in the
+             program changes between one PC, broadcast and multicast - so the four choices are laid out
+             side by side: who should get it, what to write, what it means. -->
+        <Grid Grid.Row="5" Margin="0,10,0,0">
+            <Grid.Resources>
+                <Style TargetType="TextBlock">
+                    <Setter Property="FontSize" Value="16"/>
+                    <Setter Property="TextWrapping" Value="Wrap"/>
+                    <Setter Property="Margin" Value="0,0,14,5"/>
+                    <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+                </Style>
+            </Grid.Resources>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+
+            <TextBlock Grid.Row="0" Grid.Column="0" FontWeight="Bold" Text="Who should get it?"/>
+            <TextBlock Grid.Row="0" Grid.Column="1" FontWeight="Bold" Text="Write in Address"/>
+            <TextBlock Grid.Row="0" Grid.Column="2" FontWeight="Bold" Text="What it means"/>
+
+            <TextBlock Grid.Row="1" Grid.Column="0" FontWeight="Bold" Text="One program on this PC"/>
+            <TextBlock Grid.Row="1" Grid.Column="1" Text="127.0.0.1"/>
+            <TextBlock Grid.Row="1" Grid.Column="2" Text="The other program runs on the same PC as HolyLogger."/>
+
+            <TextBlock Grid.Row="2" Grid.Column="0" FontWeight="Bold" Text="One program on another PC"/>
+            <TextBlock Grid.Row="2" Grid.Column="1" Text="192.168.1.20"/>
+            <TextBlock Grid.Row="2" Grid.Column="2" Text="The other program runs on a different PC. Write the address of that PC. The address here is only an example."/>
+
+            <TextBlock Grid.Row="3" Grid.Column="0" FontWeight="Bold" Text="Broadcast"/>
+            <TextBlock Grid.Row="3" Grid.Column="1" Text="255.255.255.255"/>
+            <TextBlock Grid.Row="3" Grid.Column="2" Text="Goes to every PC on your home network, this one too. Any program that listens on the same port can read it."/>
+
+            <TextBlock Grid.Row="4" Grid.Column="0" FontWeight="Bold" Text="Multicast"/>
+            <TextBlock Grid.Row="4" Grid.Column="1" Text="239.255.0.1"/>
+            <TextBlock Grid.Row="4" Grid.Column="2" Text="Goes only to programs that use the same group address. Copy the address from the other program. It starts with 224 to 239."/>
+
+            <TextBlock Grid.Row="5" Grid.ColumnSpan="3" Margin="0,5,0,0"><Run Text="The address chooses the PC. The port chooses the program on that PC."/><LineBreak/><Run Text="A line sends nothing until you tick it. The port numbers in the example lines are not real ones."/><LineBreak/><Run Text="In the Port box, write the same port number that the other program uses."/><LineBreak/><Run Text="To remove a line, click it and press the Delete key."/></TextBlock>
+        </Grid>
 
         <StackPanel Grid.Row="6" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,14,0,0">
             <Button x:Name="BtnSave" Content="Save" Padding="24,5" Margin="0,0,10,0" FontSize="16" Click="BtnSave_Click"/>

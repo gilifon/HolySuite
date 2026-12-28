@@ -15,7 +15,7 @@ namespace HolyLogger
     //
     //   Receive    a name and a port. What arrives is identified from the datagram itself, so the
     //              name decides nothing (MainWindow.Udp.cs).
-    //   Broadcast  a name, an address, a port and a FORMAT. Nothing arrives to be examined here, so
+    //   Send       a name, an address, a port and a FORMAT. Nothing arrives to be examined here, so
     //              the operator says what to write and where to send it (MainWindow.UdpSend.cs).
     //
     // Save writes both tables; the sockets are opened, closed and re-read when the Options window
@@ -37,7 +37,9 @@ namespace HolyLogger
             }
             EnsureTrailingEmptyRow();
 
-            foreach (var row in UdpBroadcastStore.Load())
+            var sendLines = UdpBroadcastStore.Load();
+            if (sendLines.Count == 0) sendLines = UdpBroadcastStore.Examples();
+            foreach (var row in sendLines)
             {
                 HookSend(row);
                 _sendRows.Add(row);
@@ -143,12 +145,12 @@ namespace HolyLogger
                 + "•  A selected spot — from HolyCluster (it usually sends on port 2237). The callsign goes into the DX Callsign field, and the frequency too when CAT is not connected.\n\n"
                 + "A contact you already have is not stored twice, whichever port it came in on.\n\n"
                 + "──────────────────────────────────────────────\n\n"
-                + "**BROADCAST** — here you choose, because the other program has to be told what to expect:\n\n"
+                + "**SEND** — here you choose, because the other program has to be told what to expect:\n\n"
                 + "•  ADIF — the contact as a plain ADIF record. Understood by the most programs.\n\n"
                 + "•  WSJT-X ADIF — the same record in the WSJT-X envelope, which is what JTAlert, GridTracker and Log4OM's WSJT-X listener expect.\n\n"
                 + "•  N1MM+ XML — the contact as N1MM+ announces one.\n\n"
                 + "•  Radio status — not a contact: your frequency, mode and DX callsign, sent as you tune.\n\n"
-                + "The first three go out the moment a contact is logged. Address 127.0.0.1 means a program on this same PC.",
+                + "The first three go out the moment a contact is logged.",
                 "UDP Ports Manager", HolyMsgType.Info, this, 760);
         }
 
@@ -322,7 +324,7 @@ namespace HolyLogger
                 rowNum++;
                 if (!row.IsFilled) continue;
 
-                string who = Who("Broadcast line", rowNum, row.Name);
+                string who = Who("Send line", rowNum, row.Name);
 
                 if (row.PortNumber == 0)
                 {
@@ -336,8 +338,9 @@ namespace HolyLogger
 
                 // Sending to a port this same program is listening on, on this same PC, would have
                 // HolyLogger talking to itself. Nothing terrible happens (a contact that comes back is
-                // caught by the duplicate rule), but it is never what was meant.
-                if (row.PortNumber != 0 && listening.ContainsKey(row.PortNumber) && IsThisPc(row.Address))
+                // caught by the duplicate rule), but it is never what was meant. A line that is not
+                // ticked sends nothing, so an example line can never stand in the way of Save.
+                if (row.IsOn && row.PortNumber != 0 && listening.ContainsKey(row.PortNumber) && IsThisPc(row.Address))
                     problems.Add("• " + who + " — port " + row.PortNumber
                                  + " is one HolyLogger is listening on. Send to the other program's port instead.");
             }
