@@ -4969,8 +4969,6 @@ namespace HolyLogger.Properties {
                 this["RotatorTurnOnCall"] = value;
             }
         }
-    }
-}
         
         [global::System.Configuration.UserScopedSettingAttribute()]
         [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
@@ -5007,3 +5005,5 @@ namespace HolyLogger.Properties {
                 this["QsoSavedSoundVolume"] = value;
             }
         }
+    }
+}
