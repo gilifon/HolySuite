@@ -92,6 +92,11 @@ namespace HolyLogger
 
         internal string Chosen { get; private set; }
         internal ListBox List { get { return _list; } }
+        // What the Setup Wizard lights, one after the other.
+        internal FrameworkElement WizFolders { get; private set; }
+        internal FrameworkElement WizKinds { get; private set; }
+        internal FrameworkElement WizKeys { get; private set; }
+        internal FrameworkElement WizButtons { get; private set; }
         internal string StatusText { get { return _status.Text; } }
 
         internal static string WindowsFolder
@@ -137,6 +142,7 @@ namespace HolyLogger
             top.Children.Add(_places);
             DockPanel.SetDock(top, Dock.Top);
             root.Children.Add(top);
+            WizFolders = top;
 
             var kindsRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 8) };
             var show = new TextBlock { Text = "Show:", FontSize = 16, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 12, 0) };
@@ -150,6 +156,7 @@ namespace HolyLogger
             _wav.Click += (s, e) => KindClicked(_mp3);
             DockPanel.SetDock(kindsRow, Dock.Top);
             root.Children.Add(kindsRow);
+            WizKinds = kindsRow;
             _found.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
             DockPanel.SetDock(_found, Dock.Top);
             root.Children.Add(_found);
@@ -170,6 +177,7 @@ namespace HolyLogger
             bottom.Children.Add(cancel);
             DockPanel.SetDock(bottom, Dock.Bottom);
             root.Children.Add(bottom);
+            WizButtons = bottom;
 
             DockPanel.SetDock(_status, Dock.Bottom);
             root.Children.Add(_status);
@@ -184,6 +192,7 @@ namespace HolyLogger
             keys.Children.Add(_next);
             DockPanel.SetDock(keys, Dock.Bottom);
             root.Children.Add(keys);
+            WizKeys = keys;
 
             _list.ItemTemplate = Row();
             var line = new Style(typeof(ListBoxItem), TryFindResource(typeof(ListBoxItem)) as Style);

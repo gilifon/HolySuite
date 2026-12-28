@@ -1437,7 +1437,8 @@ namespace HolyLogger
                                 GroupBoxOf(win.CBX_SourceTelnet)),
                             new WizardSpotlight.Part("Choose which spots play a sound: a new entity, a spot on your Alerts list, or an entity not yet "
                                 + "confirmed on LoTW.\n"
-                                + "Browse plays the sounds one after the other, so you can choose. Test plays the one you chose. Spoken by chooses the voice that says them.",
+                                + "Browse plays the sounds one after the other, so you can choose. You can also choose a WAV or MP3 file of your own.\n"
+                                + "Test plays the sound you chose. Spoken by chooses the voice that says the spoken alerts.",
                                 GroupBoxOf(win.CBX_NewCountrySound)),
                         }, () =>
                         {
@@ -1870,6 +1871,7 @@ namespace HolyLogger
                     + "Press it again to stop, then choose where to save it." + state(Btn_QsoRecord, QsoRecordGrey),
                     shown ? (FrameworkElement)Btn_QsoRecord : PlayCommandsBorder));
                 parts.Add(new WizardSpotlight.Part(() => "PLAY sends a recording on the air, or plays it to you on your speakers.\n"
+                    + "With Transmit file, you first hear the recordings on your speakers. Nothing goes on the air until you press Transmit.\n"
                     + "Press it again, or Esc, to stop." + state(Btn_QsoPlay, QsoPlayGrey),
                     shown ? (FrameworkElement)Btn_QsoPlay : PlayCommandsBorder));
                 WizardSpotlight.Show(this, parts.ToArray(), () =>
@@ -1899,6 +1901,19 @@ namespace HolyLogger
                 am.WizOuts),
             new WizardSpotlight.Part("The ? explains how the sound gets to your radio.",
                 am.WizWhat),
+        };
+
+        internal static WizardSpotlight.Part[] SoundBrowserParts(SoundBrowserWindow sb) => new[]
+        {
+            new WizardSpotlight.Part("This is the sound browser. Every Browse button for a sound opens it.\n"
+                + "Press the down and up arrow keys, or click a sound, and you hear it. The Space key stops it, or plays it again.",
+                sb.List, sb.WizKeys),
+            new WizardSpotlight.Part("Choose another folder here, or press Other Folder.\n"
+                + "Find My Sounds finds the MP3 files on your computer, and the WAV files in Music, Documents, Desktop and Downloads.\n"
+                + "Tick MP3 files or WAV files to choose what you see.",
+                sb.WizFolders, sb.WizKinds),
+            new WizardSpotlight.Part("When you like a sound, press OK. Cancel changes nothing.",
+                sb.WizButtons),
         };
 
         internal static WizardSpotlight.Part[] MacrosEditorParts(CwMacroEditorWindow ed) => new[]
@@ -2532,7 +2547,7 @@ namespace HolyLogger
                         new WizardSpotlight.Part("Statistics shows the numbers of the QSOs listed.\n"
                             + "Log Fixer checks the QSOs listed for errors. Nothing is changed until you approve it. Its Check "
                             + "locators button looks the locators up on QRZ.com.\n"
-                            + "On each row, tick Fix to take the correction, or Do not change to keep the QSO as it is. "
+                            + "First click a kind of error at the top. Then, on each row, tick Fix to take the correction, or Do not change to keep the QSO as it is. "
                             + "Edit opens the QSO, and a QSO you edit there is not raised again.\n"
                             + "It also finds country names with wrong capital letters, like israel, and offers Israel.",
                             win.Btn_Statistics, win.Btn_Verify),
@@ -2689,7 +2704,7 @@ namespace HolyLogger
         // log open): the part is passed over.
         // menuOf: what the opening part lights - a menu, or (outside the menu tour) any box; item: the
         // menu item a click on which comes here, or null.
-        private void AddGuidedWindowPart(List<WizardSpotlight.Part> parts, FrameworkElement menuOf, MenuItem item, string opening,
+        internal void AddGuidedWindowPart(List<WizardSpotlight.Part> parts, FrameworkElement menuOf, MenuItem item, string opening,
             Func<(Window win, bool mine)> open, Func<Window, WizardSpotlight.Part[]> tour, Action<Window> leftOpen = null)
         {
             int at = parts.Count;
@@ -3950,7 +3965,7 @@ namespace HolyLogger
                 new Step
                 {
                     Title = "General",
-                    Subs = new[] { "Filter QSOs table", "Upload to IARC", "Heartbeat", "Validate HAM frequency", "Omni-Rig or Hamlib", "Find my radio", "Open OmniRig or Hamlib", "Radio in other programs", "CW Mode", "CW via", "CW Decoder", "Input Device", "UDP Ports Manager", "ADIF Monitor Manager", "Audio Alerts", "RTTY sending", "Recordings", "New version" },
+                    Subs = new[] { "Filter QSOs table", "Upload to IARC", "Heartbeat", "Validate HAM frequency", "Omni-Rig or Hamlib", "Find my radio", "Open OmniRig or Hamlib", "Radio in other programs", "CW Mode", "CW via", "CW Decoder", "Input Device", "UDP Ports Manager", "ADIF Monitor Manager", "Audio Alerts", "Sound browser", ">*The sounds", ">*Folders and kinds", ">*OK or Cancel", "RTTY sending", "Recordings", "New version" },
                     Text = "Your radio, CW, the CW decoder, RTTY, other programs and alert sounds.",
                     // No OmniRig button here (his rule, 2026-12-09): OmniRig has its own Tools menu item,
                     // and it is guided when the Tools menu is.
@@ -3959,7 +3974,7 @@ namespace HolyLogger
                         ("Open General Settings", () => _main.OpenOptionsTour(o => o.GeneralItem, o =>
                         {
                             var g = o.GeneralSettingsControlControlInstance;
-                            return new[]
+                            var parts = new List<WizardSpotlight.Part>
                             {
                                 new WizardSpotlight.Part("When Filter QSOs table by DX callsign is ticked, the QSOs table shows only your QSOs with the "
                                     + "station whose callsign you type.",
@@ -4019,10 +4034,24 @@ namespace HolyLogger
                                 new WizardSpotlight.Part("ADIF Monitor Manager adds new contacts from ADIF files that other software writes.",
                                     g.BTN_AdifMonitor),
                                 new WizardSpotlight.Part("In Audio Alerts, you can have a beep when you type in a non-English keyboard.\n"
-                                    + "You can also have a sound each time a QSO is saved. Browse plays the WAV and MP3 files one after the other, so you can choose, "
+                                    + "You can also have a sound each time a QSO is saved. Browse opens the sound browser, which is shown next. "
                                     + "Chime goes back to the Windows chime, and Test plays the sound at the Volume you set.\n"
                                     + "Choose also the device the sounds play on. Pick your speakers, not the radio's USB codec.",
                                     MainWindow.GroupBoxOf(g.CBX_NonEnglishKeyBeep)),
+                            };
+                            // The window Browse opens. KEEP IN STEP with SoundBrowserParts.
+                            _main.AddGuidedWindowPart(parts, MainWindow.GroupBoxOf(g.CBX_NonEnglishKeyBeep), null, "The sound browser opens.", () =>
+                            {
+                                var browser = g.NewQsoSavedSoundBrowser();
+                                Dispatcher.BeginInvoke(new Action(() =>
+                                {
+                                    try { g.BrowseQsoSavedSound(browser); }
+                                    catch (Exception swallowed) { Log.Swallow(swallowed); }
+                                }));
+                                return (browser, true);
+                            }, w => MainWindow.SoundBrowserParts((SoundBrowserWindow)w));
+                            parts.AddRange(new[]
+                            {
                                 new WizardSpotlight.Part("In RTTY sending, FSK keys a line of a COM port, and AFSK sends the tones to an audio device.\n"
                                     + "If you do not use RTTY, just press OK.",
                                     g.RttySendingBox),
@@ -4033,7 +4062,8 @@ namespace HolyLogger
                                     + "every hour.\n"
                                     + "Help > Check for updates works either way.",
                                     g.CBX_AutoCheckUpdates),
-                            };
+                            });
+                            return parts.ToArray();
                         }, Done())),
                     }
                 },

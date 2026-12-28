@@ -1001,18 +1001,27 @@ namespace HolyLogger.OptionsUserControls
         }
 
         private void BTN_QsoSavedSoundBrowse_Click(object sender, RoutedEventArgs e)
+            => BrowseQsoSavedSound(NewQsoSavedSoundBrowser());
+
+        // In two halves for the Setup Wizard, which lights the window's parts while it is open.
+        internal SoundBrowserWindow NewQsoSavedSoundBrowser()
         {
             string now = (Properties.Settings.Default.QsoSavedSoundFile ?? string.Empty).Trim();
             int volume = Properties.Settings.Default.QsoSavedSoundVolume;
-            string file = SoundBrowserWindow.Pick(Window.GetWindow(this), new SoundBrowserWindow.Ask
+            return new SoundBrowserWindow(new SoundBrowserWindow.Ask
             {
                 Title = "Sound for a saved QSO",
                 Current = now.Length > 0 ? now : QsoSavedSound.ChimePath,
                 Device = Properties.Settings.Default.SoundOutputDevice,
                 Level = QsoSavedSound.Level(volume > 0 ? volume : 30),   // at volume 0 he would hear none of them
                 Prepare = QsoSavedSound.Loud                             // as loud as it will be when a QSO is saved
-            });
-            if (file == null) return;
+            }) { Owner = Window.GetWindow(this) };
+        }
+
+        internal void BrowseQsoSavedSound(SoundBrowserWindow browser)
+        {
+            if (browser.ShowDialog() != true) return;
+            string file = browser.Chosen;
             // The chime is "no file": it then stays the chime also if Windows is on another disk one day.
             Properties.Settings.Default.QsoSavedSoundFile =
                 string.Equals(file, QsoSavedSound.ChimePath, StringComparison.OrdinalIgnoreCase) ? string.Empty : file;
