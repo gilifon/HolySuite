@@ -58,7 +58,7 @@ namespace HolyLogger
                 try
                 {
                     qsoMode = MatrixModeOf(item.Mode);
-                    MatrixC.SetMatrix(qsoMode, item.Band);
+                    MatrixC.SetMatrix(qsoMode, MatrixControl.PlaceOf(item.Band, item.PROP_MODE, item.SAT_NAME));
                     if (matrix != null)
                     {
                         matrix.SetMatrix(qsoMode, item.Band);
@@ -89,7 +89,7 @@ namespace HolyLogger
                 try
                 {
                     qsoMode = MatrixModeOf(item.Mode);
-                    MatrixC.SetMatrix(qsoMode, item.Band);
+                    MatrixC.SetMatrix(qsoMode, MatrixControl.PlaceOf(item.Band, item.PROP_MODE, item.SAT_NAME));
                     if (matrix != null)
                     {
                         matrix.SetMatrix(qsoMode, item.Band);

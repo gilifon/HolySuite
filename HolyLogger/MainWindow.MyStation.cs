@@ -1693,7 +1693,7 @@ namespace HolyLogger
                     new WizardSpotlight.Part("Spot tells other hams about this station on the DX Cluster.\n"
                         + "A small window opens first, with the callsign from the DX Callsign box. If the box is empty, it "
                         + "takes your last QSO, when it is not older than 2 minutes.", Btn_Spot),
-                    new WizardSpotlight.Part("Worked before shows the bands you worked this station on, in SSB, CW and DIGI. The bands go from 4 to 160 meters, and the dish is for satellite."
+                    new WizardSpotlight.Part("Worked before shows the bands you worked this station on, in SSB, CW and DIGI. The bands go from 70 cm to 160 meters, and the dish is for satellite."
                         + (MatrixC.IsVisible ? "" : "\nIt shows below these boxes when you tick it in Tools > Options > User Interface."),
                         MatrixC.IsVisible ? (FrameworkElement)MatrixC : TB_DXCallsign),
                     new WizardSpotlight.Part("This is the log table, with your QSOs.\n"
