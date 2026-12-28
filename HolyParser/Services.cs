@@ -191,6 +191,14 @@ namespace HolyParser
                 if (!string.IsNullOrWhiteSpace(qso.Operator)) adif.AppendFormat("<operator:{0}>{1}", qso.Operator.Length, qso.Operator);
                 if (!string.IsNullOrWhiteSpace(qso.SRX)) adif.AppendFormat("<srx_string:{0}>{1}", qso.SRX.Length, qso.SRX);
                 if (!string.IsNullOrWhiteSpace(qso.STX)) adif.AppendFormat("<stx_string:{0}>{1}", qso.STX.Length, qso.STX);
+                // The serial number also goes out as a NUMBER (<srx>/<stx>), where N1MM puts it and where a
+                // program that reads only those fields looks. Files only: the uploads stay as they were.
+                if (includeImportedFields)
+                {
+                    string contest = string.IsNullOrWhiteSpace(contestId) ? qso.ContestId : contestId;
+                    AppendSentField(adif, "srx", SerialNumber(qso.SRX, contest));
+                    AppendSentField(adif, "stx", SerialNumber(qso.STX, contest));
+                }
                 // ACTIVITY PROGRAM REFERENCES, in the fields ADIF names for them.
                 if (!string.IsNullOrWhiteSpace(qso.Iota)) adif.AppendFormat("<iota:{0}>{1}", qso.Iota.Trim().Length, qso.Iota.Trim());
                 if (!string.IsNullOrWhiteSpace(qso.SotaRef)) adif.AppendFormat("<sota_ref:{0}>{1}", qso.SotaRef.Trim().Length, qso.SotaRef.Trim());
@@ -210,8 +218,17 @@ namespace HolyParser
                 // MY_WWFF_REF and MY_POTA_REF. It used to go out as SIG / SIG_INFO, ADIF's fields for
                 // the OTHER station. my_sig can be written once, so the program wins over the old line
                 // that put the contest exchange there; a contest QSO has no program and is unchanged.
-                bool mySigTakenByActivity = !string.IsNullOrWhiteSpace(qso.Sig);
-                if (mySigTakenByActivity)
+                //
+                // PARKS TOO, IN A FILE (his rule, 2026-12-28): the WWFF and POTA log readers look for the
+                // park in MY_SIG / MY_SIG_INFO (the other station's in SIG / SIG_INFO), not in
+                // MY_WWFF_REF / MY_POTA_REF. Both are written. There is room for one program per contact:
+                // WWFF comes first, because it ignores every other field, while the POTA page asks for
+                // the park when the file does not name it. Uploads are not changed.
+                bool parkInMySig = includeImportedFields && string.IsNullOrWhiteSpace(qso.Sig)
+                                   && AppendParkAsSig(adif, "my_sig", qso.MyWwffRef, qso.MyPotaRef);
+                bool parkInSig = includeImportedFields && AppendParkAsSig(adif, "sig", qso.WwffRef, qso.PotaRef);
+                bool mySigTakenByActivity = parkInMySig || !string.IsNullOrWhiteSpace(qso.Sig);
+                if (!string.IsNullOrWhiteSpace(qso.Sig))
                 {
                     string sig = qso.Sig.Trim();
                     adif.AppendFormat("<my_sig:{0}>{1}", sig.Length, sig);
@@ -221,7 +238,7 @@ namespace HolyParser
                         adif.AppendFormat("<my_sig_info:{0}>{1}", info.Length, info);
                     }
                 }
-                if (!string.IsNullOrWhiteSpace(qso.SRX)) adif.AppendFormat("<sig:{0}>{1}", qso.SRX.Length, qso.SRX);
+                if (!parkInSig && !string.IsNullOrWhiteSpace(qso.SRX)) adif.AppendFormat("<sig:{0}>{1}", qso.SRX.Length, qso.SRX);
                 if (!mySigTakenByActivity && !string.IsNullOrWhiteSpace(qso.STX)) adif.AppendFormat("<my_sig:{0}>{1}", qso.STX.Length, qso.STX);
 
                 // ===== PROPOSED contest_id tag — pending Holyland score-processor approval (2026-06) =====
@@ -348,6 +365,37 @@ namespace HolyParser
                 if (string.Equals(m.Groups[1].Value, field, StringComparison.OrdinalIgnoreCase))
                     return true;
             return false;
+        }
+
+        // Contests whose exchange is a number that is NOT a serial: a zone, an age, a power, a prefecture.
+        // Compared without dashes, because N1MM writes CQWWSSB where Cabrillo has CQ-WW-SSB.
+        private static readonly string[] NumberIsNotASerial =
+            { "CQWW", "CQ160", "IARU", "JIDX", "AADX", "ALLASIAN", "ARRLDX", "LZDX", "WWSAC" };
+
+        // The serial number in a contest exchange, without its leading zeros, or null when there is none.
+        // In every contest with a serial it comes first ("001 EU-005"). With no contest known, only an
+        // exchange that is nothing but digits is taken for one.
+        internal static string SerialNumber(string exchange, string contest)
+        {
+            string text = (exchange ?? string.Empty).Trim();
+            string id = (contest ?? string.Empty).Replace("-", string.Empty).Replace(" ", string.Empty);
+            if (NumberIsNotASerial.Any(c => id.StartsWith(c, StringComparison.OrdinalIgnoreCase))) return null;
+
+            string first = id.Length > 0 ? text.Split(' ')[0] : text;
+            if (first.Length == 0 || first.Length > 6 || !first.All(c => c >= '0' && c <= '9')) return null;
+            string number = first.TrimStart('0');
+            return number.Length == 0 ? "0" : number;
+        }
+
+        // The park as <sig>WWFF<sig_info>ref (or my_sig / my_sig_info). False when there is no park.
+        private static bool AppendParkAsSig(StringBuilder adif, string field, string wwff, string pota)
+        {
+            bool isWwff = !string.IsNullOrWhiteSpace(wwff);
+            string park = (isWwff ? wwff : pota ?? string.Empty).Trim();
+            if (park.Length == 0) return false;
+            AppendSentField(adif, field, isWwff ? "WWFF" : "POTA");
+            AppendSentField(adif, field + "_info", park);
+            return true;
         }
 
         // One upload-status field; nothing at all when value is null.

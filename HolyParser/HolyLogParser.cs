@@ -131,6 +131,18 @@ namespace HolyParser
             }
             qso_row.Sig = sig;
 
+            // A park named in SIG goes to its own column, or his park would be taken for my activation.
+            if (IsParkProgram(sig, "WWFF") && !string.IsNullOrWhiteSpace(qso_row.SigInfo))
+            {
+                if (string.IsNullOrWhiteSpace(qso_row.WwffRef)) qso_row.WwffRef = qso_row.SigInfo;
+                qso_row.Sig = qso_row.SigInfo = null;
+            }
+            else if (IsParkProgram(sig, "POTA") && !string.IsNullOrWhiteSpace(qso_row.SigInfo))
+            {
+                if (string.IsNullOrWhiteSpace(qso_row.PotaRef)) qso_row.PotaRef = qso_row.SigInfo;
+                qso_row.Sig = qso_row.SigInfo = null;
+            }
+
             // MY OWN ACTIVATION: my_sig with my_sig_info, as HolyLogger writes it now (and other loggers
             // do). It wins over sig, which is the other station's. my_sig with no my_sig_info is the
             // contest exchange older HolyLogger files put there, not a program, and is left alone.
@@ -138,10 +150,25 @@ namespace HolyParser
             string mySigInfo = Trimmed(AdifValue(row, "my_sig_info"));
             if (!string.IsNullOrWhiteSpace(mySig) && !string.IsNullOrWhiteSpace(mySigInfo))
             {
-                qso_row.Sig = mySig;
-                qso_row.SigInfo = mySigInfo;
+                // My park has a column of its own, as in the Activity row.
+                if (IsParkProgram(mySig, "WWFF"))
+                {
+                    if (string.IsNullOrWhiteSpace(qso_row.MyWwffRef)) qso_row.MyWwffRef = mySigInfo;
+                }
+                else if (IsParkProgram(mySig, "POTA"))
+                {
+                    if (string.IsNullOrWhiteSpace(qso_row.MyPotaRef)) qso_row.MyPotaRef = mySigInfo;
+                }
+                else
+                {
+                    qso_row.Sig = mySig;
+                    qso_row.SigInfo = mySigInfo;
+                }
             }
         }
+
+        private static bool IsParkProgram(string sig, string program)
+            => string.Equals((sig ?? string.Empty).Trim(), program, StringComparison.OrdinalIgnoreCase);
 
         // ── What the file held but the log could not take ────────────────────────────────────────
         //
