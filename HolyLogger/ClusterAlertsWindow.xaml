@@ -43,6 +43,29 @@
                     <Setter Property="BorderBrush" Value="{StaticResource CertificateFrameBrush}"/>
                     <Setter Property="BorderThickness" Value="2"/>
                 </DataTrigger>
+                <MultiDataTrigger>
+                    <MultiDataTrigger.Conditions>
+                        <Condition Binding="{Binding CanBePainted}" Value="True"/>
+                        <Condition Binding="{Binding IsCertificate}" Value="False"/>
+                    </MultiDataTrigger.Conditions>
+                    <Setter Property="BorderBrush" Value="{StaticResource AlertFrameBrush}"/>
+                    <Setter Property="BorderThickness" Value="2,0,0,0"/>
+                </MultiDataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- The two ends of the purple frame are drawn by the first and the last CELL, inside their columns
+             (2026-12-28): on the row they made it 4 px wider than the table, and a scroll bar came up. -->
+        <Style x:Key="AlertModeCellLook" TargetType="DataGridCell" BasedOn="{StaticResource AlertCellLook}">
+            <Style.Triggers>
+                <MultiDataTrigger>
+                    <MultiDataTrigger.Conditions>
+                        <Condition Binding="{Binding CanBePainted}" Value="True"/>
+                        <Condition Binding="{Binding IsCertificate}" Value="False"/>
+                    </MultiDataTrigger.Conditions>
+                    <Setter Property="BorderBrush" Value="{StaticResource AlertFrameBrush}"/>
+                    <Setter Property="BorderThickness" Value="0,0,2,0"/>
+                </MultiDataTrigger>
             </Style.Triggers>
         </Style>
 
@@ -59,7 +82,7 @@
                         <Condition Binding="{Binding IsCertificate}" Value="False"/>
                     </MultiDataTrigger.Conditions>
                     <Setter Property="BorderBrush" Value="{StaticResource AlertFrameBrush}"/>
-                    <Setter Property="BorderThickness" Value="2"/>
+                    <Setter Property="BorderThickness" Value="0,2,0,2"/>
                 </MultiDataTrigger>
             </Style.Triggers>
         </Style>
@@ -366,7 +389,7 @@
                      whether or not CW is ticked in the cluster window. A plain ComboBox in a template
                      column, so one click opens it; a DataGridComboBoxColumn needs the cell put into
                      edit first. The list comes from the window (ModeChoices). -->
-                <DataGridTemplateColumn Width="100" CanUserResize="False" SortMemberPath="Mode">
+                <DataGridTemplateColumn CellStyle="{StaticResource AlertModeCellLook}" Width="100" CanUserResize="False" SortMemberPath="Mode">
                     <DataGridTemplateColumn.Header>
                         <TextBlock Text="Mode" HorizontalAlignment="Center" VerticalAlignment="Center"
                                    TextAlignment="Center"

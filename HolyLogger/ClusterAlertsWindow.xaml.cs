@@ -551,7 +551,7 @@ namespace HolyLogger
             head.Children.Add(use);
             page.Children.Add(head);
             say("Press the ? for how to use the Alerts window.", 0);
-            why("You chose here:", new[] { "its callsign", "its entity", "its USA state", "its CQ zone", "its ITU zone", "its mode", "its band", "DXpeditions" }, "Alerts list spot", 12);
+            why("You chose here:", new[] { "its callsign", "its entity", "its USA state", "its CQ zone", "its ITU zone", "its mode", "its band" }, "Alerts list spot", 12);
             sample(MainWindow.SampleAlertSpot("K5HOLY", "14.025", "20", "CW", "18:42", alertTip: "State Alert: Texas is on your Alerts list."));
             why(null, new[] { "Needed for a certificate you turned on" }, "New-entity spot", 14);
             sample(MainWindow.SampleAlertSpot("DL7HOLY", "7.012", "40", "CW", "18:40", neededFor: "Fed. Rep. of Germany is not confirmed in CW,\nneeded for DXCC CW."));
@@ -569,6 +569,7 @@ namespace HolyLogger
             sample(MainWindow.SampleAlertSpot("F5HOLY", "28.450", "10", "SSB", "18:31", inLog: true, newBandOrMode: true));
             why(null, new[] { "A DXpedition" }, null, 14);
             sample(MainWindow.SampleAlertSpot("3B8HOLY", "24.905", "12", "CW", "18:30", dxpedition: true));
+            say("If you ticked Alert on DXpedition spot, it also rings with the Alerts list sound and goes to the top.", 5);
 
             say("A spot you chose here goes to the top of the spots. If it is on a band or mode you are not showing, it is pinned above the table.", 16);
             say("Point at the entity name of a purple or green spot to see why it is an alert. You can try it here. The callsigns are invented.", 4);
@@ -642,7 +643,9 @@ namespace HolyLogger
                     BorderBrush = Brushes.Transparent,
                     BorderThickness = new Thickness(CallsignLook.FrameWidth),
                     CornerRadius = new CornerRadius(CallsignLook.FrameCorner),
-                    Padding = new Thickness(3, 0, 3, 0),
+                    Padding = new Thickness(1, 0, 1, 0),
+                    // The frame stands in the space round the name: with room of its own it cut "RTTY".
+                    Margin = new Thickness(-CallsignLook.FrameWidth - 1, 0, -CallsignLook.FrameWidth - 1, 0),
                     Child = new TextBlock { Text = name, VerticalAlignment = VerticalAlignment.Center }
                 };
                 var box = new CheckBox

@@ -1526,8 +1526,8 @@ namespace HolyLogger
         internal static WizardSpotlight.Part[] ClusterAlertsParts(ClusterAlertsWindow a) => new[]
         {
             new WizardSpotlight.Part("This is the Alerts window. The red bell in the Cluster window opens it.\n"
-                + "Choose here which spots you want to be told about: they ring, and get a purple frame.\n"
-                + "Tick this one to be told about every DXpedition.",
+                + "Choose here which spots you want to be told about. They ring, and they go to the top of the spots.\n"
+                + "Tick this one to be told about every DXpedition. Its callsign has a yellow frame, as in the sample beside it.",
                 a.CHK_Dxpedition),
             new WizardSpotlight.Part("To be alerted on an entity, type its number or name, then press Enter.",
                 a.PNL_Entity),
@@ -1540,9 +1540,11 @@ namespace HolyLogger
             new WizardSpotlight.Part("This is your list. To add a callsign, type it on the empty line at the bottom.\n"
                 + "In Mode, leave Any, or choose the one mode you want to be told about.\n"
                 + "Click Callsign, Entity or Mode at the top to sort from A to Z. Click again for Z to A, and a "
-                + "third time to put the list back.",
+                + "third time to put the list back.\n"
+                + "Each line has the frame of its spots in the Cluster: purple for your own lines, and green for a certificate.",
                 a.GRD_Calls),
-            new WizardSpotlight.Part("Tick a mode or a band, and every spot in it is an alert.",
+            new WizardSpotlight.Part("Tick a mode or a band, and every spot in it is an alert.\n"
+                + "The name you tick gets a purple frame, like its spots in the Cluster.",
                 GroupBoxOf(a.PNL_Modes), GroupBoxOf(a.PNL_Bands)),
             new WizardSpotlight.Part("To remove a line, click it so it turns blue, then press Remove.",
                 a.BTN_Remove),
