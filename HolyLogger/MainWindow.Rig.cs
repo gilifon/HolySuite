@@ -997,7 +997,12 @@ namespace HolyLogger
                                  && !Properties.Settings.Default.isManualMode
                                  && state != State.Edit;
 
+            // Also drops the chevron, by a trigger in FlatComboTemplate: a box that cannot be opened must
+            // not look like a drop-down.
             CB_Mode.IsHitTestVisible = !rigDrivesMode;
+            // The keyboard too: Tab into the box and an arrow key still changed the mode.
+            CB_Mode.Focusable = !rigDrivesMode;
+            if (rigDrivesMode && CB_Mode.IsDropDownOpen) CB_Mode.IsDropDownOpen = false;
             PaintModeCombo();
         }
 
