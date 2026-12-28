@@ -2355,14 +2355,11 @@ namespace HolyLogger
                 // things about one contact and only the operator knows which is worth keeping, so the
                 // tick means "take me to that question", not "delete this". The screen that asks it is
                 // the same one Tools > Remove Duplicates uses, so the answer is given in one place.
-                string what = g.NeedsChoice
-                    ? where + "The two copies carry different comments — ticking this row asks you "
-                              + "which comment to keep before anything is removed"
-                    : where + "Ticking this row removes this copy";
+                string what = where + DuplicateAdvice(g.NeedsChoice);
 
                 foreach (QSO q in g.Extras)
                 {
-                    Finding f = New(q, "Duplicate contact", Text(q.DXCall), what,
+                    Finding f = New(q, DuplicateKind, Text(q.DXCall), what,
                                     "callsign, date, band, mode and minute all match");
                     f.Deletes = true;
                     f.Fixable = true;      // the tick means REMOVE, not write
@@ -4458,8 +4455,29 @@ namespace HolyLogger
             }
         }
 
+        // WHAT TO DO ABOUT A DUPLICATE, said so that it is true in the full list too. It used to say
+        // "Ticking this row removes this copy" - but the Fix boxes are hidden until one kind is chosen
+        // (see BuildColumns), so in the full list there was nothing to tick and a click did nothing
+        // (4X1BQ, 2026-12-28). It names the button that brings the boxes.
+        internal const string DuplicateKind = "Duplicate contact";
+
+        internal static string DuplicateAdvice(bool commentsDiffer)
+        {
+            string how = "To remove this copy, click \"" + DuplicateKind + "\" above, then tick Fix on this row";
+            return commentsDiffer
+                ? "The two copies have different comments. " + how + ". You will be asked which comment to keep"
+                : how;
+        }
+
         private void ApplyKindFilter(string kindName)
         {
+            // Which kind he works on, in the error log: a complaint "the click does nothing" could not
+            // be read from a log that never said if a kind was chosen.
+            if (!string.Equals(_filterKind, kindName, StringComparison.Ordinal))
+                Log.Warn("Log Fixer: " + (kindName == null
+                    ? "all kinds on show - no Fix boxes"
+                    : "kind chosen: \"" + kindName + "\", " + _rows.Count(r => r.Has(kindName)) + " QSOs, Fix boxes on show"));
+
             _filterKind = kindName;
 
             foreach (ProblemKind k in _kinds)
@@ -4518,7 +4536,7 @@ namespace HolyLogger
             }
 
             TB_KindsSummary.Text = _filterKind == null
-                ? "Click a kind above to work through its QSOs."
+                ? "First click a kind above. Then tick Fix on its QSOs."
                 : "Showing one kind only. Press Show all kinds to see the rest.";
         }
 

@@ -713,6 +713,7 @@ namespace HolyLogger
             if (_splashClosed) return;
             _splashClosed = true;
 
+            System.Threading.Tasks.Task.Run(() => OmniRigStart.LogRights());
             Log.Warn("STARTUP " + Log.SinceLaunch() + "  the program is up - its other windows are open, cursor and keyboard handed over");
 
             if (_splashCloseTimer != null)

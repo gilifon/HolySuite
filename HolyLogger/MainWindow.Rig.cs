@@ -1248,6 +1248,27 @@ namespace HolyLogger
             }
         }
 
+        // ONE LINE AT EVERY START: does HolyLogger run as administrator, and is that a setting of the
+        // program's own file? Such a HolyLogger does not see the network drives Windows mapped for the
+        // user, and cannot reach an OmniRig that runs normally (4X1BQ, 2026-12-28).
+        internal static void LogRights()
+        {
+            try
+            {
+                string set = "";
+                string exe = System.Reflection.Assembly.GetExecutingAssembly().Location;
+                foreach (var root in new[] { Microsoft.Win32.Registry.CurrentUser, Microsoft.Win32.Registry.LocalMachine })
+                    using (var key = root.OpenSubKey(@"Software\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Layers"))
+                    {
+                        string v = key == null ? null : key.GetValue(exe) as string;
+                        if (!string.IsNullOrEmpty(v)) set += " " + v.Trim();
+                    }
+                Log.Warn("STARTUP  HolyLogger runs as administrator: " + (WeAreAdmin() ? "yes" : "no")
+                         + " | compatibility settings of the program file:" + (set.Length == 0 ? " none" : set));
+            }
+            catch (Exception ex) { Log.Swallow(ex); }
+        }
+
         internal static bool WeAreAdmin()
         {
             try
