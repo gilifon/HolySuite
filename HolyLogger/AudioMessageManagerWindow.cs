@@ -813,26 +813,19 @@ namespace HolyLogger
         void BrowseClicked(int n)
         {
             if (_recordingN != 0) return;
-            var dialog = new Microsoft.Win32.OpenFileDialog
+            StopPlaying();
+            string file = SoundBrowserWindow.Pick(this, new SoundBrowserWindow.Ask
             {
-                Title = "Choose the sound file for " + Shown(n),
-                Filter = Mp3File.OpenFilter,
-                CheckFileExists = true,
-            };
-            string folder = StartFolder(n);
-            if (folder != null) dialog.InitialDirectory = folder;
-            if (dialog.ShowDialog(this) != true) return;
+                Title = "Sound file for " + Shown(n),
+                Current = AudioMessages.FilePath(n),
+                Folder = StartFolder(n),
+                Device = AudioMessages.Settings.SpeakerDevice
+            });
+            if (file == null) return;
 
-            short[] samples; int rate;
-            if (!AudioMessages.Load(dialog.FileName, out samples, out rate))
-            {
-                HolyMessageBox.ShowWarning("This file cannot be played.\n\nChoose another MP3 or WAV file.", "Audio Messages", this);
-                return;
-            }
-            if (_playingN == n) StopPlaying();
-            RememberFolder(dialog.FileName);
-            AudioMessages.SetFile(n, dialog.FileName);
-            _status.Text = Shown(n) + " now plays " + System.IO.Path.GetFileName(dialog.FileName) + ".";
+            RememberFolder(file);
+            AudioMessages.SetFile(n, file);
+            _status.Text = Shown(n) + " now plays " + System.IO.Path.GetFileName(file) + ".";
             ShowLengths();
         }
 

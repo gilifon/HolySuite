@@ -1,3 +1,9 @@
+== 10.0.44 ==
+
+New
+- Sound browser: every Browse button for a sound now shows all the sounds of a folder. Move with the arrow keys and hear each one, then click OK.
+- Cluster Settings: the sound alerts can also play a WAV or MP3 file of your own.
+
 == 10.0.43 ==
 
 Changed

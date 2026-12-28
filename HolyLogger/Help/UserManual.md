@@ -362,7 +362,7 @@ Recordings are kept in their own folder, **QSO Recordings**, beside your log, ne
 
 Press **PLAY**. A small window opens:
 
-- **Transmit LAST** and **Transmit file...** send the recording on the air. They use the same sound card, level and transmit switching as the Msg buttons, all set in **Tools > Audio Messages**.
+- **Transmit LAST** and **Transmit file...** send the recording on the air. With **Transmit file...** you first hear the recordings on your speakers, and nothing goes on the air until you click **Transmit**. They use the same sound card, level and transmit switching as the Msg buttons, all set in **Tools > Audio Messages**.
 - **Listen to LAST** and **Listen to file...** play it only on your speakers, the ones chosen in **Tools > Audio Messages**. The radio stays on receive.
 - **Cancel** closes the window.
 
@@ -483,6 +483,8 @@ Click the gear in the Cluster window. Under **Sound alerts** you can turn each s
 - **Alerts list spot:** for the purple frames.
 - **Unconfirmed spot:** for the orange callsigns.
 
+**Browse...** opens the sound browser. The first lines are spoken alerts, then the Windows sounds. You can also choose a WAV or MP3 file of your own. A long file is cut after 15 seconds.
+
 The sounds play only while the Cluster window is open. The Alerts list rings for every band and mode. The other sounds ring only for the bands and modes you show in the Cluster.
 
 If several alerts come together, you hear one sound. The Alerts list comes first.
@@ -493,10 +495,23 @@ HolyLogger can play a sound each time a new QSO goes into the log. It plays also
 
 1. Open **Options > General**.
 2. Under **Audio Alerts**, tick **Play a sound when a QSO is saved**.
-3. Click **Browse...** and choose a WAV or MP3 file. **Chime** goes back to the Windows chime.
+3. Click **Browse...** and choose a WAV or MP3 file in the sound browser. **Chime** goes back to the Windows chime.
 4. Move **Volume**, and click **Test** to hear it. A weak file is made louder by itself, so start with a low volume.
 
 The sound plays on the device under **Select audio device**. Choose your speakers there, not the radio.
+
+# The sound browser
+
+Every **Browse...** button for a sound opens the same window. It shows all the WAV and MP3 files of a folder, and you hear them one after the other.
+
+1. Press the **↓** and **↑** keys, or click **Next** and **Previous**. Each sound plays when you come to it.
+2. Press **Space** to stop the sound, or to hear it again.
+3. To see another folder, choose it in **Folder**, or click **Other Folder...**.
+4. When you like a sound, click **OK**. **Cancel** changes nothing.
+
+The words **in use now** show the sound you have today.
+
+You find it in the sound of a saved QSO, the sound alerts of the Cluster, the four messages of **Tools > Audio Messages**, and **Listen to file...** and **Transmit file...** of the **PLAY** button. There, the newest recording is first.
 
 # Antenna Rotator
 

@@ -1283,6 +1283,14 @@ namespace HolyLogger
                 uint deviceId = WaveOutPlayer.ResolveDeviceId(deviceName);
                 bool specificDevice = !string.IsNullOrWhiteSpace(deviceName) && deviceId != 0xFFFFFFFF;
 
+                // A file of his own, WAV or MP3, from any folder (the sound browser, 2026-12-28). One that has
+                // gone, or cannot be read, becomes the chime.
+                if (System.IO.Path.IsPathRooted(n))
+                {
+                    if (System.IO.File.Exists(n)) { PlayOwnAlertFile(n, deviceName, deviceId, times, onFinished); return; }
+                    n = "Chime";
+                }
+
                 if (specificDevice)
                 {
                     string wav = ResolveAlertWavPath(n);
@@ -1360,6 +1368,37 @@ namespace HolyLogger
                 finally { if (onFinished != null) onFinished(); }
             });
         }
+
+        static void PlayOwnAlertFile(string path, string deviceName, uint deviceId, int times, Action onFinished)
+        {
+            System.Threading.Tasks.Task.Run(() =>
+            {
+                bool played = false;
+                try
+                {
+                    if (AudioMessages.Load(path, out short[] samples, out int rate))
+                        for (int i = 0; i < Math.Max(1, times); i++)
+                        {
+                            if (i > 0) System.Threading.Thread.Sleep(WaveOutPlayer.RepeatGapMs);
+                            using (var ended = new System.Threading.ManualResetEventSlim())
+                            {
+                                var player = AudioClipPlayer.Start(samples, rate, deviceId, 1.0, 0, ended.Set, out string error);
+                                if (player == null) break;
+                                played = true;
+                                // An alert, not a concert: a long file is cut, as a long Windows sound is.
+                                if (!ended.Wait(15000)) { player.Stop(); ended.Wait(); }
+                            }
+                        }
+                }
+                catch (System.Exception swallowed) { Log.Swallow(swallowed); }
+                if (!played) PlayClusterAlertSound("Chime", deviceName, 1, onFinished);
+                else if (onFinished != null) onFinished();
+            });
+        }
+
+        /// <summary>The file a saved alert sound plays when it is not one of the names: a full path, or a file in Windows\Media.</summary>
+        internal static string AlertSoundFile(string n)
+            => System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Media", n);
 
         // A playable WAV path for a sound name, or null if none exists. A *.wav name resolves in
         // C:\Windows\Media; the five system-sound names map to a comparable Windows\Media WAV so they

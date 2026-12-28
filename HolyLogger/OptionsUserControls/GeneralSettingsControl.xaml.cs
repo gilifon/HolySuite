@@ -1002,33 +1002,21 @@ namespace HolyLogger.OptionsUserControls
 
         private void BTN_QsoSavedSoundBrowse_Click(object sender, RoutedEventArgs e)
         {
-            var dialog = new OpenFileDialog
+            string now = (Properties.Settings.Default.QsoSavedSoundFile ?? string.Empty).Trim();
+            int volume = Properties.Settings.Default.QsoSavedSoundVolume;
+            string file = SoundBrowserWindow.Pick(Window.GetWindow(this), new SoundBrowserWindow.Ask
             {
-                Title = "Choose the sound for a saved QSO",
-                Filter = Mp3File.OpenFilter,
-                CheckFileExists = true,
-            };
-            try
-            {
-                string now = Properties.Settings.Default.QsoSavedSoundFile;
-                string folder = string.IsNullOrWhiteSpace(now)
-                    ? System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Media")
-                    : System.IO.Path.GetDirectoryName(now);
-                if (System.IO.Directory.Exists(folder)) dialog.InitialDirectory = folder;
-            }
-            catch (Exception swallowed) { Log.Swallow(swallowed); }
-            if (dialog.ShowDialog(Window.GetWindow(this)) != true) return;
-
-            short[] samples; int rate;
-            if (!AudioMessages.Load(dialog.FileName, out samples, out rate) || samples.Length == 0)
-            {
-                HolyMessageBox.ShowWarning("This file cannot be played.\n\nChoose another MP3 or WAV file.",
-                    "Sound for a saved QSO", Window.GetWindow(this));
-                return;
-            }
-            Properties.Settings.Default.QsoSavedSoundFile = dialog.FileName;
+                Title = "Sound for a saved QSO",
+                Current = now.Length > 0 ? now : QsoSavedSound.ChimePath,
+                Device = Properties.Settings.Default.SoundOutputDevice,
+                Level = QsoSavedSound.Level(volume > 0 ? volume : 30),   // at volume 0 he would hear none of them
+                Prepare = QsoSavedSound.Loud                             // as loud as it will be when a QSO is saved
+            });
+            if (file == null) return;
+            // The chime is "no file": it then stays the chime also if Windows is on another disk one day.
+            Properties.Settings.Default.QsoSavedSoundFile =
+                string.Equals(file, QsoSavedSound.ChimePath, StringComparison.OrdinalIgnoreCase) ? string.Empty : file;
             ShowQsoSavedSoundName();
-            QsoSavedSound.Play();   // he hears what he chose
         }
 
         private void BTN_QsoSavedSoundChime_Click(object sender, RoutedEventArgs e)

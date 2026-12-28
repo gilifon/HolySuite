@@ -47,17 +47,9 @@ namespace HolyLogger
                 CBX_SourceSota.IsChecked   = sources.Contains("sota");
                 CBX_SourceWwff.IsChecked   = sources.Contains("wwff");
 
-                var sounds = BuildSoundList();
-                CB_NewCountrySound.ItemsSource = sounds;
-                CB_NewCountrySound.SelectedItem = PickSound(sounds, s.ClusterNewCountrySound);
+                ShowSounds();
                 CBX_NewCountrySound.IsChecked = s.ClusterNewCountrySoundOn;
-
-                CB_AlertCallSound.ItemsSource = new List<string>(sounds);
-                CB_AlertCallSound.SelectedItem = PickSound(sounds, s.ClusterAlertCallSound);
                 CBX_AlertCallSound.IsChecked = s.ClusterAlertCallSoundOn;
-
-                CB_UnconfirmedSound.ItemsSource = new List<string>(sounds);
-                CB_UnconfirmedSound.SelectedItem = PickSound(sounds, s.ClusterUnconfirmedSound);
                 CBX_UnconfirmedSound.IsChecked = s.ClusterUnconfirmedSoundOn;
 
                 // The voice picker only earns its space when it can still decide something: it is
@@ -85,28 +77,43 @@ namespace HolyLogger
             Closing += (a, b) => SaveBounds_();
         }
 
-        // Named system sounds + every Windows\Media *.wav, same choices the Options page offered.
-        private static List<string> BuildSoundList()
+        private void ShowSounds()
         {
-            // The spoken alerts come first: a beep tells the operator only THAT something
-            // happened, these tell him which of the three it was without looking at the screen.
-            var sounds = new List<string>(VoiceAlerts.Names);
-            sounds.AddRange(BuiltInSounds);
-            try
-            {
-                string mediaDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Media");
-                sounds.AddRange(Directory.GetFiles(mediaDir, "*.wav")
-                                         .Select(Path.GetFileName)
-                                         .OrderBy(n => n, StringComparer.OrdinalIgnoreCase));
-            }
-            catch (Exception swallowed) { Log.Swallow(swallowed); }   // no Media folder -> system sounds only
-            return sounds;
+            var s = Properties.Settings.Default;
+            TXT_NewCountrySound.Text = SoundName(s.ClusterNewCountrySound);
+            TXT_AlertCallSound.Text = SoundName(s.ClusterAlertCallSound);
+            TXT_UnconfirmedSound.Text = SoundName(s.ClusterUnconfirmedSound);
         }
 
-        private static string PickSound(List<string> sounds, string saved)
-            => sounds.Contains(saved, StringComparer.OrdinalIgnoreCase)
-                ? sounds.First(n => string.Equals(n, saved, StringComparison.OrdinalIgnoreCase))
-                : "Chime";
+        // A name it does not know, or a file that has gone, plays the chime - and says so here.
+        private static string SoundName(string saved)
+        {
+            string n = (saved ?? string.Empty).Trim();
+            if (SoundNames.Contains(n, StringComparer.OrdinalIgnoreCase)) return n;
+            try { if (File.Exists(MainWindow.AlertSoundFile(n))) return Path.GetFileName(n); }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+            return "Chime";
+        }
+
+        // The spoken alerts come first: a beep tells the operator only THAT something
+        // happened, these tell him which of the three it was without looking at the screen.
+        private static readonly string[] SoundNames = VoiceAlerts.Names.Concat(BuiltInSounds).ToArray();
+
+        // The sound browser. Returns null when he cancelled.
+        private string PickSound(string title, string saved)
+        {
+            string name = SoundName(saved);
+            return SoundBrowserWindow.Pick(this, new SoundBrowserWindow.Ask
+            {
+                Title = title,
+                Current = name == "Chime" ? name : saved,
+                Folder = SoundBrowserWindow.WindowsFolder,
+                Device = Properties.Settings.Default.SoundOutputDevice,
+                Names = SoundNames,
+                FileOfName = n => VoiceAlerts.IsVoiceName(n) ? VoiceAlerts.WavPathFor(n) : null,
+                PlayName = MainWindow.PlayClusterAlertSound
+            });
+        }
 
         // The four Spot Source boxes share one handler. Every combination is legal EXCEPT none at
         // all - an empty table teaches the operator nothing about why it is empty - so unticking the
@@ -192,34 +199,31 @@ namespace HolyLogger
             }
         }
 
-        private void CB_NewCountrySound_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        private void BTN_BrowseNewCountry_Click(object sender, RoutedEventArgs e)
         {
-            if (_loading) return;
-            if (CB_NewCountrySound.SelectedItem is string name)
-            {
-                Properties.Settings.Default.ClusterNewCountrySound = name;
-                Save(Properties.Settings.Default);
-            }
+            string sound = PickSound("Sound for a new-entity spot", Properties.Settings.Default.ClusterNewCountrySound);
+            if (sound == null) return;
+            Properties.Settings.Default.ClusterNewCountrySound = sound;
+            Save(Properties.Settings.Default);
+            ShowSounds();
         }
 
-        private void CB_AlertCallSound_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        private void BTN_BrowseAlertCall_Click(object sender, RoutedEventArgs e)
         {
-            if (_loading) return;
-            if (CB_AlertCallSound.SelectedItem is string name)
-            {
-                Properties.Settings.Default.ClusterAlertCallSound = name;
-                Save(Properties.Settings.Default);
-            }
+            string sound = PickSound("Sound for an Alerts list spot", Properties.Settings.Default.ClusterAlertCallSound);
+            if (sound == null) return;
+            Properties.Settings.Default.ClusterAlertCallSound = sound;
+            Save(Properties.Settings.Default);
+            ShowSounds();
         }
 
-        private void CB_UnconfirmedSound_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        private void BTN_BrowseUnconfirmed_Click(object sender, RoutedEventArgs e)
         {
-            if (_loading) return;
-            if (CB_UnconfirmedSound.SelectedItem is string name)
-            {
-                Properties.Settings.Default.ClusterUnconfirmedSound = name;
-                Save(Properties.Settings.Default);
-            }
+            string sound = PickSound("Sound for an unconfirmed spot", Properties.Settings.Default.ClusterUnconfirmedSound);
+            if (sound == null) return;
+            Properties.Settings.Default.ClusterUnconfirmedSound = sound;
+            Save(Properties.Settings.Default);
+            ShowSounds();
         }
 
         // A new voice makes the cached WAVs wrong, so they are thrown away and spoken again in the
@@ -243,13 +247,13 @@ namespace HolyLogger
 
         // Test buttons use the app-wide output device (chosen in Options > General > Sounds).
         private void BTN_TestNewCountry_Click(object sender, RoutedEventArgs e)
-            => MainWindow.PlayClusterAlertSound(CB_NewCountrySound.SelectedItem as string);
+            => MainWindow.PlayClusterAlertSound(Properties.Settings.Default.ClusterNewCountrySound);
 
         private void BTN_TestUnconfirmed_Click(object sender, RoutedEventArgs e)
-            => MainWindow.PlayClusterAlertSound(CB_UnconfirmedSound.SelectedItem as string);
+            => MainWindow.PlayClusterAlertSound(Properties.Settings.Default.ClusterUnconfirmedSound);
 
         private void BTN_TestAlertCall_Click(object sender, RoutedEventArgs e)
-            => MainWindow.PlayClusterAlertSound(CB_AlertCallSound.SelectedItem as string);
+            => MainWindow.PlayClusterAlertSound(Properties.Settings.Default.ClusterAlertCallSound);
 
         // "Sounds" link: jump straight to Options > General, where the app-wide output device lives.
         private void SoundsLink_Click(object sender, RoutedEventArgs e)

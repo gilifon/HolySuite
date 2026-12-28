@@ -50,7 +50,7 @@ namespace HolyLogger
 
         const string QsoFolderName = "QSO Recordings";
 
-        static string QsoDefaultFolder
+        internal static string QsoDefaultFolder
         {
             get
             {
@@ -433,14 +433,18 @@ namespace HolyLogger
             {
                 try
                 {
-                    var dlg = new Microsoft.Win32.OpenFileDialog
+                    // On the speakers while he chooses, also for Transmit: nothing goes on the air before he presses it.
+                    StopQsoListen();
+                    path = SoundBrowserWindow.Pick(this, new SoundBrowserWindow.Ask
                     {
-                        Title = transmit ? "Transmit file" : "Listen to file",
-                        Filter = Mp3File.OpenFilter,
-                        InitialDirectory = QsoFolder()
-                    };
-                    if (dlg.ShowDialog(this) != true) return;
-                    path = dlg.FileName;
+                        Title = transmit ? "Transmit a recording" : "Listen to a recording",
+                        Folder = QsoFolder(),
+                        Device = AudioMessages.Settings.SpeakerDevice,
+                        NewestFirst = true,
+                        OnAir = transmit,
+                        OkText = transmit ? "Transmit" : "OK"
+                    });
+                    if (path == null) return;
                     RememberQsoFolder(path);
                 }
                 catch (Exception swallowed) { Log.Swallow(swallowed); return; }

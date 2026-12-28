@@ -68,9 +68,12 @@
                               Checked="Setting_Changed" Unchecked="Setting_Changed">
                         <TextBlock Text="New-entity spot" VerticalAlignment="Center" Width="170" FontSize="16"/>
                     </CheckBox>
-                    <ComboBox x:Name="CB_NewCountrySound" Width="200" Margin="8,0,0,0" VerticalAlignment="Center" FontSize="16"
-                              IsEnabled="{Binding ElementName=CBX_NewCountrySound, Path=IsChecked}"
-                              SelectionChanged="CB_NewCountrySound_SelectionChanged"/>
+                    <TextBlock x:Name="TXT_NewCountrySound" Width="170" Margin="8,0,0,0" VerticalAlignment="Center" FontSize="16"
+                               TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+                    <Button x:Name="BTN_BrowseNewCountry" Content="Browse..." Margin="8,0,0,0" Padding="8,3" FontSize="16" Cursor="Hand"
+                            IsEnabled="{Binding ElementName=CBX_NewCountrySound, Path=IsChecked}"
+                            ToolTip="Listen to the sounds one after the other, and choose one"
+                            Click="BTN_BrowseNewCountry_Click"/>
                     <Button x:Name="BTN_TestNewCountry" Content="Test" Margin="8,0,0,0" Padding="14,3" FontSize="16" Cursor="Hand"
                             IsEnabled="{Binding ElementName=CBX_NewCountrySound, Path=IsChecked}"
                             ToolTip="Plays the selected alert sound on the device chosen in Options &#x2192; General"
@@ -84,9 +87,12 @@
                               Checked="Setting_Changed" Unchecked="Setting_Changed">
                         <TextBlock Text="Alerts list spot" VerticalAlignment="Center" Width="170" FontSize="16"/>
                     </CheckBox>
-                    <ComboBox x:Name="CB_AlertCallSound" Width="200" Margin="8,0,0,0" VerticalAlignment="Center" FontSize="16"
-                              IsEnabled="{Binding ElementName=CBX_AlertCallSound, Path=IsChecked}"
-                              SelectionChanged="CB_AlertCallSound_SelectionChanged"/>
+                    <TextBlock x:Name="TXT_AlertCallSound" Width="170" Margin="8,0,0,0" VerticalAlignment="Center" FontSize="16"
+                               TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+                    <Button x:Name="BTN_BrowseAlertCall" Content="Browse..." Margin="8,0,0,0" Padding="8,3" FontSize="16" Cursor="Hand"
+                            IsEnabled="{Binding ElementName=CBX_AlertCallSound, Path=IsChecked}"
+                            ToolTip="Listen to the sounds one after the other, and choose one"
+                            Click="BTN_BrowseAlertCall_Click"/>
                     <Button x:Name="BTN_TestAlertCall" Content="Test" Margin="8,0,0,0" Padding="14,3" FontSize="16" Cursor="Hand"
                             IsEnabled="{Binding ElementName=CBX_AlertCallSound, Path=IsChecked}"
                             ToolTip="Plays the selected alert sound on the device chosen in Options &#x2192; General"
@@ -98,9 +104,12 @@
                               Checked="Setting_Changed" Unchecked="Setting_Changed">
                         <TextBlock Text="Unconfirmed spot" VerticalAlignment="Center" Width="170" FontSize="16"/>
                     </CheckBox>
-                    <ComboBox x:Name="CB_UnconfirmedSound" Width="200" Margin="8,0,0,0" VerticalAlignment="Center" FontSize="16"
-                              IsEnabled="{Binding ElementName=CBX_UnconfirmedSound, Path=IsChecked}"
-                              SelectionChanged="CB_UnconfirmedSound_SelectionChanged"/>
+                    <TextBlock x:Name="TXT_UnconfirmedSound" Width="170" Margin="8,0,0,0" VerticalAlignment="Center" FontSize="16"
+                               TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+                    <Button x:Name="BTN_BrowseUnconfirmed" Content="Browse..." Margin="8,0,0,0" Padding="8,3" FontSize="16" Cursor="Hand"
+                            IsEnabled="{Binding ElementName=CBX_UnconfirmedSound, Path=IsChecked}"
+                            ToolTip="Listen to the sounds one after the other, and choose one"
+                            Click="BTN_BrowseUnconfirmed_Click"/>
                     <Button x:Name="BTN_TestUnconfirmed" Content="Test" Margin="8,0,0,0" Padding="14,3" FontSize="16" Cursor="Hand"
                             IsEnabled="{Binding ElementName=CBX_UnconfirmedSound, Path=IsChecked}"
                             ToolTip="Plays the selected alert sound on the device chosen in Options &#x2192; General"

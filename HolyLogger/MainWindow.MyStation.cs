@@ -1437,7 +1437,7 @@ namespace HolyLogger
                                 GroupBoxOf(win.CBX_SourceTelnet)),
                             new WizardSpotlight.Part("Choose which spots play a sound: a new entity, a spot on your Alerts list, or an entity not yet "
                                 + "confirmed on LoTW.\n"
-                                + "Press Test to hear each one. Spoken by chooses the voice that says them.",
+                                + "Browse plays the sounds one after the other, so you can choose. Test plays the one you chose. Spoken by chooses the voice that says them.",
                                 GroupBoxOf(win.CBX_NewCountrySound)),
                         }, () =>
                         {
@@ -1889,8 +1889,8 @@ namespace HolyLogger
             new WizardSpotlight.Part("Choose your microphone here, see how loud it is now, and set its level.",
                 am.WizMic),
             new WizardSpotlight.Part("These are the four messages. Press Record, speak, then press Stop. Play lets you hear it first.\n"
-                + "Clear empties the button; the sound file stays on your disk. The folder button picks another "
-                + "sound file.\n"
+                + "Clear empties the button; the sound file stays on your disk. The folder button plays your "
+                + "sound files one after the other, so you can choose another one.\n"
                 + "Rename Button gives the button your own name.",
                 am.WizRows),
             new WizardSpotlight.Part("Choose the speakers you hear it on, the sound card to the radio and its level. Choose also how "
@@ -4019,7 +4019,7 @@ namespace HolyLogger
                                 new WizardSpotlight.Part("ADIF Monitor Manager adds new contacts from ADIF files that other software writes.",
                                     g.BTN_AdifMonitor),
                                 new WizardSpotlight.Part("In Audio Alerts, you can have a beep when you type in a non-English keyboard.\n"
-                                    + "You can also have a sound each time a QSO is saved. Browse chooses your own WAV or MP3 file, "
+                                    + "You can also have a sound each time a QSO is saved. Browse plays the WAV and MP3 files one after the other, so you can choose, "
                                     + "Chime goes back to the Windows chime, and Test plays the sound at the Volume you set.\n"
                                     + "Choose also the device the sounds play on. Pick your speakers, not the radio's USB codec.",
                                     MainWindow.GroupBoxOf(g.CBX_NonEnglishKeyBeep)),

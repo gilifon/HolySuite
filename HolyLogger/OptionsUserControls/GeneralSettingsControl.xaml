@@ -354,7 +354,7 @@
                         <TextBlock x:Name="QsoSavedSoundName" FontSize="16" TextTrimming="CharacterEllipsis"/>
                         <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
                             <Button Content="Browse..." FontSize="16" Padding="8,2" Cursor="Hand" Click="BTN_QsoSavedSoundBrowse_Click"
-                                    ToolTip="Choose a WAV or MP3 file."/>
+                                    ToolTip="Listen to the WAV and MP3 files one after the other, and choose one."/>
                             <Button Content="Chime" FontSize="16" Padding="8,2" Margin="6,0,0,0" Cursor="Hand" Click="BTN_QsoSavedSoundChime_Click"
                                     ToolTip="Go back to the Windows chime."/>
                             <Button Content="Test" FontSize="16" Padding="8,2" Margin="6,0,0,0" Cursor="Hand" Click="BTN_QsoSavedSoundTest_Click"
