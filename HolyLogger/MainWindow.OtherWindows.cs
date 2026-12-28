@@ -1279,11 +1279,37 @@ namespace HolyLogger
 
         // HELP > SUPPORT > SEND MAIL TO THE DEVELOPERS. The callsign is filled in from the station's own
         // - the operator has already typed it once today and should not be asked again.
+        //
+        // THE LOG STAYS FREE (4X1BQ, 2026-12-28: "the log cannot be reached while the mail window is
+        // open"). He writes about what he sees, so he has to be able to look at it, and to log a QSO in
+        // the middle. One mail window at a time: a second click brings back the one he is writing in.
+        private SupportMailWindow _supportMail;
+
         private void SendMailToDevelopersMenuItem_Click(object sender, RoutedEventArgs e)
         {
+            if (_supportMail != null)
+            {
+                if (_supportMail.WindowState == WindowState.Minimized) _supportMail.WindowState = WindowState.Normal;
+                _supportMail.Activate();
+                return;
+            }
             string from = (TB_MyCallsign != null ? (TB_MyCallsign.Text ?? string.Empty) : string.Empty).Trim();
             var w = new SupportMailWindow(from) { Owner = this };
-            w.ShowDialog();
+            _supportMail = w;
+            w.Closed += (s, a) => { if (_supportMail == w) _supportMail = null; };
+            w.Show();
+        }
+
+        // Closing HolyLogger closes the mail window with it, and what he wrote would be gone without a
+        // word. True: go on closing.
+        private bool GuardUnsentMail()
+        {
+            if (_supportMail == null || !_supportMail.HasUnsentMessage) return true;
+            bool close = HolyMessageBox.ShowConfirm(
+                "Your mail to the developers was not sent yet.\n\nClose HolyLogger and lose the mail?",
+                "Mail not sent", HolyMsgType.Warning, this);
+            if (!close && _supportMail != null) _supportMail.Activate();
+            return close;
         }
 
         // HELP > SUPPORT > OPEN THE ERROR LOG.

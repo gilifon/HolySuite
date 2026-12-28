@@ -79,6 +79,11 @@ namespace HolyLogger
             Loaded += (s, e) => FirstEmpty().Focus();
         }
 
+        // Something of his is in here: a subject, a text or a picture. The name and address do not count,
+        // they are filled in for him. Asked when HolyLogger is being closed (MainWindow.GuardUnsentMail).
+        internal bool HasUnsentMessage =>
+            TB_Subject.Text.Trim().Length > 0 || TB_Body.Text.Trim().Length > 0 || _pictures.Count > 0;
+
         private void AnyRequiredFieldChanged(object sender, TextChangedEventArgs e)
         {
             UpdateSendEnabled();

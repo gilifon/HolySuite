@@ -3,6 +3,9 @@
 Changed
 - The sound when a QSO is saved is much louder. If it is now too loud, turn it down in Options > General > Audio Alerts.
 
+Fixed
+- Help > Support > Send mail to the developers: you can use the log while the mail window is open.
+
 == 10.0.42 ==
 
 New

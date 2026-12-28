@@ -134,6 +134,13 @@ namespace HolyLogger
                 return;
             }
 
+            // A mail to the developers that was not sent yet (its window no longer locks this one).
+            if (!_uploadOnExitHandled && !App.IsWindowsSessionEnding && !GuardUnsentMail())
+            {
+                e.Cancel = true;
+                return;
+            }
+
             // Offer to save an in-progress QSO before the app closes (unless Windows is ending the
             // session, where we must not block with a dialog). Only runs once per close attempt.
             if (!_uploadOnExitHandled && !App.IsWindowsSessionEnding)
