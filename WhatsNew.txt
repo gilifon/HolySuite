@@ -3,6 +3,9 @@
 New
 - Links menu: HF Propagation Map opens DXView in your browser. It is a live map of the HF bands that are open now.
 
+Fixed
+- Worked-before line: after a QSO from JTDX or WSJT-X, the new band is marked at once.
+
 == 10.0.41 ==
 
 Changed

@@ -377,6 +377,12 @@ namespace HolyLogger
                     UpdateNumOfQSOs();
                     RestoreDataContext();
 
+                    // The station in the callsign box is the one just logged: its new band and mode are
+                    // marked now. Typing the callsign is what fills the marks, and nobody types here, so
+                    // they used to wait for the next QSO with that station (4X1ZQ, JTDX, 2026-12-28).
+                    if (string.Equals((TB_DXCallsign.Text ?? "").Trim(), qso.DXCall.Trim(), StringComparison.OrdinalIgnoreCase))
+                        UpdateMatrix();
+
                     // Last, and guarded: the contact is saved by now, and the message below says it is not.
                     if (uploadNow)
                     {
