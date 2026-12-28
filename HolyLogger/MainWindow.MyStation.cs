@@ -2241,7 +2241,7 @@ namespace HolyLogger
                         + "Reset QSO Counter, Full-Log QRZ Service, Remove Duplicates, the upload queues, Log Workshop, Statistics and Options.\n"
                         + "Right-click an upload queue to view or clear it." },
                     { "Links", "The Links menu opens pages in your browser: your LoTW, eQSL, QRZ.com and Club Log pages, the HolyLogger and Omni-Rig pages, "
-                        + "Grid / Square Map, HolyLogger On The Air and Sukkot uploaded logs." },
+                        + "Grid / Square Map, HF Propagation Map (which bands are open now), HolyLogger On The Air and Sukkot uploaded logs." },
                     { "Help", "The Help menu has the User Manual, updates, Support, What's New, which radios can send CW "
                         + "or play a voice message, the HolyLogger site and About." },
                 };

@@ -1191,6 +1191,16 @@
                             <Image Source="Images/pin.png" Stretch="UniformToFill" Width="16" Height="16"/>
                         </MenuItem.Icon>
                     </MenuItem>
+                    <MenuItem x:Name="PropagationMapMenuItem" Header="HF Propagation Map" ToolTip="Open DXView in the browser: a live map of which HF bands are open now" Click="PropagationMapMenuItem_Click">
+                        <MenuItem.Icon>
+                            <!-- A globe with a radio wave going up from it. -->
+                            <Canvas Width="16" Height="16">
+                                <Ellipse Canvas.Left="1" Canvas.Top="5" Width="10" Height="10" Fill="#BBDEFB" Stroke="#1565C0" StrokeThickness="1.2"/>
+                                <Path Data="M 1.5,10 L 10.5,10 M 6,5.5 C 3.6,8 3.6,12 6,14.5 M 6,5.5 C 8.4,8 8.4,12 6,14.5" Stroke="#1565C0" StrokeThickness="0.9"/>
+                                <Path Data="M 10,3.8 A 4,4 0 0 1 12.4,6.4 M 10.8,1 A 7,7 0 0 1 15.2,5.6" Stroke="#FF8C00" StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                            </Canvas>
+                        </MenuItem.Icon>
+                    </MenuItem>
                     <MenuItem x:Name="OnTheAir" Header="HolyLogger On The Air" ToolTip="A cluster of HolyLogger user that are currently on the air" Click="OnTheAirMenuItem_Click">
                         <MenuItem.Icon>
                             <Image Source="Images/onair.png" Stretch="UniformToFill" Width="16" Height="16"/>

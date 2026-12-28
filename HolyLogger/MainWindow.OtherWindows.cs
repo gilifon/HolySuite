@@ -1204,6 +1204,21 @@ namespace HolyLogger
             }
         }
 
+        // DXView: a live map of the HF bands that are open now (his request, 2026-12-28).
+        private void PropagationMapMenuItem_Click(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                System.Diagnostics.Process.Start("https://hf.dxview.org/map");
+            }
+            catch (Exception swallowed)
+            {
+                Log.Swallow(swallowed);
+                HolyMessageBox.Show("The page did not open. Most likely Windows has no default browser. Choose one in Windows Settings > Apps > Default apps, and try again.",
+                                    "HolyLogger", HolyMsgType.Info, this);
+            }
+        }
+
         // IARC's page listing every Sukkot log uploaded so far.
         private const string SukkotLogsUrl = "https://tools.iarc.org/sukkot/";
 
