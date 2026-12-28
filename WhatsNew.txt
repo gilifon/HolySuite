@@ -7,6 +7,7 @@ New
 
 Fixed
 - Log Fixer: the note on a duplicate QSO now says how to remove it. First click Duplicate contact above, then tick Fix.
+- Log Fixer: you can minimize the window. It has its own button in the taskbar, and one click there brings it back.
 
 == 10.0.43 ==
 

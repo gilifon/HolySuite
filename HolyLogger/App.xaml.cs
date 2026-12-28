@@ -182,8 +182,10 @@ namespace HolyLogger
         // its own taskbar button when minimised (tested 2026-10-01). So it keeps its minimise button.
         // The cluster window is set up the same way since 2026-11-17 (owned, so it never hides behind
         // the main window) and keeps its minimise button for the same reason.
+        // The Log Fixer too since 2026-12-28 (4X1BQ asked, the operator agreed). It is modal, so the Log
+        // Workshop stays locked while it is minimised - but now a click in the taskbar brings it back.
         private static bool MayMinimise(Window w)
-            => w.ShowInTaskbar && (w.Owner == null || w is RadioControlPanelWindow
+            => w.ShowInTaskbar && (w.Owner == null || w is RadioControlPanelWindow || w is LogVerifierWindow
                                    || w.Name == global::HolyLogger.MainWindow.ClusterWindowName);
 
         private static void RemoveMinimiseFromTaskbarlessWindows()

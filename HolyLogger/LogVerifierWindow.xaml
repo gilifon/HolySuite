@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="clr-namespace:HolyLogger"
         Title="Log Fixer" Width="1240" Height="1034" MinWidth="900" MinHeight="624"
-        WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="True"
         Background="{DynamicResource WindowBg}" Loaded="Window_Loaded"
         PreviewKeyDown="Window_PreviewKeyDown">
     <!-- THE LOG FIXER. The class is still called LogVerifierWindow because the Verifier is what FINDS
