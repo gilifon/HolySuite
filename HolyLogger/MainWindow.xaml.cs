@@ -992,21 +992,26 @@ namespace HolyLogger
             Log.Warn("My Favorite Channels at startup: pinned="
                      + Properties.Settings.Default.ChannelsWindowPinned);
 
-            if (Properties.Settings.Default.ChannelsWindowPinned)
-            {
-                // ShowChannelsWindow, NOT the menu handler: the menu handler deliberately unpins, and
-                // nothing about reopening it here is a request to change the pin.
-                try { ShowChannelsWindow(); }
-                catch (Exception swallowed) { Log.Swallow(swallowed); }
-            }
+            // It is opened below, with the other windows that were left open.
 
             // Matrix, Sign Board and Timer wait for the main window to be drawn, like the radio panel
             // below: opened from Loaded, the Sign Board was the first thing on the screen.
+            // My Favorite Channels waits too (his report, 2026-12-28: pinned, it came up before the log, and
+            // then the factory layout closed it). And WHEN A LAYOUT IS IN USE none of these opens here: the
+            // layout opens the windows it has (FollowLayoutAtStart), and would only close the others again.
             EventHandler showLeftOpenWindows = null;
             showLeftOpenWindows = (sender2, args2) =>
             {
                 ContentRendered -= showLeftOpenWindows;
+                if (LayoutToFollowAtStart() != null) return;
                 ReopenTheWindowsThatWereLeftOpen();
+                if (Properties.Settings.Default.ChannelsWindowPinned)
+                {
+                    // ShowChannelsWindow, NOT the menu handler: the menu handler deliberately unpins, and
+                    // nothing about reopening it here is a request to change the pin.
+                    try { ShowChannelsWindow(); }
+                    catch (Exception swallowed) { Log.Swallow(swallowed); }
+                }
             };
             ContentRendered += showLeftOpenWindows;
 

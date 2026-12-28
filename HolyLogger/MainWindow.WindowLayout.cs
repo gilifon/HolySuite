@@ -43,9 +43,18 @@ namespace HolyLogger
         // in his saved layout and did not come back at the start). Once the log and the windows that open
         // with it are drawn. The windows that go with a mode (CW keyer, CW decoder, RTTY decoder) are not
         // closed here: they have just come up with the radio's mode, by their own rule.
+        // "Factory", "Mine", or null: no layout decides which windows open at the start.
+        private string LayoutToFollowAtStart()
+        {
+            if (_firstStartLayout) return null;      // it sets its own places
+            string chosen = Properties.Settings.Default.WindowLayoutChosen;
+            if (chosen == "Factory") return chosen;
+            // A layout saved before it held every window has only places, and those come back by themselves.
+            return chosen == "Mine" && HasAllWindows(Properties.Settings.Default.MyWindowLayout) ? chosen : null;
+        }
+
         private void FollowLayoutAtStart()
         {
-            if (_firstStartLayout) return;      // it sets its own places
             EventHandler once = null;
             once = (s, e) =>
             {
@@ -55,12 +64,10 @@ namespace HolyLogger
                 // spots and the lists read at the start, and My Favorite Channels came up long after the rest.
                 try
                 {
-                    string chosen = Properties.Settings.Default.WindowLayoutChosen;
-                    // A layout saved before it held every window has only places, and those come back by themselves.
-                    bool mine = chosen == "Mine" && HasAllWindows(Properties.Settings.Default.MyWindowLayout);
-                    if (!mine && chosen != "Factory") return;
+                    string chosen = LayoutToFollowAtStart();
+                    if (chosen == null) return;
                     Log.Step("painted: window layout - starting (" + chosen + ")");
-                    if (mine) ApplyMyLayout(atStart: true); else FactoryLayout(atStart: true);
+                    if (chosen == "Mine") ApplyMyLayout(atStart: true); else FactoryLayout(atStart: true);
                     Log.Step("painted: window layout - done");
                 }
                 catch (Exception swallowed) { Log.Swallow(swallowed); }
