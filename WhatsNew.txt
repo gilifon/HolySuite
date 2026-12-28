@@ -3,6 +3,7 @@
 New
 - Links menu: HF Propagation Map opens DXView in your browser. It is a live map of the HF bands that are open now.
 
+- Options > General > Audio Alerts: HolyLogger can play a sound when a QSO is saved. Choose your own WAV or MP3 file, and its volume.
 Fixed
 - Worked-before line: after a QSO from JTDX or WSJT-X, the new band is marked at once.
 

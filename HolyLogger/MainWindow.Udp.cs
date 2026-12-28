@@ -364,6 +364,7 @@ namespace HolyLogger
                                  + " mode=" + qso.Mode + " freq=" + qso.Freq + " my call=" + qso.MyCall);
                         return;
                     }
+                    if (uploadNow) QsoSavedSound.PlayIfOn();   // as for a QSO he adds himself; not for every one of a batch
 
                     if (QSODataGrid.Items != null && QSODataGrid.Items.Count > 0)
                         QSODataGrid.ScrollIntoView(QSODataGrid.Items[0]);

@@ -299,6 +299,7 @@ namespace HolyLogger
                         Properties.Settings.Default.RecentQSOCounter++;
                     }
                     SaveLap("database + table");
+                    QsoSavedSound.PlayIfOn();   // he hears that it is in the log (Options > General)
 
                     // dal.Insert returns a fresh object (LastQSO) carrying the new database Id; copy it
                     // back onto qso so the eQSL auto-upload can mark THIS row as sent (without it,

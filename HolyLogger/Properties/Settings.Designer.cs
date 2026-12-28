@@ -4959,3 +4959,39 @@ namespace HolyLogger.Properties {
         }
     }
 }
+        
+        [global::System.Configuration.UserScopedSettingAttribute()]
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
+        [global::System.Configuration.DefaultSettingValueAttribute("False")]
+        public bool QsoSavedSoundOn {
+            get {
+                return ((bool)(this["QsoSavedSoundOn"]));
+            }
+            set {
+                this["QsoSavedSoundOn"] = value;
+            }
+        }
+        
+        [global::System.Configuration.UserScopedSettingAttribute()]
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
+        [global::System.Configuration.DefaultSettingValueAttribute("")]
+        public string QsoSavedSoundFile {
+            get {
+                return ((string)(this["QsoSavedSoundFile"]));
+            }
+            set {
+                this["QsoSavedSoundFile"] = value;
+            }
+        }
+        
+        [global::System.Configuration.UserScopedSettingAttribute()]
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
+        [global::System.Configuration.DefaultSettingValueAttribute("50")]
+        public int QsoSavedSoundVolume {
+            get {
+                return ((int)(this["QsoSavedSoundVolume"]));
+            }
+            set {
+                this["QsoSavedSoundVolume"] = value;
+            }
+        }

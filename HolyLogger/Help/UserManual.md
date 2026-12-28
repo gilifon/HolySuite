@@ -487,6 +487,17 @@ The sounds play only while the Cluster window is open. The Alerts list rings for
 
 If several alerts come together, you hear one sound. The Alerts list comes first.
 
+# A sound when a QSO is saved
+
+HolyLogger can play a sound each time a new QSO goes into the log. It plays also for a QSO that comes from another program, such as WSJT-X.
+
+1. Open **Options > General**.
+2. Under **Audio Alerts**, tick **Play a sound when a QSO is saved**.
+3. Click **Browse...** and choose a WAV or MP3 file. **Chime** goes back to the Windows chime.
+4. Move **Volume**, and click **Test** to hear it.
+
+The sound plays on the device under **Select audio device**. Choose your speakers there, not the radio.
+
 # Antenna Rotator
 
 HolyLogger can show where your antenna looks, and turn it to the station you work. You set it up once in **Tools > Options > Antenna Rotator**, and use it on the Polar map.

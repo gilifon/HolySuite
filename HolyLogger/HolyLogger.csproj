@@ -395,6 +395,7 @@
     <Compile Include="CwDecodedText.cs" />
     <Compile Include="WaveInRecorder.cs" />
     <Compile Include="AudioMessages.cs" />
+    <Compile Include="QsoSavedSound.cs" />
     <Compile Include="AudioMessageManagerWindow.cs" />
     <Compile Include="WindowsMicLevel.cs" />
     <Compile Include="MainWindow.MsgRepeat.cs">

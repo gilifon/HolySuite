@@ -1236,4 +1236,12 @@
       <Value Profile="(Default)">False</Value>
     </Setting>
   </Settings>
-</SettingsFile>
+</SettingsFile>    <Setting Name="QsoSavedSoundOn" Type="System.Boolean" Scope="User">
+      <Value Profile="(Default)">False</Value>
+    </Setting>
+    <Setting Name="QsoSavedSoundFile" Type="System.String" Scope="User">
+      <Value Profile="(Default)" />
+    </Setting>
+    <Setting Name="QsoSavedSoundVolume" Type="System.Int32" Scope="User">
+      <Value Profile="(Default)">50</Value>
+    </Setting>

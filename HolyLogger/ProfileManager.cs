@@ -129,7 +129,7 @@ namespace HolyLogger
             // sound cards
             "SoundOutputDevice", "CwDecodeInputDevice", "RttyAfskDevice",
             // files and folders on this disk
-            "LotwTqslPath", "CustomMapImagePath", "ExtraBackupFolder", "ExtraBackupFolder2", "DeletedLogsFolder", "AdifMonitorJson",
+            "LotwTqslPath", "CustomMapImagePath", "ExtraBackupFolder", "ExtraBackupFolder2", "DeletedLogsFolder", "AdifMonitorJson", "QsoSavedSoundFile",
         };
 
         // The profile's number on Google Drive: one more every time it is sent (ProfileSync). An older

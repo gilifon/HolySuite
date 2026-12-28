@@ -136,6 +136,7 @@ namespace HolyLogger.OptionsUserControls
             // Output-device picker: "System default" (Windows default
             // device) + each real output device, so sounds can go to the speakers instead of a USB codec.
             InitSoundDevicePicker(CB_SoundDevice, Properties.Settings.Default.SoundOutputDevice);
+            InitQsoSavedSound();
             InitCwViaPicker();
 
             // THE PORT LIST FOLLOWS THE USB PLUGS by itself while this page is open - see ListenForPorts.
@@ -966,6 +967,81 @@ namespace HolyLogger.OptionsUserControls
         {
             e.Handled = true;
             MainWindow.PlayClusterAlertSound("Beep", DeviceSettingFrom(CB_SoundDevice));
+        }
+
+        // ── THE SOUND OF A SAVED QSO (his request, 2026-12-28) ───────────────────────────────
+        // HasChanged is left alone here: it makes the closing window choose the radio again, for nothing.
+        bool _loadingQsoSavedSound = true;   // the slider's first value is not a change of his
+
+        void InitQsoSavedSound()
+        {
+            _loadingQsoSavedSound = true;
+            SL_QsoSavedSound.Value = Properties.Settings.Default.QsoSavedSoundVolume;
+            _loadingQsoSavedSound = false;
+            QsoSavedSoundPercent.Text = (int)SL_QsoSavedSound.Value + "%";
+            ShowQsoSavedSoundName();
+        }
+
+        void ShowQsoSavedSoundName()
+        {
+            string path = (Properties.Settings.Default.QsoSavedSoundFile ?? string.Empty).Trim();
+            bool missing = path.Length > 0 && !System.IO.File.Exists(path);
+            QsoSavedSoundName.Text = path.Length == 0 ? "Windows chime"
+                : missing ? "File not found - the chime plays" : System.IO.Path.GetFileName(path);
+            QsoSavedSoundName.ToolTip = path.Length == 0 ? null : path;
+            if (missing) QsoSavedSoundName.Foreground = Brushes.Firebrick;
+            else QsoSavedSoundName.ClearValue(TextBlock.ForegroundProperty);
+        }
+
+        private void SL_QsoSavedSound_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+        {
+            if (_loadingQsoSavedSound) return;
+            Properties.Settings.Default.QsoSavedSoundVolume = (int)Math.Round(SL_QsoSavedSound.Value);
+            QsoSavedSoundPercent.Text = Properties.Settings.Default.QsoSavedSoundVolume + "%";
+        }
+
+        private void BTN_QsoSavedSoundBrowse_Click(object sender, RoutedEventArgs e)
+        {
+            var dialog = new OpenFileDialog
+            {
+                Title = "Choose the sound for a saved QSO",
+                Filter = Mp3File.OpenFilter,
+                CheckFileExists = true,
+            };
+            try
+            {
+                string now = Properties.Settings.Default.QsoSavedSoundFile;
+                string folder = string.IsNullOrWhiteSpace(now)
+                    ? System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Media")
+                    : System.IO.Path.GetDirectoryName(now);
+                if (System.IO.Directory.Exists(folder)) dialog.InitialDirectory = folder;
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+            if (dialog.ShowDialog(Window.GetWindow(this)) != true) return;
+
+            short[] samples; int rate;
+            if (!AudioMessages.Load(dialog.FileName, out samples, out rate) || samples.Length == 0)
+            {
+                HolyMessageBox.ShowWarning("This file cannot be played.\n\nChoose another MP3 or WAV file.",
+                    "Sound for a saved QSO", Window.GetWindow(this));
+                return;
+            }
+            Properties.Settings.Default.QsoSavedSoundFile = dialog.FileName;
+            ShowQsoSavedSoundName();
+            QsoSavedSound.Play();   // he hears what he chose
+        }
+
+        private void BTN_QsoSavedSoundChime_Click(object sender, RoutedEventArgs e)
+        {
+            Properties.Settings.Default.QsoSavedSoundFile = string.Empty;
+            ShowQsoSavedSoundName();
+            QsoSavedSound.Play();
+        }
+
+        private void BTN_QsoSavedSoundTest_Click(object sender, RoutedEventArgs e)
+        {
+            ShowQsoSavedSoundName();   // the file may have gone since the page was opened
+            QsoSavedSound.Play();
         }
 
         // ── WHAT WAS TYPED BUT NOT TABBED AWAY FROM ─────────────────────────────────────────────

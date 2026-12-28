@@ -4,7 +4,9 @@
      right; the window is still CanResize for anyone who wants it back.
      MinHeight 686: measured off the window itself once the band table dropped to two columns - the
      smallest the window can now go without cutting off that page's own content (other pages fit
-     inside it with room to spare). -->
+     inside it with room to spare).
+     Height 985: the General page whole, with the sound of a saved QSO (2026-12-28). MinHeight did not grow with
+     it on purpose: a laptop screen of 768 must still be able to hold the window; the page then scrolls. -->
 <Window
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
@@ -13,7 +15,7 @@
         xmlns:local="clr-namespace:HolyLogger"
         xmlns:OptionsUserControls="clr-namespace:HolyLogger.OptionsUserControls" x:Class="HolyLogger.OptionsWindow"
         mc:Ignorable="d"
-        Title="Tools &gt; Options" Height="920" MinHeight="686" Width="1200" MinWidth="1100" ResizeMode="CanResize" Icon="Images/properties.png" SizeChanged="Window_SizeChanged" KeyDown="Window_KeyDown"
+        Title="Tools &gt; Options" Height="985" MinHeight="686" Width="1200" MinWidth="1100" ResizeMode="CanResize" Icon="Images/properties.png" SizeChanged="Window_SizeChanged" KeyDown="Window_KeyDown"
         Background="White">
     <Window.Resources>
         <!-- THE PAGE LIST, STRIPED LIKE THE LOG TABLE. One row white, the next grey, so the eye can

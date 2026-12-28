@@ -343,6 +343,33 @@
                         </StackPanel>
                     </Button>
 
+                    <!-- THE SOUND OF A SAVED QSO (his request, 2026-12-28): his own WAV or MP3 at his own volume;
+                         until he chooses one it is a Windows chime. Played by QsoSavedSound. -->
+                    <CheckBox x:Name="CBX_QsoSavedSound" HorizontalAlignment="Left" FontSize="16" Margin="0,14,0,0"
+                              IsChecked="{Binding Default.QsoSavedSoundOn, Mode=TwoWay, Source={StaticResource Settings}}">
+                        <TextBlock Text="Play a sound when a QSO is saved" TextWrapping="Wrap" Width="250"/>
+                    </CheckBox>
+                    <StackPanel Margin="22,4,0,0"
+                                IsEnabled="{Binding IsChecked, ElementName=CBX_QsoSavedSound}">
+                        <TextBlock x:Name="QsoSavedSoundName" FontSize="16" TextTrimming="CharacterEllipsis"/>
+                        <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+                            <Button Content="Browse..." FontSize="16" Padding="8,2" Cursor="Hand" Click="BTN_QsoSavedSoundBrowse_Click"
+                                    ToolTip="Choose a WAV or MP3 file."/>
+                            <Button Content="Chime" FontSize="16" Padding="8,2" Margin="6,0,0,0" Cursor="Hand" Click="BTN_QsoSavedSoundChime_Click"
+                                    ToolTip="Go back to the Windows chime."/>
+                            <Button Content="Test" FontSize="16" Padding="8,2" Margin="6,0,0,0" Cursor="Hand" Click="BTN_QsoSavedSoundTest_Click"
+                                    ToolTip="Play the sound at this volume."/>
+                        </StackPanel>
+                        <DockPanel Margin="0,6,0,0">
+                            <TextBlock Text="Volume:" FontSize="16" VerticalAlignment="Center"/>
+                            <TextBlock x:Name="QsoSavedSoundPercent" DockPanel.Dock="Right" Width="46" FontSize="16"
+                                       TextAlignment="Right" VerticalAlignment="Center"/>
+                            <Slider x:Name="SL_QsoSavedSound" Minimum="0" Maximum="100" TickFrequency="1" IsSnapToTickEnabled="True"
+                                    SmallChange="1" LargeChange="10" Margin="8,0,0,0" VerticalAlignment="Center"
+                                    ValueChanged="SL_QsoSavedSound_ValueChanged"/>
+                        </DockPanel>
+                    </StackPanel>
+
                     <TextBlock Text="Select audio device:" FontSize="16" Margin="0,12,0,4"/>
                     <ComboBox x:Name="CB_SoundDevice" HorizontalAlignment="Stretch" FontSize="16"
                               SelectionChanged="CB_SoundDevice_SelectionChanged">
