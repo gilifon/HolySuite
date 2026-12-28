@@ -802,6 +802,17 @@ namespace HolyLogger
         {
             if (!clusterAlertsOn) return false;
             if (isDxpedition && ClusterAlertOnDxpeditions) return true;
+            return IsClusterAlertApartFromDxpedition(callsign, mode, bandText, dxccCode, feedCq, feedItu);
+        }
+
+        // THE SAME QUESTION WITHOUT THE DXPEDITION TICK (user, 2026-12-28). A DXpedition wears its yellow
+        // frame and nothing else: no purple frame over it. So the row has to know whether the tick is the
+        // ONLY reason the spot is an alert - if it is, the spot is still pinned, sorted up and rung, but
+        // the frame stays yellow.
+        private bool IsClusterAlertApartFromDxpedition(string callsign, string mode, string bandText, int dxccCode,
+                                                       int feedCq, int feedItu)
+        {
+            if (!clusterAlertsOn) return false;
 
             if (IsClusterAlertCallsign(callsign))
             {
@@ -905,8 +916,13 @@ namespace HolyLogger
 
         private void MarkClusterAlertSpot(ClusterSpotViewItem spot)
         {
-            spot.IsAlertCallsign = IsClusterAlertSpot(spot.DXCallsign, spot.Mode, spot.IsDxpedition, spot.BandText, spot.DxccCode,
-                                                      spot.FeedCqZone, spot.FeedItuZone);
+            // Worked out in two halves, so a spot that is an alert ONLY because it is a DXpedition can
+            // keep its yellow frame alone (user, 2026-12-28). It is pinned, sorted up and rung just the same.
+            bool other = IsClusterAlertApartFromDxpedition(spot.DXCallsign, spot.Mode, spot.BandText, spot.DxccCode,
+                                                           spot.FeedCqZone, spot.FeedItuZone);
+            bool byDxpedition = clusterAlertsOn && spot.IsDxpedition && ClusterAlertOnDxpeditions;
+            spot.AlertByDxpeditionOnly = byDxpedition && !other;
+            spot.IsAlertCallsign = other || byDxpedition;
             spot.EntityAlertTip = ClusterAlertReason(spot);
         }
 
@@ -1047,7 +1063,9 @@ namespace HolyLogger
 
             var frame = new Border
             {
-                BorderBrush = new SolidColorBrush(Color.FromRgb(0xAA, 0x00, 0xFF)),   // the watch-list purple
+                // The watch-list purple - but a line pinned only because it is a DXpedition wears the
+                // DXpedition yellow instead, so no purple is ever drawn round a DXpedition (user, 2026-12-28).
+                BorderBrush = spot.AlertByDxpeditionOnly ? CallsignLook.DxpeditionFrame : CallsignLook.AlertFrame,
                 BorderThickness = new Thickness(2),
                 Padding = new Thickness(0, 1, 0, 1),
                 Margin = new Thickness(0, 0, 0, 1),

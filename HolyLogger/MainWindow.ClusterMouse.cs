@@ -282,7 +282,7 @@ namespace HolyLogger
         // (amber), DXpedition (yellow frame). Null for a spot with none of them: the quiet grey box.
         private static Brush WhyColourOf(ClusterSpotViewItem spot)
         {
-            if (spot.IsAlertCallsign) return CallsignLook.AlertFrame;
+            if (spot.ShowsAlertFrame) return CallsignLook.AlertFrame;
             if (spot.NeededFor != null) return CallsignLook.CertificateFrame;
             if (spot.IsNeededCountry) return CallsignLook.InkOf(false, true, false, false, true);
             if (spot.IsUnconfirmedCountry) return CallsignLook.InkOf(false, false, true, false, true);

@@ -560,7 +560,7 @@ namespace HolyLogger
                 Ink = CallsignLook.InkOf(item.IsMyCallsign, item.IsNeededCountry, item.IsUnconfirmedCountry, item.IsInLog, true),
                 Patch = CallsignLook.PatchOf(item.IsMyCallsign, item.IsLotwUser, true),
                 Frame = CallsignLook.FrameOf(item.NeededFor != null, item.IsDxpedition),
-                AlertFrame = item.IsAlertCallsign ? CallsignLook.AlertFrame : null,
+                AlertFrame = item.ShowsAlertFrame ? CallsignLook.AlertFrame : null,
                 Star = item.IsInLog && item.IsNewBandOrMode,
                 Why = WhyThisLook(item)
             };

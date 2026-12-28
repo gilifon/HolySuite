@@ -633,9 +633,21 @@ namespace HolyLogger
         {
             foreach (string name in names)
             {
+                // THE TICKED NAME WEARS THE FRAME IT MAKES (user, 2026-12-28): every spot in this mode,
+                // or on this band, is framed in purple in the cluster, so the name is framed in purple
+                // here. The frame keeps its width and only changes colour, so no box moves when it is
+                // clicked and the row of boxes never jumps.
+                var mark = new Border
+                {
+                    BorderBrush = Brushes.Transparent,
+                    BorderThickness = new Thickness(CallsignLook.FrameWidth),
+                    CornerRadius = new CornerRadius(CallsignLook.FrameCorner),
+                    Padding = new Thickness(3, 0, 3, 0),
+                    Child = new TextBlock { Text = name, VerticalAlignment = VerticalAlignment.Center }
+                };
                 var box = new CheckBox
                 {
-                    Content = name,
+                    Content = mark,
                     FontSize = 16,
                     FontWeight = FontWeights.Bold,
                     VerticalContentAlignment = VerticalAlignment.Center,
@@ -644,8 +656,9 @@ namespace HolyLogger
                     IsChecked = ticked != null && ticked.Contains(name),
                     Tag = name
                 };
-                box.Checked += (a, b) => save();
-                box.Unchecked += (a, b) => save();
+                if (box.IsChecked == true) mark.BorderBrush = CallsignLook.AlertFrame;
+                box.Checked += (a, b) => { mark.BorderBrush = CallsignLook.AlertFrame; save(); };
+                box.Unchecked += (a, b) => { mark.BorderBrush = Brushes.Transparent; save(); };
                 panel.Children.Add(box);
             }
         }

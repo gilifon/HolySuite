@@ -242,9 +242,28 @@ namespace HolyLogger
                     {
                         _isAlertCallsign = value;
                         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsAlertCallsign)));
+                        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ShowsAlertFrame)));
                         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(RowBorderBrush)));
                         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(RowBorderThickness)));
                     }
+                }
+            }
+
+            // A DXPEDITION WEARS YELLOW AND NOTHING ELSE (user, 2026-12-28): with the DXpedition tick on,
+            // its spots are pinned at the top with the other alerts, but no purple frame is drawn over the
+            // yellow one. True when that tick is the ONLY reason this spot is an alert.
+            private bool _alertByDxpeditionOnly;
+            public bool AlertByDxpeditionOnly
+            {
+                get => _alertByDxpeditionOnly;
+                set
+                {
+                    if (_alertByDxpeditionOnly == value) return;
+                    _alertByDxpeditionOnly = value;
+                    PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(AlertByDxpeditionOnly)));
+                    PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ShowsAlertFrame)));
+                    PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(RowBorderBrush)));
+                    PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(RowBorderThickness)));
                 }
             }
 
@@ -252,8 +271,9 @@ namespace HolyLogger
             // table frame - it is a mark on the spot, not part of the colour scheme. The row itself is
             // NOT tinted (user, 2026-09-03): the frame alone does the marking.
             // The colour itself is in CallsignLook, shared with the decoded text.
-            public Brush RowBorderBrush => IsAlertCallsign ? CallsignLook.AlertFrame : Brushes.Transparent;
-            public Thickness RowBorderThickness => new Thickness(IsAlertCallsign ? CallsignLook.FrameWidth : 0);
+            public bool ShowsAlertFrame => IsAlertCallsign && !AlertByDxpeditionOnly;
+            public Brush RowBorderBrush => ShowsAlertFrame ? CallsignLook.AlertFrame : Brushes.Transparent;
+            public Thickness RowBorderThickness => new Thickness(ShowsAlertFrame ? CallsignLook.FrameWidth : 0);
 
             // A DXPEDITION, as the feed itself says (its "is_dxpedition" flag). HolyCluster puts a
             // yellow frame round the callsign of such a spot and so do we - it is a fact about the
