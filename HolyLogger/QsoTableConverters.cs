@@ -282,6 +282,16 @@ namespace HolyLogger
         }
     }
 
+    // The log's Mode column, in the cluster's mode colours (MainWindow.ModeBrushOf).
+    public class ModeColorConverter : System.Windows.Data.IValueConverter
+    {
+        public object Convert(object value, Type targetType, object parameter, CultureInfo culture) =>
+            MainWindow.ModeBrushOf(value as string);
+
+        public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) =>
+            System.Windows.Data.Binding.DoNothing;
+    }
+
     public class BoolToFontWeightConverter : System.Windows.Data.IValueConverter
     {
         public object Convert(object value, Type targetType, object parameter, CultureInfo culture)

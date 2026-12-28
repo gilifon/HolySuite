@@ -5,6 +5,15 @@ namespace HolyLogger.Tests
     // THE WORKED-BEFORE LINE OF THE MAIN WINDOW: every band in every mode (his choice, 2026-12-28).
     public static class WorkedLineTests
     {
+        [Test] public static void A_mode_has_the_same_colour_in_the_cluster_and_in_the_log()
+        {
+            Check.True(ReferenceEquals(System.Windows.Media.Brushes.Red, MainWindow.ModeBrushOf("cw")), "CW is red");
+            var purple = MainWindow.ModeBrushOf("FT8");
+            Check.True(ReferenceEquals(purple, MainWindow.ModeBrushOf("RTTY")), "every digital mode has one colour");
+            foreach (string other in new[] { "CW", "SSB", "AM", "FM", "", null })
+                Check.False(ReferenceEquals(purple, MainWindow.ModeBrushOf(other)), "not purple: " + other);
+        }
+
         [Test] public static void The_line_has_every_band_and_ticks_only_the_worked_one()
         {
             var line = MatrixControl.NewSections();

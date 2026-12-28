@@ -33,6 +33,7 @@
         <local:QsoTimeDisplayConverter x:Key="QsoTimeDisplayConverter"/>
         <local:BoolToFontWeightConverter x:Key="BoolToFontWeightConverter"/>
         <local:BandColorConverter x:Key="BandColorConverter"/>
+        <local:ModeColorConverter x:Key="ModeColorConverter"/>
         <local:QsoFrequencyDisplayConverter x:Key="QsoFrequencyDisplayConverter"/>
         <local:LotwUserConverter x:Key="LotwUserConverter"/>
         <local:DeletedDxccConverter x:Key="DeletedDxccConverter"/>
@@ -3008,10 +3009,24 @@
                     </DataGridTemplateColumn.CellTemplate>
                 </DataGridTemplateColumn>
 
-                <DataGridTemplateColumn Header="Mode" IsReadOnly="True" CanUserSort="False" Width="Auto">
+                <DataGridTemplateColumn Header="Mode" IsReadOnly="True" CanUserSort="False" Width="Auto"
+                                       CellStyle="{StaticResource PlainRowBgCell}">
                     <DataGridTemplateColumn.CellTemplate>
                         <DataTemplate>
-                            <TextBlock Text="{Binding Mode}" HorizontalAlignment="Center" Padding="5,0,5,0" />
+                            <!-- The cluster's mode colours (his request, 2026-12-28). On the selected row the
+                                 selection's own text colour: blue on the blue selection could not be read. -->
+                            <TextBlock Text="{Binding Mode}" FontWeight="Bold" HorizontalAlignment="Center" Padding="5,0,5,0">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Foreground" Value="{Binding Mode, Converter={StaticResource ModeColorConverter}}"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=DataGridRow}}" Value="True">
+                                                <Setter Property="Foreground" Value="{DynamicResource SelectionText}"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
                         </DataTemplate>
                     </DataGridTemplateColumn.CellTemplate>
                 </DataGridTemplateColumn>

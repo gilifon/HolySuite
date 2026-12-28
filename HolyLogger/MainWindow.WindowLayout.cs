@@ -39,6 +39,35 @@ namespace HolyLogger
             catch (Exception swallowed) { Log.Swallow(swallowed); }
         }
 
+        // THE START FOLLOWS THE LAYOUT WITH THE GREEN LIGHT (his report, 2026-12-28: My Favorite Channels was
+        // in his saved layout and did not come back at the start). Once the log and the windows that open
+        // with it are drawn. The windows that go with a mode (CW keyer, CW decoder, RTTY decoder) are not
+        // closed here: they have just come up with the radio's mode, by their own rule.
+        private void FollowLayoutAtStart()
+        {
+            if (_firstStartLayout) return;      // it sets its own places
+            EventHandler once = null;
+            once = (s, e) =>
+            {
+                ContentRendered -= once;
+                // AT ONCE, in the same go as the panel, the cluster and the map (his report, 2026-12-28).
+                // Left for a quiet moment it ran 6 seconds after the log was painted, behind the cluster's
+                // spots and the lists read at the start, and My Favorite Channels came up long after the rest.
+                try
+                {
+                    string chosen = Properties.Settings.Default.WindowLayoutChosen;
+                    // A layout saved before it held every window has only places, and those come back by themselves.
+                    bool mine = chosen == "Mine" && HasAllWindows(Properties.Settings.Default.MyWindowLayout);
+                    if (!mine && chosen != "Factory") return;
+                    Log.Step("painted: window layout - starting (" + chosen + ")");
+                    if (mine) ApplyMyLayout(atStart: true); else FactoryLayout(atStart: true);
+                    Log.Step("painted: window layout - done");
+                }
+                catch (Exception swallowed) { Log.Swallow(swallowed); }
+            };
+            ContentRendered += once;
+        }
+
         // FACTORY LAYOUT SHOWS ALL THREE WINDOWS (his word, 2026-12-27): the Radio Control Panel and the
         // Cluster open when he had closed them. My Layout is the one that keeps a window closed.
         // AND ONLY THOSE (his report, 2026-12-28: My Favorite Channels stayed open): every window beside
@@ -46,13 +75,14 @@ namespace HolyLogger
         // onto the log, its factory place.
         // The places are saved first, so a window that opens here opens in its place. Once it is drawn
         // the layout is worked out again: only an open window can be measured.
-        private void FactoryLayout()
+        private void FactoryLayout(bool atStart = false)
         {
             var closed = new List<string>();
             foreach (var side in SideWindows())
             {
                 if (!IsOpenNow(side.Window())) continue;
                 if (side.Key == "Map" && _mapWindow.IsPinned) continue;     // a part of the log
+                if (atStart && side.GoesWithMode) continue;
                 try
                 {
                     if (side.Key == "Map") _mapWindow.SetPinned(true); else side.Close();
@@ -62,7 +92,7 @@ namespace HolyLogger
             }
 
             bool inCw = IsCwModeActive();
-            if (!inCw) CloseCwDecodeByProgram("Factory Layout, not in CW");
+            if (!inCw && !atStart) CloseCwDecodeByProgram("Factory Layout, not in CW");
 
             bool openPanel = radioPanel == null, openCluster = clusterWindow == null, openCw = inCw && cwDecodeWindow == null;
             ResetWindowLayout();
@@ -97,6 +127,7 @@ namespace HolyLogger
             public string Key;
             public Func<Window> Window;
             public Action Open, Close;
+            public bool GoesWithMode => Key == "CwKeyer" || Key == "Rtty";
         }
 
         private IEnumerable<SideWindow> SideWindows()
@@ -286,7 +317,7 @@ namespace HolyLogger
             catch (Exception swallowed) { Log.Swallow(swallowed); }
         }
 
-        private void ApplyMyLayout()
+        private void ApplyMyLayout(bool atStart = false)
         {
             var s = Properties.Settings.Default;
             var places = ParseMyLayout(s.MyWindowLayout);
@@ -362,8 +393,8 @@ namespace HolyLogger
             HashSet<string> open = ParseMyLayoutOpen(s.MyWindowLayout);
             if (open != null)
             {
-                if (HasAllWindows(s.MyWindowLayout)) PutSideWindowsBack(open, places, skipped);
-                OpenAndCloseLikeMyLayout(open);
+                if (HasAllWindows(s.MyWindowLayout)) PutSideWindowsBack(open, places, skipped, atStart);
+                OpenAndCloseLikeMyLayout(open, atStart);
             }
 
             Log.Warn("MY LAYOUT put back: " + s.MyWindowLayout
@@ -372,7 +403,7 @@ namespace HolyLogger
 
         internal static bool HasAllWindows(string text) => (text ?? "").Split(';').Contains(MyLayoutAllMark);
 
-        private void PutSideWindowsBack(HashSet<string> open, Dictionary<string, Rect> places, List<string> skipped)
+        private void PutSideWindowsBack(HashSet<string> open, Dictionary<string, Rect> places, List<string> skipped, bool atStart)
         {
             bool opened = false;
             foreach (var side in SideWindows())
@@ -381,7 +412,7 @@ namespace HolyLogger
                 {
                     if (!open.Contains(side.Key))
                     {
-                        if (IsOpenNow(side.Window())) side.Close();
+                        if (IsOpenNow(side.Window()) && !(atStart && side.GoesWithMode)) side.Close();
                         continue;
                     }
                     if (side.Open == null) continue;
@@ -407,7 +438,7 @@ namespace HolyLogger
             if (opened) Activate();
         }
 
-        private void OpenAndCloseLikeMyLayout(HashSet<string> open)
+        private void OpenAndCloseLikeMyLayout(HashSet<string> open, bool atStart)
         {
             bool opened = false;
 
@@ -418,7 +449,7 @@ namespace HolyLogger
             else if (clusterWindow == null) { ClusterMenuItem_Click(null, null); opened = true; }
 
             // Closed by the program, not by him: it still opens when the radio comes into CW.
-            if (!open.Contains("CwDecode")) CloseCwDecodeByProgram("My Layout was saved with it closed");
+            if (!open.Contains("CwDecode")) { if (!atStart) CloseCwDecodeByProgram("My Layout was saved with it closed"); }
             else if (cwDecodeWindow == null) { OpenCwDecodeWindow(); opened = true; }
 
             if (opened) Activate();

@@ -25,8 +25,9 @@
                 <ItemsControl.ItemTemplate>
                     <DataTemplate>
                         <StackPanel Orientation="Horizontal" Margin="8,0,0,0">
-                            <TextBlock Text="{Binding Name}" FontSize="16" FontWeight="Bold" VerticalAlignment="Center"
-                                       Margin="0,0,4,0" Foreground="{DynamicResource TextBrush}"/>
+                            <!-- On the row of the marks, not of the band numbers (his request, 2026-12-28). -->
+                            <TextBlock Text="{Binding Name}" FontSize="20" FontWeight="Bold" VerticalAlignment="Bottom"
+                                       Margin="0,0,4,-4" Foreground="{DynamicResource TextBrush}"/>
                             <!-- One height always, so the row does not jump when a bigger, worked band joins it. -->
                             <ItemsControl ItemsSource="{Binding Cells}" Focusable="False" Height="44">
                                 <ItemsControl.ItemsPanel>

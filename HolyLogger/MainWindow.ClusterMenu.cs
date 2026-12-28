@@ -279,13 +279,14 @@ namespace HolyLogger
             };
         }
 
-        // The mode's colour for the menu title: the cluster's own rule - red for CW, blue for SSB -
+        // The mode's colour for the menu title: the cluster's own rule - red for CW, blue for SSB, purple for digital -
         // but with a FIXED dark for everything else instead of the theme's TextBrush. The card is light
         // green whatever colour scheme is running, and TextBrush goes light in the dark schemes.
         private static Brush MenuModeBrush(string mode)
         {
             if (mode == "CW") return Brushes.Red;
             if (mode == "SSB") return new SolidColorBrush(Color.FromRgb(0x15, 0x65, 0xC0));
+            if (ClusterSpotViewItem.IsDigitalMode(mode)) return ClusterSpotViewItem.DigitalPurple;
             return new SolidColorBrush(Color.FromRgb(0x1A, 0x1A, 0x1A));
         }
 

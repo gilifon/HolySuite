@@ -544,6 +544,8 @@ namespace HolyLogger
                 if (s.MatrixWindowIsOpen) { s.MatrixWindowIsOpen = false; any = true; }
                 if (s.TimerWindowIsOpen) { s.TimerWindowIsOpen = false; any = true; }
                 if (s.ChannelsWindowPinned) { s.ChannelsWindowPinned = false; any = true; }
+                // No layout is put back either: it could be one of its windows.
+                if (s.WindowLayoutChosen == "Mine" || s.WindowLayoutChosen == "Factory") { s.WindowLayoutChosen = "Seen"; any = true; }
                 if (any) s.Save();
             }
             catch (System.Exception swallowed) { Log.Swallow(swallowed); }

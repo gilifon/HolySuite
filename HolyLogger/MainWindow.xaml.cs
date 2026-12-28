@@ -1099,6 +1099,7 @@ namespace HolyLogger
             // The map's own window: built here, shown once this window has been drawn (see
             // CreateMapWindow). ShowHomeMap below draws nothing until then; showing the window does.
             CreateMapWindow();
+            FollowLayoutAtStart();      // after every window that opens at the paint, the map being the last
             ShowHomeMap();
             Log.Step("loaded: home map drawn");
 

@@ -40,6 +40,20 @@ namespace HolyLogger
     // One row of the cluster list, and the blink of the new-country counter.
     public partial class MainWindow
     {
+        // THE COLOUR OF A MODE: CW red, SSB blue, digital purple, the rest the text's own. One place, for the
+        // cluster and for the log's Mode column (his request, 2026-12-28).
+        internal static Brush ModeBrushOf(string mode)
+        {
+            string m = (mode ?? string.Empty).Trim().ToUpperInvariant();
+            if (m == "CW") return Brushes.Red;
+            if (m == "SSB" || m == "USB" || m == "LSB") return ThemeManager.Brush("AccentBrush"); // readable blue in both themes
+
+            SolidColorBrush text = ThemeManager.Brush("TextBrush");
+            if (!ClusterSpotViewItem.IsDigitalMode(m)) return text;
+            // Light text means a dark table: a light purple there.
+            return text.Color.R + text.Color.G + text.Color.B > 382 ? ClusterSpotViewItem.DigitalPurpleOnDark : ClusterSpotViewItem.DigitalPurple;
+        }
+
         private sealed class ClusterSpotViewItem : INotifyPropertyChanged
         {
             public long UnixTime { get; set; }
@@ -151,31 +165,21 @@ namespace HolyLogger
             }
             public string UsaStateText => _usaState.Length == 0 ? string.Empty : " (" + _usaState + ")";
 
-            public Brush ModeForeground
-            {
-                get
-                {
-                    string mode = (Mode ?? string.Empty).Trim().ToUpperInvariant();
-                    if (mode == "CW")
-                    {
-                        return Brushes.Red;
-                    }
+            // PURPLE FOR EVERY DIGITAL MODE (his request, 2026-12-28), as CW is red and SSB blue. Digital
+            // is what the worked-before line calls DIGI; AM and FM keep the text's own colour.
+            internal static readonly Brush DigitalPurple = FrozenPurple(0x7B, 0x1F, 0xA2), DigitalPurpleOnDark = FrozenPurple(0xCE, 0x93, 0xD8);
+            private static Brush FrozenPurple(byte r, byte g, byte b) { var brush = new SolidColorBrush(Color.FromRgb(r, g, b)); brush.Freeze(); return brush; }
 
-                    if (mode == "SSB")
-                    {
-                        return ThemeManager.Brush("AccentBrush"); // readable blue in both themes
-                    }
+            internal static bool IsDigitalMode(string mode) => MatrixModeOf(mode) == HolyLogger.Mode.DIGI;
 
-                    return ThemeManager.Brush("TextBrush");
-                }
-            }
+            public Brush ModeForeground => ModeBrushOf(Mode);
 
             public FontWeight ModeFontWeight
             {
                 get
                 {
                     string mode = (Mode ?? string.Empty).Trim().ToUpperInvariant();
-                    if (mode == "CW" || mode == "SSB")
+                    if (mode == "CW" || mode == "SSB" || IsDigitalMode(mode))
                     {
                         return FontWeights.Bold;
                     }
