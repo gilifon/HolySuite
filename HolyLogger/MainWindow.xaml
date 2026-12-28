@@ -773,7 +773,7 @@
                                 <Rectangle Canvas.Left="12" Canvas.Top="3" Width="4" Height="2.5" Fill="#1565C0"/>
                             </Canvas>
                         </MenuItem.Icon>
-                        <MenuItem x:Name="ResetWindowLayoutMenuItem" Header="Factory Layout" ToolTip="Put the Radio Control Panel, the log and the Cluster side by side, and open them if they are closed" Click="ResetWindowLayoutMenuItem_Click">
+                        <MenuItem x:Name="ResetWindowLayoutMenuItem" Header="Factory Layout" ToolTip="Only the Radio Control Panel, the log and the Cluster, side by side. In CW, the CW Decoder too. Other windows close." Click="ResetWindowLayoutMenuItem_Click">
                             <MenuItem.Icon>
                                 <!-- A factory: saw-tooth roof, chimney, three windows. -->
                                 <Canvas Width="16" Height="16">
@@ -794,7 +794,7 @@
                             </MenuItem.Icon>
                         </MenuItem>
                         <Separator/>
-                        <MenuItem x:Name="SaveMyLayoutMenuItem" Header="Save My Layout" ToolTip="Remember where the Radio Control Panel, the log, the Cluster and the CW decoder are now, and which of them are open" Click="SaveMyLayoutMenuItem_Click">
+                        <MenuItem x:Name="SaveMyLayoutMenuItem" Header="Save My Layout" ToolTip="Remember all the windows that are open now, their places and their sizes" Click="SaveMyLayoutMenuItem_Click">
                             <MenuItem.Icon>
                                 <!-- The floppy disk, the usual sign for Save: blue disk, metal shutter above, white label below. -->
                                 <Canvas Width="16" Height="16">

@@ -37,6 +37,17 @@ namespace HolyLogger.Tests
             Check.True(MainWindow.ParseMyLayoutOpen("") == null && MainWindow.ParseMyLayoutOpen(null) == null, "no layout");
         }
 
+        [Test] public static void Every_open_window_is_in_the_layout()
+        {
+            string text = MainWindow.FormatMyLayout(new Dictionary<string, Rect> { ["Main"] = new Rect(1, 2, 3, 4), ["Channels"] = new Rect(5, 6, 7, 8) })
+                          + ";" + MainWindow.FormatMyLayoutOpen(new[] { "Channels", "Map" });
+            Check.Equal(new Rect(5, 6, 7, 8), MainWindow.ParseMyLayout(text)["Channels"], "its place and size");
+            Check.False(MainWindow.HasAllWindows(text), "a layout from before says nothing about the other windows");
+            Check.True(MainWindow.HasAllWindows(text + ";All=1"), "a new one does");
+            Check.Equal(2, MainWindow.ParseMyLayout(text + ";All=1").Count, "the mark is not a window");
+            Check.Equal(2, MainWindow.ParseMyLayoutOpen(text + ";All=1").Count, "nor an open window");
+        }
+
         [Test] public static void Bad_or_empty_text_gives_no_layout()
         {
             Check.Equal(0, MainWindow.ParseMyLayout("").Count, "nothing saved");

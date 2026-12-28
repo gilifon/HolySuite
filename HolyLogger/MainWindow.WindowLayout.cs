@@ -41,17 +41,40 @@ namespace HolyLogger
 
         // FACTORY LAYOUT SHOWS ALL THREE WINDOWS (his word, 2026-12-27): the Radio Control Panel and the
         // Cluster open when he had closed them. My Layout is the one that keeps a window closed.
+        // AND ONLY THOSE (his report, 2026-12-28: My Favorite Channels stayed open): every window beside
+        // the log closes, and the CW decoder is there in CW and not outside it. A floating map goes back
+        // onto the log, its factory place.
         // The places are saved first, so a window that opens here opens in its place. Once it is drawn
         // the layout is worked out again: only an open window can be measured.
         private void FactoryLayout()
         {
-            bool openPanel = radioPanel == null, openCluster = clusterWindow == null;
+            var closed = new List<string>();
+            foreach (var side in SideWindows())
+            {
+                if (!IsOpenNow(side.Window())) continue;
+                if (side.Key == "Map" && _mapWindow.IsPinned) continue;     // a part of the log
+                try
+                {
+                    if (side.Key == "Map") _mapWindow.SetPinned(true); else side.Close();
+                    closed.Add(side.Key);
+                }
+                catch (Exception swallowed) { Log.Swallow(swallowed); }
+            }
+
+            bool inCw = IsCwModeActive();
+            if (!inCw) CloseCwDecodeByProgram("Factory Layout, not in CW");
+
+            bool openPanel = radioPanel == null, openCluster = clusterWindow == null, openCw = inCw && cwDecodeWindow == null;
             ResetWindowLayout();
-            if (!openPanel && !openCluster) return;
+            Log.Warn("WINDOW LAYOUT closed: " + string.Join(" ", closed));
 
             if (openPanel) RadioControlPanelMenuItem_Click(null, null);
             if (openCluster) ClusterMenuItem_Click(null, null);
-            Log.Warn("WINDOW LAYOUT opened:" + (openPanel ? " Radio Control Panel" : "") + (openCluster ? " Cluster" : ""));
+            if (openCw) OpenCwDecodeWindow();
+            // Closed by hand earlier, the decoder would stay away in CW too; the factory layout has it there.
+            RememberCwDecodeOpen(true);
+            if (!openPanel && !openCluster && !openCw && closed.Count == 0) return;
+            Log.Warn("WINDOW LAYOUT opened:" + (openPanel ? " Radio Control Panel" : "") + (openCluster ? " Cluster" : "") + (openCw ? " CW decoder" : ""));
 
             Dispatcher.BeginInvoke(new Action(() =>
             {
@@ -59,6 +82,51 @@ namespace HolyLogger
                 catch (Exception swallowed) { Log.Swallow(swallowed); }
             }), System.Windows.Threading.DispatcherPriority.ContextIdle);
         }
+
+        // ── THE WINDOWS BESIDE THE LOG ───────────────────────────────────────────────────────────
+        //
+        // Every window that can stand open while he works, but for the four that have a place in the
+        // layouts by themselves (panel, log, cluster, CW decoder). Factory Layout closes them; Save My
+        // Layout remembers the open ones and My Layout brings them back (his word, 2026-12-28: "respect
+        // everything that is opened at its location and its size"). A NEW WINDOW OF THIS KIND GOES HERE.
+        // Open == null: closed by Factory Layout, but My Layout does not open it - it shows one station or
+        // one list, which is gone. Not here at all: windows in the middle of a job (an upload, the Log
+        // Fixer with its ticks, Options, the wizard) - no layout may take those away.
+        private sealed class SideWindow
+        {
+            public string Key;
+            public Func<Window> Window;
+            public Action Open, Close;
+        }
+
+        private IEnumerable<SideWindow> SideWindows()
+        {
+            SideWindow Side(string key, Func<Window> window, Action open, Action close = null) =>
+                new SideWindow { Key = key, Window = window, Open = open, Close = close ?? (() => window()?.Close()) };
+
+            yield return Side("CwKeyer", () => cwKeyboard, () => OpenCwKeyboard(), () => CloseCwKeyboardByProgram("the window layout"));
+            yield return Side("Rtty", () => rttyDecodeWindow, OpenRttyDecodeWindow, CloseRttyByProgram);
+            yield return Side("Map", () => _mapWindow, () => { ShowMapWindow(); RememberMapShown(true); },
+                                                       () => { _mapWindow.HideMap(); RememberMapShown(false); });
+            yield return Side("Signboard", () => signboard, GenerateNewSignboardWindow);
+            yield return Side("Timer", () => timerscreen, GenerateNewTimerWindow);
+            yield return Side("Matrix", () => matrix, GenerateNewMatrixWindow);
+            yield return Side("Spotted", () => _spottedWindow, OpenSpottedWindow);
+            yield return Side("Channels", () => _channelsWindow, ShowChannelsWindow);
+            yield return Side("TryAgain", () => _tryAgainWindow, () => Btn_TryAgain_Click(null, null));
+            yield return Side("QsoRate", () => qsoRateWindow, () => QsoRateBtn_Click(null, null));
+            yield return Side("Alerts", () => clusterAlertsWindow, OpenClusterAlertsWindow);
+            yield return Side("AudioMessages", () => _audioMessagesWindow, () => OpenAudioMessagesWindow(0));
+            yield return Side("Manual", () => _userManualWindow, () => UserManualMenuItem_Click(null, null));
+            yield return Side("QrzPhoto", () => qrzPhotoWindow, null);
+            yield return Side("WorkshopPart", () => subsetWorkshop, null);
+            yield return Side("StatisticsPart", () => filteredStatisticsWindow, null);
+            yield return Side("Statistics", () => statisticsWindow, () => StatisticsMenuItem_Click(null, null));
+            yield return Side("Workshop", () => searchWindow, () => SearchMenuItem_Click(null, null));
+        }
+
+        // Some of the fields above keep a window after it closed; a closed one is never visible.
+        private static bool IsOpenNow(Window w) => w != null && w.IsVisible;
 
         // HE KNOWS THE TWO LAYOUTS (his request, 2026-12-14: "make sure the user ... be aware of My
         // Layout"). "Factory" or "Mine", the one he chose last; "Seen" when the menu tour showed them.
@@ -85,7 +153,7 @@ namespace HolyLogger
 
         internal const string LayoutFactoryWord = "Use Factory Layout", LayoutKeepWord = "Keep my windows as they are";
         internal const string LayoutQuestion =
-            "Factory Layout: the Radio Control Panel, the log and the Cluster stand side by side. A closed one opens.\n\n" +
+            "Factory Layout: the Radio Control Panel, the log and the Cluster stand side by side. In CW, the CW Decoder too. Other windows close.\n\n" +
             "My Layout: your own places. Your windows stay where they are now, and HolyLogger remembers them.\n\n" +
             "You can change this at any time in View > Window Layout. Moved your windows? Choose Save My Layout there.";
 
@@ -101,7 +169,11 @@ namespace HolyLogger
         // opens the ones that were open at Save My Layout and closes the ones that were closed. The list
         // is one more part, "Open=Panel,Cluster"; ParseMyLayout passes over it, and so does an older
         // version. A layout saved before this has no list: it opens and closes nothing.
-        internal static readonly string[] MyLayoutWindows = { "Panel", "Main", "Cluster", "CwDecode" };
+        //
+        // ALL THE OTHER OPEN WINDOWS TOO, since 2026-12-28 (SideWindows). "All=1" says that the list covers
+        // them; without it - a layout saved before - they are left as they are. A pinned map has no place of
+        // its own: open, but with no place, means pinned.
+        private const string MyLayoutAllMark = "All=1";
         private const string MyLayoutOpenKey = "Open=";
 
         internal static string FormatMyLayoutOpen(IEnumerable<string> open) => MyLayoutOpenKey + string.Join(",", open);
@@ -119,9 +191,10 @@ namespace HolyLogger
         internal static string FormatMyLayout(IDictionary<string, Rect> places)
         {
             var parts = new List<string>();
-            foreach (string key in MyLayoutWindows)
+            foreach (string key in places.Keys)
             {
-                if (!places.TryGetValue(key, out Rect r) || r.IsEmpty || !IsReal(r.Left) || !IsReal(r.Top)) continue;
+                Rect r = places[key];
+                if (r.IsEmpty || !IsReal(r.Left) || !IsReal(r.Top)) continue;
                 parts.Add(key + "=" + string.Join(",", new[] { r.Left, r.Top, r.Width, r.Height }
                     .Select(v => Math.Round(v).ToString(CultureInfo.InvariantCulture))));
             }
@@ -178,7 +251,14 @@ namespace HolyLogger
                 if (clusterWindow != null) open.Add("Cluster");
                 if (cwDecodeWindow != null) open.Add("CwDecode");
 
-                s.MyWindowLayout = FormatMyLayout(places) + ";" + FormatMyLayoutOpen(open);
+                foreach (var side in SideWindows())
+                {
+                    if (side.Open == null || !IsOpenNow(side.Window())) continue;
+                    open.Add(side.Key);
+                    if (side.Key != "Map" || !_mapWindow.IsPinned) places[side.Key] = PlaceOf(side.Window());
+                }
+
+                s.MyWindowLayout = FormatMyLayout(places) + ";" + FormatMyLayoutOpen(open) + ";" + MyLayoutAllMark;
                 s.Save();
                 Log.Warn("MY LAYOUT saved: " + s.MyWindowLayout);
                 LayoutChosen("Mine");
@@ -195,7 +275,14 @@ namespace HolyLogger
         // "My Layout" can only be chosen once there is one.
         private void WindowLayoutMenuItem_SubmenuOpened(object sender, RoutedEventArgs e)
         {
-            try { MyLayoutMenuItem.IsEnabled = ParseMyLayout(Properties.Settings.Default.MyWindowLayout).Count > 0; }
+            try
+            {
+                MyLayoutMenuItem.IsEnabled = ParseMyLayout(Properties.Settings.Default.MyWindowLayout).Count > 0;
+                // The green light: the layout chosen last (his request, 2026-12-28).
+                string chosen = Properties.Settings.Default.WindowLayoutChosen;
+                ResetWindowLayoutMenuItem.Tag = chosen == "Factory" ? "WindowOpen" : null;
+                MyLayoutMenuItem.Tag = chosen == "Mine" ? "WindowOpen" : null;
+            }
             catch (Exception swallowed) { Log.Swallow(swallowed); }
         }
 
@@ -273,10 +360,51 @@ namespace HolyLogger
 
             // After the places: a window that opens here opens in the place just written.
             HashSet<string> open = ParseMyLayoutOpen(s.MyWindowLayout);
-            if (open != null) OpenAndCloseLikeMyLayout(open);
+            if (open != null)
+            {
+                if (HasAllWindows(s.MyWindowLayout)) PutSideWindowsBack(open, places, skipped);
+                OpenAndCloseLikeMyLayout(open);
+            }
 
             Log.Warn("MY LAYOUT put back: " + s.MyWindowLayout
                      + (skipped.Count > 0 ? "; left alone, on no screen now: " + string.Join(", ", skipped) : ""));
+        }
+
+        internal static bool HasAllWindows(string text) => (text ?? "").Split(';').Contains(MyLayoutAllMark);
+
+        private void PutSideWindowsBack(HashSet<string> open, Dictionary<string, Rect> places, List<string> skipped)
+        {
+            bool opened = false;
+            foreach (var side in SideWindows())
+            {
+                try
+                {
+                    if (!open.Contains(side.Key))
+                    {
+                        if (IsOpenNow(side.Window())) side.Close();
+                        continue;
+                    }
+                    if (side.Open == null) continue;
+                    if (!IsOpenNow(side.Window())) { side.Open(); opened = true; }
+                    Window w = side.Window();
+                    if (!IsOpenNow(w)) { skipped.Add(side.Key); continue; }
+
+                    bool hasPlace = places.TryGetValue(side.Key, out Rect r);
+                    if (side.Key == "Map") _mapWindow.SetPinned(!hasPlace);
+                    if (!hasPlace) continue;
+                    if (!IsPositionOnScreen(r.Left, r.Top)) { skipped.Add(side.Key); continue; }
+
+                    if (w.WindowState != WindowState.Normal) w.WindowState = WindowState.Normal;
+                    w.Left = r.Left; w.Top = r.Top;
+                    // A window that sizes itself to what is in it keeps doing so.
+                    bool ownWidth = w.SizeToContent == SizeToContent.Width || w.SizeToContent == SizeToContent.WidthAndHeight;
+                    bool ownHeight = w.SizeToContent == SizeToContent.Height || w.SizeToContent == SizeToContent.WidthAndHeight;
+                    if (r.Width > 0 && !ownWidth) w.Width = Math.Max(r.Width, w.MinWidth);
+                    if (r.Height > 0 && !ownHeight) w.Height = Math.Max(r.Height, w.MinHeight);
+                }
+                catch (Exception swallowed) { Log.Swallow(swallowed); }
+            }
+            if (opened) Activate();
         }
 
         private void OpenAndCloseLikeMyLayout(HashSet<string> open)

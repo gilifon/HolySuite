@@ -865,7 +865,7 @@ namespace HolyLogger
             ClosedByOperator?.Invoke();
         }
 
-        private void SetPinned(bool pinned)
+        internal void SetPinned(bool pinned)
         {
             if (pinned == _pinned) return;
             if (!_pinned) RememberFloating();
