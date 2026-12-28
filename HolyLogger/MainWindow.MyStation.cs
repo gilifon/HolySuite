@@ -2517,7 +2517,8 @@ namespace HolyLogger
                         new WizardSpotlight.Part("This is the Log Workshop, with the QSOs of your active log.\n"
                             + "Look for QSOs by callsign (Prefix, Suffix), country, band, mode, name, locator and more.\n"
                             + "Deleted countries, at the top of the country list, finds the QSOs with countries that no "
-                            + "longer count.",
+                            + "longer count.\n"
+                            + "A country you choose is found by its number, so QSOs with another spelling of its name are found too.",
                             BorderOf(win.TB_Prefix)),
                         new WizardSpotlight.Part("Confirmed on finds the QSOs that are confirmed, or not, on LoTW, QRZ, eQSL, Club Log or by paper "
                             + "card.",
@@ -2781,12 +2782,13 @@ namespace HolyLogger
 
         // HELP > SUPPORT, AND THE MAIL WINDOW ITSELF (his request, 2026-12-09): after the Help menu, the
         // tour opens Support to show where mail to the developers is sent from, then opens the mail
-        // window so he sees it. Opened here without blocking (the menu's own item opens it as a dialog),
-        // so the bubble's buttons still work; closed when the tour moves on, unless he started writing.
+        // window so he sees it. It is the menu item's own window then (_supportMail), so a mail he starts
+        // here is asked about on closing too. Closed when the tour moves on, unless he started writing.
         private void AddSupportParts(List<WizardSpotlight.Part> parts, MenuItem help)
         {
             parts.Add(new WizardSpotlight.Part("Help > Support sends mail to the developers. Write to us about anything, in any language, and add "
                 + "pictures. The error log goes with it, to help us find a fault.\n"
+                + "You can go on using the log while the mail window is open.\n"
                 + "You can also open the error log here, or the folder that holds it.", help)
             {
                 Enter = () =>
@@ -2819,9 +2821,11 @@ namespace HolyLogger
                     string from = (TB_MyCallsign?.Text ?? string.Empty).Trim();
                     var mail = new SupportMailWindow(from) { Owner = this };
                     _wizardMail = mail;
+                    if (_supportMail == null) _supportMail = mail;
                     mail.Closed += (s, e) =>
                     {
                         if (_wizardMail == mail) _wizardMail = null;
+                        if (_supportMail == mail) _supportMail = null;
                         WizardSpotlight.EndIfOn(mail);   // closed with Cancel or X: the tour goes on all the same
                     };
                     RoutedEventHandler once = null;
@@ -3966,7 +3970,8 @@ namespace HolyLogger
                                     + "during an IARC event, when IARC turns it on.\n"
                                     + "At other times nothing is sent.",
                                     g.CBX_IsAllowLiveLog),
-                                new WizardSpotlight.Part("Send heartbeat to HolyLogger On The Air shows you there, with your frequency and mode.",
+                                new WizardSpotlight.Part("Send heartbeat to HolyLogger On The Air shows you there, with your frequency and mode.\n"
+                                    + "The small button at the top right of the main window turns it on and off too. Green is on, and gray is off.",
                                     g.CBX_ShowOnTheAir),
                                 new WizardSpotlight.Part("Validate for HAM frequency warns you on Add (F1) when the frequency is not in a ham band. You can "
                                     + "still save.",

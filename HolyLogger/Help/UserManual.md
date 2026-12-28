@@ -494,7 +494,7 @@ HolyLogger can play a sound each time a new QSO goes into the log. It plays also
 1. Open **Options > General**.
 2. Under **Audio Alerts**, tick **Play a sound when a QSO is saved**.
 3. Click **Browse...** and choose a WAV or MP3 file. **Chime** goes back to the Windows chime.
-4. Move **Volume**, and click **Test** to hear it.
+4. Move **Volume**, and click **Test** to hear it. A weak file is made louder by itself, so start with a low volume.
 
 The sound plays on the device under **Select audio device**. Choose your speakers there, not the radio.
 
@@ -833,6 +833,15 @@ A contest can have a log table of its own. When it does, **Choose Columns…** o
 
 The Log Workshop offers the same columns, and has its own choice of them. Right-click its table and pick **Choose Columns…**. A column you search by shows even when it is not ticked.
 
+# Searching by country in the Log Workshop
+
+1. Open **Tools > Log Workshop**.
+2. Choose a country in the country list, and press **Search**.
+
+HolyLogger goes by the country number saved in each QSO. So it also finds QSOs where the name of the country is spelled another way.
+
+**Deleted countries**, at the top of the list, finds the QSOs with countries that no longer count. You see it only when your log has such QSOs. In every log table they are white on black.
+
 # Log Fixer
 
 The Log Fixer checks your QSOs for errors and offers corrections. Nothing is changed until you approve it.
@@ -850,3 +859,24 @@ Every word of a country name should start with a capital letter. When a name is 
 - **israel** or **ISRAEL** becomes **Israel**, and **united states** becomes **United States**.
 - Small words like **of** stay small: **Isle of Man**.
 - Only the letters change. The country itself stays the same.
+
+# HolyLogger On The Air
+
+HolyLogger On The Air is a web page that shows who is on the air with HolyLogger now, with the frequency and the mode. To open it, choose **Links > HolyLogger On The Air**.
+
+The small button at the top right of the main window, left of the settings gear, turns this on and off for you:
+
+- **Green**: it is on, and the page shows you.
+- **Gray**: it is off.
+
+The same choice is in **Tools > Options > General**: **Send heartbeat to HolyLogger On The Air**.
+
+# Writing to the developers
+
+1. Choose **Help > Support > Send mail to the developers**.
+2. Fill in your name, your callsign, your email and a subject.
+3. Write what happened, or what you would like. You can write in any language.
+4. To add a picture, paste it with Ctrl+V, drag it in, or click **Add picture...**.
+5. Click **Send**. The error log goes with the mail, to help us find the fault.
+
+You can go on using the log while the mail window is open. If you close HolyLogger before you sent the mail, it asks you first.
