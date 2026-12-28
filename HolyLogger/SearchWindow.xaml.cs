@@ -1212,19 +1212,13 @@ namespace HolyLogger
             TB_TitleLog.Text = titleLog;          // the bold half of the custom caption
             Title = "Log Workshop — " + titleLog;   // taskbar / Alt-Tab still use the plain Title
 
-            // Build country list from distinct countries in the log, sorted A-Z
-            _allCountries = _allQsos
-                .Select(q => q.Country)
-                .Where(c => !string.IsNullOrWhiteSpace(c))
-                .Distinct(StringComparer.OrdinalIgnoreCase)
-                .OrderBy(c => c)
-                .Select(name => new SearchCountryItem(name))
-                .ToList();
+            // The countries in the log, A-Z, each with the number its QSOs carry.
+            _allCountries = SearchCountryItem.ListFor(_allQsos);
 
             // One extra row at the top, "Deleted countries", when the log has any: picking it and
             // pressing Search finds every QSO with a country that is no longer on the DXCC list
             // (his request, 2026-12-21). It only appears when there is something for it to find.
-            if (_allCountries.Any(c => c.Code > 0 && DXCCManager.DeletedEntities.IsDeleted(c.Code)))
+            if (_allQsos.Any(q => DXCCManager.DeletedEntities.IsDeleted(SearchCountryItem.NumberOf(q))))
                 _allCountries.Insert(0, SearchCountryItem.DeletedGroup());
 
             _countriesView = new ListCollectionView(_allCountries);
@@ -2497,8 +2491,10 @@ namespace HolyLogger
             // with that prefix but a blank/differing Country field is still found.
             if (!string.IsNullOrEmpty(country) && string.IsNullOrEmpty(prefix))
             {
-                // An entity NUMBER is matched as a number - against the countries in this log that
-                // carry it - never as text inside a country name. Typing 5 must mean entity 5, not
+                // An entity NUMBER is matched against the number saved in each QSO (his rule, 2026-12-28:
+                // "only the country number is a solid information, the name may be spelled differently").
+                // 4Z1TL had 6 QSOs with R1MVW whose name nothing here knew, so going by the name missed
+                // them. It is never matched as text inside a country name. Typing 5 must mean entity 5, not
                 // every QSO whose country happens to contain the character 5. A picked country
                 // arrives here as "336  Israel" and is matched by its number alone, so the name half
                 // may be clipped in the box without changing what the search does.
@@ -2507,19 +2503,12 @@ namespace HolyLogger
 
                 if (wantedCode == 0 && string.Equals(wantedName, SearchCountryItem.DeletedGroupName, StringComparison.OrdinalIgnoreCase))
                 {
-                    // "Deleted countries": every country in this log whose entity number is a deleted one.
-                    var named = new HashSet<string>(
-                        _allCountries.Where(c => !c.IsDeletedGroup && c.Code > 0 && DXCCManager.DeletedEntities.IsDeleted(c.Code))
-                                     .Select(c => c.Name),
-                        StringComparer.OrdinalIgnoreCase);
-                    results = results.Where(q => q.Country != null && named.Contains(q.Country.Trim()));
+                    // "Deleted countries": every QSO whose entity number is a deleted one.
+                    results = results.Where(q => DXCCManager.DeletedEntities.IsDeleted(SearchCountryItem.NumberOf(q)));
                 }
                 else if (wantedCode > 0)
                 {
-                    var named = new HashSet<string>(
-                        _allCountries.Where(c => c.Code == wantedCode).Select(c => c.Name),
-                        StringComparer.OrdinalIgnoreCase);
-                    results = results.Where(q => q.Country != null && named.Contains(q.Country.Trim()));
+                    results = results.Where(q => SearchCountryItem.NumberOf(q) == wantedCode);
                 }
                 else
                 {
@@ -3798,11 +3787,32 @@ namespace HolyLogger
             FlagImage = null;
         }
 
-        public SearchCountryItem(string name)
+        // A country known only by its name (the cluster alerts, the Country box).
+        public SearchCountryItem(string name) : this(name, CodeOf(name)) { }
+
+        public SearchCountryItem(string name, int code)
         {
             Name      = name;
-            Code      = CodeOf(name);
+            Code      = code;
             FlagImage = GetFlagImage(name);
+        }
+
+        // The country number of a QSO: the one saved in it. The name is asked only when the QSO has none.
+        public static int NumberOf(QSO q)
+        {
+            if (q == null) return 0;
+            return q.DxccCode > 0 ? q.DxccCode : CodeOf(q.Country);
+        }
+
+        // The countries of these QSOs, A-Z. One name with two numbers is two rows, so either can be picked.
+        public static System.Collections.Generic.List<SearchCountryItem> ListFor(System.Collections.Generic.IEnumerable<QSO> qsos)
+        {
+            return qsos
+                .Where(q => !string.IsNullOrWhiteSpace(q.Country))
+                .GroupBy(q => new { Name = q.Country.Trim().ToUpperInvariant(), Code = NumberOf(q) })
+                .Select(g => new SearchCountryItem(g.First().Country.Trim(), g.Key.Code))
+                .OrderBy(c => c.Name).ThenBy(c => c.Code)
+                .ToList();
         }
 
         // A country whose wording nothing recognises still belongs in the list - it is in the log -

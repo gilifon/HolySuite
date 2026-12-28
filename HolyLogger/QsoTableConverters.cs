@@ -195,10 +195,10 @@ namespace HolyLogger
     // HIS RULE (2026-12-22): in EVERY table that lists QSOs, the callsign and the country of a
     // deleted entity are printed white on black, and hovering either says "Deleted country".
     //
-    // BY THE NUMBER OR BY THE NAME. A QSO can carry the right old name with a new number - his
-    // PJ2/LY4F of 2007 says "Bonaire, Curacao (Neth Antilles)" (entity 85, deleted 2010) but holds
-    // 517 (today's Curacao). The Log Workshop's "Deleted countries" choice goes by the name, so the
-    // mark must too, or the very row that choice finds shows no mark.
+    // BY THE NUMBER (his rule, 2026-12-28: "only the country number is a solid information, the name
+    // may be spelled differently"). The name is asked only when the row has no number. The Log
+    // Workshop's "Deleted countries" choice goes the same way (SearchCountryItem.NumberOf), so every
+    // row it finds is marked and every marked row is found.
     //
     // Used as a MultiBinding: [0] the DXCC number (an int, or a string from an ADIF "DXCC" field),
     // [1] the country name. Either one may be missing (a row type without it gives UnsetValue).
@@ -211,7 +211,7 @@ namespace HolyLogger
             int c = 0;
             if (code is int i) c = i;
             else if (code is string s) int.TryParse(s.Trim(), out c);
-            if (c > 0 && DXCCManager.DeletedEntities.IsDeleted(c)) return true;
+            if (c > 0) return DXCCManager.DeletedEntities.IsDeleted(c);
 
             string n = (name as string)?.Trim();
             if (string.IsNullOrEmpty(n)) return false;
