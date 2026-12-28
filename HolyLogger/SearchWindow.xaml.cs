@@ -1274,6 +1274,16 @@ namespace HolyLogger
             // attached would keep the closed window alive with it.
             Closed += (s, e) => { if (_allQsos != null) _allQsos.CollectionChanged -= OnSourceCollectionChanged; };
 
+            // The mode colours follow the colour scheme, as in the main log. Let go on close: ThemeChanged
+            // is static and would keep the closed window alive.
+            Action recolour = () =>
+            {
+                try { ResultsGrid.Items.Refresh(); }
+                catch (Exception swallowed) { Log.Swallow(swallowed); }
+            };
+            ThemeManager.ThemeChanged += recolour;
+            Closed += (s, e) => ThemeManager.ThemeChanged -= recolour;
+
             // Keep the "Received Confirmation" overlay tracking the LoTW..Paper QSL header group's
             // actual on-screen bounds — column widths change (Auto-sizing) and the window resizes.
             ResultsGrid.Loaded += (s, e) => UpdateConfirmationStripPosition();

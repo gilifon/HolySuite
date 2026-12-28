@@ -33,6 +33,7 @@
         <!-- Editing shows the seconds the display hides, so opening the cell cannot lose them. -->
         <local:QsoTimeEditConverter x:Key="QsoTimeEditConverter"/>
         <local:BandColorConverter x:Key="BandColorConverter"/>
+        <local:ModeColorConverter x:Key="ModeColorConverter"/>
         <local:QsoFrequencyDisplayConverter x:Key="QsoFrequencyDisplayConverter"/>
         <local:LotwUserConverter x:Key="LotwUserConverter"/>
         <local:DeletedDxccConverter x:Key="DeletedDxccConverter"/>
@@ -907,7 +908,20 @@
                 <DataGridTemplateColumn Header="Mode" SortMemberPath="Mode" Width="Auto">
                     <DataGridTemplateColumn.CellTemplate>
                         <DataTemplate>
-                            <TextBlock Text="{Binding Mode}" HorizontalAlignment="Center" Padding="5,0,5,0"/>
+                            <!-- The mode colours of the cluster and the main log (his request, 2026-12-28);
+                                 on the selected row, the selection's own text colour. -->
+                            <TextBlock Text="{Binding Mode}" FontWeight="Bold" HorizontalAlignment="Center" Padding="5,0,5,0">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Foreground" Value="{Binding Mode, Converter={StaticResource ModeColorConverter}}"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=DataGridRow}}" Value="True">
+                                                <Setter Property="Foreground" Value="{DynamicResource SelectionText}"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
                         </DataTemplate>
                     </DataGridTemplateColumn.CellTemplate>
                     <DataGridTemplateColumn.CellEditingTemplate>
