@@ -5,6 +5,7 @@ Changed
 
 Fixed
 - Help > Support > Send mail to the developers: you can use the log while the mail window is open.
+- Heartbeat button, at the top right: it stays green or gray also when the mouse is on it, so you see if it is on.
 
 == 10.0.42 ==
 

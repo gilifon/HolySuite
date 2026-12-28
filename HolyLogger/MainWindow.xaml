@@ -1533,6 +1533,27 @@
                         HorizontalAlignment="Right" VerticalAlignment="Center"
                         Background="#4CAF50" BorderBrush="#2E7D32" BorderThickness="1"
                         ToolTipService.Placement="Left" Visibility="Visible" Cursor="Hand" Click="ShareStatusButton_Click">
+                    <!-- Its own template: the standard one paints its hover color over the green or the gray, so
+                         with the mouse on the button nobody saw if it is on (4X1BQ, 2026-12-28). Hover is only a
+                         shade lighter, pressed a shade darker. -->
+                    <Button.Template>
+                        <ControlTemplate TargetType="Button">
+                            <Grid>
+                                <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                                        BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="4" SnapsToDevicePixels="True"/>
+                                <Border x:Name="shade" CornerRadius="4" Background="Transparent"/>
+                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Grid>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="shade" Property="Background" Value="#33FFFFFF"/>
+                                </Trigger>
+                                <Trigger Property="IsPressed" Value="True">
+                                    <Setter TargetName="shade" Property="Background" Value="#33000000"/>
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Button.Template>
                     <Button.ToolTip>
                         <TextBlock TextAlignment="Center">
                             <Run Text="Send heartbeat to"/>
