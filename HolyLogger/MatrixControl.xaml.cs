@@ -46,6 +46,9 @@ namespace HolyLogger
             public Mode Mode { get; set; }
             public string Name { get { return Mode.ToString(); } }
             public List<Cell> Cells { get; set; }
+
+            /// <summary>The mode's colour, as in the cluster and the log.</summary>
+            public System.Windows.Media.Brush Frame { get { return MainWindow.ModeBrushOf(Name); } }
         }
 
         /// <summary>Stands in the place of a band for a QSO through a satellite; drawn as the dish.</summary>
@@ -60,6 +63,12 @@ namespace HolyLogger
         {
             InitializeComponent();
             IC_Modes.ItemsSource = _sections;
+
+            // The frames follow the colour scheme. Only while on screen: ThemeChanged is static and would
+            // keep a closed window alive.
+            Action recolour = () => IC_Modes.Items.Refresh();
+            Loaded += (s, e) => { ThemeManager.ThemeChanged -= recolour; ThemeManager.ThemeChanged += recolour; };
+            Unloaded += (s, e) => ThemeManager.ThemeChanged -= recolour;
         }
 
         internal static List<ModeSection> NewSections()

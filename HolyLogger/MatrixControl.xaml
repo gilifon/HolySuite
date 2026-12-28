@@ -14,7 +14,7 @@
         <BitmapImage x:Key="DishWorked" UriSource="Images/satV.png"/>
         <BitmapImage x:Key="DishNotWorked" UriSource="Images/satX.png"/>
     </UserControl.Resources>
-    <Grid Width="670" Height="46" Background="{DynamicResource FormBg}">
+    <Grid Width="670" Height="47" Background="{DynamicResource FormBg}">
         <!-- Squeezed sideways only, to the width there is: the letters keep their height and nothing is
              ever cut off at the right. -->
         <Viewbox Stretch="Fill" StretchDirection="DownOnly" HorizontalAlignment="Left" VerticalAlignment="Center">
@@ -24,18 +24,24 @@
                 </ItemsControl.ItemsPanel>
                 <ItemsControl.ItemTemplate>
                     <DataTemplate>
-                        <StackPanel Orientation="Horizontal" Margin="8,0,0,0">
+                        <!-- A fine frame round each mode, in the mode's own colour (his request, 2026-12-28).
+                             The sides are drawn thicker because the line is squeezed sideways. -->
+                        <Border BorderBrush="{Binding Frame}" BorderThickness="1.4,1,1.4,1" CornerRadius="3" Margin="4,0,0,0" Padding="4,0,2,1">
+                        <StackPanel Orientation="Horizontal">
                             <!-- On the row of the marks, not of the band numbers (his request, 2026-12-28). -->
                             <TextBlock Text="{Binding Name}" FontSize="20" FontWeight="Bold" VerticalAlignment="Bottom"
                                        Margin="0,0,4,-4" Foreground="{DynamicResource TextBrush}"/>
                             <!-- One height always, so the row does not jump when a bigger, worked band joins it. -->
-                            <ItemsControl ItemsSource="{Binding Cells}" Focusable="False" Height="44">
+                            <!-- THE FIRST MARK STANDS RIGHT AFTER THE NAME (his request, 2026-12-28): the dish is wider than
+                                 its mark and reaches over the name, which stands lower. The 9 saved here went to the cells,
+                                 0.3 on each side of the 15, so the 160 m mark stays where it was. -->
+                            <ItemsControl ItemsSource="{Binding Cells}" Focusable="False" Height="40" Margin="-9,0,0,0">
                                 <ItemsControl.ItemsPanel>
                                     <ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate>
                                 </ItemsControl.ItemsPanel>
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
-                                        <StackPanel Margin="2,0" VerticalAlignment="Bottom">
+                                        <StackPanel Margin="2.3,0" VerticalAlignment="Bottom">
                                             <TextBlock x:Name="band" Text="{Binding Label}" FontSize="16" HorizontalAlignment="Center"
                                                        Foreground="{DynamicResource TextBrush}"/>
                                             <!-- Wider than it is high, because the line is squeezed sideways. The
@@ -55,11 +61,11 @@
                                             <DataTrigger Binding="{Binding Worked}" Value="True">
                                                 <Setter TargetName="band" Property="FontSize" Value="20"/>
                                                 <Setter TargetName="band" Property="FontWeight" Value="Bold"/>
-                                                <Setter TargetName="band" Property="Margin" Value="0,-4,0,-1"/>
+                                                <Setter TargetName="band" Property="Margin" Value="0,-5,0,-1"/>
                                                 <Setter TargetName="dish" Property="Width" Value="38"/>
-                                                <Setter TargetName="dish" Property="Height" Value="22"/>
+                                                <Setter TargetName="dish" Property="Height" Value="20"/>
                                                 <Setter TargetName="mark" Property="Width" Value="25"/>
-                                                <Setter TargetName="mark" Property="Height" Value="21"/>
+                                                <Setter TargetName="mark" Property="Height" Value="18"/>
                                                 <Setter TargetName="mark" Property="Stretch" Value="Fill"/>
                                                 <Setter TargetName="mark" Property="Source" Value="{StaticResource Tick}"/>
                                                 <Setter TargetName="dish" Property="Source" Value="{StaticResource DishWorked}"/>
@@ -69,6 +75,7 @@
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
                         </StackPanel>
+                        </Border>
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
