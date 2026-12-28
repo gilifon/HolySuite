@@ -4013,9 +4013,10 @@ namespace HolyLogger
                                     g.BTN_UdpPorts),
                                 new WizardSpotlight.Part("ADIF Monitor Manager adds new contacts from ADIF files that other software writes.",
                                     g.BTN_AdifMonitor),
-                                new WizardSpotlight.Part("In Audio Alerts, you can have a beep when you type in a non-English keyboard. Choose also the "
-                                    + "device the alert sounds play on.\n"
-                                    + "Pick your speakers, not the radio's USB codec.",
+                                new WizardSpotlight.Part("In Audio Alerts, you can have a beep when you type in a non-English keyboard.\n"
+                                    + "You can also have a sound each time a QSO is saved. Browse chooses your own WAV or MP3 file, "
+                                    + "Chime goes back to the Windows chime, and Test plays the sound at the Volume you set.\n"
+                                    + "Choose also the device the sounds play on. Pick your speakers, not the radio's USB codec.",
                                     MainWindow.GroupBoxOf(g.CBX_NonEnglishKeyBeep)),
                                 new WizardSpotlight.Part("In RTTY sending, FSK keys a line of a COM port, and AFSK sends the tones to an audio device.\n"
                                     + "If you do not use RTTY, just press OK.",
