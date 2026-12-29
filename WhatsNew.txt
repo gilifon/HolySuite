@@ -1,3 +1,8 @@
+== 10.0.45 ==
+
+Changed
+- Help > User Manual, Cluster alerts: the colours are now on two pages, Callsign colours and Frame colours.
+
 == 10.0.44 ==
 
 New

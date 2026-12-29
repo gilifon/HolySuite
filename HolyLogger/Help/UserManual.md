@@ -409,21 +409,31 @@ Open the Macros Editor and set the seconds, 1 to 60. It is used in CW and in SSB
 
 The Cluster can tell you when a spot you are waiting for comes in. It does this with a sound and with a colour in the list of spots.
 
-## What the colours mean
+## Callsign colours
 
-- **Purple frame round the row:** the spot is on your Alerts list.
-- **Green frame round the callsign:** the spot is needed for a certificate you asked to be told about.
+The colour of the callsign tells you if you worked it before.
+
 - **Red callsign:** a new entity. You have never worked it.
 - **Orange callsign:** you worked this entity, but it is not confirmed on LoTW.
-
-Four more marks are only information, and do not ring by themselves:
-
 - **Dark green callsign:** you worked this entity before, but not this station.
 - **Blue callsign:** you worked this station before, on this band and in this mode.
 - **Blue callsign with a small red star:** you worked this station before, but not on this band or not in this mode.
+
+Red and orange are alerts. Dark green and blue are only information, and do not ring by themselves.
+
+![One spot of each callsign colour, in the same order, with invented callsigns](alert-callsigns.png)
+
+## Frame colours
+
+A frame tells you that you wait for this spot, or that it is a DXpedition.
+
+- **Purple frame round the row:** the spot is on your Alerts list.
+- **Green frame round the callsign:** the spot is needed for a certificate you asked to be told about.
 - **Yellow frame round the callsign:** a DXpedition. If you ticked **Alert on DXpedition spot**, it also rings and goes to the top.
 
-![One spot of each kind, in the same order, with invented callsigns](alert-samples.png)
+![One spot of each frame, in the same order, with invented callsigns](alert-frames.png)
+
+## Colours in the CW and RTTY decoders
 
 The CW and RTTY decoders use the same colours, frames and star, for every callsign that QRZ.com knows. Point at the callsign: the window that opens gives the reason. It also gives the azimuth from your locator to the station; "About" means QRZ.com has no grid for it, so it is to the middle of its entity. The decoders make no sound for an alert. A white callsign on blue only looks like a callsign: QRZ.com has not confirmed it.
 
