@@ -78,6 +78,8 @@ namespace HolyLogger
             public double GapSeconds, GapEnd;        // on the network's word gap: the silence before GapEnd, its next letter
             public bool Sent;                        // our own sending (AddSent) - never judged, replaced or greyed
             public bool RowSaved;                    // on a line break: the row before it was handed to RowFinished
+            public double Raw;                       // the network's letter (and a grey one) on the network's own clock - see Reread
+            public bool Placed;                      // a line break already put where the new over begins
         }
 
         // ROWS TO A TEXT FILE (his request, 2026-12-03): each row, once it is final, goes out with the moment its
@@ -119,7 +121,7 @@ namespace HolyLogger
             {
                 if (double.IsNaN(_entries[k].T)) continue;
                 if (double.IsNaN(newest)) newest = _entries[k].T;
-                if (_entries[k].Settled) { settled = k; break; }
+                if (_entries[k].Settled && (_entries[k].Sent || _entries[k].Raw < _final)) { settled = k; break; }
             }
 
             int rowStart = start;
@@ -272,7 +274,10 @@ namespace HolyLogger
         readonly RichTextBox _box;
         readonly Paragraph _paragraph;
         readonly List<Entry> _entries = new List<Entry>();
-        readonly List<KeyValuePair<string, double>> _netWaiting = new List<KeyValuePair<string, double>>();
+        sealed class Heard { public string Key; public double Value, Raw; }        // a letter, its time here, its time on the network's clock
+        readonly List<Heard> _netWaiting = new List<Heard>();
+        readonly List<KeyValuePair<string, double>> _plainHeard = new List<KeyValuePair<string, double>>();     // Plain's letters of the last 40 s
+        double _final = double.PositiveInfinity;                  // the network's letters before this will not change (its own clock)
         readonly List<double> _netGaps = new List<double>();      // when the network heard a word gap, the last minute
         bool _changed;
 
@@ -346,6 +351,7 @@ namespace HolyLogger
             _entries.Clear();
             _netWaiting.Clear();
             _netGaps.Clear();
+            _plainHeard.Clear();
             _seen.Clear();
             _breakNext = false; _handOver = false; _newLetter = false; _inSent = false; _lastSentT = double.NaN;
             _lastLetterT = double.NaN; _lastNote = 0; _lastWpm = 0;
@@ -382,7 +388,12 @@ namespace HolyLogger
                 if (note > 0) _lastNote = note;
                 if (wpm > 0) _lastWpm = wpm;
                 _newLetter = true;
-                if (!double.IsNaN(t)) { _clockT = t; _clockUtc = DateTime.UtcNow; }
+                if (!double.IsNaN(t))
+                {
+                    _clockT = t; _clockUtc = DateTime.UtcNow;
+                    _plainHeard.Add(new KeyValuePair<string, double>(text, t));
+                    if (_plainHeard[0].Value < t - 60) _plainHeard.RemoveAll(p => p.Value < t - 40);
+                }
             }
             var e = new Entry { Text = text, T = space ? double.NaN : t, Run = new Run(text) };
             _paragraph.Inlines.Add(e.Run);
@@ -449,13 +460,33 @@ namespace HolyLogger
         }
 
         /// <summary>One of the network's letters; held until the stretch it is in has been read whole.</summary>
-        public void AddNet(string letter, double t)
+        public void AddNet(string letter, double t) { AddNet(letter, t, t); }
+
+        void AddNet(string letter, double t, double raw)
         {
             // The BT sign (-...-) is "=" from Plain and "<BT>" from the network - one sign, two spellings. Measured
             // on his 20 m session (2026-10-21, mix_truth.py): every "=" Plain read right was "replaced" by "<BT>".
             // Both are written <BT> (his choice, 2026-12-12; "=" until then), so it is confirmed like any other letter.
             if (letter == "=") letter = "<BT>";
-            _netWaiting.Add(new KeyValuePair<string, double>(letter, t));
+            _netWaiting.Add(new Heard { Key = letter, Value = t, Raw = raw });
+        }
+
+        // SHOWN AT 3 SECONDS, CORRECTED AT 6 (his choice, 2026-12-29). The network now gives each stretch twice: as
+        // it reads 3 s after the sound, and again 3 s later, when it has heard it once more and reads it better (see
+        // CwDeepDecoder.LagSeconds). Both are shown in bold; the second takes the place of the first the way the
+        // first takes the place of Plain's letters, so what reads the same stays where it is on the screen.
+        //
+        // `from`, `final` and `to` are on the network's own clock, and so is Entry.Raw: a letter's time here is
+        // `early` sooner, and `early` follows the speed heard, so it can differ from one reading to the next.
+        /// <summary>One reading of the network: all it hears in [from, to), instead of what it said of that stretch
+        /// before. What is before `final` will not change again.</summary>
+        public void Reread(IEnumerable<KeyValuePair<string, double>> letters, double from, double final, double to, double early)
+        {
+            _netWaiting.RemoveAll(n => n.Raw >= from);
+            _netGaps.RemoveAll(g => g >= from);
+            foreach (var n in letters) AddNet(n.Key, n.Key == " " ? n.Value : n.Value - early, n.Value);   // a gap is timed at its middle
+            _final = final;
+            Cover(to - early, from, early);
         }
 
         /// <summary>The network has finished reading [from, to): that stretch of the text becomes its reading.</summary>
@@ -472,13 +503,16 @@ namespace HolyLogger
         // Keeping only network letters near Plain lost real ones - Plain misses weak signals - and on the
         // empty-band recordings the network stays as quiet as Hybrid did (session1: 14 letters in 8 minutes vs 13).
         // Plain's letters the network did not read stay, grey (hidden unless he chose to see them).
-        public void Covered(double from, double to)
+        public void Covered(double from, double to) { Cover(to, double.PositiveInfinity, 0); }
+
+        // again: the network's letters from here on (its own clock) are read anew.
+        void Cover(double to, double again, double early)
         {
-            var net = new List<KeyValuePair<string, double>>();
+            var net = new List<Heard>();
             for (int i = _netWaiting.Count - 1; i >= 0; i--)
                 if (_netWaiting[i].Value < to) { net.Add(_netWaiting[i]); _netWaiting.RemoveAt(i); }
             net.Sort((a, b) => a.Value.CompareTo(b.Value));
-            var letters = new List<KeyValuePair<string, double>>();
+            var letters = new List<Heard>();
             foreach (var n in net)
                 if (n.Key == " ") _netGaps.Add(n.Value); else letters.Add(n);
             // The network reads late: letters from before our own sending would land under our line - they are dropped
@@ -487,11 +521,11 @@ namespace HolyLogger
             _netGaps.Sort();
             while (_netGaps.Count > 0 && _netGaps[0] < to - 60) _netGaps.RemoveAt(0);
 
-            // The stretch in the text: everything after the last settled letter, up to Plain's last letter before
+            // The stretch in the text: everything after the last settled letter (one that is not read anew), up to the last letter before
             // `to`. Plain's spaces after that letter stay - the next stretch decides them.
             int first = 0;
             for (int k = _entries.Count - 1; k >= 0; k--)
-                if (!double.IsNaN(_entries[k].T) && _entries[k].Settled) { first = k + 1; break; }
+                if (!double.IsNaN(_entries[k].T) && _entries[k].Settled && (_entries[k].Sent || _entries[k].Raw < again)) { first = k + 1; break; }
             int last = first - 1;
             for (int k = first; k < _entries.Count; k++)
                 if (!double.IsNaN(_entries[k].T) && _entries[k].T < to) last = k;
@@ -511,15 +545,32 @@ namespace HolyLogger
                     if (e.Break.Parent != null) _paragraph.Inlines.Remove(e.Break);
                     double at = to;
                     for (int j = k + 1; j <= last; j++) if (!double.IsNaN(_entries[j].T)) { at = _entries[j].T; break; }
+                    // One already placed stays in the same silence, though the letters round it may move a little.
+                    if (e.Placed)
+                        for (int j = k - 1; j >= 0; j--) if (!double.IsNaN(_entries[j].T)) { at = (at + _entries[j].T) / 2; break; }
                     breaks.Add(new KeyValuePair<double, Entry>(at, e));
                 }
-                else if (!double.IsNaN(e.T) && !letters.Exists(n => Math.Abs(n.Value - e.T) <= SameLetterSeconds))
+                else if (!double.IsNaN(e.T) && !e.FromNet && !letters.Exists(n => Math.Abs(n.Value - e.T) <= SameLetterSeconds))
                 {
+                    e.Raw = e.T + early;
                     e.Run.FontWeight = FontWeights.Normal;
                     e.Run.Foreground = DoubtInk;
                     e.Doubted = true;
                     e.Settled = true;
                     grey.Add(e);
+                }
+            }
+            // Read anew, the network may no longer hear a letter it had agreed with Plain on: Plain's comes back, grey.
+            if (!double.IsPositiveInfinity(again))
+            {
+                double since = first > 0 ? LastTime(first - 1) : double.NaN;
+                foreach (var p in _plainHeard)
+                {
+                    if (p.Value < again - early || p.Value >= to || p.Value <= since || p.Value <= _lastSentT) continue;
+                    if (letters.Exists(n => Math.Abs(n.Value - p.Value) <= SameLetterSeconds)) continue;
+                    bool there = false;
+                    for (int k = first; k <= last && !there; k++) there = !_entries[k].FromNet && _entries[k].T == p.Value;
+                    if (!there) grey.Add(new Entry { Text = p.Key, T = p.Value, Raw = p.Value + early, Settled = true, Doubted = true, Run = new Run(p.Key) { Foreground = DoubtInk } });
                 }
             }
             if (last >= first) _entries.RemoveRange(first, last - first + 1);
@@ -530,7 +581,7 @@ namespace HolyLogger
             foreach (var n in letters)
                 items.Add(new KeyValuePair<double, Entry>(n.Value, new Entry
                 {
-                    Text = n.Key, T = n.Value, Settled = true, FromNet = true,
+                    Text = n.Key, T = n.Value, Raw = n.Raw, Settled = true, FromNet = true,
                     Run = new Run(n.Key) { FontWeight = FontWeights.Bold }
                 }));
             foreach (Entry g in grey) items.Add(new KeyValuePair<double, Entry>(g.T, g));
@@ -562,8 +613,8 @@ namespace HolyLogger
                 Entry e = item.Value;
                 if (e.Break != null)
                 {
-                    if (MoveToSilence(e, item.Key, fresh, first)) continue;
-                    if (afterGap || double.IsNaN(prevNet)) { fresh.Add(e); afterGap = true; prevNet = double.NaN; }
+                    if (!e.Placed && MoveToSilence(e, item.Key, fresh, first)) continue;
+                    if (afterGap || double.IsNaN(prevNet)) { fresh.Add(e); e.Placed = true; afterGap = true; prevNet = double.NaN; }
                     else waiting = e;
                     continue;
                 }
@@ -571,7 +622,7 @@ namespace HolyLogger
                 {
                     if (!afterGap && !double.IsNaN(prevNet) && _netGaps.Exists(g => g > prevNet && g < e.T))
                     {
-                        if (waiting != null) { fresh.Add(waiting); waiting = null; }
+                        if (waiting != null) { fresh.Add(waiting); waiting.Placed = true; waiting = null; }
                         else fresh.Add(new Entry { Text = " ", T = double.NaN, Run = new Run(" "), Settled = true,
                                                    GapEnd = e.T, GapSeconds = double.IsNaN(lastNet) ? 0 : e.T - lastNet });
                     }
@@ -581,7 +632,7 @@ namespace HolyLogger
                 }
                 fresh.Add(e);
             }
-            if (waiting != null) fresh.Add(waiting);
+            if (waiting != null) { waiting.Placed = false; fresh.Add(waiting); }
 
             // WHAT READS THE SAME STAYS ON THE SCREEN (his idea, 2026-12-08: "the jump happens only in the line being
             // printed ... a section of the line remains as it was, so there is no reason to print it again"). Every
@@ -669,11 +720,19 @@ namespace HolyLogger
                     {
                         _entries[k].Judged = null;
                         _entries[k].Call = null;
+                        _entries[k].SplitSeen = null;      // a space put into the word (SplitWord) went with the stretch
                     }
 
             JudgeWords();
             if (_hide) ApplyHide();
             FinishRows(false);
+        }
+
+        // The time of the last letter up to entry k; NaN if there is none.
+        double LastTime(int k)
+        {
+            for (; k >= 0; k--) if (!double.IsNaN(_entries[k].T)) return _entries[k].T;
+            return double.NaN;
         }
 
         const double LongSilence = 2.0;          // seconds: a pause between overs, not between words
@@ -703,6 +762,7 @@ namespace HolyLogger
             }
             if (found == null) return false;
             found.Break = b.Break;
+            found.Placed = true;
             found.Run.Text = string.Empty;
             if (settled) _paragraph.Inlines.InsertAfter(found.Run, found.Break);
             return true;

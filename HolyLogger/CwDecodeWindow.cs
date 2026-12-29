@@ -150,7 +150,7 @@ namespace HolyLogger
         CwMixText _mix;
         Border _mixFrame;
         Button _mixBtn;
-        readonly System.Collections.Generic.List<System.Collections.Generic.KeyValuePair<double, double>> _pendingCovered = new System.Collections.Generic.List<System.Collections.Generic.KeyValuePair<double, double>>();
+        readonly System.Collections.Generic.List<CwDeepDecoder.Stretch> _pendingReread = new System.Collections.Generic.List<CwDeepDecoder.Stretch>();
         Border _mainFrame, _timePlainFrame, _timeNetFrame;
         int _plainRate;
         readonly System.Collections.Generic.List<System.Collections.Generic.KeyValuePair<string, double>> _pendingPlainTimed = new System.Collections.Generic.List<System.Collections.Generic.KeyValuePair<string, double>>();
@@ -1110,7 +1110,7 @@ namespace HolyLogger
                 catch (Exception swallowed) { Log.Swallow(swallowed); }
                 deep.Text += OnDeepText;
                 deep.LetterTimed += OnDeepLetterTimed;
-                deep.Covered += OnDeepCovered;
+                deep.Reread += OnDeepReread;
                 _deep = deep;
             }
 
@@ -1138,7 +1138,7 @@ namespace HolyLogger
 
             var deep = _deep;
             _deep = null;
-            if (deep != null) { deep.Text -= OnDeepText; deep.LetterTimed -= OnDeepLetterTimed; deep.Covered -= OnDeepCovered; deep.Dispose(); }
+            if (deep != null) { deep.Text -= OnDeepText; deep.LetterTimed -= OnDeepLetterTimed; deep.Reread -= OnDeepReread; deep.Dispose(); }
 
             FlushPendingText();
 
@@ -1149,7 +1149,7 @@ namespace HolyLogger
 
         void ClearEverything()
         {
-            lock (_pendingGate) { _pendingPlain.Clear(); _pendingNetwork.Clear(); _pendingElement.Clear(); _pendingDeep.Clear(); _pendingPlainTimed.Clear(); _pendingNetTimed.Clear(); _pendingCovered.Clear(); _pendingSent.Clear(); }
+            lock (_pendingGate) { _pendingPlain.Clear(); _pendingNetwork.Clear(); _pendingElement.Clear(); _pendingDeep.Clear(); _pendingPlainTimed.Clear(); _pendingNetTimed.Clear(); _pendingReread.Clear(); _pendingSent.Clear(); }
             _timeLine.Clear();
             _timeLine.Show();
             _mix.Clear();
@@ -1673,9 +1673,9 @@ namespace HolyLogger
             lock (_pendingGate) _pendingNetTimed.Add(new System.Collections.Generic.KeyValuePair<string, double>(letter, seconds));
         }
 
-        void OnDeepCovered(double from, double to)
+        void OnDeepReread(CwDeepDecoder.Stretch stretch)
         {
-            lock (_pendingGate) _pendingCovered.Add(new System.Collections.Generic.KeyValuePair<double, double>(from, to));
+            lock (_pendingGate) _pendingReread.Add(stretch);
         }
 
         void OnElementLetterTimed(string letter, long start, long end)
@@ -2108,11 +2108,11 @@ namespace HolyLogger
         {
             string plain, network, element, deepText;
             System.Collections.Generic.KeyValuePair<string, double>[] plainTimed, netTimed, sent;
-            System.Collections.Generic.KeyValuePair<double, double>[] covered;
+            CwDeepDecoder.Stretch[] reread;
             lock (_pendingGate)
             {
-                covered = _pendingCovered.ToArray();
-                _pendingCovered.Clear();
+                reread = _pendingReread.ToArray();
+                _pendingReread.Clear();
                 plainTimed = _pendingPlainTimed.ToArray();
                 netTimed = _pendingNetTimed.ToArray();
                 _pendingPlainTimed.Clear();
@@ -2151,12 +2151,8 @@ namespace HolyLogger
                 if (e.Key != " ") _timeLine.AddPlain(e.Key, e.Value, wpm);
                 _mix.AddPlain(e.Key, e.Value, noteNow, speedNow);
             }
-            foreach (var e in netTimed)
-            {
-                _timeLine.AddNet(e.Key, e.Value - netEarly, wpm);
-                _mix.AddNet(e.Key, e.Key == " " ? e.Value : e.Value - netEarly);   // a gap is timed at its middle
-            }
-            foreach (var c in covered) _mix.Covered(c.Key - netEarly, c.Value - netEarly);
+            foreach (var e in netTimed) _timeLine.AddNet(e.Key, e.Value - netEarly, wpm);     // only what is final
+            foreach (var r in reread) _mix.Reread(r.Letters, r.From, r.Final, r.To, netEarly);
             foreach (var s in sent) _mix.AddSent(s.Key, s.Value);      // our own sending, in its own colour
 
             // With one reader on show it writes into the top box; in Both the plain decoder has the

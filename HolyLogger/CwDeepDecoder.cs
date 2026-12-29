@@ -10,8 +10,8 @@ namespace HolyLogger
     // OUR NETWORK AS A LIVE READER (2026-10-16, on test - not for release). See CwDeepNet.
     //
     // The sound is brought down to 3200 a second, and every StrideSeconds the last 15 s are read as one
-    // window. The network uses the seconds AFTER a letter to read it, so a letter is only printed once it
-    // is LagSeconds old - the text runs that far behind the sound, on purpose: it is the price of reading
+    // window. The network uses the seconds AFTER a letter to read it, so a letter is only final once it
+    // is LagSeconds old (Hybrid shows it sooner, see QuickLagSeconds) - the text runs that far behind the sound, on purpose: it is the price of reading
     // whole stretches instead of one element at a time. Each window prints only the stretch
     // [last printed, now - LagSeconds), so nothing is printed twice and nothing is skipped.
     //
@@ -30,11 +30,20 @@ namespace HolyLogger
     {
         public const int Rate = 3200;
         const int Fft = 256, Hop = 48, Bin0 = 24;
-        const double WindowSeconds = 15, StrideSeconds = 3, LagSeconds = 3;
-        // LAG 3, NOT 6 (2026-10-17, his choice after the test - own.py LIVE_LAG reads exactly as this does):
-        //   6 s: IC-7610 bench 25, his own sending 928 words, W1AW 1147, the hard fist 76
-        //   3 s: IC-7610 bench 27, his own sending 927 words, W1AW 1136, the hard fist 57
-        // Three seconds sooner for about the same reading, except on the hardest fist.
+        const double WindowSeconds = 15, StrideSeconds = 3, QuickLagSeconds = 3, LagSeconds = 6;
+        // EVERY LETTER IS HEARD SEVERAL TIMES, AND THE ANSWERS ARE JOINED (2026-12-29). The windows overlap - 15 s
+        // long, one every 3 s - so the network hears each letter about five times; until now one of those answers
+        // was printed and the others thrown away. Now the answers of the windows before this one (Join) are
+        // averaged with its own before the letters are read, and a letter is final when it is LagSeconds old.
+        // Measured (Research/CwDecode build/fuse.py, own_fuse.py - words read / invented), no new training:
+        //   19 weak W1AW nights 5769/2841 -> 6025/2456 of 7455, his sessions 1174/385 -> 1185/338,
+        //   clean W1AW 1141/172 -> 1163/149, bad fist 300/251 -> 302/246.
+        //
+        // SHOWN AT 3 SECONDS, CORRECTED AT 6 (his choice, 2026-12-29: "I want to give the user the feeling that
+        // things are going on"). Each reading therefore gives out the stretch it makes final AND the next
+        // seconds, up to QuickLagSeconds ago, as they read so far; the next reading gives those out again (Reread) -
+        // Hybrid shows them at once and corrects them. Text, LetterTimed and Covered carry only what is final:
+        // their readers cannot take a letter back.
         static readonly string Chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789,./?=+ ";
 
         static CwDeepNet _shared, _sharedWeak;
@@ -133,21 +142,31 @@ namespace HolyLogger
         public event Action<string, double> LetterTimed;
 
         // The stretch [from, to) in seconds has now been read whole - every letter in it has been given out
-        // (for Mix: a Plain letter in it that the network did not read was not confirmed).
+        // (a Plain letter in it that the network did not read was not confirmed).
         public event Action<double, double> Covered;
+
+        /// <summary>One reading, for Hybrid: every letter and word gap in [From, To), timed as LetterTimed times
+        /// them. It replaces all that earlier readings gave from From on; what is before Final will not change.</summary>
+        public sealed class Stretch
+        {
+            public double From, Final, To;
+            public List<KeyValuePair<string, double>> Letters;
+        }
+
+        public event Action<Stretch> Reread;
 
         readonly CwDeepNet _net, _weak;
         readonly Resampler _resampler;
         readonly float[] _ring = new float[Rate * 20];
         long _written;                         // samples at 3200 ever written
         long _nextRun = (long)(WindowSeconds * Rate);
-        long _printedTo = -1;                  // sample time up to which letters were printed
+        long _printedTo = -1;                  // sample time up to which the letters are final
         readonly object _gate = new object();
         readonly Thread _worker;
         readonly AutoResetEvent _wake = new AutoResetEvent(false);
         volatile bool _stopping, _resetAsked;
         bool _lastWasSpace = true;
-        long _lastLetterAt = -1;               // sample time (at 3200) of the last letter printed
+        long _lastLetterAt = -1;               // sample time (at 3200) of the last final letter
         const double SilenceIsAGap = 3.0;      // seconds: longer than any letter plus its gap above ~10 WPM
 
         public CwDeepDecoder(int inputRate) : this(inputRate, _shared, true, _sharedWeak) { }
@@ -199,7 +218,7 @@ namespace HolyLogger
             {
                 _wake.WaitOne(1000);
                 if (_stopping) break;
-                if (_resetAsked) { _resetAsked = false; lock (_gate) { _printedTo = -1; _lastLetterAt = -1; _nextRun = _written + (long)(WindowSeconds * Rate); _notes.Clear(); _heardBefore = 0; } }
+                if (_resetAsked) { _resetAsked = false; lock (_gate) { _printedTo = -1; _lastLetterAt = -1; _nextRun = _written + (long)(WindowSeconds * Rate); _notes.Clear(); _heardBefore = 0; } _lastWasSpace = true; _answers.Clear(); }
                 if (_holdForKeying) continue;
                 try { RunDue(); }
                 catch (Exception swallowed) { Log.Swallow(swallowed); }
@@ -232,38 +251,98 @@ namespace HolyLogger
             int steps;
             float[] lp = reader.Forward(spec, frames, out steps);
 
+            lp = Join(lp, start, steps, reader.NClass);
+
+            // [from, final) is final now; [final, to) is shown already and read again by the next window.
             long from = _printedTo < 0 ? start : _printedTo;
-            long to = toTheEnd ? end : end - (long)(LagSeconds * Rate);
+            long final = toTheEnd ? end : end - (long)(LagSeconds * Rate);
+            long to = toTheEnd ? end : end - (long)(QuickLagSeconds * Rate);
+            if (final < from) final = from;
             if (to <= from) return;
+            // Windows were skipped (held while keying): what this one no longer hears is not taken back.
+            long again = Math.Max(from, start);
             double stepSamples = 4.0 * Hop;
             var said = new StringBuilder();
+            var letters = new List<KeyValuePair<string, double>>();
+            bool space = _lastWasSpace;            // as they stand where the final text ends: the next reading starts there
+            long lastLetterAt = _lastLetterAt;
             foreach (var read in CwBeamReading.Read(lp, steps, reader.NClass, Chars))
             {
                 int best = read.Key, s = read.Value;
                 long at = start + (long)(s * stepSamples);
                 if (at < from || at >= to) continue;
+                bool isFinal = at < final;
                 char ch = Chars[best];
-                if (ch != ' ' && !_lastWasSpace && _lastLetterAt >= 0 && at - _lastLetterAt > SilenceIsAGap * Rate)
+                if (ch != ' ' && !space && lastLetterAt >= 0 && at - lastLetterAt > SilenceIsAGap * Rate)
                 {
                     // A long silence between two letters is a word gap, said or not: the network never put one
                     // after the last letter of an over ("PSE KCQ CQ" on his live audio, 2026-10-27) - the letter
                     // before and the one after were never in one window together.
-                    said.Append(' ');
-                    var gap = LetterTimed;
-                    if (gap != null) gap(" ", (at + _lastLetterAt) / 2 / (double)Rate);
+                    GiveOut(" ", (at + lastLetterAt) / 2 / (double)Rate, isFinal, said, letters);
                 }
-                if (ch == ' ') { if (_lastWasSpace) continue; _lastWasSpace = true; }
-                else { _lastWasSpace = false; _lastLetterAt = at; }
+                if (ch == ' ') { if (space) continue; space = true; }
+                else { space = false; lastLetterAt = at; }
+                if (isFinal) { _lastWasSpace = space; _lastLetterAt = lastLetterAt; }
                 string letter = ch == '=' ? "<BT>" : ch == '+' ? "<AR>" : ch.ToString();
-                said.Append(letter);
-                var timed = LetterTimed;
-                if (timed != null) timed(letter, at / (double)Rate);       // " " too: Mix takes its word gaps
+                GiveOut(letter, at / (double)Rate, isFinal, said, letters);       // " " too: Hybrid takes its word gaps
             }
-            _printedTo = to;
+            _printedTo = final;
+            var reread = Reread;
+            if (reread != null) reread(new Stretch { From = again / (double)Rate, Final = final / (double)Rate, To = to / (double)Rate, Letters = letters });
             var covered = Covered;
-            if (covered != null) covered(from / (double)Rate, to / (double)Rate);
+            if (covered != null && final > from) covered(from / (double)Rate, final / (double)Rate);
             var text = Text;
             if (said.Length > 0 && text != null) text(said.ToString());
+        }
+
+        void GiveOut(string letter, double seconds, bool isFinal, StringBuilder said, List<KeyValuePair<string, double>> letters)
+        {
+            letters.Add(new KeyValuePair<string, double>(letter, seconds));
+            if (!isFinal) return;
+            said.Append(letter);
+            var timed = LetterTimed;
+            if (timed != null) timed(letter, seconds);
+        }
+
+        // THE ANSWERS OF THE WINDOWS BEFORE, kept to be joined: those that began less than JoinSeconds ago.
+        sealed class Answer { public long Start; public int Steps; public float[] Lp; }
+        readonly List<Answer> _answers = new List<Answer>();
+        const double JoinSeconds = 12;
+        const double LeastLog = -12;           // one window's flat "no" does not outweigh all the others
+        float[] _joined;
+
+        // This window's answer averaged (in logs) with what the windows before it said about the same moments, step
+        // by step: a step counts in full 50 steps (3 s) or more from its window's ends and less toward them, where
+        // the network has little sound on one side. As build/fuse.py "fg". lp is kept for the windows to come.
+        float[] Join(float[] lp, long start, int steps, int classes)
+        {
+            _answers.RemoveAll(x => start - x.Start > (long)(JoinSeconds * Rate) || x.Lp.Length != steps * classes);
+            var mine = new Answer { Start = start, Steps = steps, Lp = new float[steps * classes] };
+            Array.Copy(lp, mine.Lp, steps * classes);
+            _answers.Add(mine);
+            if (_answers.Count == 1) return lp;
+
+            var joined = Kept(ref _joined, steps * classes);
+            var sum = new double[classes];
+            for (int t = 0; t < steps; t++)
+            {
+                Array.Clear(sum, 0, classes);
+                double weights = 0;
+                foreach (Answer a in _answers)
+                {
+                    int there = t + (int)Math.Round((start - a.Start) / (4.0 * Hop));
+                    if (there < 0 || there >= a.Steps) continue;
+                    double w = Math.Min(Math.Min(there + 1, a.Steps - there), 50) / 50.0;
+                    weights += w;
+                    int row = there * classes;
+                    for (int c = 0; c < classes; c++) sum[c] += w * Math.Max(a.Lp[row + c], LeastLog);
+                }
+                double total = 0;
+                for (int c = 0; c < classes; c++) { sum[c] /= weights; total += Math.Exp(sum[c]); }
+                total = Math.Log(total);
+                for (int c = 0; c < classes; c++) joined[t * classes + c] = (float)(sum[c] - total);
+            }
+            return joined;
         }
 
         float[] _sound, _spec, _full, _noteCol;
