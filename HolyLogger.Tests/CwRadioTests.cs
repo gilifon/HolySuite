@@ -225,5 +225,57 @@ namespace HolyLogger.Tests
             Check.Equal(null, CwRadio.BreakInFamily("Elecraft K3"));
             Check.Equal(null, CwRadio.BreakInFamily(null));
         }
+
+        // THE PROGRAM SETS THE SPEED, OR THE RADIO'S KNOB WHEN HE TURNS IT (his rule, 2026-12-29).
+        static readonly DateTime T0 = new DateTime(2026, 12, 29, 9, 0, 0, DateTimeKind.Utc);
+
+        static string Hear(CwSpeedKeeper k, int wpm, double at, bool icom = true)
+        {
+            bool back;
+            int counts = k.Heard(wpm, T0.AddSeconds(at), icom, out back);
+            return counts + (back ? " back" : "");
+        }
+
+        [Test] public static void A_radio_that_lets_go_of_the_speed_gets_it_again()
+        {
+            foreach (int knob in new[] { 0, 20 })           // not known yet, and known
+            {
+                var k = new CwSpeedKeeper { Knob = knob };
+                Check.Equal("22", Hear(k, 22, 0), "before anything was sent");
+                Check.Equal(knob, k.Knob, "what a radio says before that is not its knob");
+                k.Set(22, T0);
+                Check.Equal("22", Hear(k, 20, 1), "an answer that was on its way");
+                Check.Equal("22", Hear(k, 22, 3), "it took it");
+                Check.Equal("22 back", Hear(k, 20, 60), "fell back");
+                Check.Equal("22", Hear(k, 22, 61), "taken again");
+                Check.Equal("22 back", Hear(k, 20, 90), "and once more");
+                Check.Equal(20, k.Knob, "where the knob was left");
+            }
+        }
+
+        [Test] public static void The_radios_own_knob_is_respected()
+        {
+            var k = new CwSpeedKeeper { Knob = 20 };
+            k.Set(22, T0);
+            Check.Equal("22", Hear(k, 22, 3), "sent");
+            Check.Equal("22 back", Hear(k, 20, 60), "the first touch: the radio jumps to the knob");
+            Check.Equal("18", Hear(k, 18, 63), "he goes on turning");
+            Check.Equal("20", Hear(k, 20, 70), "now the knob has the word");
+            Check.Equal("25", Hear(k, 25, 80), "all the way");
+            Check.Equal(25, k.Knob, "remembered");
+            k.Set(24, T0.AddSeconds(100));
+            Check.Equal("24 back", Hear(k, 25, 120), "after the wheel the program has it again");
+        }
+
+        [Test] public static void A_radio_that_will_not_take_the_speed_is_left_alone()
+        {
+            var k = new CwSpeedKeeper { Knob = 20 };
+            k.Set(22, T0);
+            for (int i = 1; i <= 3; i++) Check.Equal("22 back", Hear(k, 20, i * 10), "try " + i);
+            Check.Equal("20", Hear(k, 20, 40), "enough");
+            var kenwood = new CwSpeedKeeper { Knob = 20 };
+            kenwood.Set(22, T0);
+            Check.Equal("20", Hear(kenwood, 20, 10, false), "not an Icom: its word is taken");
+        }
     }
 }

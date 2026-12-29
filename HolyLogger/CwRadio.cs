@@ -41,6 +41,48 @@ namespace HolyLogger
     // and setting the keyer speed, stopping, and the CI-V address of an Icom. Nothing here touches the
     // window or the radio - every function takes the radio's name and gives back an answer, so each one
     // can be tested alone.
+    // WHO SETS THE KEYER SPEED (his rule, 2026-12-29): the program does - Options at start, then the wheel - unless
+    // he turns the radio's own speed knob; then the knob does.
+    //
+    // His IC-7610 went back from the 22 it had been sent to exactly 20, twice, with no command for it in the diary.
+    // The number behind an Icom's knob stays where the knob was left, and the radio returns to it (see "THE NUMBER
+    // FOLLOWS THE RADIO" in CwKeyboardWindow). So a fall straight back to where the knob was LEFT is not a turn of
+    // the knob: the program's speed is sent again. Any other number means that he turned it, and is taken.
+    internal sealed class CwSpeedKeeper
+    {
+        internal int Knob;                  // where the radio's knob was left, 0 = not known yet
+        private int _ours;                  // the speed the program sent; 0 = the knob has the word
+        private bool _everSet;
+        private int _putBacks;              // in a row, without the radio ever showing our speed
+        private DateTime _setUtc;
+        private const int MostPutBacks = 3;                                       // a radio that will not take it is left alone
+        private static readonly TimeSpan Settle = TimeSpan.FromSeconds(2);        // an answer on its way may be the old speed
+
+        internal void Set(int wpm, DateTime now)
+        {
+            _ours = wpm; _setUtc = now; _putBacks = 0; _everSet = true;
+        }
+
+        /// <summary>The radio said its speed. Returns the speed that counts; putBack = send that one again.</summary>
+        internal int Heard(int wpm, DateTime now, bool knobSpringsBack, out bool putBack)
+        {
+            putBack = false;
+            if (!_everSet) return wpm;                      // may be our own speed from the last run: says nothing of the knob
+            if (_ours == 0) { Knob = wpm; return wpm; }
+            if (wpm == _ours) { _putBacks = 0; return wpm; }
+            if (now - _setUtc < Settle) return _ours;
+
+            // Where the knob was left is not known yet: the first fall is taken to be to there.
+            if (knobSpringsBack && (Knob == 0 || wpm == Knob) && _putBacks < MostPutBacks)
+            {
+                Knob = wpm; _putBacks++; _setUtc = now; putBack = true;
+                return _ours;
+            }
+            _ours = 0; _putBacks = 0; Knob = wpm;
+            return wpm;
+        }
+    }
+
     internal static class CwRadio
     {
         // ONE CHUNK OF TYPING, not a whole message: no truncation to a message length and - for the KY

@@ -365,8 +365,44 @@ namespace HolyLogger
             AskRadioCwSpeed();     // the radio's own answer then fills the readouts
         }
 
+        // The program's speed or the radio's knob - see CwSpeedKeeper.
+        private readonly CwSpeedKeeper _cwSpeedKeeper = new CwSpeedKeeper { Knob = Properties.Settings.Default.CwKnobWpm };
+
+        // The radio told its speed: the one that counts, and the program's own sent again if the radio let go of it.
+        private int CwSpeedThatCounts(int heard)
+        {
+            string rigType = NormalizeRigType(Rig != null ? Rig.RigType : null);
+            int counts, knobWas, knob;
+            bool putBack;
+            lock (_cwSpeedKeeper)
+            {
+                knobWas = _cwSpeedKeeper.Knob;
+                counts = _cwSpeedKeeper.Heard(heard, DateTime.UtcNow, CwRadio.GetIcomCivAddress(rigType) != null, out putBack);
+                knob = _cwSpeedKeeper.Knob;
+            }
+            if (!putBack && knob == knobWas) return counts;
+
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                try
+                {
+                    if (knob != knobWas) Properties.Settings.Default.CwKnobWpm = knob;
+                    if (putBack && !_isShutdownCleanupDone && cwSpeedOffset == 0)
+                    {
+                        string command = CwRadio.BuildCwSpeedCommand(rigType, counts);
+                        Log.Warn("CW speed: the radio went by itself to " + heard + " WPM, where its knob was left - " + counts + " WPM sent again: "
+                                 + command + (command != null && TrySendOmniRigCustomCommand(command) ? "  sent" : "  NOT SENT"));
+                    }
+                    else if (!putBack) Log.Warn("CW speed: the radio's knob was turned, now " + heard + " WPM.");
+                }
+                catch (Exception swallowed) { Log.Swallow(swallowed); }
+            }));
+            return counts;
+        }
+
         private void SetRadioCwSpeed(string rigType, int wpm)
         {
+            int his = wpm;
             // No CAT behind the port: the speed is a fixed 20 (CwPortWpm), so the wheel only redraws it.
             if (CwByPort && !PortFollowsRadio) { ShowCwPortSpeed(); return; }
 
@@ -379,6 +415,11 @@ namespace HolyLogger
             bool went = TrySendOmniRigCustomCommand(command);
             Log.Warn("CW keyer speed " + wpm + " WPM to " + rigType + ": " + command
                      + (went ? "  sent" : "  REFUSED by OmniRig"));
+            if (went)
+            {
+                lock (_cwSpeedKeeper) _cwSpeedKeeper.Set(his, DateTime.UtcNow);
+                cwRadioWpm = his;
+            }
             if (went || _cwSpeedRefusalReported) return;
 
             _cwSpeedRefusalReported = true;
@@ -498,6 +539,7 @@ namespace HolyLogger
             // In the middle of a macro that changes it (> and <) the radio is not at HIS speed, and an answer may
             // come a moment late: his own number stays in the readouts and everywhere else.
             if (cwSpeedOffset != 0 || DateTime.UtcNow - cwSpeedBackUtc < TimeSpan.FromSeconds(2)) wpm = cwRadioWpm;
+            else wpm = CwSpeedThatCounts(wpm);
             if (wpm <= 0) return;
 
             cwRadioWpm = wpm;
