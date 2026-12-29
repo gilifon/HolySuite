@@ -340,11 +340,12 @@ namespace HolyLogger
             return FreqCheck.Ok(value);
         }
 
-        /// <summary>How far a frequency is from the nearest band, in MHz; 0 inside one.</summary>
+        /// <summary>How far a frequency is from the nearest band, in MHz; 0 inside one. Not counting 2190m and
+        /// 630m: down there every small number is "near", and 24563 would be read as 0.024.563.</summary>
         private static double MhzFromNearestBand(long hz)
         {
             double mhz = hz / 1000000.0;
-            return HolyLogParser.BandEdgesMhz
+            return HolyLogParser.BandEdgesMhz.Where(b => b.Low >= 1)
                 .Min(b => mhz < b.Low ? b.Low - mhz : (mhz > b.High ? mhz - b.High : 0));
         }
 

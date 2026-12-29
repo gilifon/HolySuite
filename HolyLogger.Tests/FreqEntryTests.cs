@@ -275,6 +275,45 @@ namespace HolyLogger.Tests
             Check.Equal(FreqCheckKind.Empty, MainWindow.CheckSatelliteRx(Typed(""), 8089.5).Kind, "empty");
         }
 
+        // A contact exactly on the start or the end of a band is legal: no warning on Add, nothing in the
+        // Log Fixer (his rule, 2026-12-29). Each warning has its own table, so both are checked.
+        [Test] public static void The_exact_start_and_end_of_a_band_are_in_the_band()
+        {
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            foreach (var b in HolyParser.HolyLogParser.BandEdgesMhz)
+                foreach (double mhz in new[] { b.Low, b.High })
+                {
+                    string text = mhz.ToString(inv);
+                    Check.Equal(b.Band, HolyParser.HolyLogParser.convertMhzToBand(text), "Add " + text);
+                    if (text != "3500")   // 3500 is read as kHz, the start of 80m, not as the end of 9cm
+                        Check.Equal(b.Band, HolyParser.HolyLogParser.convertFreqToBand(HolyParser.HolyLogParser.NormalizeFreqToMhz(text)), "Log Fixer " + text);
+                }
+        }
+
+        // 30m and 17m started at 10000 and 18000 until 2026-12-29; officially it is 10100 and 18068.
+        [Test] public static void Just_outside_the_official_limits_is_in_no_band()
+        {
+            foreach (string text in new[] { "10.099", "18.067", "5.059", "5.451", "14.351", "7.301" })
+            {
+                Check.Equal("", HolyParser.HolyLogParser.convertMhzToBand(text), "Add " + text);
+                Check.Equal("", HolyParser.HolyLogParser.convertFreqToBand(text), "Log Fixer " + text);
+            }
+            Check.Equal("10.12", HolyParser.HolyLogParser.NormalizeFreqToMhz("10120"), "30m in kHz");
+            Check.Equal("10368.2", HolyParser.HolyLogParser.NormalizeFreqToMhz("10368.2"), "3cm in MHz");
+        }
+
+        // The panel's own frequencies must lie inside the one list of limits, on every band.
+        [Test] public static void Radio_panel_uses_the_same_band_limits()
+        {
+            foreach (var p in RadioPanelPresets.Defaults())
+            {
+                var e = HolyParser.HolyLogParser.EdgesOf(p.Name);
+                Check.Equal(e.High * 1000, (double)p.HighKhz, p.Name + " end");
+                foreach (int khz in new[] { p.SsbKhz, p.CwKhz, p.RttyKhz })
+                    Check.True(p.Contains(khz), p.Name + " " + khz);
+            }
+        }
+
         [Test] public static void Band_table_gives_the_same_bands_as_before()
         {
             Check.Equal("40M", HolyParser.HolyLogParser.convertMhzToBand("7.3"), "upper edge");

@@ -108,7 +108,7 @@ namespace HolyLogger
         // sensible, and the operator can put whatever he wants in it.
         //
         // 60m, 8m and 4m are secondary/experimental in most administrations and the exact edges vary
-        // by country - these are the widest commonly-cited spans (IARU Region 1 / Wikipedia), and like
+        // by country, and like
         // every other row here the two frequencies are only a starting point the operator can edit.
         // 60m: WRC-15 allocation 5351.5-5366.5 kHz, USB dial 5354/5357/5360/5363, CW below 5354.
         // 8m: 40.66-40.70 MHz is the span shared by most of the handful of countries with an
@@ -130,9 +130,7 @@ namespace HolyLogger
         // told the panel stops at 4m. A radio that cannot reach a band is what the per-band Select
         // checkbox in Options is for: uncheck it and the button greys out.
         //
-        // The EDGES are IARU Region 1 allocations: 2m 144-146, 70cm 430-440, 23cm 1240-1300,
-        // 13cm 2300-2450, 9cm 3400-3410 (the narrowband slice most R1 countries actually have),
-        // 6cm 5650-5850, 3cm 10000-10500 MHz.
+        // The EDGES are not here: they come from the program's one list, HolyLogParser.BandEdgesMhz.
         //
         // The FREQUENCIES inside them are the conventional narrowband calling spots - 2m 144.300 SSB
         // / 144.050 CW, 70cm 432.200 / 432.050, 23cm one shared narrowband centre of activity for
@@ -153,27 +151,27 @@ namespace HolyLogger
         // 18.097 (FT8 18.100), 24.925 (FT4 24.919) - all still inside IARU Region 1's digimode segments.
         private static readonly object[][] Factory =
         {
-            //   label   name    low     high    ssb     cw      rtty
-            new object[] { "1.8", "160m",  1800,   2000,   1843,   1825,   1838 },
-            new object[] { "3.5", "80m",   3500,   4000,   3750,   3530,   3580 },
-            new object[] { "5",   "60m",   5351,   5367,   5357,   5352,   5352 },
-            new object[] { "7",   "40m",   7000,   7200,   7150,   7030,   7040 },
-            new object[] { "10",  "30m",  10100,  10150,  10120,  10120,  10145 },
-            new object[] { "14",  "20m",  14000,  14350,  14250,  14030,  14085 },
-            new object[] { "18",  "17m",  18068,  18168,  18140,  18080,  18097 },
-            new object[] { "21",  "15m",  21000,  21450,  21250,  21030,  21080 },
-            new object[] { "24",  "12m",  24890,  24990,  24950,  24900,  24925 },
-            new object[] { "28",  "10m",  28000,  29700,  28450,  28030,  28080 },
-            new object[] { "40",  "8m",   40660,  40700,  40680,  40680,  40680 },
-            new object[] { "50",  "6m",   50000,  54000,  50125,  50090,  50090 },
-            new object[] { "70",  "4m",   70000,  70500,  70200,  70200,  70200 },
-            new object[] { "144", "2m",  144000, 146000, 144300, 144050, 144600 },
-            new object[] { "432", "70cm",430000, 440000, 432200, 432050, 432600 },
-            new object[] { "1296","23cm",1240000,1300000,1296200,1296200,1296200 },
-            new object[] { "2400","13cm",2300000,2450000,2400200,2400075,2400075 },
-            new object[] { "3400","9cm", 3400000,3410000,3400200,3400200,3400200 },
-            new object[] { "5760","6cm", 5650000,5850000,5760200,5760200,5760200 },
-            new object[] { "10368","3cm",10000000,10500000,10368200,10368200,10368200 },
+            //   label   name    ssb     cw      rtty
+            new object[] { "1.8", "160m",   1843,   1825,   1838 },
+            new object[] { "3.5", "80m",   3750,   3530,   3580 },
+            new object[] { "5",   "60m",   5357,   5352,   5352 },
+            new object[] { "7",   "40m",   7150,   7030,   7040 },
+            new object[] { "10",  "30m",  10120,  10120,  10145 },
+            new object[] { "14",  "20m",  14250,  14030,  14085 },
+            new object[] { "18",  "17m",  18140,  18080,  18097 },
+            new object[] { "21",  "15m",  21250,  21030,  21080 },
+            new object[] { "24",  "12m",  24950,  24900,  24925 },
+            new object[] { "28",  "10m",  28450,  28030,  28080 },
+            new object[] { "40",  "8m",  40680,  40680,  40680 },
+            new object[] { "50",  "6m",  50125,  50090,  50090 },
+            new object[] { "70",  "4m",  70200,  70200,  70200 },
+            new object[] { "144", "2m", 144300, 144050, 144600 },
+            new object[] { "432", "70cm", 432200, 432050, 432600 },
+            new object[] { "1296","23cm",1296200,1296200,1296200 },
+            new object[] { "2400","13cm",2400200,2400075,2400075 },
+            new object[] { "3400","9cm",3400200,3400200,3400200 },
+            new object[] { "5760","6cm",5760200,5760200,5760200 },
+            new object[] { "10368","3cm",10368200,10368200,10368200 },
         };
 
         // THE OFFICIAL WWFF FREQUENCIES, from wwff.co "How to activate a WWFF reference" (read
@@ -233,15 +231,16 @@ namespace HolyLogger
         {
             return Factory.Select(row =>
             {
+                var edges = HolyParser.HolyLogParser.EdgesOf((string)row[1]);
                 var band = new RadioBandPreset
                 {
                     Label = (string)row[0],
                     Name = (string)row[1],
-                    LowKhz = (int)row[2],
-                    HighKhz = (int)row[3],
-                    SsbKhz = (int)row[4],
-                    CwKhz = (int)row[5],
-                    RttyKhz = (int)row[6],
+                    LowKhz = (int)Math.Round(edges.Low * 1000),
+                    HighKhz = (int)Math.Round(edges.High * 1000),
+                    SsbKhz = (int)row[2],
+                    CwKhz = (int)row[3],
+                    RttyKhz = (int)row[4],
                 };
                 // A band the activity's official page does not name is NOT selected in its folder by
                 // default (his request, 2026-10-14): 160m, 60m, 8m and everything above for both.

@@ -529,7 +529,7 @@ namespace HolyParser
             }
             // EVERY AMATEUR BAND, not thirteen of them (his request, 2026-12-09): a QSO on 60 m, 4 m or
             // 23 cm in an imported file was refused as "Band is not valid". The list is the official ADIF
-            // Band enumeration (ADIF 3.1.6), plus 1.2CM, the name HolyLogger's own band table uses for
+            // Band enumeration (ADIF 3.1.6), plus 1.2CM, the name HolyLogger wrote until 2026-12-29 for
             // 1.25 cm. Matched whole: the old Contains("2M") let any text holding "2M" through.
             string band = (Band ?? string.Empty).Trim().ToUpperInvariant();
             bool isValid = IsAllowWARC

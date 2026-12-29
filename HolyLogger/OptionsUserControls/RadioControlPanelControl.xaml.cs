@@ -57,17 +57,20 @@ namespace HolyLogger.OptionsUserControls
             BuildRows(bands);
             BuildActivityRows(_wwff, bands);
             BuildActivityRows(_cota, bands);
+            BuildLimitRows();
         }
 
         private bool WwffFolderOpen => LB_Folder != null && LB_Folder.SelectedIndex == 1;
         private bool CotaFolderOpen => LB_Folder != null && LB_Folder.SelectedIndex == 2;
+        private bool LimitsFolderOpen => LB_Folder != null && LB_Folder.SelectedIndex == 3;
         private ActivityFolder OpenActivityFolder => WwffFolderOpen ? _wwff : CotaFolderOpen ? _cota : null;
 
         private void LB_Folder_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
-            if (RegularIntro == null || WwffIntro == null || CotaIntro == null || BandGrid == null || WwffGrid == null || CotaGrid == null) return;
+            if (RegularIntro == null || WwffIntro == null || CotaIntro == null || BandGrid == null || WwffGrid == null || CotaGrid == null
+                || LimitsIntro == null || LimitsGrid == null || TB_MayEdit == null || Btn_RestoreDefaults == null) return;
             // Hidden, not Collapsed: the folder not shown keeps its space, so the table does not move.
-            var regular = OpenActivityFolder != null ? Visibility.Hidden : Visibility.Visible;
+            var regular = OpenActivityFolder != null || LimitsFolderOpen ? Visibility.Hidden : Visibility.Visible;
             var wwff = WwffFolderOpen ? Visibility.Visible : Visibility.Hidden;
             var cota = CotaFolderOpen ? Visibility.Visible : Visibility.Hidden;
             RegularIntro.Visibility = regular;
@@ -76,6 +79,13 @@ namespace HolyLogger.OptionsUserControls
             WwffGrid.Visibility = wwff;
             CotaIntro.Visibility = cota;
             CotaGrid.Visibility = cota;
+            // Band limits is read only: nothing to edit there and nothing to restore.
+            var limits = LimitsFolderOpen ? Visibility.Visible : Visibility.Hidden;
+            var editable = LimitsFolderOpen ? Visibility.Hidden : Visibility.Visible;
+            LimitsIntro.Visibility = limits;
+            LimitsGrid.Visibility = limits;
+            TB_MayEdit.Visibility = editable;
+            Btn_RestoreDefaults.Visibility = editable;
             // The frame wears the open folder's colour (the tab's own Background), as in Statistics.
             if (FolderFrame != null && LB_Folder.SelectedItem is ListBoxItem open)
                 FolderFrame.Background = open.Background;
@@ -187,6 +197,53 @@ namespace HolyLogger.OptionsUserControls
                 folder.Ssb.Add(ssb);
                 folder.Cw.Add(cw);
             }
+        }
+
+        // THE BAND LIMITS FOLDER (his request, 2026-12-29): read only, straight from the program's one list
+        // of limits, so what is shown is what is used.
+        private void BuildLimitRows()
+        {
+            var edges = HolyParser.HolyLogParser.BandEdgesMhz;
+            for (int g = 0; g < 2; g++)
+            {
+                LimitsGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(100) });
+                LimitsGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(120) });
+                LimitsGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(120) });
+                if (g == 0) LimitsGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(60) });
+            }
+
+            int perGroup = (edges.Length + 1) / 2;
+            for (int r = 0; r <= perGroup; r++)
+                LimitsGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+
+            for (int group = 0; group < 2; group++)
+            {
+                AddHeader(LimitsGrid, "Band", group * 4);
+                AddHeader(LimitsGrid, "Start (kHz)", group * 4 + 1);
+                AddHeader(LimitsGrid, "End (kHz)", group * 4 + 2);
+            }
+
+            for (int i = 0; i < edges.Length; i++)
+            {
+                int row = (i % perGroup) + 1;
+                int colBase = i < perGroup ? 0 : 4;
+                AddLimitText(edges[i].Band, row, colBase);
+                AddLimitText(LimitKhz(edges[i].Low), row, colBase + 1);
+                AddLimitText(LimitKhz(edges[i].High), row, colBase + 2);
+            }
+        }
+
+        private static string LimitKhz(double mhz)
+        {
+            return Math.Round(mhz * 1000, 1).ToString("0.#", CultureInfo.InvariantCulture);
+        }
+
+        private void AddLimitText(string text, int row, int column)
+        {
+            var cell = new TextBlock { Text = text, FontSize = 16, Margin = new Thickness(0, 3, 8, 3) };
+            Grid.SetRow(cell, row);
+            Grid.SetColumn(cell, column);
+            LimitsGrid.Children.Add(cell);
         }
 
         private static void AddHeader(Grid grid, string text, int column)

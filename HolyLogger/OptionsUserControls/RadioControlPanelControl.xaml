@@ -89,6 +89,7 @@
             <ListBoxItem Content="Regular" IsSelected="True" Background="{DynamicResource RowOnFreqBg}"/>
             <ListBoxItem Content="WWFF" Background="#E6CCFF"/>
             <ListBoxItem Content="COTA" Background="#FFE0B2"/>
+            <ListBoxItem Content="Band limits" Background="{DynamicResource ButtonBg}"/>
         </ListBox>
 
         <Border x:Name="FolderFrame" BorderBrush="{DynamicResource AccentBrush}" BorderThickness="1" Padding="8,10,8,10"
@@ -106,14 +107,17 @@
                                Text="Used while Activity on the main window is WWFF. An empty box means the band has no WWFF frequency, and the Regular one is used. RTTY always uses the Regular one. Frequencies are in kHz. Uncheck Select for a band you do not want in WWFF - its button on the panel goes grey while Activity is WWFF."/>
                     <TextBlock x:Name="CotaIntro" FontSize="16" TextWrapping="Wrap" Visibility="Hidden"
                                Text="Used while Activity on the main window is COTA (Castles on the Air). An empty box means the band has no COTA frequency, and the Regular one is used. RTTY always uses the Regular one. Frequencies are in kHz. Uncheck Select for a band you do not want in COTA - its button on the panel goes grey while Activity is COTA."/>
+                    <TextBlock x:Name="LimitsIntro" FontSize="16" TextWrapping="Wrap" Visibility="Hidden"
+                               Text="Where each band starts and ends. The limits are from the official ADIF 3.1.8 band list, checked against the ITU, IARU and ARRL. They cover all countries, so your own country may allow less. The start and the end are part of the band. Frequencies are in kHz."/>
                 </Grid>
-                <TextBlock Text="You may edit any frequency" FontSize="16" FontWeight="Bold" Foreground="Blue" Margin="0,0,0,10"/>
+                <TextBlock x:Name="TB_MayEdit" Text="You may edit any frequency" FontSize="16" FontWeight="Bold" Foreground="Blue" Margin="0,0,0,10"/>
                 <Grid>
                     <!-- The rows are built in code from the band list, so a band cannot be listed here and
                          missing from the panel, or the other way round. -->
                     <Grid x:Name="BandGrid"/>
                     <Grid x:Name="WwffGrid" Visibility="Hidden"/>
                     <Grid x:Name="CotaGrid" Visibility="Hidden"/>
+                    <Grid x:Name="LimitsGrid" Visibility="Hidden"/>
                 </Grid>
 
                 <!-- Shown only after a typed frequency fell outside its band and was put back. -->

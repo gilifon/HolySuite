@@ -286,15 +286,11 @@ namespace HolyLogger
             return enabled.Contains(normalized);
         }
 
-        // The HF/6m/4m band edges the program already recognizes (MHz), for parking Live Scale at the band
-        // edge when the radio tunes just out of a band.
+        // The cluster's own bands from 160m to 4m, with the program's one list of limits, for parking Live
+        // Scale at the band edge when the radio tunes just out of a band.
         private static readonly (double Lo, double Hi, string Band)[] ClusterBandLimits =
-        {
-            (1.8, 2.0, "160M"), (3.5, 4.0, "80M"), (5.0, 5.4, "60M"), (7.0, 7.3, "40M"),
-            (10.0, 10.15, "30M"), (14.0, 14.35, "20M"), (18.0, 18.168, "17M"), (21.0, 21.45, "15M"),
-            (24.89, 24.99, "12M"), (28.0, 29.7, "10M"), (50.0, 54.0, "6M"),
-            (70.0, 71.0, "4M")   // the edges HolyLogParser gives 4 m
-        };
+            new[] { "160M", "80M", "60M", "40M", "30M", "20M", "17M", "15M", "12M", "10M", "6M", "4M" }
+                .Select(b => HolyLogParser.EdgesOf(b)).Select(b => (b.Low, b.High, b.Band)).ToArray();
 
         // The current VFO in MHz (0 when unparseable).
         private double ClusterVfoMhz()

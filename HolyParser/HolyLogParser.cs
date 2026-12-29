@@ -1540,22 +1540,34 @@ namespace HolyParser
             public BandEdge(string band, double low, double high) { Band = band; Low = low; High = high; }
         }
 
-        // The bands convertMhzToBand knows, lowest first. Kept as a table so the frequency box can also
-        // name the NEAREST band when a typed frequency falls between them.
-        // The satellite bands are in the units a transverter operator's box holds them: 2400.2 up and
-        // 10489.7 down are QO-100's own frequencies, not a mis-scaled HF number.
+        // THE BAND LIMITS, the program's ONE list: the frequency box, the Log Fixer, the wheel, the Radio
+        // Control Panel, the cluster and Options > Radio Control Panel > Band limits all read it. No other
+        // place may hold limits of its own (his rule, 2026-12-29: from official documents, not from a
+        // programmer). Checked that day against:
+        //   ADIF 3.1.8 (adif.org, 2026-10-12), III.B.4 Band Enumeration - these are its numbers, exactly;
+        //   47 CFR 97.301 (FCC), whose columns give the limits in ITU Regions 1, 2 and 3;
+        //   ARRL "US Amateur Radio Frequency Allocations" and Band Plan; IARU Region 1, 2 and 3 band plans.
+        // The limits differ by region (40m ends at 7.2 in Region 1, at 7.3 in Region 2) and the log is used
+        // everywhere, so each band is as wide as its widest region: a legal contact is never questioned.
+        // 60m, 8m and 4m are given country by country; there the ADIF limits cover them all (ITU's own
+        // 60m is only 5.3515 - 5.3665, but the USA and others have channels outside it).
+        // Lowest first. The satellite bands are in MHz as a transverter operator's box holds them: 2400.2 up
+        // and 10489.7 down are QO-100's own frequencies, not a mis-scaled HF number.
         public static readonly BandEdge[] BandEdgesMhz =
         {
+            new BandEdge("2190M", 0.1357, 0.1378),
+            new BandEdge("630M", 0.472, 0.479),
             new BandEdge("160M", 1.8, 2),
             new BandEdge("80M", 3.5, 4),
-            new BandEdge("60M", 5, 5.4),
+            new BandEdge("60M", 5.06, 5.45),
             new BandEdge("40M", 7, 7.3),
-            new BandEdge("30M", 10, 10.15),
+            new BandEdge("30M", 10.1, 10.15),
             new BandEdge("20M", 14, 14.35),
-            new BandEdge("17M", 18, 18.168),
+            new BandEdge("17M", 18.068, 18.168),
             new BandEdge("15M", 21, 21.45),
             new BandEdge("12M", 24.89, 24.99),
             new BandEdge("10M", 28, 29.7),
+            new BandEdge("8M", 40, 45),
             new BandEdge("6M", 50, 54),
             new BandEdge("4M", 70, 71),
             new BandEdge("2M", 144, 148),
@@ -1567,145 +1579,72 @@ namespace HolyParser
             new BandEdge("9CM", 3300, 3500),
             new BandEdge("6CM", 5650, 5925),
             new BandEdge("3CM", 10000, 10500),
-            new BandEdge("1.2CM", 24000, 24250),
+            new BandEdge("1.25CM", 24000, 24250),
         };
 
+        /// <summary>The limits of one band by its name ("20m" or "20M"), or null.</summary>
+        public static BandEdge EdgesOf(string band)
+        {
+            return BandEdgesMhz.FirstOrDefault(b => string.Equals(b.Band, (band ?? string.Empty).Trim(), StringComparison.OrdinalIgnoreCase));
+        }
+
+        private static string BandAt(double mhz, Func<BandEdge, bool> among)
+        {
+            foreach (var b in BandEdgesMhz)
+                if (mhz >= b.Low && mhz <= b.High && among(b)) return b.Band;
+            return string.Empty;
+        }
+
+        private const double MicrowaveFromMhz = 1240;   // 23cm: from here the MHz figure has four digits or more
+
+        // The bands read in the odd units below (tenths of a kHz, hundredths of a kHz): HF, 6m, 4m, 2m, 70cm.
+        private static bool InOddUnits(BandEdge b)
+        {
+            return b.Low >= 1.8 && b.High <= 450 && b.Band != "8M" && b.Band != "1.25M";
+        }
+
+        // The band of a frequency from any program: the unit is not said, so it is worked out from the size
+        // of the number. MHz, then kHz, then the odd units some programs (N1MM) write, then Hz.
         public static string convertFreqToBand(string freq)
         {
-            double parsedFreq;
-            CultureInfo provider = CultureInfo.InvariantCulture;
+            double f;
+            if (!double.TryParse(freq, NumberStyles.Number, CultureInfo.InvariantCulture, out f)) return string.Empty;
+            string band;
 
-            //if (freq.IndexOf(".") > 0)
-            //    freq = freq.Substring(0, freq.IndexOf("."));
-            //if (freq.IndexOf(",") > 0)
-            //    freq = freq.Substring(0, freq.IndexOf(","));
+            if (f < 1000)
+            {
+                band = BandAt(f, b => b.High < MicrowaveFromMhz);                       // MHz
+                if (band.Length > 0) return band;
+                return f >= 2.3 && f <= 2.45 ? "13CM" : string.Empty;                   // GHz
+            }
 
-            if (!double.TryParse(freq, NumberStyles.Number, provider, out parsedFreq)) return string.Empty;
-            if (parsedFreq < 1000)
+            if (f < 1000000)
             {
-                if (parsedFreq >= 1.8 && parsedFreq <= 2) return "160M";
-                if (parsedFreq >= 2.4 && parsedFreq <= 2.5) return "13CM";
-                if (parsedFreq >= 3.5 && parsedFreq <= 4) return "80M";
-                if (parsedFreq >= 5 && parsedFreq <= 5.4) return "60M";
-                if (parsedFreq >= 7 && parsedFreq <= 7.3) return "40M";
-                if (parsedFreq >= 10 && parsedFreq <= 10.15) return "30M";
-                if (parsedFreq >= 14 && parsedFreq <= 14.35) return "20M";
-                if (parsedFreq >= 18 && parsedFreq <= 18.168) return "17M";
-                if (parsedFreq >= 21 && parsedFreq <= 21.45) return "15M";
-                if (parsedFreq >= 24.89 && parsedFreq <= 24.99) return "12M";
-                if (parsedFreq >= 28 && parsedFreq <= 29.7) return "10M";
-                if (parsedFreq >= 50 && parsedFreq <= 54) return "6M";
-                if (parsedFreq >= 70 && parsedFreq <= 71) return "4M";
-                if (parsedFreq >= 144 && parsedFreq <= 148) return "2M";
-                if (parsedFreq >= 222 && parsedFreq <= 225) return "1.25M";
-                if (parsedFreq >= 420 && parsedFreq <= 450) return "70CM";
-                if (parsedFreq >= 902 && parsedFreq <= 928) return "33CM";
+                band = BandAt(f / 1000, b => b.High < MicrowaveFromMhz);                // kHz
+                if (band.Length > 0) return band;
+                band = BandAt(f, b => b.Low >= MicrowaveFromMhz);                       // a microwave band in MHz
+                if (band.Length > 0) return band;
             }
-            else if (parsedFreq < 1000000)
-            {
-                // 23cm read as MHz. It cannot go in the branch above (1296 is not under 1000) and it is
-                // not really kHz either - but 1240..1300 kHz is longwave broadcast, no amateur band, so
-                // the only reading of a number like 1296 that means anything here is megahertz. Exactly
-                // the same trick the 2400..2500 line below has always used for 13cm.
-                if (parsedFreq >= 1240 && parsedFreq <= 1300) return "23CM";
-                if (parsedFreq >= 1800 && parsedFreq <= 2000) return "160M";
-                if (parsedFreq >= 2400 && parsedFreq <= 2500) return "13CM";
-                if (parsedFreq >= 3500 && parsedFreq <= 4000) return "80M";
-                if (parsedFreq >= 5000 && parsedFreq <= 5400) return "60M";
-                if (parsedFreq >= 7000 && parsedFreq <= 7300) return "40M";
-                if (parsedFreq >= 10000 && parsedFreq <= 10150) return "30M";
-                if (parsedFreq >= 14000 && parsedFreq <= 14350) return "20M";
-                if (parsedFreq >= 18000 && parsedFreq <= 18168) return "17M";
-                if (parsedFreq >= 21000 && parsedFreq <= 21450) return "15M";
-                if (parsedFreq >= 24890 && parsedFreq <= 24990) return "12M";
-                if (parsedFreq >= 28000 && parsedFreq <= 29700) return "10M";
-                if (parsedFreq >= 50000 && parsedFreq <= 54000) return "6M";
-                if (parsedFreq >= 70000 && parsedFreq <= 71000) return "4M";
-                if (parsedFreq >= 144000 && parsedFreq <= 148000) return "2M";
-                if (parsedFreq >= 222000 && parsedFreq <= 225000) return "1.25M";
-                if (parsedFreq >= 420000 && parsedFreq <= 450000) return "70CM";
-                if (parsedFreq >= 902000 && parsedFreq <= 928000) return "33CM";
 
-                if (parsedFreq >= 18000 && parsedFreq <= 20000) return "160M";
-                if (parsedFreq >= 24000 && parsedFreq <= 25000) return "13CM";
-                if (parsedFreq >= 35000 && parsedFreq <= 40000) return "80M";
-                if (parsedFreq >= 50000 && parsedFreq <= 54000) return "60M";
-                if (parsedFreq >= 70000 && parsedFreq <= 73000) return "40M";
-                if (parsedFreq >= 100000 && parsedFreq <= 101500) return "30M";
-                if (parsedFreq >= 140000 && parsedFreq <= 143500) return "20M";
-                if (parsedFreq >= 180000 && parsedFreq <= 181680) return "17M";
-                if (parsedFreq >= 210000 && parsedFreq <= 214500) return "15M";
-                if (parsedFreq >= 248900 && parsedFreq <= 249900) return "12M";
-                if (parsedFreq >= 280000 && parsedFreq <= 297000) return "10M";
-                if (parsedFreq >= 500000 && parsedFreq <= 540000) return "6M";
-                if (parsedFreq >= 700000 && parsedFreq <= 710000) return "4M";
-            }
-            else if (parsedFreq < 10000000)
+            if (f < 10000000)
             {
-                if (parsedFreq >= 18000 && parsedFreq <= 20000) return "160M";
-                if (parsedFreq >= 24000 && parsedFreq <= 25000) return "13CM";
-                if (parsedFreq >= 35000 && parsedFreq <= 40000) return "80M";
-                if (parsedFreq >= 50000 && parsedFreq <= 54000) return "60M";
-                if (parsedFreq >= 70000 && parsedFreq <= 73000) return "40M";
-                if (parsedFreq >= 100000 && parsedFreq <= 101500) return "30M";
-                if (parsedFreq >= 140000 && parsedFreq <= 143500) return "20M";
-                if (parsedFreq >= 180000 && parsedFreq <= 181680) return "17M";
-                if (parsedFreq >= 210000 && parsedFreq <= 214500) return "15M";
-                if (parsedFreq >= 248900 && parsedFreq <= 249900) return "12M";
-                if (parsedFreq >= 280000 && parsedFreq <= 297000) return "10M";
-                if (parsedFreq >= 500000 && parsedFreq <= 540000) return "6M";
-                if (parsedFreq >= 700000 && parsedFreq <= 710000) return "4M";
-                if (parsedFreq >= 1440000 && parsedFreq <= 1480000) return "2M";
-                if (parsedFreq >= 4200000 && parsedFreq <= 4500000) return "70CM";
+                band = BandAt(f / 10000, InOddUnits);                                   // tenths of a kHz
+                if (band.Length > 0) return band;
             }
-            else if (parsedFreq < 1000000000)
+            else if (f < 1000000000)
             {
-                if (parsedFreq >= 1800000 && parsedFreq <= 2000000) return "160M";
-                if (parsedFreq >= 2400000 && parsedFreq <= 2500000) return "13CM";
-                if (parsedFreq >= 3500000 && parsedFreq <= 4000000) return "80M";
-                if (parsedFreq >= 5000000 && parsedFreq <= 5400000) return "60M";
-                if (parsedFreq >= 7000000 && parsedFreq <= 7300000) return "40M";
-                if (parsedFreq >= 10000000 && parsedFreq <= 10150000) return "30M";
-                if (parsedFreq >= 14000000 && parsedFreq <= 14350000) return "20M";
-                if (parsedFreq >= 18000000 && parsedFreq <= 18168000) return "17M";
-                if (parsedFreq >= 21000000 && parsedFreq <= 21450000) return "15M";
-                if (parsedFreq >= 24890000 && parsedFreq <= 24990000) return "12M";
-                if (parsedFreq >= 28000000 && parsedFreq <= 29700000) return "10M";
-                if (parsedFreq >= 50000000 && parsedFreq <= 54000000) return "6M";
-                if (parsedFreq >= 70000000 && parsedFreq <= 71000000) return "4M";
-                if (parsedFreq >= 144000000 && parsedFreq <= 148000000) return "2M";
-                if (parsedFreq >= 222000000 && parsedFreq <= 225000000) return "1.25M";
-                if (parsedFreq >= 420000000 && parsedFreq <= 450000000) return "70CM";
-                if (parsedFreq >= 902000000 && parsedFreq <= 928000000) return "33CM";
+                band = BandAt(f / 1000000, b => b.High < MicrowaveFromMhz);             // Hz
+                if (band.Length > 0) return band;
             }
-            if (parsedFreq < 100000000) //n1mm
-            {
-                if (parsedFreq >= 180000 && parsedFreq <= 200000) return "160M";
-                if (parsedFreq >= 240000 && parsedFreq <= 250000) return "13CM";
-                if (parsedFreq >= 350000 && parsedFreq <= 400000) return "80M";
-                if (parsedFreq >= 500000 && parsedFreq <= 540000) return "60M";
-                if (parsedFreq >= 700000 && parsedFreq <= 730000) return "40M";
-                if (parsedFreq >= 1000000 && parsedFreq <= 1015000) return "30M";
-                if (parsedFreq >= 1400000 && parsedFreq <= 1435000) return "20M";
-                if (parsedFreq >= 1800000 && parsedFreq <= 1816800) return "17M";
-                if (parsedFreq >= 2100000 && parsedFreq <= 2145000) return "15M";
-                if (parsedFreq >= 2489000 && parsedFreq <= 2499000) return "12M";
-                if (parsedFreq >= 2800000 && parsedFreq <= 2970000) return "10M";
-                if (parsedFreq >= 5000000 && parsedFreq <= 5400000) return "6M";
-                if (parsedFreq >= 7000000 && parsedFreq <= 7100000) return "4M";
-                if (parsedFreq >= 14400000 && parsedFreq <= 14800000) return "2M";
-                if (parsedFreq >= 42000000 && parsedFreq <= 45000000) return "70CM";
-            }
-            return string.Empty;
+
+            return f < 100000000 ? BandAt(f / 100000, InOddUnits) : string.Empty;       // N1MM: hundredths of a kHz
         }
 
         // Every band the program works, in the order an operator thinks of them: longest wavelength
         // first, HF then VHF/UHF/microwave. This is the vocabulary offered wherever a band is CHOSEN
         // rather than derived from a frequency - the Bad-QSO editor, and the main window's Band box
         // when there is no frequency to derive it from - so the two cannot offer different bands.
-        public static readonly string[] KnownBands =
-            { "160M", "80M", "60M", "40M", "30M", "20M", "17M", "15M", "12M", "10M",
-              "6M", "4M", "2M", "1.25M", "70CM", "33CM", "23CM", "13CM" };
+        public static readonly string[] KnownBands = BandEdgesMhz.Select(b => b.Band).ToArray();
 
         // A representative frequency for a band, in MHz.
         //
@@ -1825,12 +1764,13 @@ namespace HolyParser
 
         // "1000 or more means kHz" holds right up to 23cm, where the MHz figure is itself four digits:
         // 1296.1 MHz is a real frequency on a real band, and dividing it put the QSO on 1.2961 MHz -
-        // longwave, where no amateur has ever worked anybody. Only these two windows are exempt, so a
-        // stray "14200" from an import is still read as 14.2 MHz exactly as before.
+        // longwave, where no amateur has ever worked anybody. So a number inside a microwave band is MHz -
+        // unless it is also a real frequency in kHz (10120 is 30m, not 3cm) - and a stray "14200" from an
+        // import is still read as 14.2 MHz.
         private static bool IsMicrowaveMhz(double mhz)
         {
-            return (mhz >= 1240 && mhz <= 1300)      // 23cm
-                || (mhz >= 2300 && mhz <= 2500);     // 13cm
+            return BandAt(mhz, b => b.Low >= MicrowaveFromMhz).Length > 0
+                && BandAt(mhz / 1000, b => b.High < MicrowaveFromMhz).Length == 0;
         }
 
         public static bool IsIsraeliStation(string callsign)
