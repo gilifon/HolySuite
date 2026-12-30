@@ -251,8 +251,8 @@ namespace HolyLogger
                         return "What stands in the time field is not a time of day";
 
                     // band, frequency, mode
-                    case "Frequency is on no amateur band":
-                        return "That frequency belongs to no amateur band, so the band cannot be worked out from it";
+                    case FrequencyOutside:
+                        return "Type the right frequency in the lower half of the row, or tick Do not change";
                     case "No band":
                         return "The band is empty, and the frequency logged says which one it was";
                     case "No band and no frequency":
@@ -400,6 +400,13 @@ namespace HolyLogger
             public bool UserEdited;
             public Action Changed;
 
+            // A typed value that cannot be taken (a frequency in no ham band) turns red and keeps Fix asleep.
+            public Func<string, bool> Accepts;
+            public bool Refused
+            {
+                get { return UserEdited && Accepts != null && proposed.Trim().Length > 0 && !Accepts(proposed.Trim()); }
+            }
+
             // NOTHING HERE TO ANSWER. The lower half is a text box because a fault the program cannot
             // answer is settled by typing into it - but a list of contacts already put right is a
             // record, not a question, and a caret blinking in it invites an answer nobody reads.
@@ -490,6 +497,7 @@ namespace HolyLogger
                 {
                     if (Tint != null) return Tint;
                     if (Proposed.Length == 0) return Brushes.Transparent;
+                    if (Refused) return WrongBg;
                     return ai == AiSide.Now ? DeadBg : RightBg;
                 }
             }
@@ -604,7 +612,7 @@ namespace HolyLogger
                 // the row would put in is the one the screen has just greyed out. A row left tickable
                 // here is a trap - tick the lot, press Fix, and the contact the AI said was right gets
                 // overwritten with the one it rejected.
-                Fixable = any && !AiBacksLog;
+                Fixable = any && !AiBacksLog && !Cells.Values.Any(c => c.Refused);
             }
 
             // WHAT THE AI SAID ABOUT THIS ROW, AND WHAT THE ROW DOES ABOUT IT.
@@ -866,7 +874,7 @@ namespace HolyLogger
         private const string WasNowColumn = "History";
         private static readonly string[] IssueColumns =
         {
-            "Band", "Mode", "Country", "Country Code", "Continent", "DX Locator", "Comment",
+            "Frequency", "Band", "Mode", "Country", "Country Code", "Continent", "DX Locator", "Comment",
             "IOTA", "SOTA", "POTA", "WWFF"
         };
 
@@ -906,6 +914,27 @@ namespace HolyLogger
         private static bool IsLegalLocator(string grid)
         {
             return MaidenheadLocator.IsValidLocator(grid);
+        }
+
+        internal const string FrequencyOutside = "Frequency is outside the ham bands";
+
+        internal static string OutsideBandText(string band)
+        {
+            var edges = HolyLogParser.EdgesOf(band);
+            if (edges == null) return "It is on no ham band";
+            return "It is outside " + edges.Band + ". " + edges.Band + " is "
+                + edges.Low.ToString("0.000", CultureInfo.InvariantCulture) + " to " + edges.High.ToString("0.000", CultureInfo.InvariantCulture);
+        }
+
+        // A typed frequency as the log writes it (24.905000), and its band. Null when it is on no ham band.
+        internal static string TypedFrequency(string typed, out string band)
+        {
+            band = string.Empty;
+            string mhz = HolyLogParser.NormalizeFreqToMhz((typed ?? string.Empty).Trim().Replace(',', '.'));
+            if (mhz == null) return null;
+            band = HolyLogParser.convertFreqToBand(mhz);
+            return band.Length == 0 ? null
+                : double.Parse(mhz, CultureInfo.InvariantCulture).ToString("0.000000", CultureInfo.InvariantCulture);
         }
 
         internal const string LocatorMixedUp = "DX Locator: letter and number mixed up";
@@ -2103,11 +2132,9 @@ namespace HolyLogger
 
                 if (freq.Length > 0 && fromFreq.Length == 0)
                 {
-                    // The frequency is on no amateur band at all, so it cannot say which band this was
-                    // and nothing can be derived from it. Only the operator knows what he was on.
-                    findings.Add(Fyi(q, "Frequency is on no amateur band",
-                                     freq + " MHz" + (band.Length == 0 ? "  (and no band)" : "  (band " + band + ")"),
-                                     "set the band by hand - the frequency cannot say", "the log", "Band"));
+                    // 24.000 on 12M, from an old program (4Z1TL, 2026-12-29). The real frequency is known only to the
+                    // operator, so none is offered (his rule, 2026-12-30): the range is shown, and he types it.
+                    findings.Add(Fyi(q, FrequencyOutside, freq, OutsideBandText(band), "the log", "Frequency"));
                 }
                 else if (band.Length == 0 && fromFreq.Length > 0)
                 {
@@ -2638,7 +2665,7 @@ namespace HolyLogger
             const string prefix = "Check by hand — ";
             if (advice.StartsWith(prefix, StringComparison.Ordinal)) advice = advice.Substring(prefix.Length);
             if (advice.Length == 0) return problem;
-            if (problem == LocatorProblem) return advice;   // it says by itself what is wrong, and the column is narrow
+            if (problem == LocatorProblem || problem == FrequencyOutside) return advice;   // it says by itself what is wrong, and the column is narrow
             return problem + " — " + advice;
         }
 
@@ -2840,6 +2867,8 @@ namespace HolyLogger
                     else if (f.Fixable && !string.IsNullOrEmpty(f.NewValue)) cell.Suggest(f.NewValue);
                     else if (!f.Fixable) cell.Note = NoteFor(f);
 
+                    if (key == "Frequency") used.Add("Band");   // shown beside it: the two are read together
+
                     // The entity number travels with the country name, and is the half that decides
                     // what the QSO counts as.
                     if (f.Field == "Country")
@@ -2875,6 +2904,26 @@ namespace HolyLogger
                 FixRow captured = row;
                 foreach (var kv in row.Cells)
                     kv.Value.Changed = () => { captured.Recompute(); UpdateFixButton(); };
+                Cell freqCell, bandCell;
+                if (row.Cells.TryGetValue("Frequency", out freqCell))
+                {
+                    freqCell.Accepts = v => { string b; return TypedFrequency(v, out b) != null; };
+                    // A typed frequency of another band brings its band with it, on the screen, before Fix is pressed.
+                    bandCell = CellFor(row, "Band");
+                    if (bandCell.Current.Length == 0) bandCell.Current = CurrentOf(q, "Band");
+                    bandCell.Changed = () => { captured.Recompute(); UpdateFixButton(); };
+                    string brought = string.Empty;
+                    freqCell.Changed = () =>
+                    {
+                        string b;
+                        TypedFrequency(freqCell.Proposed, out b);
+                        if (string.Equals(b, bandCell.Current, StringComparison.OrdinalIgnoreCase)) b = string.Empty;
+                        if (b.Length > 0 || bandCell.Proposed == brought) bandCell.Proposed = b;
+                        brought = b;
+                        captured.Recompute();
+                        UpdateFixButton();
+                    };
+                }
                 row.Recompute();
 
                 _rowByQso[q] = row;
@@ -2916,6 +2965,7 @@ namespace HolyLogger
                 case "Callsign": q.DXCall = v.ToUpperInvariant(); break;
                 case "Date": { string d = UnformatDate(v); if (d != null) q.Date = d; break; }
                 case "Time": { string t = UnformatTime(v); if (t != null) q.Time = t; break; }
+                case "Frequency": { string b, f = TypedFrequency(v, out b); if (f != null) q.Freq = f; break; }
                 case "Band": q.Band = v.ToUpperInvariant(); break;
                 case "Mode": q.Mode = v.ToUpperInvariant(); break;
                 case "Country": q.Country = v; break;
@@ -2962,6 +3012,7 @@ namespace HolyLogger
                 case "Callsign": return Text(q.DXCall);
                 case "Date": return FormatDate(q.Date);
                 case "Time": return FormatTime(q.Time);
+                case "Frequency": return Text(q.Freq);
                 case "Band": return Text(q.Band);
                 case "Mode": return Text(q.Mode);
                 case "Country": return Text(q.Country);
@@ -2985,7 +3036,7 @@ namespace HolyLogger
         // his CQ zone moved with it has been told half of it.
         private static readonly string[] FieldsAFixCanTouch =
         {
-            "Callsign", "Date", "Time", "Band", "Mode", "Country", "Country Code", "DXCC",
+            "Callsign", "Date", "Time", "Frequency", "Band", "Mode", "Country", "Country Code", "DXCC",
             "Continent", "CQ Zone", "ITU Zone", "DX Locator", "Comment", "IOTA", "SOTA", "POTA", "WWFF"
         };
 
@@ -5899,6 +5950,7 @@ namespace HolyLogger
                 case "Callsign": q.DXCall = v; break;
                 case "Date": { string d = UnformatDate(v); if (d != null) q.Date = d; break; }
                 case "Time": { string t = UnformatTime(v); if (t != null) q.Time = t; break; }
+                case "Frequency": q.Freq = v; break;
                 case "Band": q.Band = v; break;
                 case "Mode": q.Mode = v; break;
                 case "Country": q.Country = v; break;

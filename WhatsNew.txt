@@ -3,6 +3,7 @@
 New
 - Log Fixer: when O was typed for 0, or I for 1, in a DX locator (KO8O for KO80), the Log Fixer offers the right locator, if it is in the country of the QSO.
 - Log Fixer: for any other wrong DX locator it now says which sign is wrong.
+- Log Fixer: when a frequency is outside its band (24.000 on 12M), it shows the range of the band, and you can type the right frequency in the row.
 
 Changed
 - Help > User Manual, Cluster alerts: the colours are now on two pages, Callsign colours and Frame colours.

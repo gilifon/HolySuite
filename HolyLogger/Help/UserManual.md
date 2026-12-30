@@ -884,6 +884,7 @@ The Log Fixer checks your QSOs for errors and offers corrections. Nothing is cha
 - On each row, red is what your log says now, and green is what it would become.
 - Click the name of a kind to see only its QSOs. The **Fix** and **Do not change** boxes appear then.
 - Tick **Fix** to take the correction, or **Do not change** to keep the QSO as it is.
+- When there is no correction to offer, type the right value in the lower half of the row. For a frequency outside its band, the row shows the range of the band.
 - Press **Fix selected** to write the corrections you ticked.
 
 ## Capital letters in country names

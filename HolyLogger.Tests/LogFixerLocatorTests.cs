@@ -62,6 +62,24 @@ namespace HolyLogger.Tests
                 Check.True(LogVerifierWindow.RepairedLocator(bad, "Ukraine") == null, bad + " cannot be guessed");
         }
 
+        // 4U1ITU of 4Z1TL: 24.000001 MHz on 12M (2026-12-29). The range is told, no frequency is offered.
+        [Test] public static void A_frequency_outside_its_band_shows_the_range()
+        {
+            Check.Equal("It is outside 12M. 12M is 24.890 to 24.990", LogVerifierWindow.OutsideBandText("12m"));
+            Check.Equal("It is on no ham band", LogVerifierWindow.OutsideBandText(""));
+        }
+
+        [Test] public static void A_typed_frequency_must_be_in_a_ham_band()
+        {
+            string band;
+            Check.Equal("24.905000", LogVerifierWindow.TypedFrequency(" 24.905 ", out band)); Check.Equal("12M", band);
+            Check.Equal("24.905000", LogVerifierWindow.TypedFrequency("24,905", out band));
+            Check.Equal("24.905000", LogVerifierWindow.TypedFrequency("24905", out band)); Check.Equal("12M", band);
+            Check.Equal("14.074000", LogVerifierWindow.TypedFrequency("14.074", out band)); Check.Equal("20M", band);
+            foreach (string bad in new[] { "24", "24.000001", "abc", "", null, "-7", "24.9.1" })
+                Check.True(LogVerifierWindow.TypedFrequency(bad, out band) == null, bad + " is on no ham band");
+        }
+
         [Test] public static void A_real_locator_is_still_checked()
         {
             Check.True(!LogVerifierWindow.IsNoLocator("KM72"), "KM72");
