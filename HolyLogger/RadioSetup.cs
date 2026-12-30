@@ -401,6 +401,12 @@ namespace HolyLogger
             // OmniRig shows the radio as lost for a moment after a question it did not answer: a short wait first.
             for (int i = 0; why != null && Connected && i < 10; i++) { await Task.Delay(GapMs * 4); why = _notReady(); }
             if (why != null) { Lost(why); return; }
+            // A Stop that could not leave (OmniRig showed the radio as lost just then) goes now, before anything else.
+            if (_stopOwed)
+            {
+                _stopOwed = false;
+                if (DateTime.UtcNow - _stoppedAt < TimeSpan.FromSeconds(10)) SendStop("again");
+            }
             if (_busy()) { await Task.Delay(300); return; }
 
             if (!Connected)
@@ -435,6 +441,7 @@ namespace HolyLogger
             if (_jobs.Count > 0) { await _jobs.Dequeue()(); Show(); return; }
 
             await ReadInfo();
+            FollowStop();
             await FollowVoice();
             if (!State.Transmitting)
                 for (int i = 0; i < 2 && _pendingOrder.Count == 0; i++)
@@ -461,9 +468,10 @@ namespace HolyLogger
         void Lost(string why)
         {
             bool was = Connected || Problem != why;
+            if (Playing) Log.Warn("RADIO VOICE  message " + Voice + ": the radio was lost while it played: " + why);
             Connected = false; Problem = why;
             _pending.Clear(); _pendingOrder.Clear(); _jobs.Clear();
-            Voice = 0; Repeating = false; Recording = 0;
+            Voice = 0; Repeating = _asked = false; Recording = 0;
             if (was) Show();
         }
 
@@ -566,19 +574,41 @@ namespace HolyLogger
             return refused;
         }
 
+        /// <summary>The sideband used on a frequency: LSB below 10 MHz, but USB on 60 m.</summary>
+        internal static string SsbFor(long hz) { return hz > 0 && hz < 10000000 && !(hz >= 5000000 && hz < 5500000) ? "LSB" : "USB"; }
+
+        /// <summary>The button beside "The radio is in CW" (his request, 2026-12-30). It stays in SSB afterwards.</summary>
+        public void ChangeToSsb()
+        {
+            Do(async () =>
+            {
+                if (State.Transmitting) { Tell("The radio is transmitting now."); return; }
+                string want = SsbFor(State.FrequencyHz);
+                foreach (string c in Model.WriteMode(want, State)) _send(c);
+                for (int i = 0; i < 5 && State.Mode != want; i++) { await Task.Delay(GapMs * 2); State.Turn = -1; await ReadInfo(); }
+                if (State.Mode != want) Tell("The radio did not change to SSB.");
+            });
+        }
+
         // ── The radio's own voice messages ──
 
         int _pauseSec, _silent, _quiet; bool _heard, _onAir; DateTime _since, _again;
         public int Voice { get; private set; }
+        /// <summary>A message plays, waits for its next time, or was asked for a moment ago: the button that started it stops it.</summary>
+        public bool Playing { get { return Voice != 0 || _asked; } }
+        bool _asked;                                    // Play was pressed, and its turn has not come yet
         public bool Repeating { get; private set; }
         public int Recording { get; private set; }
 
         public void PlayVoice(int n, bool repeat, int pauseSec)
         {
+            if (!Connected || Playing) return;
             int stops = _stops;
+            _asked = true; Repeating = repeat;          // at once, so that a quick second press stops it
             Do(() =>
             {
                 if (stops != _stops) return Task.CompletedTask;
+                _asked = Repeating = false;
                 if (!Model.VoiceWhen(State.Mode)) { Tell("Voice messages play only in " + Model.VoiceModesText + "."); return Task.CompletedTask; }
                 if (State.Transmitting) { Tell("The radio is transmitting now."); return Task.CompletedTask; }
                 Voice = n; Repeating = repeat; _pauseSec = pauseSec;
@@ -590,7 +620,9 @@ namespace HolyLogger
         void StartVoice()
         {
             _heard = _onAir = false; _silent = _quiet = 0; _since = DateTime.UtcNow; _again = DateTime.MinValue;
-            if (!_send(Model.PlayVoice(Voice))) { Voice = 0; Repeating = false; }
+            bool sent = _send(Model.PlayVoice(Voice));
+            Log.Warn("RADIO VOICE  message " + Voice + (Repeating ? ", repeated" : "") + " on the " + Model.Name + ", " + State.Mode + (sent ? ": sent" : ": NOT sent"));
+            if (!sent) { Voice = 0; Repeating = false; }
         }
 
         // Is the message still going, did it go on the air, and is it time for the next one?
@@ -645,9 +677,31 @@ namespace HolyLogger
         public void StopTransmit()
         {
             _stops++;
-            Voice = 0; Repeating = false;
+            Voice = 0; Repeating = _asked = false;
             EndRecording();
-            foreach (string c in Model.StopVoice) _send(c);
+            _stoppedAt = DateTime.UtcNow; _stopWatched = true;
+            SendStop("");
+        }
+
+        // 4X1BQ, 2026-12-29: his IC-7300 went on transmitting after Play and he could not stop it, and the log held nothing about it.
+        // So the log now says whether Stop left for the radio, and whether the radio went back to receive.
+        DateTime _stoppedAt; bool _stopOwed, _stopWatched;
+
+        void SendStop(string again)
+        {
+            bool sent = true;
+            foreach (string c in Model.StopVoice) sent &= _send(c);
+            _stopOwed = !sent;
+            Log.Warn("RADIO VOICE  Stop " + again + " on the " + Model.Name + (sent ? ": sent" : ": NOT sent, " + (_notReady() ?? "the radio did not take it")) + " | transmitting=" + State.Transmitting);
+        }
+
+        void FollowStop()
+        {
+            if (!_stopWatched) return;
+            double ms = (DateTime.UtcNow - _stoppedAt).TotalMilliseconds;
+            if (State.Transmitting && ms < 3000) return;
+            _stopWatched = false;
+            Log.Warn("RADIO VOICE  after Stop the " + Model.Name + (State.Transmitting ? " is STILL transmitting" : " is on receive") + ", " + (int)ms + " ms");
         }
 
         public void Record(int n)

@@ -363,11 +363,25 @@ namespace HolyLogger
                 int n = i;
                 var b = MakeButton(i.ToString(), () => { _message = n; ShowRadio(); }, "Message " + i);
                 numbers.Children.Add(b);
-                _refresh.Add(() => { Light(b, _message == n); b.IsEnabled = _radio.Connected && _radio.Voice == 0 && _radio.Recording == 0; });
+                _refresh.Add(() => { Light(b, _message == n); b.IsEnabled = _radio.Connected && !_radio.Playing && _radio.Recording == 0; });
             }
+            // WHY PLAY IS GREY (his request, 2026-12-30: his IC-7610 was in CW, and "a user will not guess it").
+            var why = Text(""); why.Foreground = Red; why.FontWeight = FontWeights.Bold; why.TextWrapping = TextWrapping.Wrap; why.Margin = new Thickness(2, 0, 6, 0);
+            var needs = new DockPanel { Margin = new Thickness(0, 4, 0, 4) };
+            var toSsb = MakeButton("Change to SSB", () => _radio.ChangeToSsb(), "Puts the radio in LSB or USB, as usual on this frequency. It does not transmit.");
+            DockPanel.SetDock(toSsb, Dock.Right);
+            needs.Children.Add(toSsb); needs.Children.Add(why);
+            p.Children.Add(needs);
+            _refresh.Add(() =>
+            {
+                string no = _radio.Connected && !_radio.Playing ? VoiceNeeds(_model, _radio.State.Mode) : null;
+                why.Text = no ?? ""; needs.Visibility = no == null ? Visibility.Collapsed : Visibility.Visible;
+                toSsb.IsEnabled = !_working && !_radio.State.Transmitting;
+            });
             var r = Row(p, _model.RecordVoice != null ? 3 : 2);
-            var play = MakeButton("Play", () => _radio.PlayVoice(_message, false, 0), "TRANSMITS the message once");
-            var repeat = MakeButton("Repeat", () => _radio.PlayVoice(_message, true, PauseSeconds), "TRANSMITS the message again and again, until Stop transmitting");
+            // THE BUTTON THAT STARTED IT STOPS IT, like the function keys (his yes, 2026-12-30, after 4X1BQ could not stop his radio).
+            var play = MakeButton("Play", null, null); play.Click += (s, e) => PlayOrStop(play, false);
+            var repeat = MakeButton("Repeat", null, null); repeat.Click += (s, e) => PlayOrStop(repeat, true);
             foreach (var b in new[] { play, repeat }) { b.BorderBrush = Red; b.BorderThickness = new Thickness(2); r.Children.Add(b); }
             // Icom has no command for recording, so there is no button for it.
             var record = MakeButton("Record", RecordOrStop, "Record this message with the radio's mic");
@@ -382,14 +396,42 @@ namespace HolyLogger
             p.Children.Add(row);
             _refresh.Add(() =>
             {
-                bool can = _radio.Connected && !_working && _model.VoiceWhen(_radio.State.Mode) && _radio.Voice == 0;
-                play.IsEnabled = repeat.IsEnabled = can && _radio.Recording == 0;
+                bool can = _radio.Connected && !_working && _model.VoiceWhen(_radio.State.Mode) && !_radio.Playing;
+                ShowPlay(play, "Play", "TRANSMITS the message once", _radio.Playing && !_radio.Repeating, can && _radio.Recording == 0);
+                ShowPlay(repeat, "Repeat", "TRANSMITS the message again and again, until you press Stop", _radio.Playing && _radio.Repeating, can && _radio.Recording == 0);
                 record.IsEnabled = can;
                 record.Content = _radio.Recording != 0 ? "Stop rec." : "Record";
-                Light(play, _radio.Voice != 0 && !_radio.Repeating);
-                Light(repeat, _radio.Voice != 0 && _radio.Repeating);
                 Light(record, _radio.Recording != 0);
             });
+        }
+
+        /// <summary>What to change on the radio before a voice message can play, or null when it can (or the mode is not known yet).</summary>
+        internal static string VoiceNeeds(SetupModel model, string mode)
+        {
+            if (string.IsNullOrEmpty(mode) || model.VoiceWhen(mode)) return null;
+            // "USB-D1", "DATA-U": the radio shows USB, so "change to SSB" would puzzle him.
+            bool data = mode.Contains("-D") || mode.StartsWith("DATA");
+            return "The radio is in " + (data ? "data mode" : mode) + ". Messages play in SSB.";
+        }
+
+        void PlayOrStop(Button b, bool repeat)
+        {
+            // What the button SAYS counts: a message may have ended a moment ago, and a press on Stop must never transmit.
+            if (_radio.Playing || Equals(b.Content, "Stop")) { StopAll(); return; }
+            _radio.PlayVoice(_message, repeat, PauseSeconds);
+            ShowRadio();
+        }
+
+        // Red with white text while it plays. FilledButton keeps that under the mouse, which is still on the button he has just pressed.
+        static void ShowPlay(Button b, string name, string tip, bool playing, bool can)
+        {
+            b.IsEnabled = playing || can;
+            object text = playing ? "Stop" : name;
+            if (Equals(b.Content, text) && b.ToolTip != null) return;
+            b.Content = text;
+            b.ToolTip = playing ? "Stops the message and puts the radio back to receive" : tip;
+            if (playing) Fill(b, Red);
+            else { b.ClearValue(StyleProperty); b.ClearValue(BackgroundProperty); }
         }
 
         int PauseSeconds { get { return _pause.SelectedItem is int ? (int)_pause.SelectedItem : 5; } }
@@ -398,7 +440,7 @@ namespace HolyLogger
 
         /// <summary>A message repeating or a profile on its way must go on while the window is minimized.</summary>
         public bool HasWorkInHand { get { return SettingRadio || _connection.Busy; } }
-        bool SettingRadio { get { return _working || _radio.Voice != 0 || _radio.Recording != 0; } }
+        bool SettingRadio { get { return _working || _radio.Playing || _radio.Recording != 0; } }
 
         void Say(string text) { _status.Text = text; }
 

@@ -693,6 +693,78 @@ namespace HolyLogger.Tests
             }
         }
 
+        [Test] public static void A_quick_second_press_stops_a_message_that_has_not_started()
+        {
+            foreach (bool repeat in new[] { false, true })
+            {
+                var pretend = new PretendRadio("IC-7300");
+                var link = Connected(pretend);
+                link.PlayVoice(1, repeat, 0);
+                Check.True(link.Playing && link.Repeating == repeat, "the button says Stop at once");
+                link.StopTransmit();
+                Check.False(link.Playing || link.Repeating, "and Play again after Stop");
+                for (int i = 0; i < 4; i++) Done(link.Turn());
+                Check.Equal(0, pretend.Got.Count(c => c == pretend.Model.PlayVoice(1)));
+                link.PlayVoice(1, repeat, 0); Done(link.Turn());
+                Check.True(link.Playing, "Play works after it");
+                Check.Equal(1, pretend.Got.Count(c => c == pretend.Model.PlayVoice(1)));
+            }
+        }
+
+        [Test] public static void A_mode_that_cannot_play_a_message_says_what_to_change()
+        {
+            foreach (string name in Names.Where(n => n != "ID-5100"))
+            {
+                var m = new PretendRadio(name).Model;
+                foreach (string mode in m.Modes)
+                    Check.Equal(m.VoiceWhen(mode), RadioSetupWindow.VoiceNeeds(m, mode) == null);
+                Check.True(m.VoiceWhen("USB"), name + ": SSB plays, as the line says");
+            }
+            var icom = new PretendRadio("IC-7610").Model;
+            Check.Equal("The radio is in CW. Messages play in SSB.", RadioSetupWindow.VoiceNeeds(icom, "CW"));
+            Check.Equal("The radio is in data mode. Messages play in SSB.", RadioSetupWindow.VoiceNeeds(icom, "USB-D1"));
+            Check.True(RadioSetupWindow.VoiceNeeds(icom, "") == null, "nothing before the mode is known");
+        }
+
+        [Test] public static void Change_to_SSB_makes_a_message_playable_and_never_transmits()
+        {
+            foreach (string name in Names.Where(n => n != "ID-5100"))
+                foreach (string from in new PretendRadio(name).Model.Modes)
+                {
+                    var pretend = new PretendRadio(name);
+                    if (pretend.Model.VoiceWhen(from)) continue;
+                    var link = Connected(pretend);
+                    pretend.SetMode(link, from); pretend.Got.Clear();
+                    link.State.FrequencyHz = 14250000;
+                    link.ChangeToSsb(); Done(link.Turn());
+                    Check.Equal("USB", link.State.Mode);
+                    Check.True(pretend.Model.VoiceWhen(link.State.Mode), name + " from " + from);
+                    Check.Equal(string.Join("|", pretend.Model.WriteMode("USB", link.State)), string.Join("|", pretend.Got));
+                }
+            var busy = new PretendRadio("IC-7610"); var l = Connected(busy);
+            busy.SetMode(l, "CW"); busy.Sending = true; Done(l.Turn()); busy.Got.Clear();
+            l.ChangeToSsb(); Done(l.Turn());
+            Check.Equal(0, busy.Got.Count);                                       // never under a transmission
+            Check.Equal("LSB", RadioSetupLink.SsbFor(7100000)); Check.Equal("LSB", RadioSetupLink.SsbFor(3700000)); Check.Equal("LSB", RadioSetupLink.SsbFor(1850000));
+            Check.Equal("USB", RadioSetupLink.SsbFor(5357000)); Check.Equal("USB", RadioSetupLink.SsbFor(14200000)); Check.Equal("USB", RadioSetupLink.SsbFor(0));
+        }
+
+        [Test] public static void A_Stop_the_radio_did_not_get_goes_again()
+        {
+            var pretend = new PretendRadio("IC-7300");
+            bool away = false;
+            var link = new RadioSetupLink(pretend.Model, pretend.Ask, c => !away && pretend.Send(c), () => null, () => false) { GapMs = 0 };
+            Done(link.Turn());
+            link.PlayVoice(1, true, 0); Done(link.Turn());
+            pretend.Sending = true; Done(link.Turn());
+            away = true; link.StopTransmit();
+            Check.Equal(0, pretend.Got.Count(c => c == "1C 00 00"));
+            away = false; Done(link.Turn()); Done(link.Turn());
+            Check.Equal(1, pretend.Got.Count(c => c == "28 00 00"));
+            Check.Equal(1, pretend.Got.Count(c => c == "1C 00 00"));
+            Check.False(link.Playing, "stopped");
+        }
+
         [Test] public static void A_repeated_message_goes_again()
         {
             foreach (string name in Names.Where(n => n != "ID-5100"))

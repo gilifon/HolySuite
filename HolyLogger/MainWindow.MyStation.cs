@@ -2224,7 +2224,7 @@ namespace HolyLogger
                     new WizardSpotlight.Part("A button with a red frame transmits.\n"
                         + "Stop transmitting puts your radio back to receive at once.", r.WizStop),
                     new WizardSpotlight.Part("These voice messages are kept in the radio itself.\n"
-                        + "Choose a number, then press Play to send it once, or Repeat to send it again and again."
+                        + "Choose a number, then press Play to send it once, or Repeat to send it again and again. Press the same button again to stop."
                         + (r.Model.RecordVoice != null ? "\nRecord makes a new one with the radio's microphone." : ""), r.WizVoice),
                 }.Take(r.WizVoice == null ? 7 : 8).ToArray();     // the last card only for a radio that has voice messages
             }, done, lost);

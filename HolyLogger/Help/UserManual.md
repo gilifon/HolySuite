@@ -703,7 +703,9 @@ These are the messages kept in the radio itself, not the recordings of HolyLogge
 
 1. Click the number of the message.
 2. Click **Play** to send it once, or **Repeat** to send it again and again. **Seconds between repeats** is the wait between them.
-3. Click **Stop transmitting** to stop.
+3. While the message plays, the button you clicked says **Stop**. Click it again to stop. **Stop transmitting** at the top does the same.
+
+Voice messages play only in SSB, AM or FM. In another mode a red line tells you so. Click **Change to SSB** beside it, and the radio goes to LSB or USB.
 
 With a Yaesu radio, **Record** records a new message with the radio's microphone. With an Icom radio, record the messages on the radio itself.
 
