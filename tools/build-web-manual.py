@@ -168,7 +168,9 @@ page = f'''<!DOCTYPE html>
 <div class="wrap book">
   <details id="chapters" open><summary>Chapters</summary><nav aria-label="Chapters">{menu}</nav></details>
   <main id="text">
-  <p id="found" role="status" hidden></p>
+  <div id="found" hidden><span role="status"></span>
+    <button type="button" id="prev">&#9650; Previous</button><button type="button" id="next">&#9660; Next</button>
+    <button type="button" id="clear" aria-label="Close the search" title="Close the search">&#10005;</button></div>
 {text}
   </main>
 </div>

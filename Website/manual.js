@@ -4,6 +4,10 @@
   const box = document.getElementById('chapters');
   const words = document.getElementById('words');
   const found = document.getElementById('found');
+  const status = found.querySelector('span');
+  const [prev, next, clear] = found.querySelectorAll('button');
+  let hits = [];  // every finding, in reading order
+  let now = -1;   // the one the reader has jumped to
 
   // On a narrow screen the list of chapters starts closed, and closes after a choice.
   const narrow = matchMedia('(max-width:900px)');
@@ -50,31 +54,79 @@
     }
     for (const h of box.querySelectorAll('h2')) h.hidden = !h.nextElementSibling.querySelector('li:not([hidden])');
     found.hidden = !wanted.length;
-    found.textContent = count === 0 ? 'Nothing found. Try another word.' : count === 1 ? 'Found in 1 chapter' : 'Found in ' + count + ' chapters';
-
-    if (window.Highlight && CSS.highlights) {
-      const ranges = [];
-      if (wanted.length) {
-        const walk = document.createTreeWalker(document.getElementById('text'), NodeFilter.SHOW_TEXT);
-        for (let n; (n = walk.nextNode());) {
-          if (n.parentElement.closest('[hidden],#found')) continue;
-          const t = n.data.toLowerCase();
-          for (const w of wanted) for (let i = t.indexOf(w); i >= 0; i = t.indexOf(w, i + w.length)) {
-            const r = new Range();
-            r.setStart(n, i);
-            r.setEnd(n, i + w.length);
-            ranges.push(r);
-          }
+    hits = [];
+    now = -1;
+    if (wanted.length) {
+      const walk = document.createTreeWalker(document.getElementById('text'), NodeFilter.SHOW_TEXT);
+      for (let n; (n = walk.nextNode());) {
+        if (n.parentElement.closest('[hidden],#found')) continue;
+        const t = n.data.toLowerCase();
+        const spans = [];
+        for (const w of wanted) for (let i = t.indexOf(w); i >= 0; i = t.indexOf(w, i + w.length)) spans.push([i, i + w.length]);
+        // In reading order; words that lie over each other ("log" in "logger") are one finding.
+        spans.sort((a, b) => a[0] - b[0] || b[1] - a[1]);
+        let end = 0;
+        for (const [from, to] of spans) {
+          if (from < end) continue;
+          const r = new Range();
+          r.setStart(n, from);
+          r.setEnd(n, end = to);
+          hits.push(r);
         }
       }
-      CSS.highlights.set('found', new Highlight(...ranges));
     }
+    status.textContent = !count ? 'Nothing found. Try another word.' :
+      (hits.length ? hits.length + ' found in ' : 'Found in ') + (count === 1 ? '1 chapter' : count + ' chapters');
+    prev.hidden = next.hidden = !hits.length;
+    paint();
     mark();
   };
+
+  const paint = () => {
+    if (!window.Highlight || !CSS.highlights) return;
+    CSS.highlights.set('found', new Highlight(...hits));
+    const one = new Highlight(...(now < 0 ? [] : [hits[now]]));
+    one.priority = 1;
+    CSS.highlights.set('now', one);
+  };
+
+  // At once and not smoothly: a second quick press must start from where the first one arrived.
+  const show = r => scrollBy({ top: r.getBoundingClientRect().top - innerHeight * 0.35, behavior: 'instant' });
+
+  // To the finding after or before this one. If the reader has moved away, from the place on the screen.
+  const jump = step => {
+    if (!hits.length) return;
+    const top = found.getBoundingClientRect().bottom;
+    const place = r => r.getBoundingClientRect().top;
+    if (now >= 0 && place(hits[now]) >= top - 4 && place(hits[now]) < innerHeight) now += step;
+    else if (step > 0) now = hits.findIndex(r => place(r) >= top);
+    else now = hits.filter(r => place(r) < top).length - 1;
+    // After the last comes the first, and the other way round.
+    if (now >= hits.length || (now < 0 && step > 0)) now = 0;
+    if (now < 0) now = hits.length - 1;
+    status.textContent = (now + 1) + ' of ' + hits.length;
+    paint();
+    show(hits[now]);
+  };
+  next.addEventListener('click', () => jump(1));
+  prev.addEventListener('click', () => jump(-1));
+
+  // Closing the search brings the whole manual back, and the reader stays at the finding.
+  clear.addEventListener('click', () => {
+    const here = hits[now];
+    words.value = '';
+    search();
+    if (here) show(here); else scrollTo({ top: 0, behavior: 'instant' });
+    words.focus({ preventScroll: true });
+  });
+
   words.addEventListener('input', () => { search(); scrollTo(0, 0); });
   document.getElementById('find').addEventListener('submit', e => {
     e.preventDefault();
-    found.scrollIntoView({ block: 'center' });
+    if (narrow.matches) words.blur();  // puts the telephone's keyboard away
+    jump(1);
   });
+  // Enter is the next finding, Shift+Enter the one before.
+  words.addEventListener('keydown', e => { if (e.key === 'Enter' && e.shiftKey) { e.preventDefault(); jump(-1); } });
   search();
 }
