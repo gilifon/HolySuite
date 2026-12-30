@@ -2095,6 +2095,7 @@ namespace HolyLogger
                 // --- the worked station's grid ------------------------------------------------------
                 string grid = (q.DXLocator ?? string.Empty).Trim();
                 if (IsNoLocator(grid)) grid = string.Empty;
+                int beforeLocator = findings.Count;
                 if (grid.Length > 0 && !IsLegalLocator(grid) && !HolylandSquare.IsMatch(grid))
                     // "Grid is not a locator" said nothing: to an operator those two words mean the same
                     // thing, so the sentence read as a contradiction rather than a fault. What is
@@ -2276,6 +2277,13 @@ namespace HolyLogger
                                     EvidenceFor(dated, call));
                     FillCountryFix(f, dated, ourCode);
                     findings.Add(f);
+
+                    // THE COUNTRY FIRST, THE LOCATOR AFTER IT. The locator was measured against the country
+                    // now called wrong, so its verdict means nothing yet. After the fix the scan runs again
+                    // and judges it against the right one (4Z1TL, 2026-12-29).
+                    if (!nameAlreadyRight)
+                        for (int i = findings.Count - 1; i >= beforeLocator; i--)
+                            if (findings[i].Problem == LocatorMismatch) findings.RemoveAt(i);
                 }
                 else if (ourCode > 0 && storedCode <= 0)
                 {

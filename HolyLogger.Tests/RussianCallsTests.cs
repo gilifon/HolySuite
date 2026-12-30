@@ -123,6 +123,34 @@ namespace HolyLogger.Tests
             finally { File.Delete(file); }
         }
 
+        // 4Z1TL, 2026-12-29: FR/T/F6KDF was on Tromelin, his log said Reunion, and the Log Fixer kept silent.
+        [Test] public static void A_stroke_call_that_Club_Log_lists_itself_is_not_settled_by_the_log()
+        {
+            string xml = "<clublog date='2026-12-13T20:30:08+00:00'><entities>"
+                + Entity(453, "REUNION ISLAND", "FR") + Entity(276, "TROMELIN ISLAND", "FT/T") + Entity(227, "FRANCE", "F")
+                + "</entities><exceptions>"
+                + "<exception record='1'><call>FR/T/F6KDF</call><entity>TROMELIN ISLAND</entity><adif>276</adif><cqz>39</cqz><cont>AF</cont></exception>"
+                + "<exception record='2'><call>FR/F6KDF/T</call><entity>TROMELIN ISLAND</entity><adif>276</adif><cqz>39</cqz><cont>AF</cont>"
+                + "<start>2000-07-30T00:00:00+00:00</start><end>2000-08-15T23:59:59+00:00</end></exception>"
+                + "</exceptions><prefixes>" + Prefix("FR", "REUNION ISLAND", 453) + Prefix("FR/T", "TROMELIN ISLAND", 276)
+                + Prefix("F", "FRANCE", 227) + "</prefixes></clublog>";
+            string file = Path.GetTempFileName();
+            try
+            {
+                File.WriteAllText(file, xml);
+                var both = new CountryLookup(new EntityResolver(), ClubLogData.Load(file));
+                var when = new DateTime(2000, 8, 8);
+                Check.Equal("276", both.Resolve("FR/T/F6KDF", when).DxccCode.ToString());
+                Check.True(!both.StrokeSettledByLog("FR/T/F6KDF", 453, when), "Reunion is reported");
+                Check.True(!both.StrokeSettledByLog("fr/t/f6kdf ", 453, when), "small letters too");
+                Check.True(!both.StrokeSettledByLog("FR/F6KDF/T", 453, when), "listed for that date");
+                Check.True(both.StrokeSettledByLog("FR/F6KDF/T", 453, new DateTime(2005, 1, 1)), "not listed for that date");
+                Check.True(both.StrokeSettledByLog("FR/F5ZZZ", 453, when), "not listed: the log is trusted, as before");
+                Check.True(both.StrokeSettledByLog("FR/F5ZZZ", 227, when), "the other side too");
+            }
+            finally { File.Delete(file); }
+        }
+
         [Test] public static void Log_Fixer_hides_only_what_the_operator_answered()
         {
             Check.True(!LogVerifierWindow.AnsweredByOperator(new HolyParser.QSO { ReviewState = 0 }), "never checked");

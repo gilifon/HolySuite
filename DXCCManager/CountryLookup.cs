@@ -1130,7 +1130,19 @@ namespace DXCCManager
             try
             {
                 HashSet<int> sides = CandidateEntityCodes(callsign, whenUtc);
-                return sides != null && sides.Contains(recordedEntityCode);
+                if (sides == null || !sides.Contains(recordedEntityCode)) return false;
+
+                // ...UNLESS CLUB LOG LISTS THIS VERY CALLSIGN on that date as another entity. Then nothing is
+                // guessed from its two sides: FR/T/F6KDF is listed as Tromelin, and a log that says Reunion
+                // (the FR alone) is a finding (4Z1TL, 2026-12-29). FR/TU5KG is not listed, and stays Reunion.
+                string call = callsign.Trim().ToUpperInvariant();
+                if (clubLog != null && clubLog.ListsCallsign(call, whenUtc))
+                {
+                    ClubLogMatch listed = clubLog.Resolve(call, whenUtc);
+                    if (listed != null && listed.DxccCode > 0 && listed.DxccCode != recordedEntityCode
+                        && listed.DxccCode == CodeOf(Resolve(call, whenUtc), whenUtc)) return false;
+                }
+                return true;
             }
             catch { return false; }
         }
