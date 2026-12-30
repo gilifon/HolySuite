@@ -136,3 +136,8 @@ header a{white-space:nowrap}
   .tour{display:flex;flex-direction:column;gap:20px}.tour figure{order:-1;margin:0}
   .after .button{display:block;margin:14px 0 0;text-align:center}
 }
+
+/* The layout menu beside its three explanations. */
+.choose{display:grid;grid-template-columns:auto minmax(0,1fr);gap:20px 44px;align-items:center;margin-top:28px}
+.choose .facts{grid-template-columns:repeat(3,minmax(0,1fr));margin:0}
+@media(max-width:860px){.choose,.choose .facts{grid-template-columns:minmax(0,1fr)}}
