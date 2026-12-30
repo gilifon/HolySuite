@@ -189,8 +189,11 @@ namespace HolyLogger
 
         static void Light(Button b, bool on)
         {
-            if (on) { b.Background = LitBack; b.Foreground = Brushes.White; }
-            else { b.ClearValue(BackgroundProperty); b.ClearValue(ForegroundProperty); }
+            // FilledButton keeps the blue under the mouse; the standard button turned pale and hid the white text (4X1BQ, 2026-12-29).
+            // Only when it changes: this runs at every reading of the radio.
+            if (on == (b.Background == LitBack)) return;
+            if (on) { b.FontWeight = FontWeights.Normal; Fill(b, LitBack); }   // the same weight, or the button would grow
+            else { b.ClearValue(StyleProperty); b.ClearValue(BackgroundProperty); b.ClearValue(FontWeightProperty); }
         }
 
         bool Fits(SetupItem item) { return _radio.Connected && !_working && item.When(_radio.State.Mode) && Possible(item) && _radio.State.Get(item.Key).HasValue; }

@@ -11,6 +11,7 @@ Changed
 - Radio Setup, voice messages in the radio: when the radio is in CW or another mode that cannot play them, a red line tells you so. Click Change to SSB beside it.
 
 Fixed
+- Radio Setup: a chosen button stays blue when the mouse is on it.
 - Edit QSO: the window now opens with the band that is in the log, also when it does not match the frequency.
 - Log Fixer: clicking another kind of problem after a double-click on a line no longer gives an error.
 - Log Fixer: good locators in Sicily, and good 4-sign locators near a coast (JM76 for Malta), are no longer called wrong.

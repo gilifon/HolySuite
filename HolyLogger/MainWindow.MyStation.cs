@@ -1620,10 +1620,10 @@ namespace HolyLogger
                 {
                     new WizardSpotlight.Part(() => FreqLedBezel.IsVisible
                         ? "This is the frequency your radio is on.\nRoll the mouse wheel over it to tune the radio.\n"
-                          + "Right-click it to put the frequency on the Try Again list."
+                          + "Right-click it to put the frequency on the \"Try Again\" list."
                         : "This is the frequency. Type it here, for example 14.250, and press Enter.\n"
                           + "Light red means you type it yourself.\n"
-                          + "Right-click it to put the frequency on the Try Again list.",
+                          + "Right-click it to put the frequency on the \"Try Again\" list.",
                         FreqLedBezel, FreqNoCatBezel),
                     new WizardSpotlight.Part(() => (SatRxBezel.IsVisible
                             ? "Satellite mode is on, so the green number is the frequency you receive. The box beside it is the mode.\n"
@@ -1747,7 +1747,7 @@ namespace HolyLogger
                         + "Double-click a spot: your radio goes to it, and its callsign goes into the DX Callsign box.\n"
                         + "Rest the mouse on a callsign to see its QRZ card. Click it to open its page on QRZ.com.",
                         clusterSpotsGrid),
-                    new WizardSpotlight.Part("Right-click a spot to put it on the Try Again list or on your Alerts list.\n"
+                    new WizardSpotlight.Part("Right-click a spot to put it on the \"Try Again\" list or on your Alerts list.\n"
                         + "Click a column's title to sort by it.",
                         clusterSpotsGrid),
                     // Short parts: this window can be low, and a tall bubble would not fit in it.
