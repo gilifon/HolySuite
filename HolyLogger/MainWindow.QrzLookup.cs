@@ -120,6 +120,23 @@ namespace HolyLogger
             return a;
         }
 
+        // The station's own grid in QRZ's answer. null: QRZ sent none (a free account never gets it).
+        internal static string GridInQrzAnswer(XDocument answer)
+        {
+            XNamespace ns = answer.Root.GetDefaultNamespace();
+            string grid = (string)answer.Root.Descendants(ns + "grid").FirstOrDefault();
+            return string.IsNullOrWhiteSpace(grid) ? null : grid.Trim().ToUpper();
+        }
+
+        // THE DX LOCATOR BOX GOES INTO THE LOG, SO IT HOLDS ONLY THE STATION'S OWN GRID (4Z1TL, 2026-12-30).
+        // QRZGrid is the country's center until QRZ gives a grid, and that center was written here: 4X1ZQ was
+        // logged in KM71JH, and lives in KM72KC. The map and the antenna still use the center.
+        // dxcall: the callsign may have been changed while the photo was waited for.
+        private void FillDxLocatorFromQrz(string dxcall, string ownGrid)
+        {
+            if (dxcall == (TB_DXCallsign.Text ?? string.Empty).Trim()) SetDXLocator(ownGrid);
+        }
+
         private async void GetQrzData(bool isRetry = false)
         {
             // Snapshot the lookup revision up front. Typing another character, and clearing the form
@@ -190,9 +207,8 @@ namespace HolyLogger
                             if (lon.Count() > 0)
                                 QRZLon = lon.FirstOrDefault().Value;
 
-                            IEnumerable<XElement> grid = xDoc.Root.Descendants(ns + "grid");
-                            if (grid.Count() > 0)
-                                QRZGrid = grid.FirstOrDefault().Value.ToUpper();
+                            string ownGrid = GridInQrzAnswer(xDoc);
+                            if (ownGrid != null) QRZGrid = ownGrid;     // else the map keeps the country's center
 
                             // Override the offline (cty.dat) zones with QRZ ONLY when QRZ actually
                             // provides them. Many records (e.g. DXpeditions like VP6D) carry no
@@ -258,7 +274,7 @@ namespace HolyLogger
                             // AFTER the photo was asked for: drawing the map takes 0.1-0.2 s, and the photo
                             // downloads meanwhile.
                             SetAzimuth();
-                            SetDXLocator(QRZGrid);
+                            FillDxLocatorFromQrz(dxcall, ownGrid);
                             //*************************************************//
 
                             string key = xDoc.Root.Descendants(ns + "Key").FirstOrDefault().Value;

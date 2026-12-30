@@ -21,6 +21,7 @@ Changed
 - Radio Setup, voice messages in the radio: when the radio is in CW or another mode that cannot play them, a red line tells you so. Click Change to SSB beside it.
 
 Fixed
+- DX Locator: when QRZ gives no locator for the station, the box stays empty. Before, it got the center of the country, and that went into the log. The map and the antenna direction still use the center.
 - Settings: when CAT is switched off and on again, HolyLogger connects to the radio again. Before, it needed a restart.
 - UE2 callsigns are Kaliningrad again, whatever letters follow (UE2SK).
 - Log Fixer report: the "Holylogger suggest" text is no longer cut in the middle.
