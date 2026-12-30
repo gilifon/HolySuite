@@ -24,7 +24,9 @@ header a{color:#fff;text-decoration:none}
 nav{display:flex;align-items:center;gap:clamp(12px,2.2vw,30px)}
 nav a:not(.button){padding:10px 0}nav a:not(.button):hover{text-decoration:underline;text-underline-offset:6px}
 #links{display:contents}
-#links a[aria-current]{text-decoration:underline;text-underline-offset:6px}
+/* The part of the site that is open. The margin takes back the padding, so the words never move. */
+#links a{padding:8px 12px;margin:0 -12px;border-radius:7px}
+#links a[aria-current]{background:var(--sky);color:var(--ink);text-decoration:none}
 .menu{display:none;background:none;border:0;color:#fff;padding:8px;margin-right:-8px;cursor:pointer}.menu svg{display:block}
 .button{display:inline-block;background:var(--sun);color:var(--ink)!important;font:inherit;font-weight:700;border:0;border-radius:8px;padding:14px 26px;text-decoration:none;cursor:pointer}
 .button:hover{background:#ffe769}.small{padding:9px 18px}
@@ -97,7 +99,7 @@ header a{white-space:nowrap}
   .menu{display:block}
   #links{display:none;position:absolute;left:0;right:0;top:100%;background:var(--deep);border-top:1px solid #ffffff40;padding:8px max(20px,4vw) 16px;box-shadow:0 14px 24px #0a144f66}
   .open #links{display:grid}
-  #links a{font-size:20px;padding:12px 0}
+  #links a{font-size:20px;padding:12px}
 
   .row,.flip,.head,#contact .wrap{grid-template-columns:minmax(0,1fr)}.flip>div{order:0}
   .colours{grid-template-columns:repeat(2,minmax(0,1fr))}
