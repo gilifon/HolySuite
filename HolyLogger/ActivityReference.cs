@@ -94,6 +94,38 @@ namespace HolyLogger
             string guess = m.Groups[1].Value + "FF-" + m.Groups[2].Value.PadLeft(4, '0');
             return IsValidWwff(guess) && guess != t ? guess : null;
         }
+        private static readonly Regex WwffInText =
+            new Regex(@"(?<![A-Z0-9])([A-Z0-9]{1,4}?)FF[\s\-_/.:#]*(\d{1,4})(?![A-Z0-9])", RegexOptions.Compiled);
+
+        // THE WWFF PARK WRITTEN SOMEWHERE IN A COMMENT, small mistakes put right: "4XFF41", "4XFF 0041", and "WWFF-0041",
+        // where the program's name stands in place of the country (4X1ZQ, 2026-12-29). Only a park that is on the
+        // list is given: "STAFF 12" looks like one too. For WWFF the country comes from the callsign: sameCountry says
+        // whether a prefix (4X) is of its country. Null when there is none, or when more than one fits.
+        internal static WwffDirectory.Park WwffParkIn(string comment, Func<string, bool> sameCountry)
+        {
+            WwffDirectory.Park found = null;
+            foreach (Match m in WwffInText.Matches((comment ?? "").ToUpperInvariant()))
+            {
+                string number = "FF-" + m.Groups[2].Value.PadLeft(4, '0');
+                var fits = new List<WwffDirectory.Park>();
+                if (m.Groups[1].Value != "WW")
+                {
+                    WwffDirectory.Park park = WwffDirectory.Find(m.Groups[1].Value + number);
+                    if (park != null) fits.Add(park);
+                }
+                else
+                    foreach (WwffDirectory.Park park in WwffDirectory.List.EndingWith(number))
+                        if (sameCountry(park.Ref.Substring(0, park.Ref.Length - number.Length))) fits.Add(park);
+
+                foreach (WwffDirectory.Park park in fits)
+                {
+                    if (found != null && found.Ref != park.Ref) return null;
+                    found = park;
+                }
+            }
+            return found;
+        }
+
         internal static readonly Regex CastlePattern = new Regex(@"^[A-Z0-9]{1,4}-\d{5}$", RegexOptions.Compiled);
         public static bool IsValidCastle(string s) { return CastlePattern.IsMatch((s ?? "").Trim()); }
 

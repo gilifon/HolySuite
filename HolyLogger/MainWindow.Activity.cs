@@ -2187,6 +2187,13 @@ namespace HolyLogger
             return byRef != null && byRef.TryGetValue((reference ?? "").Trim(), out p) ? p : null;
         }
 
+        /// <summary>The parks whose reference ends with this ("FF-0041"), of every country.</summary>
+        public List<WwffDirectory.Park> EndingWith(string end)
+        {
+            List<WwffDirectory.Park> parks = _parks;
+            return parks == null ? new List<WwffDirectory.Park>() : parks.FindAll(p => p.Ref.EndsWith(end, StringComparison.OrdinalIgnoreCase));
+        }
+
         /// <summary>Parks whose reference starts with what was typed; when that finds few and the
         /// typing has letters, parks whose NAME holds it as well ("HULA").</summary>
         public List<WwffDirectory.Park> Suggest(string typed, int max)

@@ -168,7 +168,7 @@ namespace HolyLogger
                         case "DXCall": return "Callsign";
                         case "Band": return "Band";
                         case "Continent": return "Continent";
-                        case "Activity": return Program;
+                        case "Activity": case "WwffPark": return Program;
                         case "CountryName": return "Country";
                         case "Country": return "Country";
                         default: return "—";
@@ -228,7 +228,7 @@ namespace HolyLogger
                 // "Comment holds a WWFF reference" - the program's name is part of the kind, so this one
                 // is matched on its opening words rather than whole.
                 if (kind != null && kind.StartsWith("Comment holds a", StringComparison.Ordinal))
-                    return "The comment holds a reference AND other text, so only you can separate them";
+                    return "The comment holds a reference that only you can move. The row says why";
 
                 switch (kind)
                 {
@@ -273,6 +273,8 @@ namespace HolyLogger
                         return "The QSO has no locator, and the callsign lookup has one";
 
                     // the comment
+                    case WwffInComment:
+                        return "Check the park's name, then tick Fix. The park goes to the WWFF field, and the comment stays";
                     case "Reference sitting in the comment":
                         return "A park or summit reference is sitting in the comment; it belongs in its own field";
 
@@ -914,6 +916,19 @@ namespace HolyLogger
         private static bool IsLegalLocator(string grid)
         {
             return MaidenheadLocator.IsValidLocator(grid);
+        }
+
+        private const string WwffInComment = "WWFF park in the comment";
+
+        // Is a WWFF prefix (4X, DL, 3A) of the same country as a callsign?
+        private static bool SameCountry(CountryLookup lookup, string prefix, string call)
+        {
+            try
+            {
+                DXCC a = lookup.Resolve(prefix + "1AA"), b = lookup.Resolve(call);
+                return a != null && b != null && !string.IsNullOrEmpty(a.Name) && a.Name != "Unknown" && a.Name == b.Name;
+            }
+            catch (Exception ex) { Log.Swallow(ex); return false; }
         }
 
         internal const string FrequencyOutside = "Frequency is outside the ham bands";
@@ -2199,7 +2214,22 @@ namespace HolyLogger
                 if (comment.Length > 0 && !HasAnyActivityReference(q))
                 {
                     string program = ProgramInComment(comment, comment);
-                    if (program != null)
+                    bool listed = program != "WWFF" || WwffDirectory.IsKnown(comment) != false;
+                    WwffDirectory.Park park = program != null && listed ? null : ActivityReference.WwffParkIn(comment, prefix => SameCountry(lookup, prefix, call));
+                    if (park != null)
+                    {
+                        // COPIED, NOT MOVED: the words round it are the operator's. The name stands beside it, for him to confirm.
+                        Finding f = New(q, WwffInComment, "(empty)", park.Ref, park.Name);
+                        f.Field = "WwffPark";
+                        f.Program = "WWFF";
+                        f.NewValue = park.Ref;
+                        f.Fixable = true;
+                        findings.Add(f);
+                    }
+                    else if (!listed)
+                        findings.Add(Fyi(q, "Comment holds a WWFF reference", comment,
+                                         ActivityReference.ParkNotListedTip(comment.ToUpperInvariant()), "the WWFF park list", "Comment"));
+                    else if (program != null)
                     {
                         Finding f = New(q, "Reference sitting in the comment", comment,
                                         program + " = " + comment.ToUpperInvariant(),
@@ -2648,6 +2678,7 @@ namespace HolyLogger
                 case "Country": return "Country";
                 case "CountryName": return "Country";
                 case "Activity": return f.Program;      // IOTA / SOTA / POTA / WWFF
+                case "WwffPark": return "WWFF";
             }
             // Report-only findings carry their field name in Where.
             return string.IsNullOrEmpty(f.Where) ? "Callsign" : f.Where;
@@ -2866,6 +2897,14 @@ namespace HolyLogger
                     if (f.Deletes) cell.Note = NoteFor(f);
                     else if (f.Fixable && !string.IsNullOrEmpty(f.NewValue)) cell.Suggest(f.NewValue);
                     else if (!f.Fixable) cell.Note = NoteFor(f);
+
+                    if (f.Field == "WwffPark")
+                    {
+                        used.Add("Comment");
+                        Cell said = CellFor(row, "Comment");
+                        if (said.Current.Length == 0) said.Current = CurrentOf(q, "Comment");
+                        said.Note = f.NewValue + " is " + f.Evidence;
+                    }
 
                     if (key == "Frequency") used.Add("Band");   // shown beside it: the two are read together
 
@@ -5899,6 +5938,9 @@ namespace HolyLogger
                     break;
                 case "DXLocator":
                     qso.DXLocator = f.NewValue;
+                    break;
+                case "WwffPark":
+                    qso.WwffRef = f.NewValue;
                     break;
                 case "Activity":
                     // Moved, not copied: the comment held the reference only because there was nowhere

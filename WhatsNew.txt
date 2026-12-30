@@ -3,6 +3,7 @@
 New
 - Log Fixer: when O was typed for 0, or I for 1, in a DX locator (KO8O for KO80), the Log Fixer offers the right locator, if it is in the country of the QSO.
 - Log Fixer: for any other wrong DX locator it now says which sign is wrong.
+- Log Fixer: when a comment holds a WWFF park number, also with a small mistake (WWFF-0041 for 4XFF-0041), it shows the park's name. Tick Fix to put it in the WWFF field. The comment stays.
 - Log Fixer: when a frequency is outside its band (24.000 on 12M), it shows the range of the band, and you can type the right frequency in the row.
 
 Changed
