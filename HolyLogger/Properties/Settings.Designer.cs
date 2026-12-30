@@ -5020,18 +5020,6 @@ namespace HolyLogger.Properties {
         
         [global::System.Configuration.UserScopedSettingAttribute()]
         [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
-        [global::System.Configuration.DefaultSettingValueAttribute("True")]
-        public bool AutoSaveProfile {
-            get {
-                return ((bool)(this["AutoSaveProfile"]));
-            }
-            set {
-                this["AutoSaveProfile"] = value;
-            }
-        }
-        
-        [global::System.Configuration.UserScopedSettingAttribute()]
-        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
         [global::System.Configuration.DefaultSettingValueAttribute("False")]
         public bool MatrixCurrentModeOnly {
             get {
@@ -5039,6 +5027,18 @@ namespace HolyLogger.Properties {
             }
             set {
                 this["MatrixCurrentModeOnly"] = value;
+            }
+        }
+        
+        [global::System.Configuration.UserScopedSettingAttribute()]
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
+        [global::System.Configuration.DefaultSettingValueAttribute("True")]
+        public bool AutoSaveProfile {
+            get {
+                return ((bool)(this["AutoSaveProfile"]));
+            }
+            set {
+                this["AutoSaveProfile"] = value;
             }
         }
     }

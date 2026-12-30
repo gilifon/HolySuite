@@ -1260,7 +1260,8 @@ namespace HolyLogger
                 win.Btn_BackupNow),
             new WizardSpotlight.Part("These are your backups. Click one to see what is in it.\n"
                 + "Restore This Backup puts all your logs back as they were then. The logs you have now are kept too.\n"
-                + "If you logged QSOs after that backup, HolyLogger asks you if it should add them.",
+                + "If you logged QSOs after that backup, HolyLogger asks you if it should add them.\n"
+                + "If your log is empty when HolyLogger starts, it asks you if you want your last backup back.",
                 win.LB_Backups, win.Btn_Restore),
             new WizardSpotlight.Part("On a new computer this list is empty.\n"
                 + "Press Other Folder and choose the folder where you keep your extra copies. Their backups then show in the list.",
@@ -1637,7 +1638,8 @@ namespace HolyLogger
                     new WizardSpotlight.Part("Freq & Mode sets where the frequency and the mode come from.\n"
                         + "With CAT, they are read from the radio.\n"
                         + "With Manual, you type the frequency and choose the mode yourself. Manual turns light red, like "
-                        + "the boxes you type in.",
+                        + "the boxes you type in.\n"
+                        + "HolyLogger always starts in CAT. In Manual, the Radio Control Panel says so in red. Press Follow the radio there to go back to CAT.",
                         frameOf(RB_CatMode)),
                     new WizardSpotlight.Part("In DX Callsign, type the callsign of the station you work.\n"
                         + "The boxes below fill in by themselves from QRZ.com.\n"
@@ -1670,7 +1672,8 @@ namespace HolyLogger
                     new WizardSpotlight.Part("These are the station's name, its entity with the entity's number, and its state.\n"
                         + "If the entity is wrong, type its name or number here and choose it from the list.",
                         TB_DX_Name, CB_DXCC, TB_DxccCode, TB_State),
-                    new WizardSpotlight.Part("These are the station's grid locator, and its ITU and CQ zones.",
+                    new WizardSpotlight.Part("These are the station's grid locator, and its ITU and CQ zones.\n"
+                        + "When QRZ.com gives no locator for the station, that box stays empty.",
                         TB_DXLocator, TB_ITUZone, TB_CQZone),
                     new WizardSpotlight.Part("In Comment, write your own words about the QSO.\n"
                         + "The lock keeps the same comment for the next QSOs.",
@@ -1693,8 +1696,10 @@ namespace HolyLogger
                         + "A small window opens first, with the callsign from the DX Callsign box. If the box is empty, it "
                         + "takes your last QSO, when it is not older than 2 minutes.", Btn_Spot),
                     new WizardSpotlight.Part("Worked before shows the bands you worked this station on, in SSB, CW and DIGI. The bands go from 70 cm to 160 meters, and the dish is for satellite.\n"
-                        + "The frame of each mode has its color: SSB is blue, CW is red and DIGI is purple."
-                        + (MatrixC.IsVisible ? "" : "\nIt shows below these boxes when you tick it in Tools > Options > User Interface."),
+                        + "The frame of each mode has its color: SSB is blue, CW is red and DIGI is purple.\n"
+                        + "A green tick means you worked the station on this band. Yellow behind it means the QSO is also confirmed."
+                        + (MatrixC.IsVisible ? "\nIn Tools > Options > User Interface you choose if it shows all modes, or only the mode you are using now."
+                                             : "\nIt shows below these boxes when you tick it in Tools > Options > User Interface."),
                         MatrixC.IsVisible ? (FrameworkElement)MatrixC : TB_DXCallsign),
                     new WizardSpotlight.Part("This is the log table, with your QSOs.\n"
                         + "Double-click a QSO to change it in the boxes above. Add becomes Update, and Clear becomes Exit.\n"
@@ -2090,7 +2095,8 @@ namespace HolyLogger
                         + "With break-in off, CW sent from here does not go on the air."
                         + (k.WizBreakIn.IsVisible ? "" : "\nThe button shows to the left of the speed when your radio tells its break-in."),
                         k.WizBreakIn.IsVisible ? k.WizBreakIn : k.WizSpeed),
-                    new WizardSpotlight.Part("This is your radio's keyer speed. Roll the mouse wheel over it to change it.", k.WizSpeed),
+                    new WizardSpotlight.Part("This is your radio's keyer speed. Roll the mouse wheel over it to change it.\n"
+                        + "With many radios, the speed knob on the radio changes it too.", k.WizSpeed),
                     new WizardSpotlight.Part("This is the macro set the buttons send from. Click it to pick another, or right-click it to edit "
                         + "the macros.\n"
                         + "The gear opens the keyer's settings and its keys.", k.WizFolder, k.WizGear),
@@ -2140,8 +2146,8 @@ namespace HolyLogger
                     new WizardSpotlight.Part("This is what the other station is sending.\n"
                         + "Double-click a callsign in it to put it in the DX Callsign box.\n"
                         + "A report, like 5NN, is purple. Double-click it to put it in the RST-R box.", d.WizTexts),
-                    new WizardSpotlight.Part("Each letter shows at once. A few seconds later the AI decoder reads it too.\n"
-                        + "Bold letters are confirmed or corrected by the AI decoder. Grey letters are not confirmed.\n"
+                    new WizardSpotlight.Part("Each letter shows at once. About 3 seconds later the AI decoder reads it too.\n"
+                        + "Bold letters are confirmed or corrected by the AI decoder. The newest ones may still change for a few seconds. Grey letters are not confirmed.\n"
                         + "White on blue means it looks like a callsign, but QRZ.com has not confirmed it. Right-click it to "
                         + "check it.", d.WizTexts),
                     new WizardSpotlight.Part("A callsign confirmed by QRZ.com looks as it does in the Cluster.\n"
@@ -2220,7 +2226,8 @@ namespace HolyLogger
                     new WizardSpotlight.Part("A button with a red frame transmits.\n"
                         + "Stop transmitting puts your radio back to receive at once.", r.WizStop),
                     new WizardSpotlight.Part("These voice messages are kept in the radio itself.\n"
-                        + "Choose a number, then press Play to send it once, or Repeat to send it again and again. Press the same button again to stop."
+                        + "Choose a number, then press Play to send it once, or Repeat to send it again and again. Press the same button again to stop.\n"
+                        + "If a red line says that the radio is in another mode, press Change to SSB beside it."
                         + (r.Model.RecordVoice != null ? "\nRecord makes a new one with the radio's microphone." : ""), r.WizVoice),
                 }.Take(r.WizVoice == null ? 7 : 8).ToArray();     // the last card only for a radio that has voice messages
             }, done, lost);
@@ -2460,7 +2467,7 @@ namespace HolyLogger
                     {
                                     new WizardSpotlight.Part("This is the Profile Manager. A profile is your whole setup, saved under a name. "
                                         + "It holds your settings, your logins and your macros.\n"
-                                        + "The profile in use has the word Active beside it.",
+                                        + "The profile in use has the word Active beside it. Your changes are saved to it when you close HolyLogger, unless you untick Auto-save in Tools > Options > General.",
                                         win.LB_Profiles),
                                     new WizardSpotlight.Part("The green button activates the selected profile. HolyLogger closes and starts again with that setup.\n"
                                         + "The button below it stops using the active profile. Your settings stay as they are, and the profile is kept.",
@@ -2549,6 +2556,11 @@ namespace HolyLogger
                             + "Edit opens the QSO, and a QSO you edit there is not raised again.\n"
                             + "It also finds country names with wrong capital letters, like israel, and offers Israel.",
                             win.Btn_Statistics, win.Btn_Verify),
+                        new WizardSpotlight.Part("The Log Fixer also says which sign of a locator is wrong, and it finds a WWFF park that is written in a comment.\n"
+                            + "When it has no correction to offer, type the right value in the lower half of the row.\n"
+                            + "The ? on a row explains its problem. If a QSO is wrong entirely, press Edit and then Delete QSO.\n"
+                            + "Send email writes to the developers while the Log Fixer is open.",
+                            win.Btn_Verify),
                         new WizardSpotlight.Part("These are the QSOs found. Right-click a QSO to edit it, delete it, export it, copy it to another "
                             + "log or send it to an upload queue.\n"
                             + "Tick several QSOs to do it to all of them at once. Edit these QSOs changes the same thing in all "
@@ -2601,6 +2613,9 @@ namespace HolyLogger
                             + "each one.\n"
                             + "What to do next tells you what is missing. With Alert me in the cluster, the spots you need for "
                             + "it get a green frame.",
+                            win.PotentialPanel) { Enter = () => pick("Potential", false) },
+                        new WizardSpotlight.Part("Click a certificate to see its report. A table there shows how many are confirmed on each band and in each mode.\n"
+                            + "Click a number in the table, and its QSOs open in the Log Workshop.",
                             win.PotentialPanel) { Enter = () => pick("Potential", false) },
                         new WizardSpotlight.Part("Achievements Summary shows on one page what you have worked and confirmed, the certificates you "
                             + "earned and the nearest ones.",
@@ -3964,7 +3979,7 @@ namespace HolyLogger
                 new Step
                 {
                     Title = "General",
-                    Subs = new[] { "Filter QSOs table", "Upload to IARC", "Heartbeat", "Validate HAM frequency", "Omni-Rig or Hamlib", "Find my radio", "Open OmniRig or Hamlib", "Radio in other programs", "CW Mode", "CW via", "CW Decoder", "Input Device", "UDP Ports Manager", "ADIF Monitor Manager", "Audio Alerts", "Sound browser", ">*The sounds", ">*Folders and kinds", ">*OK or Cancel", "RTTY sending", "Recordings", "New version" },
+                    Subs = new[] { "Filter QSOs table", "Upload to IARC", "Heartbeat", "Validate HAM frequency", "Auto-save to the profile", "New version", "Omni-Rig or Hamlib", "Find my radio", "Open OmniRig or Hamlib", "Radio in other programs", "CW Mode", "CW via", "CW Decoder", "Input Device", "UDP Ports Manager", "ADIF Monitor Manager", "Audio Alerts", "Sound browser", ">*The sounds", ">*Folders and kinds", ">*OK or Cancel", "RTTY sending", "Recordings" },
                     Text = "Your radio, CW, the CW decoder, RTTY, other programs and alert sounds.",
                     // No OmniRig button here (his rule, 2026-12-09): OmniRig has its own Tools menu item,
                     // and it is guided when the Tools menu is.
@@ -3990,6 +4005,14 @@ namespace HolyLogger
                                 new WizardSpotlight.Part("Validate for HAM frequency warns you on Add (F1) when the frequency is not in a ham band. You can "
                                     + "still save.",
                                     g.CBX_ValidateHamFrequency),
+                                new WizardSpotlight.Part("When Auto-save settings to active profile is ticked, HolyLogger saves your changes to your profile when you close it. It does not ask you.\n"
+                                    + "If you untick it, HolyLogger asks you first. Then you choose Save or Don't save.\n"
+                                    + "With no active profile the box is gray, and your changes are always remembered.",
+                                    g.CBX_AutoSaveProfile),
+                                new WizardSpotlight.Part("When Tell me when there is a new version is ticked, HolyLogger looks for one when it starts and "
+                                    + "every hour.\n"
+                                    + "Help > Check for updates works either way.",
+                                    g.CBX_AutoCheckUpdates),
                                 new WizardSpotlight.Part(() => "Tick Enable CAT with, and choose Omni-Rig or Hamlib. Both connect HolyLogger to your radio.\n"
                                     + "Hamlib comes with HolyLogger. Omni-Rig is a separate program that you install yourself.\n"
                                     + (Hamlib.InUse ? "Then choose your radio in the list. You can keep three radios." : "Then pick the rig number you set up in OmniRig."),
@@ -4057,10 +4080,6 @@ namespace HolyLogger
                                 new WizardSpotlight.Part("Recordings sets the kind of file that Record QSO and your voice messages are saved as.\n"
                                     + "MP3 files are much smaller. HolyLogger plays both.",
                                     g.RecordingsBox),
-                                new WizardSpotlight.Part("When Tell me when there is a new version is ticked, HolyLogger looks for one when it starts and "
-                                    + "every hour.\n"
-                                    + "Help > Check for updates works either way.",
-                                    g.CBX_AutoCheckUpdates),
                             });
                             return parts.ToArray();
                         }, Done())),
@@ -4074,7 +4093,6 @@ namespace HolyLogger
                     Buttons = new (string, Action)[] { ("Open User Interface Settings", () => _main.OpenOptionsTour(o => o.UlItem, o =>
                     {
                         var u = o.UserInterfaceControlInstance;
-                        // Left out on purpose: "Use default grid for DXCC" - nothing in the program reads it.
                         return new[]
                         {
                             new WizardSpotlight.Part("Tick what the main window shows: the network icon, the photo from QRZ.com.",
@@ -4185,9 +4203,9 @@ namespace HolyLogger
                                    "View", ">Window Layout", ">Log Table Columns", ">>*The columns", ">>*Confirmations", ">>*OK and Standard", ">Who Spotted Me",
                                    ">>*Sources and colours", ">>*Who heard you", ">>*The map", ">>*Frequency, CW and CALL", "Tools", ">Upload queues", ">Log Workshop",
                                    ">>*Search boxes", ">>*Confirmed on", ">>*Uploaded to", ">>*Dates and Search",
-                                   ">>*Statistics and Log Fixer", ">>*The QSOs found",
+                                   ">>*Statistics and Log Fixer", ">>*More in the Log Fixer", ">>*The QSOs found",
                                    ">Statistics", ">>*The folders", ">>*QSO and DXCC", ">>*Entities", ">>*LoTW confirmations",
-                                   ">>*Potential Certificates", ">>*Achievements Summary",
+                                   ">>*Potential Certificates", ">>*One certificate", ">>*Achievements Summary",
                                    "Links", "My Favorite Channels", "Help", ">Help > Support", ">The mail window" },
                     Text = "What is in each menu at the top of the main window.",
                     Buttons = new (string, Action)[] { ("Show the Menus", () =>
@@ -4404,12 +4422,12 @@ namespace HolyLogger
                         _main.TourRadioSetup(done, () => { if (!IsVisible) Show(); Activate(); });
                     }) }
                 },
-                // THE RADIO CONTROL PANEL (his request, 2026-12-09), with its three folders: the tour
+                // THE RADIO CONTROL PANEL (his request, 2026-12-09), with its four folders: the tour
                 // opens each folder in turn before lighting it. Then Split and the spectrum width.
                 new Step
                 {
                     Title = "Radio Control Panel",
-                    Subs = new[] { "Regular folder", "WWFF folder", "COTA folder", "Split", "Spectrum width" },
+                    Subs = new[] { "Regular folder", "WWFF folder", "COTA folder", "Band limits folder", "Split", "Spectrum width" },
                     Text = "The frequencies behind the panel's band buttons, the Split button, and your radio's scope width.",
                     Buttons = new (string, Action)[] { ("Open Radio Control Panel Settings", () => _main.OpenOptionsTour(o => o.RadioPanelItem, o =>
                     {
@@ -4426,6 +4444,9 @@ namespace HolyLogger
                             new WizardSpotlight.Part("The COTA folder holds the frequencies used while Activity is COTA.\n"
                                 + "An empty box uses the Regular one.",
                                 p.LB_Folder, p.FolderFrame) { Enter = () => p.LB_Folder.SelectedIndex = 2 },
+                            new WizardSpotlight.Part("The Band limits folder shows where each band starts and ends. You only read it here.\n"
+                                + "The limits cover all countries, so your own country may allow less.",
+                                p.LB_Folder, p.FolderFrame) { Enter = () => p.LB_Folder.SelectedIndex = 3 },
                             new WizardSpotlight.Part("Split sets how far up the Split button moves your other VFO, for SSB and for CW, and the mouse "
                                 + "wheel step.\n"
                                 + "\"Split ends if main moves more than\" is a limit. Tune your main VFO farther than that, and "

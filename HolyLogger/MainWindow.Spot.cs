@@ -124,6 +124,8 @@ namespace HolyLogger
             AddSpotDialogLabel(grid, "Comment", 3, new Thickness(0, 8, 0, 0), VerticalAlignment.Top);
             TextBox commentTextBox = AddSpotDialogTextBox(grid, string.Empty, 3, false, new Thickness(0, 8, 0, 0));
             commentTextBox.MaxLength = 60;
+            // Free text: sent as typed. Only the callsign boxes need capitals.
+            commentTextBox.CharacterCasing = CharacterCasing.Normal;
 
             // Centred, and green once it will actually do something - the same green as Add (F1), so a
             // live Send looks the same everywhere in the program.

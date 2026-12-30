@@ -32,7 +32,7 @@
   <input id="words" type="search" autocomplete="off" placeholder="For example: backup"></form>
 </div></div>
 <div class="wrap book">
-  <details id="chapters" open><summary>Chapters</summary><nav aria-label="Chapters"><h2>First steps</h2><ul><li><a href="#connecting-your-radio">Connecting your radio</a></li><li><a href="#radio-setup">Radio Setup</a></li><li><a href="#date-time-and-frequency-auto-or-manual">Date, Time and Frequency: Auto or Manual</a></li><li><a href="#the-view-menu">The View menu</a></li><li><a href="#choosing-the-log-tables-columns">Choosing the log table's columns</a></li><li><a href="#s-meter">S Meter</a></li><li><a href="#screen-size">Screen size</a></li></ul><h2>On the air</h2><ul><li><a href="#cluster-alerts">Cluster alerts</a></li><li><a href="#cw-decoder">CW Decoder</a></li><li><a href="#repeating-a-message">Repeating a message</a></li><li><a href="#record-qso-and-play">Record QSO and PLAY</a></li><li><a href="#antenna-rotator">Antenna Rotator</a></li><li><a href="#satellite-mode">Satellite Mode</a></li><li><a href="#a-sound-when-a-qso-is-saved">A sound when a QSO is saved</a></li><li><a href="#the-sound-browser">The sound browser</a></li></ul><h2>Your log</h2><ul><li><a href="#importing-an-adif-file">Importing an ADIF file</a></li><li><a href="#exporting-an-adif-file">Exporting an ADIF file</a></li><li><a href="#log-fixer">Log Fixer</a></li><li><a href="#searching-by-country-in-the-log-workshop">Searching by country in the Log Workshop</a></li><li><a href="#lotw-and-a-callsign-with-a">LoTW and a callsign with a /</a></li><li><a href="#paper-qsl-cards">Paper QSL cards</a></li></ul><h2>Your computers</h2><ul><li><a href="#google-drive-sync">Google Drive Sync</a></li><li><a href="#backups-and-restore">Backups and Restore</a></li><li><a href="#profile">Profile</a></li><li><a href="#udp-ports-manager">UDP Ports Manager</a></li></ul><h2>Contact</h2><ul><li><a href="#holylogger-on-the-air">HolyLogger On The Air</a></li><li><a href="#writing-to-the-developers">Writing to the developers</a></li></ul></nav></details>
+  <details id="chapters" open><summary>Chapters</summary><nav aria-label="Chapters"><h2>First steps</h2><ul><li><a href="#connecting-your-radio">Connecting your radio</a></li><li><a href="#radio-setup">Radio Setup</a></li><li><a href="#date-time-and-frequency-auto-or-manual">Date, Time and Frequency: Auto or Manual</a></li><li><a href="#the-view-menu">The View menu</a></li><li><a href="#choosing-the-log-tables-columns">Choosing the log table's columns</a></li><li><a href="#s-meter">S Meter</a></li><li><a href="#screen-size">Screen size</a></li></ul><h2>On the air</h2><ul><li><a href="#cluster-alerts">Cluster alerts</a></li><li><a href="#cw-decoder">CW Decoder</a></li><li><a href="#repeating-a-message">Repeating a message</a></li><li><a href="#record-qso-and-play">Record QSO and PLAY</a></li><li><a href="#antenna-rotator">Antenna Rotator</a></li><li><a href="#satellite-mode">Satellite Mode</a></li><li><a href="#a-sound-when-a-qso-is-saved">A sound when a QSO is saved</a></li><li><a href="#the-sound-browser">The sound browser</a></li></ul><h2>Your log</h2><ul><li><a href="#importing-an-adif-file">Importing an ADIF file</a></li><li><a href="#exporting-an-adif-file">Exporting an ADIF file</a></li><li><a href="#log-fixer">Log Fixer</a></li><li><a href="#searching-by-country-in-the-log-workshop">Searching by country in the Log Workshop</a></li><li><a href="#lotw-and-a-callsign-with-a">LoTW and a callsign with a /</a></li><li><a href="#paper-qsl-cards">Paper QSL cards</a></li></ul><h2>Your computers</h2><ul><li><a href="#google-drive-sync">Google Drive Sync</a></li><li><a href="#backups-and-restore">Backups and Restore</a></li><li><a href="#profile">Profile</a></li><li><a href="#udp-ports-manager">UDP Ports Manager</a></li></ul><h2>Contact</h2><ul><li><a href="#holylogger-on-the-air">HolyLogger On The Air</a></li><li><a href="#writing-to-the-developers">Writing to the developers</a></li></ul><h2>More</h2><ul><li><a href="#worked-before-the-matrix">Worked before: the matrix</a></li><li><a href="#potential-certificates">Potential Certificates</a></li></ul></nav></details>
   <main id="text">
   <div id="found" hidden><span role="status"></span>
     <button type="button" id="prev">&#9650; Previous</button><button type="button" id="next">&#9660; Next</button>
@@ -143,6 +143,7 @@
 </article>
 <article id="date-time-and-frequency-auto-or-manual">
 <h2>Date, Time and Frequency: Auto or Manual</h2>
+<ul class="inside"><li><a href="#date-time-and-frequency-auto-or-manual--date-and-time">Date and Time</a></li><li><a href="#date-time-and-frequency-auto-or-manual--frequency-and-mode">Frequency and Mode</a></li><li><a href="#date-time-and-frequency-auto-or-manual--the-limits-of-the-bands">The limits of the bands</a></li></ul>
 <section><p>HolyLogger can fill in the date, the time, the frequency and the mode for you, or you can type them yourself. The colour of each box tells you which:</p>
 <ul>
 <li><strong>Light blue:</strong> HolyLogger fills it in. You cannot change it.</li>
@@ -164,7 +165,11 @@
 <li><strong>CAT:</strong> HolyLogger reads the frequency and the mode from your radio. The frequency shows in the black display at the top. While the radio sets the mode, the <strong>Mode</strong> box is light blue.</li>
 <li><strong>Manual:</strong> you type the frequency in the light red box at the top, and you choose the mode in the light red <strong>Mode</strong> box. <strong>Manual</strong> is light red in the bottom bar too.</li>
 </ul>
+<p>HolyLogger always starts in <strong>CAT</strong>. When no radio answers, you can still type the frequency and choose the mode, the same as in Manual.</p>
+<p>While Manual is on, the Radio Control Panel says <strong>Manual mode is on</strong>, in red. Click <strong>Follow the radio</strong> there to go back to CAT.</p>
 <p>When you switch the frequency from Manual back to CAT, the date and time go back to Auto as well.</p></section>
+<section id="date-time-and-frequency-auto-or-manual--the-limits-of-the-bands"><h3>The limits of the bands</h3>
+<p>To see where each band starts and ends, open <strong>Tools &gt; Options &gt; Radio Control Panel</strong> and click <strong>Band limits</strong>. The limits are from the official ADIF list, and you cannot change them. They cover all countries, so your own country may allow less.</p></section>
 </article>
 <article id="the-view-menu">
 <h2>The View menu</h2>
@@ -214,6 +219,7 @@
 </ul>
 <p><strong>Double-click the bar</strong> to write the strongest signal of this contact in <strong>RST S</strong>. On SSB that is <strong>57</strong> or <strong>59+15</strong>. On CW it is <strong>579</strong> or <strong>599</strong>, never with a plus.</p>
 <p>The strongest signal is measured again each time you type or change the DX callsign, clear the form or save the QSO.</p>
+<p>If a strong noise or another station made that value too high, <strong>right-click the bar</strong> and choose <strong>Reset it</strong>. The strongest signal is then measured again from now. A report that is already in <strong>RST S</strong> does not change; double-click the bar to write the new one.</p>
 <p>The bar is empty while you transmit, and when the radio is off. It is not shown in a contest log.</p></section>
 <section id="s-meter--radios-with-the-s-meter"><h3>Radios with the S meter</h3>
 <p>The bar shows only when CAT is on, and only for a radio that can send its S meter to the computer:</p>
@@ -577,6 +583,7 @@
 </article>
 <article id="log-fixer">
 <h2>Log Fixer</h2>
+<ul class="inside"><li><a href="#log-fixer--locators">Locators</a></li><li><a href="#log-fixer--a-wwff-park-in-a-comment">A WWFF park in a comment</a></li><li><a href="#log-fixer--capital-letters-in-country-names">Capital letters in country names</a></li></ul>
 <section><p>The Log Fixer checks your QSOs for errors and offers corrections. Nothing is changed until you approve it.</p>
 <ul>
 <li>Open <strong>Tools &gt; Log Workshop</strong> and press <strong>Log Fixer</strong>.</li>
@@ -586,7 +593,18 @@
 <li>Tick <strong>Fix</strong> to take the correction, or <strong>Do not change</strong> to keep the QSO as it is.</li>
 <li>When there is no correction to offer, type the right value in the lower half of the row. For a frequency outside its band, the row shows the range of the band.</li>
 <li>Press <strong>Fix selected</strong> to write the corrections you ticked.</li>
+<li>The <strong>?</strong> on a row explains the problem of that row.</li>
+<li>When a QSO is wrong entirely, press <strong>Edit</strong> and then <strong>Delete QSO…</strong>. HolyLogger asks you first. <strong>Undo</strong> in the main window brings the QSO back, if it was in the log that is open there.</li>
+<li><strong>Send email…</strong> writes to the developers while the Log Fixer is open.</li>
 </ul></section>
+<section id="log-fixer--locators"><h3>Locators</h3>
+<ul>
+<li>When the letter O was typed for the number 0, or the letter I for the number 1, the Log Fixer offers the right locator. For example, KO8O becomes KO80. It does so only when the place is in the country of the QSO.</li>
+<li>For any other wrong locator, it says which sign is wrong.</li>
+<li><strong>Check locators</strong> looks the locators up on QRZ.com. It stops when QRZ.com refuses more questions, and it tells you why.</li>
+</ul></section>
+<section id="log-fixer--a-wwff-park-in-a-comment"><h3>A WWFF park in a comment</h3>
+<p>When a comment holds a WWFF park number, the Log Fixer shows the name of the park. This works also with a small mistake, like WWFF-0041 for 4XFF-0041. Tick <strong>Fix</strong> to put the park in the WWFF field. The comment stays as it is.</p></section>
 <section id="log-fixer--capital-letters-in-country-names"><h3>Capital letters in country names</h3>
 <p>Every word of a country name should start with a capital letter. When a name is written another way, the Log Fixer shows it under <strong>Country name: capital letters</strong>.</p>
 <ul>
@@ -680,7 +698,7 @@
 </article>
 <article id="backups-and-restore">
 <h2>Backups and Restore</h2>
-<ul class="inside"><li><a href="#backups-and-restore--backup-now">Backup Now</a></li><li><a href="#backups-and-restore--extra-copies-in-another-folder">Extra copies in another folder</a></li><li><a href="#backups-and-restore--bringing-back-a-backup">Bringing back a backup</a></li><li><a href="#backups-and-restore--on-a-new-computer">On a new computer</a></li><li><a href="#backups-and-restore--a-log-you-deleted">A log you deleted</a></li></ul>
+<ul class="inside"><li><a href="#backups-and-restore--backup-now">Backup Now</a></li><li><a href="#backups-and-restore--extra-copies-in-another-folder">Extra copies in another folder</a></li><li><a href="#backups-and-restore--bringing-back-a-backup">Bringing back a backup</a></li><li><a href="#backups-and-restore--when-your-log-is-empty">When your log is empty</a></li><li><a href="#backups-and-restore--on-a-new-computer">On a new computer</a></li><li><a href="#backups-and-restore--a-log-you-deleted">A log you deleted</a></li></ul>
 <section><p>A backup holds <strong>all</strong> your logs. HolyLogger makes one by itself once a day, when it starts, and keeps the newest 12. Everything is in <strong>File &gt; Backups &amp; Restore</strong>.</p></section>
 <section id="backups-and-restore--backup-now"><h3>Backup Now</h3>
 <p>Click <strong>Backup Now</strong> to make a backup at any time. The newest 4 of these are kept.</p></section>
@@ -705,6 +723,9 @@
 </ol>
 <p>The logs you had before are not deleted. They are kept as one more backup in the list.</p>
 <p>If you changed or deleted a QSO after the backup, that change is not in it.</p></section>
+<section id="backups-and-restore--when-your-log-is-empty"><h3>When your log is empty</h3>
+<p>If your log is empty when HolyLogger starts, and there is a backup with QSOs, HolyLogger asks if you want to bring it back. Click <strong>Yes</strong> to have your QSOs back. If you deleted your logs yourself, click <strong>No</strong> and they stay deleted. The backup is kept, and you can still bring it back from <strong>File &gt; Backups &amp; Restore</strong>.</p>
+<p>The last backup that has QSOs is never deleted.</p></section>
 <section id="backups-and-restore--on-a-new-computer"><h3>On a new computer</h3>
 <p>The list is empty there. Click <strong>Other Folder...</strong> and choose the folder where you keep your extra copies. Their backups show in the list, with the name of the computer that made them. Click <strong>This Computer</strong> to go back.</p></section>
 <section id="backups-and-restore--a-log-you-deleted"><h3>A log you deleted</h3>
@@ -805,7 +826,31 @@
 <li>To add a picture, paste it with Ctrl+V, drag it in, or click <strong>Add picture...</strong>.</li>
 <li>Click <strong>Send</strong>. The error log goes with the mail, to help us find the fault.</li>
 </ol>
-<p>You can go on using the log while the mail window is open. If you close HolyLogger before you sent the mail, it asks you first.</p></section>
+<p>You can go on using the log while the mail window is open. If you close HolyLogger before you sent the mail, it asks you first.</p>
+<p>To read a message again, choose <strong>Help &gt; Support &gt; Messages you sent</strong>. The newest is first. Click a message to see its text and its pictures. Click a picture to see it full size. Our answers are not there: they come to your own mail.</p></section>
+</article>
+<article id="worked-before-the-matrix">
+<h2>Worked before: the matrix</h2>
+<section><p>When you type a callsign, the matrix shows on which bands you worked the station, in SSB, CW and DIGI. The dish is for satellite.</p>
+<ul>
+<li><strong>A green tick:</strong> you worked the station on this band.</li>
+<li><strong>A green tick with yellow behind it:</strong> you worked it, and the QSO is also confirmed, by LoTW, QRZ.com, eQSL, Club Log or a paper card.</li>
+</ul>
+<p>The matrix is in two places: a line in the main window, and a window of its own, <strong>View &gt; Matrix</strong>.</p>
+<p>In <strong>Tools &gt; Options &gt; User Interface</strong>, under <strong>Matrix</strong>, you choose:</p>
+<ul>
+<li><strong>Show matrix in main window:</strong> tick it to see the line in the main window.</li>
+<li><strong>All modes</strong> or <strong>Current mode only:</strong> see all the modes, or only the mode you are using now. This is for the line and for the window.</li>
+</ul></section>
+</article>
+<article id="potential-certificates">
+<h2>Potential Certificates</h2>
+<section><p>Open <strong>Tools &gt; Statistics &amp; Confirmations</strong> and click <strong>Potential Certificates</strong>. You see the certificates of ARRL, eQSL and QRZ.com, and how close you are to each one.</p>
+<ul>
+<li>Click a certificate to see its report. <strong>What to do next</strong> tells you what is missing.</li>
+<li>A table shows how many are confirmed on each band and in each mode. Click a number in it, and its QSOs open in the Log Workshop.</li>
+<li>Click <strong>Alert me in the cluster</strong>, and the spots you still need for this certificate get a green frame.</li>
+</ul></section>
 </article>
   </main>
 </div>

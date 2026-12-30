@@ -322,6 +322,12 @@ The logs you had before are not deleted. They are kept as one more backup in the
 
 If you changed or deleted a QSO after the backup, that change is not in it.
 
+## When your log is empty
+
+If your log is empty when HolyLogger starts, and there is a backup with QSOs, HolyLogger asks if you want to bring it back. Click **Yes** to have your QSOs back. If you deleted your logs yourself, click **No** and they stay deleted. The backup is kept, and you can still bring it back from **File > Backups & Restore**.
+
+The last backup that has QSOs is never deleted.
+
 ## On a new computer
 
 The list is empty there. Click **Other Folder...** and choose the folder where you keep your extra copies. Their backups show in the list, with the name of the computer that made them. Click **This Computer** to go back.
@@ -827,7 +833,27 @@ Next to **Freq** in the bar at the bottom of the window you choose where the fre
 
 HolyLogger always starts in **CAT**. When no radio answers, you can still type the frequency and choose the mode, the same as in Manual.
 
+While Manual is on, the Radio Control Panel says **Manual mode is on**, in red. Click **Follow the radio** there to go back to CAT.
+
 When you switch the frequency from Manual back to CAT, the date and time go back to Auto as well.
+
+## The limits of the bands
+
+To see where each band starts and ends, open **Tools > Options > Radio Control Panel** and click **Band limits**. The limits are from the official ADIF list, and you cannot change them. They cover all countries, so your own country may allow less.
+
+# Worked before: the matrix
+
+When you type a callsign, the matrix shows on which bands you worked the station, in SSB, CW and DIGI. The dish is for satellite.
+
+- **A green tick:** you worked the station on this band.
+- **A green tick with yellow behind it:** you worked it, and the QSO is also confirmed, by LoTW, QRZ.com, eQSL, Club Log or a paper card.
+
+The matrix is in two places: a line in the main window, and a window of its own, **View > Matrix**.
+
+In **Tools > Options > User Interface**, under **Matrix**, you choose:
+
+- **Show matrix in main window:** tick it to see the line in the main window.
+- **All modes** or **Current mode only:** see all the modes, or only the mode you are using now. This is for the line and for the window.
 
 # The View menu
 
@@ -892,6 +918,19 @@ The Log Fixer checks your QSOs for errors and offers corrections. Nothing is cha
 - Tick **Fix** to take the correction, or **Do not change** to keep the QSO as it is.
 - When there is no correction to offer, type the right value in the lower half of the row. For a frequency outside its band, the row shows the range of the band.
 - Press **Fix selected** to write the corrections you ticked.
+- The **?** on a row explains the problem of that row.
+- When a QSO is wrong entirely, press **Edit** and then **Delete QSO…**. HolyLogger asks you first. **Undo** in the main window brings the QSO back, if it was in the log that is open there.
+- **Send email…** writes to the developers while the Log Fixer is open.
+
+## Locators
+
+- When the letter O was typed for the number 0, or the letter I for the number 1, the Log Fixer offers the right locator. For example, KO8O becomes KO80. It does so only when the place is in the country of the QSO.
+- For any other wrong locator, it says which sign is wrong.
+- **Check locators** looks the locators up on QRZ.com. It stops when QRZ.com refuses more questions, and it tells you why.
+
+## A WWFF park in a comment
+
+When a comment holds a WWFF park number, the Log Fixer shows the name of the park. This works also with a small mistake, like WWFF-0041 for 4XFF-0041. Tick **Fix** to put the park in the WWFF field. The comment stays as it is.
 
 ## Capital letters in country names
 
@@ -900,6 +939,14 @@ Every word of a country name should start with a capital letter. When a name is 
 - **israel** or **ISRAEL** becomes **Israel**, and **united states** becomes **United States**.
 - Small words like **of** stay small: **Isle of Man**.
 - Only the letters change. The country itself stays the same.
+
+# Potential Certificates
+
+Open **Tools > Statistics & Confirmations** and click **Potential Certificates**. You see the certificates of ARRL, eQSL and QRZ.com, and how close you are to each one.
+
+- Click a certificate to see its report. **What to do next** tells you what is missing.
+- A table shows how many are confirmed on each band and in each mode. Click a number in it, and its QSOs open in the Log Workshop.
+- Click **Alert me in the cluster**, and the spots you still need for this certificate get a green frame.
 
 # HolyLogger On The Air
 

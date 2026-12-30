@@ -8,37 +8,36 @@
              d:DesignHeight="560" d:DesignWidth="850">
 
     <Grid ShowGridLines="false" HorizontalAlignment="Stretch">
-        <CheckBox x:Name="CBX_ShowNetworkFlag" Content="Show the Network connectivity icon" HorizontalAlignment="Left" VerticalAlignment="Top" IsChecked="{Binding Default.ShowNetworkFlag, Mode=TwoWay, Source={StaticResource Settings}}" FontSize="16" Margin="0,0,0,0"/>
-        <CheckBox x:Name="CBX_ShowPhotoFromQrz" Content="Show Photo From QRZ" HorizontalAlignment="Left" VerticalAlignment="Top" IsChecked="{Binding Default.ShowPhotoFromQRZ, Mode=TwoWay, Source={StaticResource Settings}}" FontSize="16" Margin="0,26,0,0" Click="ShowPhotoFromQRZ_Click"/>
-        <CheckBox x:Name="CBX_DisplayLastQSOinGrid" Content="Highlight last QSO" HorizontalAlignment="Left" VerticalAlignment="Top" IsChecked="{Binding Default.DisplayLastQSOinGrid, Source={StaticResource Settings}, Mode=TwoWay}" FontSize="16" Margin="0,52,0,0"/>
-        <CheckBox x:Name="CBX_UseDXCCDefaultGrid" Content="Use default grid for DXCC" HorizontalAlignment="Left" VerticalAlignment="Top" IsChecked="{Binding Default.UseDXCCDefaultGrid, Source={StaticResource Settings}, Mode=TwoWay}" FontSize="16" Margin="0,78,0,0"/>
+        <CheckBox x:Name="CBX_ShowNetworkFlag" ToolTip="The round light at the bottom left of the main window. Green: the internet works. Red: no internet." Content="Show the Network connectivity icon" HorizontalAlignment="Left" VerticalAlignment="Top" IsChecked="{Binding Default.ShowNetworkFlag, Mode=TwoWay, Source={StaticResource Settings}}" FontSize="16" Margin="0,0,0,0"/>
+        <CheckBox x:Name="CBX_ShowPhotoFromQrz" ToolTip="Shows the photo of the station from QRZ.com while you type its callsign." Content="Show Photo From QRZ" HorizontalAlignment="Left" VerticalAlignment="Top" IsChecked="{Binding Default.ShowPhotoFromQRZ, Mode=TwoWay, Source={StaticResource Settings}}" FontSize="16" Margin="0,26,0,0" Click="ShowPhotoFromQRZ_Click"/>
+        <CheckBox x:Name="CBX_DisplayLastQSOinGrid" ToolTip="Your last QSO stays first in the table while the table shows only the QSOs with one callsign." Content="Highlight last QSO" HorizontalAlignment="Left" VerticalAlignment="Top" IsChecked="{Binding Default.DisplayLastQSOinGrid, Source={StaticResource Settings}, Mode=TwoWay}" FontSize="16" Margin="0,52,0,0"/>
         <CheckBox x:Name="CBX_OpenCwKeyerOnCw" Content="Show CW keyer when the radio goes into CW"
-                  HorizontalAlignment="Left" VerticalAlignment="Top" FontSize="16" Margin="0,104,0,0"
+                  HorizontalAlignment="Left" VerticalAlignment="Top" FontSize="16" Margin="0,78,0,0"
                   IsChecked="{Binding Default.OpenCwKeyerOnCw, Source={StaticResource Settings}, Mode=TwoWay}"
                   ToolTip="Off: the keyer only opens when you ask for it with Ctrl+K or from the View menu."/>
         <!-- Ticked: the window opens every time the radio goes into CW, also after he closed it by
              hand in CW. Not ticked: as before - a window closed by hand in CW stays closed. -->
         <CheckBox x:Name="CBX_AlwaysOpenCwKeyerOnCw" Content="Open CW Keyer on any switching to CW"
-                  HorizontalAlignment="Left" VerticalAlignment="Top" FontSize="16" Margin="0,130,0,0"
+                  HorizontalAlignment="Left" VerticalAlignment="Top" FontSize="16" Margin="0,104,0,0"
                   IsChecked="{Binding Default.AlwaysOpenCwKeyerOnCw, Source={StaticResource Settings}, Mode=TwoWay}"
                   ToolTip="Ticked: the keyer opens every time the radio goes into CW, also after you closed it."/>
         <CheckBox x:Name="CBX_AlwaysOpenCwDecoderOnCw" Content="Open CW Decoder on any switching to CW"
-                  HorizontalAlignment="Left" VerticalAlignment="Top" FontSize="16" Margin="0,156,0,0"
+                  HorizontalAlignment="Left" VerticalAlignment="Top" FontSize="16" Margin="0,130,0,0"
                   IsChecked="{Binding Default.AlwaysOpenCwDecoderOnCw, Source={StaticResource Settings}, Mode=TwoWay}"
                   ToolTip="Ticked: the decoder opens every time the radio goes into CW, also after you closed it."/>
 
         <!-- The dropdown itself is switched by the Suggest button on the main window, which is where
              a man is when he wants it on or off. This is only how many lines it shows. -->
-        <Label x:Name="LBL_SuggestRows" Content="Number of lines in Suggest list" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="0,182,0,0" FontSize="16"/>
-        <ComboBox x:Name="CB_CallsignSuggestionRows" HorizontalAlignment="Left" VerticalAlignment="Top" Width="60" Height="28" Margin="260,184,0,0" SelectionChanged="CB_CallsignSuggestionRows_SelectionChanged" FontSize="16">
+        <Label x:Name="LBL_SuggestRows" Content="Number of lines in Suggest list" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="0,156,0,0" FontSize="16"/>
+        <ComboBox x:Name="CB_CallsignSuggestionRows" HorizontalAlignment="Left" VerticalAlignment="Top" Width="60" Height="28" Margin="260,158,0,0" SelectionChanged="CB_CallsignSuggestionRows_SelectionChanged" FontSize="16">
             <ComboBoxItem Content="10"/>
             <ComboBoxItem Content="15"/>
             <ComboBoxItem Content="20"/>
             <ComboBoxItem Content="25"/>
             <ComboBoxItem Content="30"/>
         </ComboBox>
-        <Label x:Name="LBL_MapAutoFit" Content="Auto Fit Map Radius increase by" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="0,218,0,0" FontSize="16"/>
-        <ComboBox x:Name="CB_MapAutoFitMargin" HorizontalAlignment="Left" VerticalAlignment="Top" Width="60" Height="28" Margin="260,220,0,0" SelectionChanged="CB_MapAutoFitMargin_SelectionChanged" FontSize="16">
+        <Label x:Name="LBL_MapAutoFit" Content="Auto Fit Map Radius increase by" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="0,192,0,0" FontSize="16"/>
+        <ComboBox x:Name="CB_MapAutoFitMargin" HorizontalAlignment="Left" VerticalAlignment="Top" Width="60" Height="28" Margin="260,194,0,0" SelectionChanged="CB_MapAutoFitMargin_SelectionChanged" FontSize="16">
             <ComboBoxItem Content="0"/>
             <ComboBoxItem Content="5"/>
             <ComboBoxItem Content="10"/>
@@ -46,9 +45,9 @@
             <ComboBoxItem Content="20"/>
             <ComboBoxItem Content="25"/>
         </ComboBox>
-        <Label x:Name="LBL_MapAutoFitPct" Content="%" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="326,220,0,0" FontSize="16"/>
-        <Label x:Name="LBL_DistanceUnit" Content="DX station distance unit" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="0,254,0,0" FontSize="16"/>
-        <ComboBox x:Name="CB_MapDistanceUnit" HorizontalAlignment="Left" VerticalAlignment="Top" Width="90" Height="28" Margin="260,256,0,0" SelectionChanged="CB_MapDistanceUnit_SelectionChanged" FontSize="16">
+        <Label x:Name="LBL_MapAutoFitPct" Content="%" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="326,194,0,0" FontSize="16"/>
+        <Label x:Name="LBL_DistanceUnit" Content="DX station distance unit" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="0,228,0,0" FontSize="16"/>
+        <ComboBox x:Name="CB_MapDistanceUnit" HorizontalAlignment="Left" VerticalAlignment="Top" Width="90" Height="28" Margin="260,230,0,0" SelectionChanged="CB_MapDistanceUnit_SelectionChanged" FontSize="16">
             <ComboBoxItem Content="KM"/>
             <ComboBoxItem Content="Miles"/>
         </ComboBox>
