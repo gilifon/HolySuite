@@ -30,7 +30,7 @@
   <ItemGroup>
     <Compile Include="*.cs" />
     <!-- The pretend radio of Radio Setup is the one the tests use. -->
-    <Compile Include="../../HolyLogger.Tests/**/*.cs" Exclude="../../HolyLogger.Tests/obj/**;../../HolyLogger.Tests/bin/**;../../HolyLogger.Tests/SafeOmniRigTests.cs;../../HolyLogger.Tests/Hamlib*.cs"><Link>Tests/%(Filename).cs</Link></Compile>
+    <Compile Include="../../HolyLogger.Tests/RadioSetupTests.cs"><Link>Tests/%(Filename).cs</Link></Compile>
   </ItemGroup>
   <Import Project="$(MSBuildToolsPath)/Microsoft.CSharp.targets" />
 </Project>
