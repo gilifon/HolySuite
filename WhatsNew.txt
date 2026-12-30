@@ -1,5 +1,9 @@
 == 10.0.45 ==
 
+New
+- Log Fixer: when O was typed for 0, or I for 1, in a DX locator (KO8O for KO80), the Log Fixer offers the right locator, if it is in the country of the QSO.
+- Log Fixer: for any other wrong DX locator it now says which sign is wrong.
+
 Changed
 - Help > User Manual, Cluster alerts: the colours are now on two pages, Callsign colours and Frame colours.
 - Radio Setup, voice messages in the radio: while a message plays, Play or Repeat becomes Stop. Click it again to stop the message.

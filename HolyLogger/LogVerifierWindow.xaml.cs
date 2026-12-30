@@ -265,6 +265,8 @@ namespace HolyLogger
                     // the worked station's grid
                     case "DX Locator is wrong":
                         return "The grid is not a grid: " + MaidenheadLocator.ShortFormatHint;
+                    case LocatorMixedUp:
+                        return "O was typed for 0, or I for 1, or the other way round. The fix puts the right sign";
                     case LocatorDiffers:
                         return "The callsign lookup gives another locator. It says where the station is today";
                     case LocatorEmpty:
@@ -904,6 +906,47 @@ namespace HolyLogger
         private static bool IsLegalLocator(string grid)
         {
             return MaidenheadLocator.IsValidLocator(grid);
+        }
+
+        internal const string LocatorMixedUp = "DX Locator: letter and number mixed up";
+
+        // A locator is pairs: letters A-R, digits, letters A-X, digits, letters A-X.
+        private static bool LocatorWantsDigit(int i) { return i % 4 >= 2; }
+        private static char LocatorLastLetter(int i) { return i < 2 ? 'R' : 'X'; }
+        private static readonly string[] SignNumber = { "1st", "2nd", "3rd", "4th", "5th", "6th", "7th", "8th", "9th", "10th" };
+
+        // What is wrong with a locator, in one short sentence or two. Only the first fault: one is enough to look at.
+        internal static string LocatorFault(string grid)
+        {
+            string g = (grid ?? string.Empty).Trim().ToUpperInvariant();
+            if (g.Length < 4 || g.Length > 10 || g.Length % 2 != 0)
+                return "It has " + g.Length + (g.Length == 1 ? " sign" : " signs") + ". A locator has 4, 6, 8 or 10.";
+            for (int i = 0; i < g.Length; i++)
+            {
+                char c = g[i];
+                bool digit = c >= '0' && c <= '9', letter = c >= 'A' && c <= 'Z';
+                string sign = "The " + SignNumber[i] + " sign is " + (digit ? "the number " + c : letter ? "the letter " + c : "\"" + c + "\"") + ". It must be ";
+                if (LocatorWantsDigit(i)) { if (!digit) return sign + "a number."; }
+                else if (!letter) return sign + "a letter.";
+                else if (c > LocatorLastLetter(i)) return sign + "a letter from A to " + LocatorLastLetter(i) + ".";
+            }
+            return MaidenheadLocator.ShortFormatHint;
+        }
+
+        // The locator with O and 0, I and 1 put right where the place calls for the other one. Null when that is not
+        // enough, or when the place is not in the QSO's country (or that cannot be checked): then nothing is offered.
+        internal static string RepairedLocator(string grid, string country)
+        {
+            char[] g = (grid ?? string.Empty).Trim().ToUpperInvariant().ToCharArray();
+            for (int i = 0; i < g.Length; i++)
+            {
+                if (LocatorWantsDigit(i)) g[i] = g[i] == 'O' ? '0' : g[i] == 'I' ? '1' : g[i];
+                else g[i] = g[i] == '0' ? 'O' : g[i] == '1' ? 'I' : g[i];
+            }
+            string repaired = new string(g);
+            double km, allowed;
+            return IsLegalLocator(repaired) && !IsNoLocator(repaired)
+                && TryCheckLocator((country ?? string.Empty).Trim(), repaired, out km, out allowed) && km <= allowed ? repaired : null;
         }
 
         // A Holyland square (one letter, two digits, two letters - K07YZ) is not a Maidenhead locator, but
@@ -2097,18 +2140,22 @@ namespace HolyLogger
                 if (IsNoLocator(grid)) grid = string.Empty;
                 int beforeLocator = findings.Count;
                 if (grid.Length > 0 && !IsLegalLocator(grid) && !HolylandSquare.IsMatch(grid))
-                    // "Grid is not a locator" said nothing: to an operator those two words mean the same
-                    // thing, so the sentence read as a contradiction rather than a fault. What is
-                    // actually wrong is that the text in the box is not shaped like a grid square at
-                    // all - so say that, and show the shape it should have.
-                    //
-                    // The shape comes from MaidenheadLocator, not from a sentence typed here. The
-                    // sentence that used to be here said "usually two more letters", which quietly
-                    // told the operator that 8 and 10 characters were doubtful - they are not, and
-                    // the test has always accepted them.
-                    findings.Add(Fyi(q, "DX Locator is wrong", grid,
-                                     MaidenheadLocator.ShortFormatHint,
-                                     "the log", "DX Locator"));
+                {
+                    // SAY WHICH SIGN IS WRONG, and offer the locator when a letter was only taken for a number
+                    // (KO8O, 4Z1TL and 4X1ZQ, 2026-12-29). The general shape said nothing: O and 0 look alike.
+                    string repaired = RepairedLocator(grid, q.Country);
+                    if (repaired == null)
+                        findings.Add(Fyi(q, LocatorProblem, grid, LocatorFault(grid), "the log", "DX Locator"));
+                    else
+                    {
+                        Finding f = New(q, LocatorMixedUp, grid, repaired, LocatorFault(grid));
+                        f.Field = "DXLocator";
+                        f.NewValue = repaired;
+                        f.Where = "DX Locator";
+                        f.Fixable = true;
+                        findings.Add(f);
+                    }
+                }
                 else if (grid.Length > 0 && IsLegalLocator(grid))
                     CheckGridAgainstCountry(q, grid, findings);
 
@@ -2591,6 +2638,7 @@ namespace HolyLogger
             const string prefix = "Check by hand — ";
             if (advice.StartsWith(prefix, StringComparison.Ordinal)) advice = advice.Substring(prefix.Length);
             if (advice.Length == 0) return problem;
+            if (problem == LocatorProblem) return advice;   // it says by itself what is wrong, and the column is narrow
             return problem + " — " + advice;
         }
 
@@ -5246,7 +5294,7 @@ namespace HolyLogger
                         // WHY there is nothing to offer, said on the row itself: we asked, and the
                         // lookup had nothing.
                         f.Evidence = "no grid found";
-                        f.Suggested = "Check by hand — no grid found for this call";
+                        f.Suggested += " No locator was found for this call.";
                         continue;
                     }
 

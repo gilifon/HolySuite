@@ -40,6 +40,28 @@ namespace HolyLogger.Tests
             Check.True(!LogVerifierWindow.TryCheckLocator("Malta", "XX", out km, out allowed), "not a locator");
         }
 
+        // US0LW of 4Z1TL, and the four of 4X1ZQ (2026-12-29).
+        [Test] public static void The_wrong_sign_is_named()
+        {
+            Check.Equal("The 4th sign is the letter O. It must be a number.", LogVerifierWindow.LocatorFault("KO8O"));
+            Check.Equal("The 2nd sign is the number 1. It must be a letter.", LogVerifierWindow.LocatorFault("K104IO"));
+            Check.Equal("It has 5 signs. A locator has 4, 6, 8 or 10.", LogVerifierWindow.LocatorFault("JO3GK"));
+            Check.Equal("It has 7 signs. A locator has 4, 6, 8 or 10.", LogVerifierWindow.LocatorFault("VARIOUS"));
+            Check.Equal("The 1st sign is the letter Z. It must be a letter from A to R.", LogVerifierWindow.LocatorFault("ZO80"));
+            Check.Equal("The 5th sign is the letter Y. It must be a letter from A to X.", LogVerifierWindow.LocatorFault("ko80ya"));
+            Check.Equal("The 3rd sign is \"-\". It must be a number.", LogVerifierWindow.LocatorFault("KO-80A"));
+        }
+
+        [Test] public static void Only_a_mixed_up_sign_in_the_right_country_is_repaired()
+        {
+            Check.Equal("KO80", LogVerifierWindow.RepairedLocator("KO8O", "Ukraine"));
+            Check.Equal("KO80CE", LogVerifierWindow.RepairedLocator(" k08oce", "Ukraine"));
+            Check.True(LogVerifierWindow.RepairedLocator("KO8O", "Portugal") == null, "another country");
+            Check.True(LogVerifierWindow.RepairedLocator("KO8O", "No such place") == null, "a country that cannot be checked");
+            foreach (string bad in new[] { "JO3GK", "VARIOUS", "KN7BW", "ZO80", "", null })
+                Check.True(LogVerifierWindow.RepairedLocator(bad, "Ukraine") == null, bad + " cannot be guessed");
+        }
+
         [Test] public static void A_real_locator_is_still_checked()
         {
             Check.True(!LogVerifierWindow.IsNoLocator("KM72"), "KM72");
