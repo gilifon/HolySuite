@@ -50,13 +50,12 @@ namespace HolyLogger
         {
             try
             {
-                // The active profile came from another computer while HolyLogger ran (ProfileSync): what
-                // runs now is the OLD profile, and saving it would undo the other computer's change. Only
-                // what he changed here since then is asked about, and only that is saved.
-                bool fromOther = ProfileSync.ActiveTakenFromOther;
-                var changed = fromOther ? ProfileManager.WhatChangedHereSince(ProfileSync.RunningWhenTaken)
-                                        : ProfileManager.WhatDiffersFromActive();
+                var changed = ProfileManager.UnsavedChanges();
                 if (changed.Count == 0) return true;
+
+                // Options > General, Auto-save settings to active profile: saved, and nothing is asked.
+                bool auto = Properties.Settings.Default.AutoSaveProfile;
+                if (auto && ProfileManager.Restarting) return true;   // the new profile stays as it is
 
                 // ── WHICH SETTINGS, BY NAME ─────────────────────────────────────────────────────
                 //
@@ -74,14 +73,14 @@ namespace HolyLogger
                     what += "\n   • and " + (changed.Count - MostToName) + " more";
 
                 string name = ProfileManager.ActiveProfile;
-                bool save = HolyMessageBox.ShowConfirm(
-                    $"You changed settings since the profile \"{name}\" was saved.\n\n" +
-                    (changed.Count == 1 ? "This one:\n" : "These:\n") + what + "\n\n" +
-                    $"YES - save the changes into \"{name}\".\n" +
-                    "NO  - discard them; HolyLogger will start from the profile as it was saved.",
-                    "Unsaved profile changes", HolyMsgType.Warning, this);
+                bool save = auto || HolyMessageBox.ShowConfirm(
+                    // The name stands on its own line, in bold, so it is never cut between two rows.
+                    $"Save your changes to the active profile?\n\n**{name}**\n\nChanged:\n" + what,
+                    "Unsaved profile changes", HolyMsgType.Warning, this,
+                    yesText: "Save", noText: "Don't save", fitLongestLine: true);
 
-                if (save && !(fromOther ? ProfileManager.SaveOnly(name, changed) : ProfileManager.Save(name)))
+                // Windows closing: no message may hold it up. The reason is in the log.
+                if (save && !ProfileManager.SaveChanges(changed) && !App.IsWindowsSessionEnding)
                     HolyMessageBox.ShowError(
                         $"The profile \"{name}\" could not be saved.\n\n"
                         + (string.IsNullOrWhiteSpace(ProfileManager.LastError)
@@ -149,7 +148,8 @@ namespace HolyLogger
             // The program starts from whatever the active profile holds, so anything changed this
             // session and not saved into it would be lost. Say so and let the operator decide. Skipped
             // during Windows logoff/shutdown, where a modal dialog would stall the whole session.
-            if (!_profileSaveOnExitHandled && !App.IsWindowsSessionEnding)
+            // Auto-save asks nothing, so it runs then too, and again if an earlier close was cancelled.
+            if (Properties.Settings.Default.AutoSaveProfile || (!_profileSaveOnExitHandled && !App.IsWindowsSessionEnding))
             {
                 _profileSaveOnExitHandled = true;
                 if (!GuardUnsavedProfile(e)) return;   // cancelled -> stop closing

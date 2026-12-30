@@ -24,6 +24,10 @@ namespace HolyLogger
             "UpdateSettings",
             "LegacyFileSettingsMigrated",
 
+            // Auto-save settings to active profile (Options > General). In a profile, switching it off and
+            // then answering "Don't save" would switch it on again at the next start.
+            "AutoSaveProfile",
+
             // Which log is being written to. Deliberately excluded: switching how the program LOOKS must
             // never silently switch which log new QSOs land in.
             "ActiveLogId",
@@ -405,6 +409,20 @@ namespace HolyLogger
                 return true;
             }
             catch (Exception ex) { return Failed(ex); }
+        }
+
+        // What the active profile does not hold yet. When it came from another computer while HolyLogger ran
+        // (ProfileSync), what runs is the OLD profile: only what he changed here since then counts.
+        public static List<string> UnsavedChanges()
+        {
+            return ProfileSync.ActiveTakenFromOther ? WhatChangedHereSince(ProfileSync.RunningWhenTaken)
+                                                    : WhatDiffersFromActive();
+        }
+
+        // Saves those changes, and in that same case only those.
+        public static bool SaveChanges(List<string> changed)
+        {
+            return ProfileSync.ActiveTakenFromOther ? SaveOnly(ActiveProfile, changed) : Save(ActiveProfile);
         }
 
         private static Dictionary<string, string> ReadFile(string name)
@@ -1084,8 +1102,13 @@ namespace HolyLogger
         }
 
         // Relaunch so every window is rebuilt from the newly applied settings.
+        // The new profile is applied already. What the old copy still changes while it closes is not his, so
+        // auto-save must not write it into that profile (MainWindow.GuardUnsavedProfile).
+        internal static bool Restarting { get; private set; }
+
         public static void RestartApplication()
         {
+            Restarting = true;
             try
             {
                 // Hand back the single-instance mutex FIRST. The new process starts while this one is

@@ -23,6 +23,40 @@
         <CheckBox x:Name="CBX_ValidateHamFrequency" Content="Validate for HAM frequency" HorizontalAlignment="Left" VerticalAlignment="Top" IsChecked="{Binding Default.ValidateHamFrequency, Mode=TwoWay, Source={StaticResource Settings}}" FontSize="16" Margin="330,26,0,0"
                   ToolTip="Warn on Add (F1) when the frequency is not an amateur-radio band. You can still save; turn this off to stop the warning."/>
 
+        <!-- The same two rows, over the right column (his request, 2026-12-30). -->
+        <!-- AUTO-SAVE INTO THE PROFILE (his request, 2026-12-30): closing saves the changes and asks
+             nothing. With no active profile everything is remembered anyway, so the box is gray. -->
+        <Border Grid.Column="1" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="20,0,0,0">
+            <Border.Style>
+                <Style TargetType="Border">
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding Default.ActiveProfile, Source={StaticResource Settings}}" Value="">
+                            <Setter Property="IsEnabled" Value="False"/>
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </Border.Style>
+            <CheckBox x:Name="CBX_AutoSaveProfile" HorizontalAlignment="Left" FontSize="16"
+                      Content="Auto-save settings to active profile" ToolTipService.ShowOnDisabled="True"
+                      IsChecked="{Binding Default.AutoSaveProfile, Mode=TwoWay, Source={StaticResource Settings}}"
+                      Click="HasChanged_Click">
+                <CheckBox.ToolTip>
+                    <ToolTip>
+                        <TextBlock MaxWidth="330" TextWrapping="Wrap" FontSize="16"
+                                   Text="On: when you close HolyLogger, your changes are saved to the active profile.&#x0a;Off: HolyLogger asks you first.&#x0a;&#x0a;With no active profile, your changes are always remembered."/>
+                    </ToolTip>
+                </CheckBox.ToolTip>
+            </CheckBox>
+        </Border>
+
+        <!-- THE UPDATE CHECK THAT RUNS BY ITSELF (at the start and every hour, MainWindow.Updates.cs).
+             The setting was always there and on, with no box to turn it off (his request,
+             2026-12-11). Help > Check for updates asks whether or not this is ticked. -->
+        <CheckBox x:Name="CBX_AutoCheckUpdates" Content="Tell me when there is a new version"
+                  Grid.Column="1" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="20,26,0,0" FontSize="16"
+                  IsChecked="{Binding Default.isAutoCheckUpdates, Mode=TwoWay, Source={StaticResource Settings}}"
+                  ToolTip="HolyLogger looks for a new version when it starts and every hour. Help &gt; Check for updates works either way."/>
+
         <!-- FROM HERE DOWN THE ROWS ARE STACKED, not placed at fixed heights: the OmniRig sentence can
              be longer (the red one) and its frame taller, and everything below then moves down instead
              of being covered. -->
@@ -306,20 +340,28 @@
 
         </StackPanel>
 
-        <!-- THE RIGHT COLUMN: the UDP and ADIF managers and the alert sounds. Narrow on purpose, so each
-             sentence sits under its button and the Audio Alerts frame is laid out top to bottom. -->
-        <StackPanel Grid.Column="1" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="20,0,0,0" Width="300">
+        <!-- THE RIGHT COLUMN: the UDP and ADIF managers and the alert sounds, laid out top to bottom.
+             It starts level with the CAT settings frame on the left. -->
+        <StackPanel Grid.Column="1" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="20,67,0,0" Width="300">
             <!-- UDP PORTS. The ports are lines in a table the operator writes himself (UdpPortsWindow). -->
             <Button x:Name="BTN_UdpPorts" Content="UDP Ports Manager" Style="{StaticResource OrangeActionButtonStyle}"
-                    HorizontalAlignment="Left" Width="190" Height="32" FontSize="16" Click="BTN_UdpPorts_Click"/>
-            <TextBlock Margin="0,4,0,0" FontSize="16" Foreground="Gray" TextWrapping="Wrap"
-                       Text="Receive information from other software, and send yours out to it."/>
+                    HorizontalAlignment="Left" Width="190" Height="32" FontSize="16" Click="BTN_UdpPorts_Click">
+                <Button.ToolTip>
+                    <ToolTip>
+                        <TextBlock MaxWidth="330" TextWrapping="Wrap" FontSize="16" Text="Receive information from other software, and send yours out to it."/>
+                    </ToolTip>
+                </Button.ToolTip>
+            </Button>
 
             <!-- ADIF MONITOR. Files other programs (WSJT-X and the like) write each contact to. -->
             <Button x:Name="BTN_AdifMonitor" Content="ADIF Monitor Manager" Style="{StaticResource OrangeActionButtonStyle}"
-                    HorizontalAlignment="Left" Width="190" Height="32" FontSize="16" Margin="0,16,0,0" Click="BTN_AdifMonitor_Click"/>
-            <TextBlock Margin="0,4,0,0" FontSize="16" Foreground="Gray" TextWrapping="Wrap"
-                       Text="Add new contacts from ADIF files other software writes."/>
+                    HorizontalAlignment="Left" Width="190" Height="32" FontSize="16" Margin="0,10,0,0" Click="BTN_AdifMonitor_Click">
+                <Button.ToolTip>
+                    <ToolTip>
+                        <TextBlock MaxWidth="330" TextWrapping="Wrap" FontSize="16" Text="Add new contacts from ADIF files other software writes."/>
+                    </ToolTip>
+                </Button.ToolTip>
+            </Button>
 
             <!-- Audio Alerts: the typing beep and the one output device every alert sound uses (the
                  cluster alerts too), so alerts can go to the speakers instead of a USB radio codec. -->
@@ -459,14 +501,6 @@
                                Text="MP3 files are much smaller. HolyLogger plays both."/>
                 </StackPanel>
             </GroupBox>
-
-            <!-- THE UPDATE CHECK THAT RUNS BY ITSELF (at the start and every hour, MainWindow.Updates.cs).
-                 The setting was always there and on, with no box to turn it off (his request,
-                 2026-12-11). Help > Check for updates asks whether or not this is ticked. -->
-            <CheckBox x:Name="CBX_AutoCheckUpdates" Content="Tell me when there is a new version"
-                      HorizontalAlignment="Left" Margin="0,16,0,0" FontSize="16"
-                      IsChecked="{Binding Default.isAutoCheckUpdates, Mode=TwoWay, Source={StaticResource Settings}}"
-                      ToolTip="HolyLogger looks for a new version when it starts and every hour. Help &gt; Check for updates works either way."/>
         </StackPanel>
 
     </Grid>

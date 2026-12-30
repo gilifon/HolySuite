@@ -186,9 +186,11 @@ To change a profile's name, select it and click **Rename this profile...**.
 
 Select a profile and click the green **Activate this profile** button. HolyLogger tells you that it will close and start again with that profile. Click **OK**, or **Cancel** to stay as you are. The log you are working in does not change, and your windows stay where they are.
 
-If you have changes that are not stored in a profile, the same message warns you that they will be lost. Click **Cancel** and store them first if you want to keep them.
+If you have changes that will not be stored in a profile, the same message warns you that they will be lost. Click **Cancel** and store them first if you want to keep them.
 
-While a profile is in use, HolyLogger starts with what the profile holds. If you changed something and did not store it in the profile, HolyLogger asks about it when you close. Click **Yes** to store the changes, or **No** to forget them.
+While a profile is in use, HolyLogger starts with what the profile holds. Your changes are stored in the active profile when you close HolyLogger, and when you change to another profile.
+
+If you want HolyLogger to ask you first, clear **Auto-save settings to active profile** in **Tools > Options > General**. When you close, click **Save** to store the changes, or **Don't save** to forget them.
 
 If the file of the active profile is missing when HolyLogger starts, HolyLogger tells you, and starts with the settings you had last time.
 

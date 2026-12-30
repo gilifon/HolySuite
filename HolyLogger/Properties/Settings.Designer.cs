@@ -5017,5 +5017,17 @@ namespace HolyLogger.Properties {
                 this["QsoSavedSoundVolume"] = value;
             }
         }
+        
+        [global::System.Configuration.UserScopedSettingAttribute()]
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
+        [global::System.Configuration.DefaultSettingValueAttribute("True")]
+        public bool AutoSaveProfile {
+            get {
+                return ((bool)(this["AutoSaveProfile"]));
+            }
+            set {
+                this["AutoSaveProfile"] = value;
+            }
+        }
     }
 }

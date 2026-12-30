@@ -31,6 +31,14 @@ namespace HolyLogger.Tests
             });
         }
 
+        // In a profile, "Don't save" after switching it off would switch it on again at the next start.
+        [Test] public static void Auto_save_is_a_setting_but_not_part_of_a_profile()
+        {
+            Check.True(ProfileManager.IsKnownSetting("AutoSaveProfile"), "a setting");
+            Check.Equal("True", (string)Properties.Settings.Default.Properties["AutoSaveProfile"].DefaultValue, "on in a new installation");
+            Check.True(!ProfileManager.CaptureCurrent().ContainsKey("AutoSaveProfile"), "not in the profile");
+        }
+
         [Test] public static void When_it_cannot_be_written_the_old_one_stays()
         {
             InFolder(dir =>

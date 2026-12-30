@@ -10,6 +10,7 @@ New
 - Log Fixer: when a QSO is wrong entirely, press Edit and then Delete QSO. HolyLogger asks before it deletes, and Undo in the main window brings the QSO back.
 - S meter: right-click the bar to reset the strongest signal of this contact, for example after a strong noise.
 - Help > Support > Messages you sent: HolyLogger now keeps a copy of every message you send to the developers. Click a message to read it again.
+- Options > General: Auto-save settings to active profile. It is on: HolyLogger saves your changes to the profile when you close it, and does not ask. Clear it if you want to be asked.
 
 Changed
 - HolyLogger always starts in CAT, also when it was closed in Manual. With no radio you can still type the frequency and choose the mode.
@@ -20,6 +21,7 @@ Changed
 - Help > User Manual, Cluster alerts: the colours are now on two pages, Callsign colours and Frame colours.
 - Radio Setup, voice messages in the radio: while a message plays, Play or Repeat becomes Stop. Click it again to stop the message.
 - Radio Setup, voice messages in the radio: when the radio is in CW or another mode that cannot play them, a red line tells you so. Click Change to SSB beside it.
+- The question about your profile when you close HolyLogger is shorter and clearer, with the buttons Save and Don't save.
 
 Fixed
 - DX Locator: when QRZ gives no locator for the station, the box stays empty. Before, it got the center of the country, and that went into the log. The map and the antenna direction still use the center.

@@ -106,10 +106,15 @@ namespace HolyLogger
         private void SwitchTo(string name)
         {
             string lose = "";
+            // Auto-save (Options > General): the profile he leaves takes his changes. Activating the SAME
+            // profile again means going back to what it holds, so then he is warned as before.
+            bool autoSave = Properties.Settings.Default.AutoSaveProfile
+                && ProfileManager.Exists(ProfileManager.ActiveProfile)
+                && !string.Equals(name, ProfileManager.ActiveProfile, StringComparison.OrdinalIgnoreCase);
             if (string.IsNullOrWhiteSpace(ProfileManager.ActiveProfile))
                 lose = "\n\nYour current settings are not in any active profile, so they will be replaced. " +
                        "To keep them, press Cancel and save them as a NEW profile first.";
-            else if (ProfileManager.CurrentDiffersFromActive())
+            else if (!autoSave && ProfileManager.CurrentDiffersFromActive())
                 lose = $"\n\nYou have changes that are not stored in \"{ProfileManager.ActiveProfile}\", and they will be lost. " +
                        "To keep them, press Cancel and store them first.";
 
@@ -118,6 +123,17 @@ namespace HolyLogger
                 "Activate profile", lose.Length > 0 ? HolyMsgType.Warning : HolyMsgType.Info, this,
                 yesText: "OK", noText: "Cancel");
             if (!ok) return;
+
+            if (autoSave)
+            {
+                var changed = ProfileManager.UnsavedChanges();
+                if (changed.Count > 0 && !ProfileManager.SaveChanges(changed))
+                {
+                    ProfileFailed($"Your changes could not be saved to \"{ProfileManager.ActiveProfile}\".",
+                                  "Nothing was changed - HolyLogger is still set up as it was.");
+                    return;
+                }
+            }
 
             if (!ProfileManager.Apply(name))
             {
