@@ -6306,7 +6306,17 @@ namespace HolyLogger
             try
             {
                 var editor = new QsoEditWindow(row.Qso) { Owner = this };
+
+                // Delete is offered where the Fixer reports PROBLEMS. Not in the list of what was settled,
+                // nor in LoTW's differences: a contact LoTW also has is not wrong entirely.
+                var main = Application.Current == null ? null
+                         : Application.Current.Windows.OfType<MainWindow>().FirstOrDefault();
+                var dal = DataAccess.GetInstance();
+                if (_listHeadline == null && _prepared == null && row.Qso.id > 0 && dal != null)
+                    editor.OfferDelete(main != null && dal.GetQsoLogId(row.Qso.id) == dal.ActiveLogId);
+
                 bool? saved = editor.ShowDialog();
+                if (editor.DeleteWanted) { await DeleteFromLog(row.Qso, main, dal); return; }
                 if (saved != true) return;
 
                 // HIS EDIT IS THE ANSWER. A Fix tick left on the row (from an earlier click, or a
@@ -6336,6 +6346,33 @@ namespace HolyLogger
                     + HolyMessageBox.WhatToDo(ex.Message, null),
                     "Log Fixer", this);
             }
+        }
+
+        // The QSOs deleted here one by one, for the window that opened the Fixer on its own list.
+        internal readonly HashSet<int> DeletedIds = new HashSet<int>();
+
+        private async Task DeleteFromLog(QSO qso, MainWindow main, DataAccess dal)
+        {
+            try
+            {
+                if (main != null) main.DeleteFromLogFixer(qso);   // also takes it off the log table, with Undo
+                else dal.Delete(qso.id);
+            }
+            catch (Exception ex)
+            {
+                Log.Swallow(ex);
+                HolyMessageBox.ShowError(
+                    "The QSO could not be deleted.\n\n" + ex.Message + "\n\n"
+                    + "It is still in your log.\n" + HolyMessageBox.WhatToDo(ex.Message, null),
+                    "Delete QSO", this);
+                return;
+            }
+            Log.Warn("Log Fixer: deleted QSO " + qso.DXCall + " " + qso.Date + " at the operator's request");
+
+            DeletedIds.Add(qso.id);
+            _qsos.RemoveAll(q => q.id == qso.id);
+            _hideAlreadySettled = true;
+            await RunCheck();
         }
 
         // ESCAPE CLEARS THE HIGHLIGHT, and does nothing else. A selected row could not be deselected at

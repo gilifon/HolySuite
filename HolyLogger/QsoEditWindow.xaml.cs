@@ -522,6 +522,42 @@ namespace HolyLogger
 
         private void Cancel_Click(object sender, RoutedEventArgs e) => DialogResult = false;
 
+        // ── A QSO THAT IS WRONG ENTIRELY ────────────────────────────────────────────────────────────
+        // The Log Fixer opens this window on a contact that no correction can save (Zak's ZCB0ZW,
+        // 2026-12-30), and it could only be deleted by finding it again in the log. This window only
+        // ASKS: the caller deletes, because only the caller knows which lists still hold the QSO.
+        private bool _deleteCanBeUndone;
+
+        internal bool DeleteWanted { get; private set; }
+
+        internal void OfferDelete(bool canBeUndone)
+        {
+            _deleteCanBeUndone = canBeUndone;
+            BTN_Delete.Visibility = Visibility.Visible;
+        }
+
+        // The QSO as the log holds it, not as the boxes stand now. The question is the last line, right
+        // above Yes and No, and Enter says No.
+        internal static string DeleteQuestion(QSO qso, bool canBeUndone)
+        {
+            string date = _dateConv.Convert(qso.Date, typeof(string), null, _ci) as string;
+            var parts = new[] { qso.DXCall, date, qso.Band, qso.Mode, qso.Country };
+            return string.Join(",  ", parts.Where(p => !string.IsNullOrWhiteSpace(p)).Select(p => p.Trim()))
+                 + "\n\n" + (canBeUndone
+                        ? "You can put it back later with the Undo button in the main window."
+                        : "This cannot be undone.")
+                 + "\n\n**Do you want to delete this QSO from the log?**";
+        }
+
+        private void Delete_Click(object sender, RoutedEventArgs e)
+        {
+            if (_qso == null) return;
+            if (!HolyMessageBox.ShowConfirm(DeleteQuestion(_qso, _deleteCanBeUndone), "Delete QSO",
+                                            HolyMsgType.Warning, this, 520, enterSaysNo: true)) return;
+            DeleteWanted = true;
+            DialogResult = false;      // nothing typed here is saved
+        }
+
         private void TitleBar_MouseDown(object sender, MouseButtonEventArgs e)
         {
             if (e.ChangedButton == MouseButton.Left)

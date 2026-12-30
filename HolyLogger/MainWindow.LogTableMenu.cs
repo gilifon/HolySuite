@@ -760,6 +760,46 @@ namespace HolyLogger
             RebuildWorkedCountriesAndRefreshCluster();
         }
 
+        // One QSO deleted in the Log Fixer, which has already asked. The table loses its row without a
+        // reload (seconds on a big log). Undo is offered only for the log on screen, as Undo itself is.
+        // Throws when the database refuses; nothing was changed then.
+        internal void DeleteFromLogFixer(QSO qso)
+        {
+            long logId = dal.GetQsoLogId(qso.id);
+            dal.Delete(qso.id);
+            if (logId != dal.ActiveLogId) return;
+
+            try
+            {
+                // By id: after a reload the Fixer still holds the older objects.
+                if (Qsos != null) Qsos.CollectionChanged -= Qsos_CollectionChanged;
+                foreach (var list in new[] { FilteredQsos, Qsos })
+                {
+                    QSO shown = list == null ? null : list.FirstOrDefault(q => q.id == qso.id);
+                    if (shown != null) list.Remove(shown);
+                }
+            }
+            finally
+            {
+                if (Qsos != null) Qsos.CollectionChanged += Qsos_CollectionChanged;
+            }
+
+            PushUndo(new UndoStep
+            {
+                Deleted = new List<QSO> { qso },
+                DeletedLogIds = new List<long> { logId },
+                Label = "Deleted 1 QSO",
+            });
+
+            LastQSO = Qsos?.FirstOrDefault();
+            UpdateNumOfQSOs();
+            UpdateLotwMenuCount();
+            UpdateQrzMenuCount();
+            UpdateClublogMenuCount();
+            UpdateEqslQueueIndicator();
+            RebuildWorkedCountriesAndRefreshCluster();
+        }
+
         internal static void OpenQrzPage(string callsign)
         {
             string call = (callsign ?? string.Empty).Trim().ToUpperInvariant();

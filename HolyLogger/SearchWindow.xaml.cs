@@ -3206,6 +3206,13 @@ namespace HolyLogger
                 bool showSettled = scope == FixerScope.Fixed || scope == FixerScope.Approved;
                 var verifier = new LogVerifierWindow(list, $"{what}  ({list.Count:N0} QSOs)", !showSettled) { Owner = this };
                 verifier.ShowDialog();
+                if (verifier.DeletedIds.Count > 0)
+                {
+                    foreach (var rows in new[] { ResultsGrid.DataContext as ObservableCollection<QSO>, _allQsos })
+                        if (rows != null)
+                            foreach (var q in rows.Where(x => verifier.DeletedIds.Contains(x.id)).ToList()) rows.Remove(q);
+                    UpdatePickState();
+                }
                 ResultsGrid.Items.Refresh();   // corrections are written into the very objects shown here
             }
             catch (Exception ex)

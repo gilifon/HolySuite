@@ -7,6 +7,7 @@ New
 - Log Statistics & Confirmations, Potential Certificates: click a certificate to see a table of what is confirmed on each band and in each mode. Click a number to open its QSOs.
 - Log Fixer: when a frequency is outside its band (24.000 on 12M), it shows the range of the band, and you can type the right frequency in the row.
 - Log Fixer: a Send email button. You can write to the developers while the Log Fixer is open.
+- Log Fixer: when a QSO is wrong entirely, press Edit and then Delete QSO. HolyLogger asks before it deletes, and Undo in the main window brings the QSO back.
 
 Changed
 - When the log is empty and there is a backup with QSOs, HolyLogger now asks before it brings the backup back. If you deleted your logs, choose No and they stay deleted.
