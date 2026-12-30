@@ -1,0 +1,6 @@
+map 1358 144 746 688
+SMeter 474 434 338 44
+PlayCommandsBorder 928 152 426 84
+TB_DXCallsign 206 318 260 56
+CwLiteKeyerHost 842 77 918 58
+MapPinArea 1358 144 746 688
