@@ -638,14 +638,10 @@ namespace HolyLogger
             catch { return; }
             if (myEntity == null || string.IsNullOrWhiteSpace(myEntity.Name)) return;
 
-            LatLng ll;
-            try { ll = MaidenheadLocator.LocatorToLatLng(locator); }
-            catch { return; }
-
             // Each entity carries its own tolerance (see CountryBoundaryService) - tight for a
             // compact country, looser only for the few that genuinely need it.
             double distanceKm, toleranceKm;
-            if (!CountryBoundaryService.TryCheck(myEntity.Name, ll.Lat, ll.Long, out distanceKm, out toleranceKm))
+            if (!LogVerifierWindow.TryCheckLocator(myEntity.Name, locator, out distanceKm, out toleranceKm))
                 return;
 
             if (distanceKm > toleranceKm)

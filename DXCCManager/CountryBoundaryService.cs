@@ -106,6 +106,52 @@ namespace DXCCManager
             return true;
         }
 
+        /// <summary>
+        /// The same check for a SQUARE: (lat, lon) is its centre, halfLat and halfLon reach from there to its
+        /// sides. A 4-sign locator is about 110 by 150 km, and its centre can lie in the sea while the country is
+        /// inside the square: JM76 and Malta (4Z1TL, 2026-12-29). The distance is from the nearest part of the
+        /// square, 0 when they touch.
+        /// </summary>
+        public static bool TryCheck(string dxccEntityName, double lat, double lon, double halfLat, double halfLon,
+                                     out double distanceKm, out double toleranceKm)
+        {
+            if (!TryCheck(dxccEntityName, lat, lon, out distanceKm, out toleranceKm)) return false;
+            if (distanceKm == 0 || (halfLat <= 0 && halfLon <= 0)) return true;
+
+            double s = lat - halfLat, n = lat + halfLat, w = lon - halfLon, e = lon + halfLon;
+            var corners = new[] { new[] { w, s }, new[] { w, n }, new[] { e, s }, new[] { e, n } };
+            foreach (double[][] ring in ByName[dxccEntityName.Trim()].Rings)
+            {
+                foreach (double[] c in corners)
+                {
+                    if (PointInRing(c[0], c[1], ring)) { distanceKm = 0; return true; }
+                    distanceKm = Math.Min(distanceKm, MinEdgeDistanceKm(c[1], c[0], ring));
+                }
+                for (int k = 0; k < ring.Length; k++)
+                {
+                    double x = ring[k][0], y = ring[k][1];
+                    if (k > 0 && SegmentTouchesBox(ring[k - 1][0], ring[k - 1][1], x, y, w, s, e, n)) { distanceKm = 0; return true; }
+                    distanceKm = Math.Min(distanceKm, HaversineKm(y, x, Math.Max(s, Math.Min(n, y)), Math.Max(w, Math.Min(e, x))));
+                }
+            }
+            return true;
+        }
+
+        // Liang-Barsky: cuts the segment by the four sides, and asks if anything of it is left.
+        private static bool SegmentTouchesBox(double x1, double y1, double x2, double y2, double w, double s, double e, double n)
+        {
+            double from = 0, to = 1, dx = x2 - x1, dy = y2 - y1;
+            double[] p = { -dx, dx, -dy, dy }, q = { x1 - w, e - x1, y1 - s, n - y1 };
+            for (int i = 0; i < 4; i++)
+            {
+                if (p[i] == 0) { if (q[i] < 0) return false; continue; }
+                double t = q[i] / p[i];
+                if (p[i] < 0) from = Math.Max(from, t); else to = Math.Min(to, t);
+                if (from > to) return false;
+            }
+            return true;
+        }
+
         private static Dictionary<string, Entity> Load()
         {
             var result = new Dictionary<string, Entity>(StringComparer.Ordinal);

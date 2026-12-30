@@ -932,6 +932,19 @@ namespace HolyLogger
             return grid != null && grid.Trim().StartsWith("AA00", StringComparison.OrdinalIgnoreCase);
         }
 
+        // How far a locator is from a country, for the three places that ask. A 4-sign locator is a big square,
+        // so the whole square counts and not only its middle. False: not a locator, or no boundary is held.
+        internal static bool TryCheckLocator(string country, string grid, out double distanceKm, out double toleranceKm)
+        {
+            distanceKm = toleranceKm = 0;
+            LatLng ll;
+            try { ll = MaidenheadLocator.LocatorToLatLng(grid); }
+            catch { return false; }
+            return grid.Trim().Length == 4
+                ? CountryBoundaryService.TryCheck(country, ll.Lat, ll.Long, 0.5, 1, out distanceKm, out toleranceKm)
+                : CountryBoundaryService.TryCheck(country, ll.Lat, ll.Long, out distanceKm, out toleranceKm);
+        }
+
         // Does the worked station's grid square look like it is really in the country the callsign
         // resolved to? Only fires when CountryBoundaryService actually holds a boundary for that
         // country - about 250 of DXCC's ~340 entities (see the data file's own header for which and
@@ -946,12 +959,8 @@ namespace HolyLogger
             string country = (q.Country ?? string.Empty).Trim();
             if (country.Length == 0) return;
 
-            LatLng ll;
-            try { ll = MaidenheadLocator.LocatorToLatLng(grid); }
-            catch { return; }
-
             double distanceKm, toleranceKm;
-            if (!CountryBoundaryService.TryCheck(country, ll.Lat, ll.Long, out distanceKm, out toleranceKm))
+            if (!TryCheckLocator(country, grid, out distanceKm, out toleranceKm))
                 return;   // no boundary held for this entity - stay silent rather than guess
 
             if (distanceKm > toleranceKm)
@@ -4970,12 +4979,11 @@ namespace HolyLogger
         private static string GridOutsideCountry(QSO q, string grid)
         {
             string country = (q.Country ?? string.Empty).Trim();
-            LatLng ll;
-            try { ll = MaidenheadLocator.LocatorToLatLng(grid); }
+            try { MaidenheadLocator.LocatorToLatLng(grid); }
             catch { return "the lookup gave " + grid + ", which is not a grid"; }
             double distanceKm, toleranceKm;
             if (country.Length == 0
-                || !CountryBoundaryService.TryCheck(country, ll.Lat, ll.Long, out distanceKm, out toleranceKm))
+                || !TryCheckLocator(country, grid, out distanceKm, out toleranceKm))
                 return "the lookup gave " + grid + ", and it cannot be checked against the country";
             if (distanceKm > toleranceKm)
                 return "the lookup gave " + grid + ", which is also outside " + country;
