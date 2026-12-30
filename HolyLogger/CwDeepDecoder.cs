@@ -49,17 +49,24 @@ namespace HolyLogger
         static CwDeepNet _shared, _sharedWeak;
         static bool _tried;
 
-        // TWO NETWORKS, CHOSEN BY HOW STRONG THE SIGNAL IS (his idea 2026-12-07). CwDeep.bin (mixdec) reads strong,
+        // THE WEAK-SIGNAL NETWORK READS EVERYTHING (2026-12-30; before, see below, it read weak signals only). Trained on
+        // much more since, it now reads strong signals too. This very code, old against new (words read / invented):
+        //   his strong sending 91.8 % / 249 -> 97.8 % / 198, his sessions 537/187 -> 540/188 of 607,
+        //   strong W1AW bulletin 391/53 -> 387/56 of 462 - the one small loss.
+        // Both networks together on a strong window read as well (97.2 %) but took about 5 s a window on his i7,
+        // more than the 3 s between windows; this one alone takes about 3 s, as it always did on weak signals.
+        // CwDeep.bin reads only when CwDeepWeak.bin is missing or does not fit.
+        //
+        // Before: TWO NETWORKS, CHOSEN BY HOW STRONG THE SIGNAL IS (his idea 2026-12-07). CwDeep.bin (mixdec) reads strong,
         // clean signals best; the larger CwDeepWeak.bin (avf11a110, trained on his on-air sessions) reads weak
-        // signals and bad fists best. Each 15 s window is read by ONE of them: the strong one when the followed
-        // note stands StrongDb or more above its floor, the weak one otherwise. Research/CwDecode deepnet/own.py
+        // signals and bad fists best. Each 15 s window was read by ONE of them: the strong one when the followed
+        // note stood 22 dB or more above its floor, the weak one otherwise. Research/CwDecode deepnet/own.py
         // STRONG=mixdec STRONG_DB=22 reads exactly so. Measured against CwDeep.bin alone (read / invented words):
         //   19 W1AW nights 4475/3412 -> 4700/3252, his sessions 1093/375 -> 1123/372, bad fist 205/292 -> 229/258,
         //   clean W1AW night 1095/179 -> 1095/183, IC-7610 33 -> 33 of 34.
         // Clean W1AW is 30-40 dB, his sessions as heard far away 13-21 dB, the bad fist 10-16 dB.
         // Without CwDeepWeak.bin (or one that does not fit) CwDeep.bin reads everything, as before.
         public const string WeakFileName = "CwDeepWeak.bin";
-        const double StrongDb = 22;
 
         /// <summary>The network file is there and loads: Data\CwDeep.bin beside the program.</summary>
         public static bool Available
@@ -98,7 +105,7 @@ namespace HolyLogger
                     Log.Warn("CW AI: " + WeakFileName + " does not fit " + CwDeepNet.WeightsFileName + " - not used");
                     return null;
                 }
-                Log.Warn("CW AI: two networks - " + CwDeepNet.WeightsFileName + " for strong signals, " + WeakFileName + " for weak ones (under " + StrongDb + " dB).");
+                Log.Warn("CW AI: " + WeakFileName + " reads all signals.");
                 return net;
             }
             catch (Exception swallowed) { Log.Swallow(swallowed); return null; }
@@ -171,7 +178,7 @@ namespace HolyLogger
 
         public CwDeepDecoder(int inputRate) : this(inputRate, _shared, true, _sharedWeak) { }
 
-        // weak: the network for weak signals (see StrongDb); null = `net` reads every window.
+        // weak: the network that reads every window (see WeakFileName); null = `net` reads every window.
         internal CwDeepDecoder(int inputRate, CwDeepNet net, bool ownThread = true, CwDeepNet weak = null)
         {
             _net = net;
@@ -247,7 +254,7 @@ namespace HolyLogger
 
             int frames;
             float[] spec = _net.Centred ? SpectrogramCentred(a, start, out frames) : Spectrogram(a, out frames);
-            CwDeepNet reader = _weak != null && _net.Centred && NoteDb(spec, frames, _net.NBins) < StrongDb ? _weak : _net;
+            CwDeepNet reader = _weak ?? _net;
             int steps;
             float[] lp = reader.Forward(spec, frames, out steps);
 
@@ -345,22 +352,7 @@ namespace HolyLogger
             return joined;
         }
 
-        float[] _sound, _spec, _full, _noteCol;
-
-        // HOW STRONG THE FOLLOWED NOTE IS IN THIS WINDOW, in dB over its floor - exactly as own.py window_db: the
-        // centred picture is log(1 + magnitude / floor), so the middle column's exp(x) - 1 is magnitude / floor;
-        // its 90th percentile (numpy's linear way) in dB.
-        double NoteDb(float[] spec, int frames, int bins)
-        {
-            var col = Kept(ref _noteCol, frames);
-            int mid = bins / 2;
-            for (int f = 0; f < frames; f++) col[f] = (float)(Math.Exp(spec[f * bins + mid]) - 1);
-            Array.Sort(col);
-            double h = (frames - 1) * 0.90;
-            int lo = (int)Math.Floor(h);
-            double p90 = col[lo] + (lo + 1 < frames ? (col[lo + 1] - col[lo]) * (h - lo) : 0);
-            return 20 * Math.Log10(Math.Max(p90, 1e-6));
-        }
+        float[] _sound, _spec, _full;
 
         // The array kept in `slot`, made (again) only when the size asked for is not the size it has.
         static float[] Kept(ref float[] slot, int n)
