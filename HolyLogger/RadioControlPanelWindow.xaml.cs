@@ -529,6 +529,16 @@ namespace HolyLogger
         /// <summary>Set by the main window: AFSK RTTY on SSB - the RTTY button lights too, in its own yellow.</summary>
         internal bool RttyOverSsb { get; set; }
 
+        // The radio answers, but Manual mode is on, so nothing here follows it. Set before ShowRigState.
+        internal void ShowManualHint(bool show)
+        {
+            _manualHint = show;
+            ManualStamp.Visibility = ManualHint.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        }
+        private bool _manualHint;
+
+        private void ManualHint_Click(object sender, RoutedEventArgs e) { _main.FollowTheRadio(); }
+
         public void ShowRigState(bool rigOnline, double khz, string mode, bool? transmitting)
         {
             _rigOnline = rigOnline;
@@ -997,7 +1007,7 @@ namespace HolyLogger
                 // look straight past; the words in the theme's own red are not. Emptying the other
                 // two runs rather than hiding them keeps the lamp exactly as wide as whichever
                 // wording is showing, which is the whole reason the label and lamp share a stack.
-                TxWord.Text = "NO RADIO";
+                TxWord.Text = _manualHint ? "MANUAL" : "NO RADIO";
                 TxRxSlash.Text = string.Empty;
                 RxWord.Text = string.Empty;
 

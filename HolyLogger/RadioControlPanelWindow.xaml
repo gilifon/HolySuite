@@ -114,6 +114,20 @@
                            Foreground="{DynamicResource TextBrush}" Text="Radio Control Panel" ToolTip="Radio Control Panel"/>
             </DockPanel>
         </Border>
+        <!-- MANUAL MODE WITH THE RADIO THERE (Yossi 4X1BQ, 2026-12-30): the panel greyed out and said NO
+             RADIO, and he looked for the fault in the port and restarted the computer. Says what it is,
+             and the button is the whole cure. Shown and hidden by ShowManualHint. -->
+        <Border x:Name="ManualHint" DockPanel.Dock="Top" Visibility="Collapsed" Margin="8,8,8,0" Padding="8,6,8,8"
+                CornerRadius="6" BorderThickness="2" BorderBrush="#D32F2F" Background="#FFB0B0">
+            <StackPanel>
+                <TextBlock Text="Manual mode is on" FontSize="18" FontWeight="Bold" Foreground="Black" HorizontalAlignment="Center"/>
+                <TextBlock Text="HolyLogger does not follow the radio." FontSize="16" Foreground="Black"
+                           TextWrapping="Wrap" TextAlignment="Center" Margin="0,2,0,6"/>
+                <Button Content="Follow the radio" FontSize="16" FontWeight="Bold" Padding="10,4" HorizontalAlignment="Center"
+                        Cursor="Hand" Click="ManualHint_Click"
+                        ToolTip="Goes back to CAT, the same as CAT under Freq &amp; Mode at the bottom of the main window"/>
+            </StackPanel>
+        </Border>
     <Grid Margin="8">
         <Grid.RowDefinitions>
             <!-- Every row takes exactly the height it needs and the window is sized to their sum, so
@@ -401,6 +415,16 @@
                 </Border>
             </Grid>
         </Border>
+        <!-- MANUAL MODE, slanted across the grey buttons like a rubber stamp (his idea, 2026-12-30): a slanted
+             word catches the eye, and then he reads the red box above. Shown together with it. The Viewbox
+             fits it to the panel's width and lets every press through. -->
+        <Viewbox x:Name="ManualStamp" Grid.Row="1" Grid.RowSpan="4" Visibility="Collapsed" IsHitTestVisible="False"
+                 Stretch="Uniform" VerticalAlignment="Center">
+            <Border BorderBrush="#D32F2F" BorderThickness="4" CornerRadius="8" Padding="12,2" Background="#D9FFFFFF">
+                <Border.LayoutTransform><RotateTransform Angle="-40"/></Border.LayoutTransform>
+                <TextBlock Text="MANUAL MODE" FontSize="40" FontWeight="Black" Foreground="#D32F2F"/>
+            </Border>
+        </Viewbox>
     </Grid>
     </DockPanel>
     </Border>

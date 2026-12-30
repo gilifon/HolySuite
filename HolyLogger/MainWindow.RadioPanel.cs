@@ -176,10 +176,10 @@ namespace HolyLogger
             // Manual counts as no radio here: in Manual the program is not working with the CAT radio
             // (a Sukkot channel on a radio with no CAT, say), so the panel greys out exactly as it does
             // with the radio off, rather than offer buttons for a radio that is not the one in use.
-            bool online = Properties.Settings.Default.EnableOmniRigCAT
-                          && OmniRigEngine != null && Rig != null
-                          && RigStatusNow() == OmniRig.RigStatusX.ST_ONLINE
-                          && !Properties.Settings.Default.isManualMode;
+            bool radioThere = Properties.Settings.Default.EnableOmniRigCAT
+                              && OmniRigEngine != null && Rig != null
+                              && RigStatusNow() == OmniRig.RigStatusX.ST_ONLINE;
+            bool online = radioThere && !Properties.Settings.Default.isManualMode;
 
             double khz = 0;
             string mode = null;
@@ -360,6 +360,7 @@ namespace HolyLogger
             radioPanel.RttyOverSsb = online && rttyDecodeWindow != null && RttyByAfsk()
                                      && string.Equals(mode, "SSB", StringComparison.OrdinalIgnoreCase);
             radioPanel.SsbSide = online ? ssbSide : null;
+            radioPanel.ShowManualHint(radioThere && Properties.Settings.Default.isManualMode);
             LogSplitSeen(online, canSplit, splitOn, splitTxKhz);
             try { radioPanel.ShowRigState(online, khz, mode, transmitting); radioPanel.ShowSplit(online, canSplit, splitOn, splitOffsetKhz, splitTxKhz); }
             catch (Exception swallowed) { Log.Swallow(swallowed); }

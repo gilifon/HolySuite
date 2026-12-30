@@ -10,6 +10,7 @@ New
 - Log Fixer: when a QSO is wrong entirely, press Edit and then Delete QSO. HolyLogger asks before it deletes, and Undo in the main window brings the QSO back.
 
 Changed
+- Radio Control: when Manual mode is on, the window now says so in red. Click Follow the radio to go back to CAT.
 - When the log is empty and there is a backup with QSOs, HolyLogger now asks before it brings the backup back. If you deleted your logs, choose No and they stay deleted.
 - The last backup that has QSOs is never deleted.
 - Log Fixer: the ? button now explains the problem of its own row (a wrong band, frequency, date and so on). It speaks of the country only when the country is the problem.

@@ -168,6 +168,12 @@ namespace HolyLogger
         // Kept as the handler for the frequency box's "Change mode" context-menu item.
         private void ManualModeMenuItem_Click(object sender, RoutedEventArgs e) => ToggleManualMode();
 
+        // The Follow the radio button of the Radio Control window's Manual hint.
+        internal void FollowTheRadio()
+        {
+            if (Properties.Settings.Default.isManualMode) ToggleManualMode();
+        }
+
         // Flips between Manual and CAT. The single owner of the state: the status-bar radios and the
         // "Change mode" context item both come through here.
         private void ToggleManualMode()
@@ -191,6 +197,7 @@ namespace HolyLogger
             // and it could come back in the other one.
             try { Properties.Settings.Default.Save(); }
             catch (Exception swallowed) { Log.Swallow(swallowed); }
+            Log.Warn("Freq & Mode: " + (Properties.Settings.Default.isManualMode ? "MANUAL" : "CAT") + " was chosen");
             // Drive the radios from the setting, not from their own click, so they follow the state
             // however it was changed.
             UpdateFreqModeRadios();
@@ -206,6 +213,8 @@ namespace HolyLogger
             // The Band box becomes a drop-down in Manual with no frequency, and goes back to being a
             // read-out of the frequency the moment CAT is chosen.
             UpdateBandPickAvailability();
+
+            UpdateRadioPanel();   // its Manual hint comes and goes at once, not with the radio's next change
 
             // Nothing to do about the date and time here: they are the Date/Time lock's business now (see
             // TimeLockIcon_Click), and this switch no longer touches them.
