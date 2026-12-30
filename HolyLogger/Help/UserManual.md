@@ -919,3 +919,5 @@ The same choice is in **Tools > Options > General**: **Send heartbeat to HolyLog
 5. Click **Send**. The error log goes with the mail, to help us find the fault.
 
 You can go on using the log while the mail window is open. If you close HolyLogger before you sent the mail, it asks you first.
+
+To read a message again, choose **Help > Support > Messages you sent**. The newest is first. Click a message to see its text and its pictures. Click a picture to see it full size. Our answers are not there: they come to your own mail.

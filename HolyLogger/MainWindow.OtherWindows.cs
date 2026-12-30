@@ -1307,6 +1307,23 @@ namespace HolyLogger
             w.Show();
         }
 
+        // HELP > SUPPORT > MESSAGES YOU SENT (4Z1TL's wish, his place for it, 2026-12-30).
+        private SentMessagesWindow _sentMessages;
+
+        private void SentMessagesMenuItem_Click(object sender, RoutedEventArgs e)
+        {
+            if (_sentMessages != null)
+            {
+                _sentMessages.Fill();
+                if (_sentMessages.WindowState == WindowState.Minimized) _sentMessages.WindowState = WindowState.Normal;
+                _sentMessages.Activate();
+                return;
+            }
+            _sentMessages = new SentMessagesWindow { Owner = this };
+            _sentMessages.Closed += (s, a) => _sentMessages = null;
+            _sentMessages.Show();
+        }
+
         // Closing HolyLogger closes the mail window with it, and what he wrote would be gone without a
         // word. True: go on closing.
         private bool GuardUnsentMail()

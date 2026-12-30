@@ -2802,6 +2802,7 @@ namespace HolyLogger
             parts.Add(new WizardSpotlight.Part("Help > Support sends mail to the developers. Write to us about anything, in any language, and add "
                 + "pictures. The error log goes with it, to help us find a fault.\n"
                 + "You can go on using the log while the mail window is open.\n"
+                + "Messages you sent shows the mails you sent us before.\n"
                 + "You can also open the error log here, or the folder that holds it.", help)
             {
                 Enter = () =>

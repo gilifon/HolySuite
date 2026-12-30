@@ -734,6 +734,8 @@
     </Compile>
     <Compile Include="DateTimeSort.cs" />
     <Compile Include="PaperCardsWindow.cs" />
+    <Compile Include="SentMessages.cs" />
+    <Compile Include="SentMessagesWindow.cs" />
     <Compile Include="GroupEditWindow.cs" />
     <Compile Include="BusySpinner.cs" />
     <Compile Include="UpdateDownloadWindow.cs" />

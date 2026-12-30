@@ -1278,6 +1278,9 @@
                                 <Image Source="Images/mail.png" Stretch="UniformToFill" Width="16" Height="16"/>
                             </MenuItem.Icon>
                         </MenuItem>
+                        <MenuItem x:Name="SentMessagesMenuItem" Header="Messages you sent"
+                                  ToolTip="Read again the messages you sent to the developers"
+                                  Click="SentMessagesMenuItem_Click"/>
                         <Separator />
                         <MenuItem x:Name="OpenErrorLogMenuItem" Header="Open the error log"
                                   ToolTip="Everything that went wrong, with the time it happened"

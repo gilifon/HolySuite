@@ -9,6 +9,7 @@ New
 - Log Fixer: a Send email button. You can write to the developers while the Log Fixer is open.
 - Log Fixer: when a QSO is wrong entirely, press Edit and then Delete QSO. HolyLogger asks before it deletes, and Undo in the main window brings the QSO back.
 - S meter: right-click the bar to reset the strongest signal of this contact, for example after a strong noise.
+- Help > Support > Messages you sent: HolyLogger now keeps a copy of every message you send to the developers. Click a message to read it again.
 
 Changed
 - HolyLogger always starts in CAT, also when it was closed in Manual. With no radio you can still type the frequency and choose the mode.

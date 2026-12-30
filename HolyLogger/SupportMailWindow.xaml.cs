@@ -499,13 +499,16 @@ namespace HolyLogger
 
                 if (ok)
                 {
+                    bool kept = SentMessages.Keep(new SentMessage { Sent = DateTime.Now, Subject = subject, Body = body, AnswerTo = email }, _pictures);
+                    foreach (var open in Application.Current.Windows.OfType<SentMessagesWindow>().ToList()) open.Fill();
                     HolyMessageBox.ShowSuccess(
                         "Your message has been sent." +
                         (_pictures.Count > 0
                             ? "\n\n" + (_pictures.Count == 1 ? "Your picture went" : "Your " + _pictures.Count + " pictures went")
                               + " with it."
                             : string.Empty) +
-                        "\n\nThe answer will go to " + email + ".",
+                        "\n\nThe answer will go to " + email + "." +
+                        (kept ? "\n\nTo read your message again: Help > Support > Messages you sent." : string.Empty),
                         "Sent", this);
                     Close();
                     return;
