@@ -17,6 +17,7 @@ Changed
 - Radio Setup, voice messages in the radio: when the radio is in CW or another mode that cannot play them, a red line tells you so. Click Change to SSB beside it.
 
 Fixed
+- UE2 callsigns are Kaliningrad again, whatever letters follow (UE2SK).
 - Log Fixer report: the "Holylogger suggest" text is no longer cut in the middle.
 - Radio Setup: a chosen button stays blue when the mouse is on it.
 - Edit QSO: the window now opens with the band that is in the log, also when it does not match the frequency.

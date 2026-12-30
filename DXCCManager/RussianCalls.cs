@@ -15,6 +15,8 @@ namespace DXCCManager
     //   3. RI00ANT to RI99ANT: the Russian Antarctic stations.
     //   4. RA2 and UA2-UI2: Kaliningrad only when the letters begin with F or K. Both files still give
     //      the whole of these prefixes to Kaliningrad, as it was before 2010.
+    //      NOT UE2 (2026-12-30): it stays Kaliningrad with any letters, as both files say. LoTW confirmed
+    //      UE2SK (2015-04-19) as Kaliningrad. The few UE2 calls of European Russia are listed singly.
     //
     // The source is the ARRL's "New Russian Prefix System in Use", 8 June 2011
     // (arrl.org/news/new-russian-prefix-system-in-use); the number after the stroke is not in it.
@@ -89,7 +91,7 @@ namespace DXCCManager
             if (core.IndexOf('/') >= 0) return null;
 
             bool oldKaliningradPrefix = core[2] == '2'
-                && ((core[0] == 'R' && core[1] == 'A') || (core[0] == 'U' && core[1] >= 'A' && core[1] <= 'I'));
+                && ((core[0] == 'R' && core[1] == 'A') || (core[0] == 'U' && core[1] >= 'A' && core[1] <= 'I' && core[1] != 'E'));
             if (oldKaliningradPrefix)
             {
                 char letter = core.Length > 3 ? core[3] : '\0';

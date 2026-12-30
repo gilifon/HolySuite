@@ -78,6 +78,19 @@ namespace HolyLogger.Tests
             Check.Equal("Kaliningrad", Country("UA2/DL1ABC"));
         }
 
+        // LoTW confirmed UE2SK (2015-04-19) as Kaliningrad; Club Log has UE2 there from 2010 with no end.
+        [Test] public static void UE2_is_Kaliningrad_with_any_letters()
+        {
+            Check.Equal("Kaliningrad", Lookup.Resolve("UE2SK", new DateTime(2015, 4, 19)).Name);
+            Check.Equal("Kaliningrad", Country("UE2SX"));
+            Check.Equal("Kaliningrad", Country("UE2AQQ/P"));
+            Check.Equal("Kaliningrad", Country("UE2FQQ"));
+            Check.Equal(EU, Country("UE2FA"));                   // listed by itself
+            Check.Equal(EU, Country("UE25FO"));                  // listed by itself
+            Check.Equal(EU, Country("UD2AQQ"));                  // its neighbours keep the F or K rule
+            Check.Equal(EU, Country("UF2AQQ"));
+        }
+
         [Test] public static void Everything_else_stays_as_it_was()
         {
             Check.Equal("Kaliningrad", Country("UA2FQQ/2"));
