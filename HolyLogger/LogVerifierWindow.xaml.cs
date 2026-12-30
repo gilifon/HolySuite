@@ -4469,8 +4469,22 @@ namespace HolyLogger
                 : how;
         }
 
+        // A CELL STILL OPEN FOR TYPING STOPS THE TABLE FROM CHANGING. A second click on a cell, or a double
+        // click (which also opens the Edit window), leaves its row open, and WPF then refuses a new filter or
+        // a refresh: "'Filter' is not allowed during an AddNew or EditItem transaction" (4Z1TL, 2026-12-29).
+        // Closing keeps what he typed: each letter is already in the row (UpdateSourceTrigger=PropertyChanged).
+        private void CloseOpenCell()
+        {
+            if (FindingsGrid == null) return;
+            FindingsGrid.CommitEdit(DataGridEditingUnit.Row, true);
+            var view = FindingsGrid.Items as System.ComponentModel.IEditableCollectionView;
+            if (view != null && view.IsEditingItem) view.CommitEdit();
+        }
+
         private void ApplyKindFilter(string kindName)
         {
+            CloseOpenCell();
+
             // Which kind he works on, in the error log: a complaint "the click does nothing" could not
             // be read from a log that never said if a kind was chosen.
             if (!string.Equals(_filterKind, kindName, StringComparison.Ordinal))
@@ -6037,7 +6051,7 @@ namespace HolyLogger
                 // A list of what was settled is not a scan - redraw it. Anything else is scanned again,
                 // with settled rows hidden, so the edited one leaves the table.
                 if (_listHeadline != null) { ShowList(_listHeadline); return; }
-                if (_prepared != null) { FindingsGrid.Items.Refresh(); return; }
+                if (_prepared != null) { CloseOpenCell(); FindingsGrid.Items.Refresh(); return; }
                 _hideAlreadySettled = true;
                 await RunCheck();
             }

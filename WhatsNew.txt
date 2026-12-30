@@ -5,6 +5,9 @@ Changed
 - Radio Setup, voice messages in the radio: while a message plays, Play or Repeat becomes Stop. Click it again to stop the message.
 - Radio Setup, voice messages in the radio: when the radio is in CW or another mode that cannot play them, a red line tells you so. Click Change to SSB beside it.
 
+Fixed
+- Log Fixer: clicking another kind of problem after a double-click on a line no longer gives an error.
+
 == 10.0.44 ==
 
 New
