@@ -10,6 +10,17 @@ namespace HolyLogger.Tests
             Check.True(LogVerifierWindow.IsNoLocator("AA00"), "AA00");
         }
 
+        // The "?" of a row speaks of the row's own problem (E79D of 4Z1TL: 3.573 logged as 10M).
+        [Test] public static void The_question_mark_explains_its_own_row()
+        {
+            string s = LogVerifierWindow.WhyText(new LogVerifierWindow.Finding { Qso = new HolyParser.QSO { DXCall = "E79D", Band = "10M", Freq = "3.573" },
+                Problem = "Band does not match the frequency", Current = "10M  (3.573)", Suggested = "80M", NewValue = "80M", Fixable = true });
+            Check.True(s.Contains("The log says 10M, but 3.573 MHz is in the 80M band."), s);
+            s = LogVerifierWindow.WhyText(new LogVerifierWindow.Finding { Qso = new HolyParser.QSO(), Problem = LogVerifierWindow.FrequencyOutside,
+                Current = "24.000", Suggested = "Check by hand \u2014 it is outside 12M", Evidence = "the log" });
+            Check.True(s.Contains("In the log: 24.000") && s.Contains("Note: It is outside 12M"), s);
+        }
+
         static bool Fits(string country, string grid)
         {
             double km, allowed;

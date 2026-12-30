@@ -918,6 +918,11 @@ namespace HolyLogger
             return MaidenheadLocator.IsValidLocator(grid);
         }
 
+        private const string WhyTitle = "What is wrong here?";
+        private const string BandMismatch = "Band does not match the frequency";
+        private const string EntityNotYet = "Entity did not count yet on QSO date";
+        private const string ClubLogNoCredit = "Club Log: operation did not count";
+        private const string LotwOtherEntity = "LoTW logged another entity";
         private const string WwffInComment = "WWFF park in the comment";
 
         // Is a WWFF prefix (4X, DL, 3A) of the same country as a callsign?
@@ -1240,7 +1245,7 @@ namespace HolyLogger
                     // The NAME goes in the Country cell and the NUMBER in the Country Code cell beside
                     // it - the table already pairs the two for a country correction, so putting the
                     // number inside the name as well would print it twice.
-                    Finding f = Difference(q, "LoTW logged another entity", "Country",
+                    Finding f = Difference(q, LotwOtherEntity, "Country",
                                            Text(q.Country), Text(c.Country));
                     // The number, continent and zones travel with the name, exactly as they do when the
                     // country databases propose a correction. A log left saying one country while
@@ -1315,14 +1320,65 @@ namespace HolyLogger
             Btn_Why_Click(sender, e);
         }
 
+        // Is this problem about the country, so that what the two country databases say belongs in its answer?
+        private static bool IsAboutCountry(string problem)
+        {
+            return IsCountryKind(problem) || problem == WrongCountryCode || problem == "Wrong country name"
+                || problem == "Country spelled differently" || problem == "No country" || problem == "No country code"
+                || problem == "Wrong continent" || problem == EntityNotYet || problem == ClubLogNoCredit
+                || problem == LotwOtherEntity;
+        }
+
+        // WHAT "?" SAYS ABOUT ONE PROBLEM: what is wrong, what the log holds, and what Fix writes or what to check.
+        // It used to speak of the country on every row, also on a wrong band or frequency (4Z1TL, 2026-12-29).
+        internal static string WhyText(Finding f)
+        {
+            const string byHand = "Check by hand — ";
+            string now = Text(f.Current), then = Text(f.Suggested), nl = Environment.NewLine;
+            string check = then.StartsWith(byHand, StringComparison.Ordinal) ? then.Substring(byHand.Length) : string.Empty;
+            string head = "**" + f.Problem + "**" + nl;
+
+            switch (f.Problem)
+            {
+                case BandMismatch:
+                    string mhz = HolyLogParser.NormalizeFreqToMhz(Text(f.Qso.Freq));
+                    return head + "The log says " + Text(f.Qso.Band) + ", but " + mhz + " MHz is in the " + f.NewValue + " band. One of the two is wrong."
+                         + nl + nl + "Fix changes the band to " + f.NewValue + ". If the band is right and the frequency is wrong, press Edit and type the right frequency.";
+                case DuplicateKind:
+                    return head + "This QSO is in the log twice: " + then;
+                case EntityNotYet:
+                    return head + now + nl + Text(f.Evidence);
+            }
+
+            string text = head + PlainKindNote(f.Problem).TrimEnd('.');
+            if (text == head)
+                text += f.Problem == LocatorMismatch ? "The locator is not in the country of the QSO"
+                      : Text(f.Evidence) == "LoTW" ? "The other station logged this QSO in LoTW with another value"
+                      : "This value looks wrong";
+            text += "." + nl + nl + "In the log: " + now;
+            if (f.Fixable) return text + nl + "After Fix: " + then
+                                + (f.Problem == LocatorMixedUp ? nl + "Why: " + Text(f.Evidence) : f.Problem == WwffInComment ? " (" + Text(f.Evidence) + ")" : "");
+            if (check.Length == 0) return text;
+            bool wanted = f.Problem == "No mode" || f.Problem == "Unreadable date" || f.Problem == "Date in the future" || f.Problem == "Impossible time";
+            return text + nl + (wanted ? "It should be: " + check : "Note: " + char.ToUpperInvariant(check[0]) + check.Substring(1));
+        }
+
         private void Btn_Why_Click(object sender, RoutedEventArgs e)
         {
             var button = sender as FrameworkElement;
             var row = button == null ? null : button.Tag as FixRow;
             if (row == null || row.Qso == null) return;
 
+            // The row's own problems first. The report of the two country databases below says it better for a
+            // "different entity", so those are left to it; a row with no country problem ends here.
+            string own = string.Join(Environment.NewLine + Environment.NewLine,
+                                     row.Findings.Where(f => !IsCountryKind(f.Problem)).Select(WhyText).ToArray());
             string call = Text(row.Qso.DXCall);
-            if (call.Length == 0) return;
+            if (call.Length == 0 || row.Findings.Count > 0 && !row.Findings.Any(f => IsAboutCountry(f.Problem)))
+            {
+                if (own.Length > 0) HolyMessageBox.Show(own, WhyTitle, HolyMsgType.Info, this, 640);
+                return;
+            }
 
             CountryLookup.Explanation x;
             try { x = CountryLookup.Shared.Explain(call, CountryLookup.QsoDate(row.Qso.Date, row.Qso.Time)); }
@@ -1351,8 +1407,9 @@ namespace HolyLogger
             // disagree with the AI on grounds of his own.
             string said = AiParagraph(row);
             if (said.Length > 0) text = text.TrimEnd() + Environment.NewLine + Environment.NewLine + said;
+            if (own.Length > 0) text = own + Environment.NewLine + Environment.NewLine + text;
 
-            HolyMessageBox.Show(text, "Why this entity?", HolyMsgType.Info, this, 640);
+            HolyMessageBox.Show(text, own.Length > 0 ? WhyTitle : "Why this entity?", HolyMsgType.Info, this, 640);
         }
 
         // WHAT THE AI SAID ABOUT THIS ROW, WRITTEN OUT. Empty when it was never asked, which is every
@@ -2167,7 +2224,7 @@ namespace HolyLogger
                 }
                 else if (fromFreq.Length > 0 && !string.Equals(fromFreq, band, StringComparison.OrdinalIgnoreCase))
                 {
-                    Finding f = New(q, "Band does not match the frequency",
+                    Finding f = New(q, BandMismatch,
                                     band + "  (" + freq + ")", fromFreq, "the frequency logged");
                     f.Field = "Band";
                     f.NewValue = fromFreq;
@@ -2291,7 +2348,7 @@ namespace HolyLogger
                     if (named.Length == 0) named = "entity " + loggedCode;
 
                     findings.Add(Fyi(q,
-                        "Entity did not count yet on QSO date",
+                        EntityNotYet,
                         named + "  (entity " + loggedCode + ")",
                         "check what was really worked",
                         ArrlDates.RuleText(loggedCode),
@@ -2309,7 +2366,7 @@ namespace HolyLogger
                     // one exception for it covering 19 to 25 January 2003. A QSO inside that week did
                     // not count; the same callsign a day later did. The date is the whole point, so the
                     // message has to name it.
-                    findings.Add(Fyi(q, "Club Log: operation did not count", call,
+                    findings.Add(Fyi(q, ClubLogNoCredit, call,
                                      "no award credit", "Club Log", "Callsign"));
 
                 if (string.IsNullOrEmpty(dated.Name) || dated.Name == "Unknown") continue;
@@ -3351,7 +3408,7 @@ namespace HolyLogger
             button.SetValue(Control.FontWeightProperty, FontWeights.Bold);
             button.SetValue(Control.PaddingProperty, new Thickness(0));
             button.SetValue(FrameworkElement.CursorProperty, System.Windows.Input.Cursors.Hand);
-            button.SetValue(FrameworkElement.ToolTipProperty, "Why this entity?");
+            button.SetValue(FrameworkElement.ToolTipProperty, WhyTitle);
             button.SetValue(FrameworkElement.HorizontalAlignmentProperty, HorizontalAlignment.Center);
             button.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
             button.SetBinding(FrameworkElement.TagProperty, new System.Windows.Data.Binding());

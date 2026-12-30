@@ -8,6 +8,7 @@ New
 - Log Fixer: when a frequency is outside its band (24.000 on 12M), it shows the range of the band, and you can type the right frequency in the row.
 
 Changed
+- Log Fixer: the ? button now explains the problem of its own row (a wrong band, frequency, date and so on). It speaks of the country only when the country is the problem.
 - Help > User Manual, Cluster alerts: the colours are now on two pages, Callsign colours and Frame colours.
 - Radio Setup, voice messages in the radio: while a message plays, Play or Repeat becomes Stop. Click it again to stop the message.
 - Radio Setup, voice messages in the radio: when the radio is in CW or another mode that cannot play them, a red line tells you so. Click Change to SSB beside it.
