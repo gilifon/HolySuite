@@ -263,10 +263,13 @@
       <p>If you have a problem with the program, it is better to write from inside it: Help &gt; Support &gt; Send mail to the developers. The error log then comes with your mail.</p>
     </div>
     <form id="mail">
-      <div class="two"><label>Name<input id="m-name" autocomplete="name" required></label>
+      <div class="two"><label>Name <span class="must" aria-hidden="true">*</span><input id="m-name" autocomplete="name" required></label>
       <label>Callsign<input id="m-call" autocapitalize="characters"></label></div>
-      <label>Subject<input id="m-subject" required></label>
-      <label>Message<textarea id="m-text" rows="6" required></textarea></label>
+      <label>Email <span class="must" aria-hidden="true">*</span><input id="m-email" type="email" autocomplete="email" required></label>
+      <label>Telephone (only if you want us to call you)<input id="m-phone" type="tel" autocomplete="tel"></label>
+      <label>Subject <span class="must" aria-hidden="true">*</span><input id="m-subject" required></label>
+      <label>Message <span class="must" aria-hidden="true">*</span><textarea id="m-text" rows="6" required></textarea></label>
+      <p><span class="must">*</span> Please fill in these boxes.</p>
       <button class="button">Write the mail</button>
       <p id="m-note" role="status">Your own mail program opens with the message ready. You press Send there.</p>
     </form>

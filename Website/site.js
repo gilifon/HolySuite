@@ -16,7 +16,9 @@ fetch('https://api.github.com/repos/4Z1KD/HolyLogger/releases/latest')
 document.getElementById('mail').addEventListener('submit', e => {
   e.preventDefault();
   const v = id => document.getElementById(id).value.trim();
-  const from = [v('m-name'), v('m-call').toUpperCase()].filter(Boolean).join(', ');
+  const from = [v('m-name'), v('m-call').toUpperCase()].filter(Boolean).join(', ') +
+    (v('m-email') ? '\nEmail: ' + v('m-email') : '') +
+    (v('m-phone') ? '\nTelephone: ' + v('m-phone') : '');
   location.href = 'mailto:holylogger@iarc.org?subject=' + encodeURIComponent(v('m-subject')) +
     '&body=' + encodeURIComponent(v('m-text') + '\n\n' + from);
   document.getElementById('m-note').textContent =

@@ -150,8 +150,9 @@ page = f'''<!DOCTYPE html>
   <a class="brand" href="index.html"><img src="images/crown.png" alt="" width="40" height="40">HolyLogger</a>
   <nav aria-label="Main">
     <div id="links">
-      <a href="index.html">Home</a>
       <a href="index.html#features">Features</a>
+      <a href="index.html#start">Get started</a>
+      <a href="manual.html" aria-current="page">Manual</a>
       <a href="index.html#questions">Questions</a>
       <a href="index.html#contact">Contact</a>
     </div>
