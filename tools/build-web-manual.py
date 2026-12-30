@@ -151,7 +151,7 @@ page = f'''<!DOCTYPE html>
   <nav aria-label="Main">
     <div id="links">
       <a href="index.html">Home</a>
-      <a href="index.html#features">Features</a>
+      <a href="index.html#tour">Features</a>
       <a href="index.html#questions">Questions</a>
       <a href="index.html#contact">Contact</a>
     </div>

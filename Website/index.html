@@ -15,7 +15,7 @@
   <a class="brand" href="#top"><img src="images/crown.png" alt="" width="40" height="40">HolyLogger</a>
   <nav aria-label="Main">
     <div id="links">
-      <a href="#features">Features</a>
+      <a href="#tour">Features</a>
       <a href="#start">Get started</a>
       <a href="manual.html">Manual</a>
       <a href="#questions">Questions</a>
@@ -43,7 +43,7 @@
       <h1>Your whole station in one free logbook</h1>
       <p class="lead">HolyLogger logs your contacts, controls your radio, watches the cluster and sends your QSOs to LoTW, eQSL, QRZ.com and Club Log.</p>
       <p class="actions"><a class="button" data-download href="https://github.com/4Z1KD/HolyLogger/releases/latest/download/HolyLogger_x86.msi">Download for Windows</a>
-      <a class="quiet" href="#features">See what it does</a></p>
+      <a class="quiet" href="#tour">See what it does</a></p>
       <p class="fine">Version <span data-version>10.0.44</span>. Free for all radio amateurs.</p>
     </div>
     <figure><img src="images/main-window.png" width="1031" height="664" alt="The main window of HolyLogger: the QSO boxes, the radio frequency, the worked-before line, the Polar map with the antenna direction, and the log with six demo contacts"></figure>
@@ -54,6 +54,35 @@
   <div class="wrap">
     <p>Works with</p>
     <ul><li>LoTW</li><li>eQSL</li><li>QRZ.com</li><li>Club Log</li><li>WSJT-X</li><li>JTDX</li><li>Omni-Rig</li><li>Hamlib</li></ul>
+  </div>
+</section>
+
+<section id="tour">
+  <div class="wrap">
+    <h2>A closer look at the main window</h2>
+    <p class="lead">Everything you need during a contact is in one window. Here are six friendly features you can use from the first day.</p>
+    <div class="tour">
+      <div class="cards top">
+        <div class="card"><h3><b>1</b>Four message buttons</h3><p>In CW they send your macros, in SSB your recorded voice. One click, or the keys F5 to F8. Hold the button for one second, and the message repeats.</p></div>
+        <div class="card"><h3><b>2</b>CW keyer</h3><p>Type here, and your radio sends it in Morse code. Roll the mouse wheel over the number to change the speed.</p></div>
+        <div class="card"><h3><b>3</b>Spots on the map</h3><p>Spots from the Cluster drop on the map, each in its own place in the world. The colour tells you the band.</p></div>
+      </div>
+      <figure>
+        <img src="images/main-window-tour.png" width="1060" height="417" loading="lazy" alt="The main window with the letters DL in the callsign box and the list of callsigns that match, the CW keyer, the four message buttons, the S meter and the Polar map">
+        <svg viewBox="0 0 1060 417" aria-hidden="true">
+          <defs><marker id="tip" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="4" markerHeight="4" orient="auto"><path d="M0 0L10 5L0 10z"/></marker></defs>
+          <g class="halo"><path d="M265 -8C265 60 330 98 456 98"/><path d="M478 -8C478 8 481 19 489 30"/><path d="M995 -8C995 70 970 150 931 187"/><path d="M165 425C165 395 189 395 189 352"/><path d="M530 425C530 330 480 262 413 238"/><path d="M890 425V395"/></g>
+          <g class="arrow"><path d="M265 -8C265 60 330 98 456 98"/><path d="M478 -8C478 8 481 19 489 30"/><path d="M995 -8C995 70 970 150 931 187"/><path d="M165 425C165 395 189 395 189 352"/><path d="M530 425C530 330 480 262 413 238"/><path d="M890 425V395"/></g>
+          <g class="dots"><g transform="translate(570 97)"><circle r="34"/><text>1</text></g><g transform="translate(650 40)"><circle r="34"/><text>2</text></g><g transform="translate(924 175)"><circle r="34"/><text>3</text></g><g transform="translate(189 290)"><circle r="34"/><text>4</text></g><g transform="translate(345 228)"><circle r="34"/><text>5</text></g><g transform="translate(866 310)"><circle r="34"/><text>6</text></g></g>
+        </svg>
+      </figure>
+      <div class="cards">
+        <div class="card"><h3><b>4</b>Callsign suggestions</h3><p>Type two letters, and a list of the callsigns that match opens at once. A <b>?</b> stands for the part you did not hear.</p></div>
+        <div class="card"><h3><b>5</b>Live S meter</h3><p>The bar shows how strong the station is right now, straight from your radio. Double-click it, and the strongest signal goes into the RST box.</p></div>
+        <div class="card"><h3><b>6</b>Polar map</h3><p>Your station is in the middle of the world. See day and night, and where your antenna looks. Drag the yellow circle to turn the antenna.</p></div>
+      </div>
+    </div>
+    <p class="after">There is much more to see. <a class="button" data-download href="https://github.com/4Z1KD/HolyLogger/releases/latest/download/HolyLogger_x86.msi">Download HolyLogger</a></p>
   </div>
 </section>
 
@@ -165,35 +194,6 @@
       </div>
       <figure><img src="images/log-fixer.png" width="603" height="150" loading="lazy" alt="Two wrong locators in red, with the right ones below them in green"><figcaption>Red is what your log says now. Green is what it would become.</figcaption></figure>
     </div>
-  </div>
-</section>
-
-<section id="tour">
-  <div class="wrap">
-    <h2>A closer look at the main window</h2>
-    <p class="lead">Everything you need during a contact is in one window. Here are six friendly features you can use from the first day.</p>
-    <div class="tour">
-      <div class="cards top">
-        <div class="card"><h3><b>1</b>Four message buttons</h3><p>In CW they send your macros, in SSB your recorded voice. One click, or the keys F5 to F8. Hold the button for one second, and the message repeats.</p></div>
-        <div class="card"><h3><b>2</b>CW keyer</h3><p>Type here, and your radio sends it in Morse code. Roll the mouse wheel over the number to change the speed.</p></div>
-        <div class="card"><h3><b>3</b>Spots on the map</h3><p>Spots from the Cluster drop on the map, each in its own place in the world. The colour tells you the band.</p></div>
-      </div>
-      <figure>
-        <img src="images/main-window-tour.png" width="1060" height="417" loading="lazy" alt="The main window with the letters DL in the callsign box and the list of callsigns that match, the CW keyer, the four message buttons, the S meter and the Polar map">
-        <svg viewBox="0 0 1060 417" aria-hidden="true">
-          <defs><marker id="tip" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="4" markerHeight="4" orient="auto"><path d="M0 0L10 5L0 10z"/></marker></defs>
-          <g class="halo"><path d="M265 -8C265 60 330 98 456 98"/><path d="M478 -8C478 8 481 19 489 30"/><path d="M995 -8C995 70 970 150 931 187"/><path d="M165 425C165 395 189 395 189 352"/><path d="M530 425C530 330 480 262 413 238"/><path d="M890 425V395"/></g>
-          <g class="arrow"><path d="M265 -8C265 60 330 98 456 98"/><path d="M478 -8C478 8 481 19 489 30"/><path d="M995 -8C995 70 970 150 931 187"/><path d="M165 425C165 395 189 395 189 352"/><path d="M530 425C530 330 480 262 413 238"/><path d="M890 425V395"/></g>
-          <g class="dots"><g transform="translate(570 97)"><circle r="34"/><text>1</text></g><g transform="translate(650 40)"><circle r="34"/><text>2</text></g><g transform="translate(924 175)"><circle r="34"/><text>3</text></g><g transform="translate(189 290)"><circle r="34"/><text>4</text></g><g transform="translate(345 228)"><circle r="34"/><text>5</text></g><g transform="translate(866 310)"><circle r="34"/><text>6</text></g></g>
-        </svg>
-      </figure>
-      <div class="cards">
-        <div class="card"><h3><b>4</b>Callsign suggestions</h3><p>Type two letters, and a list of the callsigns that match opens at once. A <b>?</b> stands for the part you did not hear.</p></div>
-        <div class="card"><h3><b>5</b>Live S meter</h3><p>The bar shows how strong the station is right now, straight from your radio. Double-click it, and the strongest signal goes into the RST box.</p></div>
-        <div class="card"><h3><b>6</b>Polar map</h3><p>Your station is in the middle of the world. See day and night, and where your antenna looks. Drag the yellow circle to turn the antenna.</p></div>
-      </div>
-    </div>
-    <p class="after">There is much more to see. <a class="button" data-download href="https://github.com/4Z1KD/HolyLogger/releases/latest/download/HolyLogger_x86.msi">Download HolyLogger</a></p>
   </div>
 </section>
 
