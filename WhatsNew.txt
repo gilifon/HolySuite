@@ -10,6 +10,7 @@ Fixed
 - Log Fixer: good locators in Sicily, and good 4-sign locators near a coast (JM76 for Malta), are no longer called wrong.
 - Log Fixer: when Club Log lists the exact callsign for another country, the Log Fixer now offers that country, also for a callsign with a stroke. Example: FR/T/F6KDF is Tromelin, not Reunion.
 - Log Fixer: when the country is wrong, the locator is checked only after the country is corrected.
+- Log Fixer, Check locators: it stops when QRZ refuses more questions, or when a free QRZ account gets no locators, and it tells you the true reason.
 
 == 10.0.44 ==
 

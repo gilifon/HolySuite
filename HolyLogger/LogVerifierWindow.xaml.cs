@@ -5076,18 +5076,20 @@ namespace HolyLogger
             try
             {
                 List<string> toAsk = mode == LocatorCheck.Full ? every : broken;
-                int hits = await LookUpLocators(toAsk);
+                var watch = new LocatorWatch();
+                int hits = await LookUpLocators(toAsk, watch);
 
-                // NOTHING CAME BACK AT ALL: the lookup is not working, not "no grid for any of them".
+                // NOTHING CAME BACK AT ALL: the lookup is not working, not "no grid for any of them". The
+                // message gives the reason QRZ gave.
                 if (toAsk.Count > 0 && hits == 0)
                 {
                     foreach (string c in toAsk) _qrzGrid.Remove(c);   // ask again next time
                     HolyMessageBox.ShowWarning(
-                        "No locators came back.\n\nMost likely you are not logged in to QRZ. "
-                        + "Open Options > QRZ Services, check your QRZ login, and press Check locators again.",
-                        "Check locators", this);
+                        watch.Message(0), "Check locators", this);
                     return;
                 }
+                if (watch.Stop != LocatorStop.None)
+                    HolyMessageBox.ShowWarning(watch.Message(hits), "Check locators", this);
 
                 if (_locatorCheck != LocatorCheck.Full) _locatorCheck = mode;
                 TB_Header.Text = "Checking " + _qsos.Count.ToString("N0") + " QSOs…";
@@ -5100,7 +5102,55 @@ namespace HolyLogger
         }
 
         // Asks the lookup about these callsigns, 8 at a time. Returns how many gave a grid.
-        private async Task<int> LookUpLocators(List<string> toAsk)
+        internal enum LocatorStop { None, TooMany, NoLogin, FreeAccount }
+
+        // WHEN TO STOP ASKING, and what to tell him. 4X1ZQ's 17,276 callsigns went on for five minutes with a free
+        // QRZ account, long after QRZ answered "Too many lookups too quickly" (2026-12-29).
+        internal sealed class LocatorWatch
+        {
+            // A free account gets records without a grid. After this many of them there is nothing to wait for.
+            internal const int EnoughWithoutGrid = 20;
+            private int _found, _grids;
+            private bool _free;
+            public LocatorStop Stop { get; private set; }
+
+            public void Add(MainWindow.QrzAnswer a)
+            {
+                if (a.Found) _found++;
+                if (a.Grid.Length > 0) _grids++;
+                if (a.FreeAccount) _free = true;
+                if (Stop != LocatorStop.None) return;
+                if (a.TooMany) Stop = LocatorStop.TooMany;
+                else if (a.NoLogin) Stop = LocatorStop.NoLogin;
+                else if (_free && _grids == 0 && _found >= EnoughWithoutGrid) Stop = LocatorStop.FreeAccount;
+            }
+
+            public string Message(int hits)
+            {
+                string free = _free && _grids == 0
+                    ? "\n\nYour QRZ account is free. Most likely QRZ gives locators only with a paid XML subscription." : "";
+                string got = hits > 0
+                    ? "\n\nLocators found so far: " + hits.ToString("N0") + ". They are used now. For the rest, press Check locators again." : "";
+                switch (Stop)
+                {
+                    case LocatorStop.TooMany:
+                        return "QRZ stopped answering: too many questions in a short time." + (hits > 0 ? got.Replace("again.", "again later.") : free + "\n\nTry again later.");
+                    case LocatorStop.NoLogin:
+                        return "You are not logged in to QRZ." + got + "\n\nOpen Options > QRZ Services and check your QRZ login.";
+                    case LocatorStop.FreeAccount:
+                        return "QRZ answered, but it gave no locators." + free;
+                    default:
+                        return "No locators came back." + (free.Length > 0 ? free
+                            : _found > 0 ? "\n\nQRZ has no locator for these callsigns."
+                                         : "\n\nQRZ does not know these callsigns, or there is no internet connection.");
+                }
+            }
+        }
+
+        // The question itself; a test puts its own answers here.
+        internal static Func<string, Task<MainWindow.QrzAnswer>> AskGrid = MainWindow.QrzGridFor;
+
+        private async Task<int> LookUpLocators(List<string> toAsk, LocatorWatch watch)
         {
             if (toAsk.Count == 0) return 0;
 
@@ -5111,13 +5161,18 @@ namespace HolyLogger
 
             ShowFixOverlay(byBare.Count, "Looking up the locators…", "callsigns");
             var clock = System.Diagnostics.Stopwatch.StartNew();
-            int done = 0, hits = 0;
+            int done = 0, hits = 0, asked = 0;
 
             async Task AskOne(IGrouping<string, string> g)
             {
-                string grid = null;
-                try { grid = await MainWindow.QrzGridFor(g.First()); }
-                catch (Exception swallowed) { Log.Swallow(swallowed); }
+                if (watch.Stop != LocatorStop.None) return;   // not asked, so not remembered: next time it is
+                MainWindow.QrzAnswer a;
+                try { a = await AskGrid(g.First()); }
+                catch (Exception swallowed) { Log.Swallow(swallowed); a = new MainWindow.QrzAnswer(); }
+                watch.Add(a);
+                asked++;
+                if (a.TooMany || a.NoLogin) return;
+                string grid = a.Grid.Length == 0 ? null : a.Grid;
                 if (grid != null) hits++;
                 foreach (string call in g) _qrzGrid[call] = grid;   // null is remembered too
                 UpdateFixOverlay(++done, byBare.Count);
@@ -5144,7 +5199,8 @@ namespace HolyLogger
             finally
             {
                 Log.Warn("Log Fixer: looking up the locators of " + byBare.Count + " callsign(s) took "
-                         + clock.ElapsedMilliseconds + " ms, " + hits + " gave a grid");
+                         + clock.ElapsedMilliseconds + " ms, " + asked + " asked, " + hits + " gave a grid"
+                         + (watch.Stop == LocatorStop.None ? "" : " | stopped: " + watch.Stop));
                 HideFixOverlay();
             }
             return hits;

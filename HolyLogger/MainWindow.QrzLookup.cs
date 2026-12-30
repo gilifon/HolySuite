@@ -82,7 +82,42 @@ namespace HolyLogger
         private static bool IsQrzSessionError(string errorText)
         {
             return !string.IsNullOrWhiteSpace(errorText)
-                && !errorText.TrimStart().StartsWith("Not found", StringComparison.OrdinalIgnoreCase);
+                && !errorText.TrimStart().StartsWith("Not found", StringComparison.OrdinalIgnoreCase)
+                && !IsQrzTooMany(errorText);
+        }
+
+        // "Too many lookups too quickly": QRZ refuses for a while. A new login does not help, and 17,000 more
+        // questions make it worse (4X1ZQ, 2026-12-29).
+        private static bool IsQrzTooMany(string errorText)
+        {
+            return errorText != null && errorText.IndexOf("too many", StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        /// <summary>One answer of QRZ about a callsign, and why it holds no locator.</summary>
+        internal sealed class QrzAnswer
+        {
+            public string Name = "", Grid = "", Error, Key;
+            public bool Found;         // QRZ knows the callsign
+            public bool TooMany;       // QRZ refuses for a while
+            public bool NoLogin;       // not logged in to QRZ
+            public bool FreeAccount;   // QRZ says "non-subscriber"
+        }
+
+        internal static QrzAnswer ReadQrzAnswer(int httpStatus, string xml)
+        {
+            if (httpStatus == 429) return new QrzAnswer { TooMany = true };   // its text need not be XML
+            XDocument xDoc = XDocument.Parse(xml);
+            XNamespace ns = xDoc.Root.GetDefaultNamespace();
+            Func<string, string> of = n => xDoc.Root.Descendants(ns + n).FirstOrDefault()?.Value;
+            string error = of("Error"), last = of("name");
+            var a = new QrzAnswer
+            {
+                Error = error, Key = of("Key"), TooMany = IsQrzTooMany(error),
+                Found = xDoc.Root.Descendants(ns + "call").Any(),
+                FreeAccount = (of("SubExp") ?? "").IndexOf("non-subscriber", StringComparison.OrdinalIgnoreCase) >= 0
+            };
+            if (a.Found) { a.Name = (of("fname") ?? "") + (last == null ? "" : " " + last); a.Grid = of("grid") ?? ""; }
+            return a;
         }
 
         private async void GetQrzData(bool isRetry = false)
@@ -251,6 +286,8 @@ namespace HolyLogger
                                 }
                                 return;
                             }
+
+                            if (IsQrzTooMany(errorText)) Log.Warn("QRZ lookup for " + bare_dxcall + ": QRZ answered \"" + errorText + "\"");
 
                             string[] errorParts = errorText.Split(':');
                             string errorCall = errorParts.Length > 1 ? errorParts[1].Trim() : string.Empty;
@@ -434,79 +471,61 @@ namespace HolyLogger
         // HTTP client, so it stays here and is reached through the running main window rather than
         // being duplicated with a second session of its own.
         //
-        // Returns null for anything that did not work: no main window, no subscription, no such call,
-        // network down. The caller treats null as "QRZ had no answer", which is the truth in every one
-        // of those cases and is never worth four different messages.
-        internal static async Task<string> QrzGridFor(string callsign)
+        // Never null and never throws. The answer says WHY there is no grid: the Log Fixer used to tell a
+        // logged-in operator with a free account that he was not logged in (4X1ZQ, 2026-12-29).
+        internal static async Task<QrzAnswer> QrzGridFor(string callsign)
         {
-            if (string.IsNullOrWhiteSpace(callsign)) return null;
+            if (string.IsNullOrWhiteSpace(callsign)) return new QrzAnswer();
             MainWindow mw = null;
             if (Application.Current != null)
                 foreach (Window w in Application.Current.Windows)
                     if (w is MainWindow) { mw = (MainWindow)w; break; }
-            if (mw == null) return null;
-            try
-            {
-                var r = await mw.GetQrzForCall(callsign);
-                return string.IsNullOrWhiteSpace(r.Grid) ? null : r.Grid.Trim().ToUpperInvariant();
-            }
-            catch (Exception swallowed) { Log.Swallow(swallowed); return null; }
+            if (mw == null) return new QrzAnswer();
+            QrzAnswer a = await mw.AskQrzForCall(callsign);
+            a.Grid = (a.Grid ?? "").Trim().ToUpperInvariant();
+            return a;
         }
 
-        private async Task<(string Name, string Grid)> GetQrzForCall(string callsign, bool isRetry = false)
+        private async Task<(string Name, string Grid)> GetQrzForCall(string callsign)
+        {
+            QrzAnswer a = await AskQrzForCall(callsign);
+            return (a.Name, a.Grid);
+        }
+
+        private async Task<QrzAnswer> AskQrzForCall(string callsign, bool isRetry = false)
         {
             try
             {
+                if (string.IsNullOrWhiteSpace(callsign)) return new QrzAnswer();
+                if (string.IsNullOrWhiteSpace(SessionKey)) return new QrzAnswer { NoLogin = true };
+
                 string baseRequest = "http://xmldata.qrz.com/xml/current/?s=";
                 // Off the UI thread, like the lookup on the typing path: the proxy is resolved where
                 // the request is started. This one runs once per QSO of a whole-log lookup.
                 var response = await Task.Run(() => _sharedHttpClient.GetAsync(baseRequest + SessionKey + ";callsign=" + Services.getBareCallsign(callsign)));
-                var responseFromServer = await response.Content.ReadAsStringAsync();
-                XDocument xDoc = XDocument.Parse(responseFromServer);
+                QrzAnswer a = ReadQrzAnswer((int)response.StatusCode, await response.Content.ReadAsStringAsync());
 
-                if (!string.IsNullOrWhiteSpace(SessionKey) && !string.IsNullOrWhiteSpace(callsign))
+                if (a.Found)
                 {
-                    XNamespace ns = xDoc.Root.GetDefaultNamespace();
-                    IEnumerable<XElement> call = xDoc.Root.Descendants(ns + "call");
-
-                    if (call.Count() > 0)
-                    {
-                        string name = "";
-                        IEnumerable<XElement> fname = xDoc.Root.Descendants(ns + "fname");
-                        if (fname.Count() > 0)
-                            name = fname.FirstOrDefault().Value;
-
-                        IEnumerable<XElement> lname = xDoc.Root.Descendants(ns + "name");
-                        if (lname.Count() > 0)
-                            name += " " + lname.FirstOrDefault().Value;
-
-                        string grid = xDoc.Root.Descendants(ns + "grid").FirstOrDefault()?.Value ?? "";
-
-                        string key = xDoc.Root.Descendants(ns + "Key").FirstOrDefault().Value;
-                        if (SessionKey != key) _SessionKey = await Helper.LoginToQRZAsync();
-
-                        return (name, grid);
-                    }
-                    else
-                    {
-                        // Session ended (see GetQrzData): log in again and ask once more.
-                        string errorText = xDoc.Root.Descendants(ns + "Error").FirstOrDefault()?.Value;
-                        if (!isRetry && IsQrzSessionError(errorText) && isNetworkAvailable)
-                        {
-                            Log.Warn("QRZ lookup for " + callsign + ": QRZ answered \"" + errorText + "\" - logging in again");
-                            _SessionKey = await Helper.LoginToQRZAsync();
-                            if (!string.IsNullOrWhiteSpace(_SessionKey))
-                                return await GetQrzForCall(callsign, isRetry: true);
-                        }
-                        return ("", "");
-                    }
+                    if (a.Key != null && SessionKey != a.Key) _SessionKey = await Helper.LoginToQRZAsync();
+                    return a;
                 }
+
+                // Session ended (see GetQrzData): log in again and ask once more.
+                if (IsQrzSessionError(a.Error))
+                {
+                    if (!isRetry && isNetworkAvailable)
+                    {
+                        Log.Warn("QRZ lookup for " + callsign + ": QRZ answered \"" + a.Error + "\" - logging in again");
+                        _SessionKey = await Helper.LoginToQRZAsync();
+                        if (!string.IsNullOrWhiteSpace(_SessionKey))
+                            return await AskQrzForCall(callsign, isRetry: true);
+                    }
+                    a.NoLogin = true;
+                }
+                return a;
             }
-            catch (Exception)
-            {
-                return ("", "");
-            }
-            return ("", "");
+            catch (Exception) { return new QrzAnswer(); }   // not logged: without internet it would be a line per callsign
         }
     }
 }
