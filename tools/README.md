@@ -32,3 +32,23 @@ Only the Cabrillo **name** (the `CONTEST:` header) is machine-checkable this way
 The **exchange fields** — which boxes open in contest mode and what goes in each
 QSO line — are not published in machine-readable form anywhere, so those still have
 to be verified by hand against each sponsor's official rules.
+
+## update-website.ps1 - the website follows HolyLogger
+
+Run it after a change in a window or in the User Manual, before the website goes online:
+
+```
+powershell -ExecutionPolicy Bypass -File tools\update-website.ps1
+```
+
+It takes HolyLogger as it was last **committed**, builds it in a temporary folder, opens its real windows on a hidden
+desktop with invented contacts, and draws the 10 pictures of the home page from them. It also makes the web manual
+again from `HolyLogger/Help/UserManual.md`. About 5 minutes. Your own log, settings and radio are not touched.
+
+- At the end it names the page that shows each changed picture, before and now. Look at it before you commit.
+- `NOT MADE` - a window could not be drawn (for example something in the program was renamed). The old picture stays.
+- `LOOK` - a place that an arrow on the home page points to has moved. The arrows are drawn by hand in `index.html`.
+- It never commits and never puts anything online. The words of the home page are not checked: read them yourself.
+- `-Only cluster` draws one window, `-SkipBuild` uses the last build, `-Uncommitted` takes the program as it is now.
+
+The demo contacts and the windows' scenes are in `tools/website-pictures`.

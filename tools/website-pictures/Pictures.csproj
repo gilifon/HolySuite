@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Draws the windows of HolyLogger for the website. Run with tools/update-website.ps1. Nothing here ships.
+     HolyBin is the folder where that script has just built HolyLogger. The program is named HolyLogger.Tests
+     because HolyLogger opens its inside only to that name. -->
+<Project ToolsVersion="15.0" DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <PropertyGroup>
+    <Configuration Condition=" '$(Configuration)' == '' ">Debug</Configuration>
+    <Platform>x64</Platform><PlatformTarget>x64</PlatformTarget><Prefer32Bit>false</Prefer32Bit>
+    <ProjectGuid>{B2B0C7E4-3D0C-4E0B-9B5B-6C1D3E7A5F21}</ProjectGuid>
+    <OutputType>WinExe</OutputType>
+    <RootNamespace>HolyLogger.Pictures</RootNamespace>
+    <AssemblyName>HolyLogger.Tests</AssemblyName>
+    <StartupObject>HolyLogger.Pictures.Program</StartupObject>
+    <TargetFrameworkVersion>v4.8</TargetFrameworkVersion><LangVersion>7.3</LangVersion>
+    <DebugSymbols>true</DebugSymbols><DebugType>full</DebugType><Optimize>false</Optimize>
+    <OutputPath>$(HolyBin)/</OutputPath>
+    <WarningLevel>4</WarningLevel>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="Interop.OmniRig"><HintPath>$(HolyBin)\..\obj\Interop.OmniRig.dll</HintPath><EmbedInteropTypes>True</EmbedInteropTypes></Reference>
+    <Reference Include="System" /><Reference Include="System.Core" /><Reference Include="System.Data" /><Reference Include="System.Configuration" />
+    <Reference Include="System.Xaml" /><Reference Include="System.Net.Http" />
+    <Reference Include="WindowsBase" /><Reference Include="PresentationCore" /><Reference Include="PresentationFramework" />
+    <Reference Include="System.Data.SQLite"><HintPath>$(HolyBin)/System.Data.SQLite.dll</HintPath><Private>False</Private></Reference>
+    <Reference Include="HolyLogger"><HintPath>$(HolyBin)/HolyLogger.exe</HintPath><Private>False</Private></Reference>
+    <Reference Include="Newtonsoft.Json"><HintPath>$(HolyBin)/Newtonsoft.Json.dll</HintPath><Private>False</Private></Reference>
+    <Reference Include="HolyParser"><HintPath>$(HolyBin)/HolyParser.dll</HintPath><Private>False</Private></Reference>
+    <Reference Include="DXCCManager"><HintPath>$(HolyBin)/DXCCManager.dll</HintPath><Private>False</Private></Reference>
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="*.cs" />
+    <!-- The pretend radio of Radio Setup is the one the tests use. -->
+    <Compile Include="../../HolyLogger.Tests/**/*.cs" Exclude="../../HolyLogger.Tests/obj/**;../../HolyLogger.Tests/bin/**;../../HolyLogger.Tests/SafeOmniRigTests.cs;../../HolyLogger.Tests/Hamlib*.cs"><Link>Tests/%(Filename).cs</Link></Compile>
+  </ItemGroup>
+  <Import Project="$(MSBuildToolsPath)/Microsoft.CSharp.targets" />
+</Project>
