@@ -235,7 +235,19 @@ namespace HolyLogger
             DeriveFromCall(onlyIfBlank: true);   // fill Country/Continent only where the QSO has none
 
             _loading = false;
-            UpdateBandFromFreq();   // lock/derive the band if a frequency is set
+            LockBandIfItAgrees();
+        }
+
+        // THE WINDOW OPENS WITH WHAT THE LOG HOLDS (his rule, 2026-12-30). The band used to be worked out from the
+        // frequency here, so a QSO stored as 10M with 3.573 MHz showed 80M, and nothing looked wrong (4Z1TL's E79D).
+        // Now the stored band is shown. When the frequency says another band the box stays open, to be corrected.
+        private void LockBandIfItAgrees()
+        {
+            string mhz = HolyLogParser.NormalizeFreqToMhz((TB_Freq.Text ?? string.Empty).Trim());
+            string band = string.IsNullOrWhiteSpace(mhz) ? null : HolyLogParser.convertFreqToBand(mhz);
+            CB_Band.IsEnabled = string.IsNullOrWhiteSpace(mhz)
+                || (!string.IsNullOrWhiteSpace(band)
+                    && !string.Equals(band.Trim(), (CB_Band.Text ?? string.Empty).Trim(), StringComparison.OrdinalIgnoreCase));
         }
 
         // The line under a confirmation tick: when the service recorded it, and whether the entity it was
@@ -376,9 +388,8 @@ namespace HolyLogger
             if (match != null) TB_Country.SelectedItem = match;
         }
 
-        // The band is a pickable dropdown ONLY while there is no frequency. The moment a valid frequency is
-        // present the band is derived from it (the authoritative source) and the dropdown is locked, so the
-        // two can never disagree.
+        // When the operator TYPES a frequency, the band is derived from it (the authoritative source) and the
+        // dropdown is locked. With no frequency the operator picks the band. (On opening: LockBandIfItAgrees.)
         private void Freq_TextChanged(object sender, TextChangedEventArgs e)
         {
             if (_loading) return;

@@ -152,7 +152,7 @@
                 <TextBox  Grid.Row="1" Grid.Column="6" x:Name="TB_Freq"    Style="{StaticResource Cell}" ToolTip="MHz" TextChanged="Freq_TextChanged"/>
                 <ComboBox Grid.Row="1" Grid.Column="7" x:Name="CB_Band"    IsEditable="True" FontSize="16" Margin="1,0,1,1"
                           VerticalContentAlignment="Center"
-                          ToolTip="Pick the band. When a frequency is set, the band is derived from it and locked."/>
+                          ToolTip="Pick the band. When you type a frequency, the band is set from it."/>
             </Grid>
 
             <!-- Row 2: the rest of what was received from the DX station. -->
