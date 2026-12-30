@@ -11,6 +11,7 @@ New
 - S meter: right-click the bar to reset the strongest signal of this contact, for example after a strong noise.
 
 Changed
+- HolyLogger always starts in CAT, also when it was closed in Manual. With no radio you can still type the frequency and choose the mode.
 - Radio Control: when Manual mode is on, the window now says so in red. Click Follow the radio to go back to CAT.
 - When the log is empty and there is a backup with QSOs, HolyLogger now asks before it brings the backup back. If you deleted your logs, choose No and they stay deleted.
 - The last backup that has QSOs is never deleted.
@@ -20,6 +21,7 @@ Changed
 - Radio Setup, voice messages in the radio: when the radio is in CW or another mode that cannot play them, a red line tells you so. Click Change to SSB beside it.
 
 Fixed
+- Settings: when CAT is switched off and on again, HolyLogger connects to the radio again. Before, it needed a restart.
 - UE2 callsigns are Kaliningrad again, whatever letters follow (UE2SK).
 - Log Fixer report: the "Holylogger suggest" text is no longer cut in the middle.
 - Radio Setup: a chosen button stays blue when the mouse is on it.

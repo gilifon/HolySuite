@@ -2162,7 +2162,8 @@ namespace HolyLogger
             if (Rig == null)
             {
                 Status = Hamlib.InUse && Properties.Settings.Default.EnableOmniRigCAT ? "Choose your radio"
-                       : _omniRigRevival.Down ? "Not connected" : "CAT Disabled";
+                       : _omniRigStarting != null && Properties.Settings.Default.EnableOmniRigCAT ? "Starting OmniRig..."
+                       : _omniRigRevival.Down || Properties.Settings.Default.EnableOmniRigCAT ? "Not connected" : "CAT Disabled";
                 return;
             }
             Status = Rig.StatusStr;

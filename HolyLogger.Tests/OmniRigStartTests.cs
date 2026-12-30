@@ -15,6 +15,25 @@ namespace HolyLogger.Tests
             return new OmniRigStart.Seen { Running = running, AsAdmin = asAdmin };
         }
 
+        // CAT off and on again did nothing until a restart: a start that was over at once stayed "going on" (2026-12-30).
+        [Test] public static void A_start_that_is_over_at_once_does_not_stop_the_next_one()
+        {
+            var one = new OneAtATime();
+            int starts = 0;
+            System.Func<System.Threading.Tasks.Task> quick = () => { starts++; return System.Threading.Tasks.Task.CompletedTask; };
+            one.Run(quick);
+            Check.True(one.Now == null, "nothing is going on after it");
+            one.Run(quick);
+            Check.Equal(2, starts, "the second start really starts");
+
+            var slow = new System.Threading.Tasks.TaskCompletionSource<bool>();
+            var first = one.Run(() => { starts++; return slow.Task; });
+            Check.True(ReferenceEquals(first, one.Run(quick)), "while one is going on, the same one is given");
+            Check.Equal(3, starts, "and no other is started");
+            slow.SetResult(true);
+            Check.True(one.Now == null, "over");
+        }
+
         [Test] public static void OmniRig_as_admin_and_we_are_not_gives_the_untick_steps_and_no_button()
         {
             var e = Com(OmniRigStart.ServerExecFailure);

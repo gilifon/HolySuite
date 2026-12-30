@@ -823,6 +823,8 @@ Next to **Freq** in the bar at the bottom of the window you choose where the fre
 - **CAT:** HolyLogger reads the frequency and the mode from your radio. The frequency shows in the black display at the top. While the radio sets the mode, the **Mode** box is light blue.
 - **Manual:** you type the frequency in the light red box at the top, and you choose the mode in the light red **Mode** box. **Manual** is light red in the bottom bar too.
 
+HolyLogger always starts in **CAT**. When no radio answers, you can still type the frequency and choose the mode, the same as in Manual.
+
 When you switch the frequency from Manual back to CAT, the date and time go back to Auto as well.
 
 # The View menu

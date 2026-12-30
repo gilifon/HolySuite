@@ -286,6 +286,16 @@ namespace HolyLogger
             return stack.IndexOf("CellAutomationValueHolder", StringComparison.Ordinal) >= 0;
         }
 
+        // EVERY START IS IN CAT (4X1BQ's idea, his decision, 2026-12-30): a Manual chosen for one old QSO and
+        // forgotten looked like a broken radio the next morning. Nobody loses by it: while no radio answers, the
+        // frequency and the mode are typed in CAT just as in Manual (IsFrequencyTyped, UpdateModeComboLock).
+        internal static void StartInCat()
+        {
+            if (!HolyLogger.Properties.Settings.Default.isManualMode) return;
+            HolyLogger.Properties.Settings.Default.isManualMode = false;
+            Log.Warn("Freq & Mode: it was closed in MANUAL - starting in CAT");
+        }
+
         private void Application_Startup(object sender, StartupEventArgs e)
         {
             if (IsHiddenSender) { RunHiddenSender(); return; }
@@ -359,6 +369,7 @@ namespace HolyLogger
             try { MissingProfileAtStartup = ProfileManager.ApplyActiveProfileAtStartup(); }
             catch (System.Exception swallowed) { Log.Swallow(swallowed); }
             Log.Step("app: profile applied");
+            StartInCat();
 
             // Apply the saved Light/Dark theme before the main window loads.
             try { ThemeManager.ApplyFromSettings(); } catch (System.Exception swallowed) { Log.Swallow(swallowed); }

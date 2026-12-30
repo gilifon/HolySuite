@@ -286,7 +286,9 @@ namespace HolyLogger
                 if (Properties.Settings.Default.EnableOmniRigCAT)
                 {
                     StopWrongEngine();          // Omni-Rig or Hamlib may have been changed, or Hamlib's radio
-                    await StartOmniRigAsync();
+                    Task starting = StartOmniRigAsync();
+                    UpdateStatus();             // the bottom line says it at once, not when OmniRig has answered
+                    await starting;
 
                     // HE MAY HAVE UNTICKED IT WHILE WINDOWS WAS STILL STARTING OMNIRIG, or shut the
                     // Options window. What is true now is what counts, not what was true at the tick.
@@ -400,14 +402,14 @@ namespace HolyLogger
         //
         // ONE START AT A TIME. A second tick, or a second window asking while the first wait is still
         // on, is handed the same wait instead of beginning another thirty seconds.
-        private Task _omniRigStarting;
+        private readonly OneAtATime _omniRigStart = new OneAtATime();
+        private Task _omniRigStarting => _omniRigStart.Now;     // null: no start is going on
 
         private Task StartOmniRigAsync()
         {
             if (OmniRigEngine != null) return Task.CompletedTask;
             if (Hamlib.InUse) return StartHamlibAsync();
-            if (_omniRigStarting == null) _omniRigStarting = StartOmniRigOffTheWindowAsync();
-            return _omniRigStarting;
+            return _omniRigStart.Run(StartOmniRigOffTheWindowAsync);
         }
 
         private async Task StartOmniRigOffTheWindowAsync()
@@ -434,7 +436,6 @@ namespace HolyLogger
             }
             finally
             {
-                _omniRigStarting = null;
                 if (held != null)
                 {
                     try { Marshal.ReleaseComObject(held); }
@@ -1188,6 +1189,16 @@ namespace HolyLogger
             return this;
         }
 
+    }
+
+    // ONE START AT A TIME, AND NEVER A FINISHED ONE HANDED OUT AGAIN (2026-12-30). When OmniRig was awake
+    // already, the start finished before it could be written down as "the start that is going on", and stayed
+    // written there: CAT switched off and on in Settings then did nothing until HolyLogger was restarted.
+    internal sealed class OneAtATime
+    {
+        private Task _task;
+        internal Task Now => _task != null && !_task.IsCompleted ? _task : null;
+        internal Task Run(Func<Task> start) => Now ?? (_task = start());
     }
 
     // -- OMNIRIG: WAKING IT, AND SAYING WHY IT WOULD NOT WAKE -------------------------------------

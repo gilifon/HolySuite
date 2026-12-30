@@ -102,6 +102,10 @@ namespace HolyLogger
             // LastMyPotaRef: the POTA park he was last in, like LastMyWwffRef.
             "LastMyPotaRef",
 
+            // Manual or CAT: every start is in CAT now (App.StartInCat, 2026-12-30), so a profile saved in
+            // Manual would look changed at every close.
+            "isManualMode",
+
             // NOT EXCLUDED, deliberately: SignBoardWindowIsOpen, MatrixWindowIsOpen, TimerWindowIsOpen
             // and HasClosedClusterWindow. Those say which windows were open, and a profile is expected
             // to bring back the set of windows it was saved with.

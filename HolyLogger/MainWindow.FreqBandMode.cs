@@ -109,7 +109,7 @@ namespace HolyLogger
                 bool chosenManual = Properties.Settings.Default.isManualMode;
 
                 // THE PILL SHOWS THE MODE THAT WAS CHOSEN - nothing else. Close the program in CAT and
-                // it opens in CAT.
+                // it opens in CAT (since 2026-12-30 it always does: App.StartInCat).
                 //
                 // It used to show whichever source the frequency happened to have at that instant, so
                 // "CAT is not answering right now" and "you chose Manual" looked identical. That instant
@@ -188,8 +188,8 @@ namespace HolyLogger
             //
             // Choosing CAT with no radio promises nothing that is not already visible: CAT dims, the
             // frequency box stays framed in red, and the frequency stays typed until a radio answers.
-            // What it does do is settle the question of which mode this station is in - and that is
-            // remembered, so the program comes back up the way it was left.
+            // What it does do is settle the question of which mode this station is in, until the program
+            // closes: every start is in CAT (App.StartInCat, 2026-12-30).
             Properties.Settings.Default.isManualMode = !Properties.Settings.Default.isManualMode;
 
             // AND IT IS WRITTEN DOWN NOW. The mode used to reach the disk only if some later save
