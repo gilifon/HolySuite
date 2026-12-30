@@ -1907,7 +1907,9 @@ namespace HolyLogger
                                       + Col(Text(f.Call), 14)
                                       + Pad(nowHead, nowWidth, centre)
                                       + (explains ? Col(newHead, newWidth) + Col(ctyPart, ctyWidth) + clubPart
-                                                  : Pad(newHead, newWidth, centre))).TrimEnd());
+                                                  // The last column: nothing follows it to push out, so it is written
+                                                  // whole. Its words were cut at 38 letters (4Z1TL, 2026-12-30).
+                                                  : centre ? Pad(newHead, newWidth, true) : newHead)).TrimEnd());
 
                         // THE CONTINUATION LINES, FILLED ACROSS RATHER THAN ONE UNDER THE OTHER.
                         //
