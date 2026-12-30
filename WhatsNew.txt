@@ -6,6 +6,7 @@ New
 - Log Fixer: when a comment holds a WWFF park number, also with a small mistake (WWFF-0041 for 4XFF-0041), it shows the park's name. Tick Fix to put it in the WWFF field. The comment stays.
 - Log Statistics & Confirmations, Potential Certificates: click a certificate to see a table of what is confirmed on each band and in each mode. Click a number to open its QSOs.
 - Log Fixer: when a frequency is outside its band (24.000 on 12M), it shows the range of the band, and you can type the right frequency in the row.
+- Log Fixer: a Send email button. You can write to the developers while the Log Fixer is open.
 
 Changed
 - Log Fixer: the ? button now explains the problem of its own row (a wrong band, frequency, date and so on). It speaks of the country only when the country is the problem.

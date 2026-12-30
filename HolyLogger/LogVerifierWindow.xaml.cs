@@ -6671,6 +6671,12 @@ namespace HolyLogger
         }
 
         // FindingsGrid.Items, not _rows: Items is the filtered view, so a clicked kind exports that kind.
+        private void Btn_SendMail_Click(object sender, RoutedEventArgs e)
+        {
+            var main = Application.Current.Windows.OfType<MainWindow>().FirstOrDefault();
+            if (main != null) main.OpenSupportMail();
+        }
+
         private void Btn_ExportAdif_Click(object sender, RoutedEventArgs e)
         {
             ExportQsosToAdif(QsosOf(FindingsGrid.Items.OfType<FixRow>()));

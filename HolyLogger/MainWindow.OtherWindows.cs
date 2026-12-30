@@ -1287,10 +1287,17 @@ namespace HolyLogger
 
         private void SendMailToDevelopersMenuItem_Click(object sender, RoutedEventArgs e)
         {
+            OpenSupportMail();
+        }
+
+        // Also from the Log Fixer, which locks this window and its menu while it is open. The mail window still belongs
+        // to this one, so closing the Log Fixer does not close a mail that is only half written.
+        internal void OpenSupportMail()
+        {
+            if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;   // it would hide the mail with it
             if (_supportMail != null)
             {
-                if (_supportMail.WindowState == WindowState.Minimized) _supportMail.WindowState = WindowState.Normal;
-                _supportMail.Activate();
+                _supportMail.BringBack();
                 return;
             }
             string from = (TB_MyCallsign != null ? (TB_MyCallsign.Text ?? string.Empty) : string.Empty).Trim();

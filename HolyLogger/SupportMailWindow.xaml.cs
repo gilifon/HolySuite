@@ -79,6 +79,18 @@ namespace HolyLogger
             Loaded += (s, e) => FirstEmpty().Focus();
         }
 
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        private static extern bool EnableWindow(IntPtr hWnd, bool enable);
+
+        // The mail he is already writing, in front again. A window opened later with ShowDialog (the Log Fixer) has
+        // locked it together with all the others, so it is unlocked first.
+        internal void BringBack()
+        {
+            if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+            EnableWindow(new System.Windows.Interop.WindowInteropHelper(this).Handle, true);
+            Activate();
+        }
+
         // Something of his is in here: a subject, a text or a picture. The name and address do not count,
         // they are filled in for him. Asked when HolyLogger is being closed (MainWindow.GuardUnsentMail).
         internal bool HasUnsentMessage =>

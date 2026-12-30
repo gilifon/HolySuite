@@ -543,9 +543,9 @@
              laid out against the FULL width of the row: the line of text keeps the left, the button
              stands in the middle of the window whatever the text beside it says. -->
         <Grid Grid.Row="3" Margin="0,12,0,0">
-            <!-- The right margin keeps the line clear of Export ADIF, which stands at the right end. -->
+            <!-- The right margin keeps the line clear of the two buttons at the right end. -->
             <TextBlock x:Name="TB_Summary" HorizontalAlignment="Left" VerticalAlignment="Center"
-                       FontSize="16" Margin="0,0,200,0"
+                       FontSize="16" Margin="0,0,340,0"
                        Foreground="{DynamicResource MutedTextBrush}" TextTrimming="CharacterEllipsis"/>
             <!-- NOT IsCancel. Escape belongs to the table here - it clears the highlight - and a
                  window that shuts on the same key would throw away a page of ticks the moment an
@@ -559,6 +559,11 @@
                     MinWidth="170" Height="38" FontSize="16" IsEnabled="False"
                     Click="Btn_ExportAdif_Click"
                     ToolTip="Save the QSOs in the table to an ADIF file"/>
+            <!-- The main window and its Help menu are locked while this window is open, and a problem seen here
+                 is best written about here (4Z1TL, 2026-12-29). -->
+            <Button x:Name="Btn_SendMail" Content="Send email…" HorizontalAlignment="Right" Margin="0,0,182,0"
+                    Width="130" Height="38" FontSize="16" Click="Btn_SendMail_Click"
+                    ToolTip="Write to the HolyLogger developers. The Log Fixer stays open"/>
         </Grid>
 
         <!-- WHILE IT IS WRITING. A line of small text at the foot of the window was not enough: an
