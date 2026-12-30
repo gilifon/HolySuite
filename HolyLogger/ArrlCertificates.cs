@@ -107,6 +107,15 @@ namespace HolyLogger
 
     public enum CertModeGroup { Phone, Cw, Digital, Other }
 
+    /// <summary>A certificate's confirmed units by mode (rows) and band (columns); the last of each is "All".</summary>
+    public sealed class CertGrid
+    {
+        public List<string> Bands;
+        public List<CertModeGroup> Modes;
+        public int[,] Units;
+        public List<CertQso>[,] Qsos;
+    }
+
     // What a certificate counts: countries, US states, continents or CQ zones. The QRZ awards also
     // count US counties, US stations (once per band), grid squares, QSOs and days.
     public enum CertUnit { Country, State, Continent, Zone, County, Station, Grid, Qso, Day }
@@ -292,6 +301,38 @@ namespace HolyLogger
             if (m.Equals("SSTV", StringComparison.OrdinalIgnoreCase)) return was ? CertModeGroup.Other : CertModeGroup.Phone;
             if (OtherModes.Contains(m)) return CertModeGroup.Other;
             return CertModeGroup.Digital;
+        }
+
+        // THE CONFIRMED ONES BY BAND AND MODE (4X1ZQ's wish, 2026-12-29): how many units (countries, states...) are
+        // confirmed on each band in each mode, of the QSOs that count for this certificate. The last row and
+        // the last column are "All": each unit once, so they are not the sums of the others.
+        public static CertGrid BandModeGrid(CertResult r)
+        {
+            var seen = new HashSet<CertQso>();
+            var qsos = r.Parts.SelectMany(p => p.ConfirmedList).Where(q => !string.IsNullOrEmpty(q.Band) && seen.Add(q)).ToList();
+            Func<CertQso, CertModeGroup> group = q => ModeGroupOf(q.Mode, r.States);
+            var bands = qsos.Select(q => q.Band).Distinct().OrderByDescending(Metres).ToList();
+            var modes = qsos.Select(group).Distinct().OrderBy(m => m).ToList();
+            var g = new CertGrid { Bands = bands, Modes = modes, Qsos = new List<CertQso>[modes.Count + 1, bands.Count + 1],
+                                   Units = new int[modes.Count + 1, bands.Count + 1] };
+            for (int m = 0; m <= modes.Count; m++)
+                for (int b = 0; b <= bands.Count; b++)
+                {
+                    var here = qsos.Where(q => (m == modes.Count || group(q) == modes[m]) && (b == bands.Count || q.Band == bands[b])).ToList();
+                    g.Qsos[m, b] = here;
+                    g.Units[m, b] = here.Select(r.UnitOf).Distinct().Count();
+                }
+            return g;
+        }
+
+        // "20" is 20 m, "70cm" is 0.7 m: the longest wave first.
+        private static double Metres(string band)
+        {
+            bool cm = band.EndsWith("cm"), mm = band.EndsWith("mm");
+            double n;
+            double.TryParse(cm || mm ? band.Substring(0, band.Length - 2) : band, System.Globalization.NumberStyles.Float,
+                            System.Globalization.CultureInfo.InvariantCulture, out n);
+            return cm ? n / 100 : mm ? n / 1000 : n;
         }
 
         // A ship (/MM) or an aircraft (/AM): ARRL Rule 8 and WAS rule 6 count land stations only.

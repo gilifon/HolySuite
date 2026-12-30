@@ -362,6 +362,7 @@ namespace HolyLogger
         {
             if (r == null || ReferenceEquals(r, _certShown) && CertReportHead.Children.Count > 0) return;
             _certShown = r;
+            CertScroll.ScrollToTop();
             var head = CertReportHead;
             head.Children.Clear();
             Brush muted = (Brush)FindResource("MutedTextBrush");
@@ -517,6 +518,9 @@ namespace HolyLogger
             // rest - each with its list. It took over the paper-card sentence of 2026-12-06.
             head.Children.Add(WhatToDo(r, single));
 
+            FrameworkElement bandsAndModes = BandModeTable(r);
+            if (bandsAndModes != null) head.Children.Add(bandsAndModes);
+
             // What the marks mean, and for a many-column table the switch for complete rows.
             var legend = new WrapPanel { Margin = new Thickness(0, 8, 0, 0) };
             legend.Children.Add(LegendItem("Number", WordFont, CertGreen, "Confirmed by " + r.Confirmer));
@@ -534,6 +538,78 @@ namespace HolyLogger
             FillCertTable(r, single);
             ShowCertMap(r);
         }
+
+        // A low window: the report keeps at least this much table under it, and the page scrolls. The height
+        // is set, not left free: a free height would make the DataGrid build all its 340 rows.
+        private const double CertTableLeast = 220;
+
+        private void CertReport_SizeChanged(object sender, SizeChangedEventArgs e)
+        {
+            CertReport.Height = Math.Max(CertScroll.ActualHeight, CertReportHead.ActualHeight + CertTableLeast);
+        }
+
+        // THE CONFIRMED ONES BY BAND AND MODE (4X1ZQ's wish, 2026-12-29). Bands across: that is three or four
+        // low rows, where bands down would push the country table out of the window. Null when there is
+        // only one band and one mode: the line above says it already.
+        private FrameworkElement BandModeTable(CertResult r)
+        {
+            CertGrid t = ArrlCertificates.BandModeGrid(r);
+            int rows = t.Modes.Count, cols = t.Bands.Count;
+            if (rows * cols <= 1) return null;
+
+            // One mode needs no "All" row, one band no "All" column.
+            int lastRow = rows == 1 ? 1 : rows + 1, lastCol = cols == 1 ? 1 : cols + 1;
+            var g = new Grid { HorizontalAlignment = HorizontalAlignment.Left };
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(64) });
+            for (int c = 0; c < lastCol; c++) g.ColumnDefinitions.Add(new ColumnDefinition());
+            for (int y = 0; y <= lastRow; y++) g.RowDefinitions.Add(new RowDefinition { Height = new GridLength(28) });
+
+            Brush text = (Brush)FindResource("TextBrush"), muted = (Brush)FindResource("MutedTextBrush"),
+                  lines = (Brush)FindResource("ThemeBorderBrush");
+            Func<int, int, string, Brush, bool, TextBlock> put = (row, col, words, colour, bold) =>
+            {
+                var word = new TextBlock { Text = words, FontSize = 16, Foreground = colour,
+                                           FontWeight = bold ? FontWeights.Bold : FontWeights.Normal,
+                                           HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+                var cell = new Border { BorderBrush = lines, BorderThickness = new Thickness(col == 0 ? 1 : 0, row == 0 ? 1 : 0, 1, 1),
+                                        Background = row == 0 ? BandHeadBrush : null, Child = word };
+                Grid.SetRow(cell, row);
+                Grid.SetColumn(cell, col);
+                g.Children.Add(cell);
+                return word;
+            };
+
+            put(0, 0, "Band", Brushes.Black, false);
+            for (int c = 0; c < lastCol; c++)
+                put(0, c + 1, c == cols ? "All" : t.Bands[c].EndsWith("m") ? t.Bands[c] : t.Bands[c] + "m", Brushes.Black, c == cols);
+            for (int y = 0; y < lastRow; y++)
+            {
+                string mode = y == rows ? "All" : t.Modes[y] == CertModeGroup.Cw ? "CW" : t.Modes[y].ToString();
+                put(y + 1, 0, mode, text, y == rows);
+                for (int c = 0; c < lastCol; c++)
+                {
+                    int n = t.Units[y, c];
+                    TextBlock num = put(y + 1, c + 1, n == 0 ? "-" : n.ToString(), n == 0 ? muted : CertGreen, n > 0);
+                    if (n == 0) continue;
+                    List<CertQso> these = t.Qsos[y, c];
+                    string band = c == cols ? "all bands" : t.Bands[c].EndsWith("m") ? t.Bands[c] : t.Bands[c] + "m";
+                    num.TextDecorations = TextDecorations.Underline;
+                    num.Cursor = Cursors.Hand;
+                    num.ToolTip = "Open these QSOs in Log Workshop";
+                    num.MouseLeftButtonUp += (s, e) =>
+                        OpenConfirmedInWorkshop(these, r.Name + ", confirmed, " + band + (mode == "All" ? "" : " " + mode));
+                }
+            }
+            // The columns are 50 wide where there is room and shrink to 41 ("160m" still fits) in a narrow
+            // window; a log with very many bands scrolls sideways instead of being cut.
+            var view = new ScrollViewer { Content = g, Margin = new Thickness(0, 10, 0, 0),
+                                          HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
+                                          VerticalScrollBarVisibility = ScrollBarVisibility.Disabled };
+            view.SizeChanged += (s, e) => g.Width = Math.Max(64 + 41 * lastCol, Math.Min(64 + 50 * lastCol, view.ActualWidth));
+            return view;
+        }
+
+        private static readonly Brush BandHeadBrush = HexBrushStatic("#DEB887");   // the heading brown of the other tables
 
         // ---- the map ----
         //

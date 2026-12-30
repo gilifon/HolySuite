@@ -19,6 +19,20 @@ namespace HolyLogger.Tests
                                        bool lotw = true, bool paper = false, int first = 1)
             => Enumerable.Range(first, count).Select(e => Q(e, band, mode, date, lotw, paper)).ToList();
 
+        // 4X1ZQ's table: the same country on two bands counts once in "All".
+        [Test] public static void Confirmed_countries_are_counted_by_band_and_mode()
+        {
+            var qsos = new List<CertQso> { Q(1), Q(1), Q(1, "70cm"), Q(2), Q(2, "20", "CW"), Q(3, "160", "FT8"), Q(4, "20", "SSB", "20200101", false) };
+            CertGrid g = ArrlCertificates.BandModeGrid(Get(qsos, "DXCC-MIXED"));
+            Check.Equal("160,20,70cm", string.Join(",", g.Bands), "bands, longest wave first");
+            Check.Equal("Phone,Cw,Digital", string.Join(",", g.Modes), "modes");
+            Check.Equal("0,2,1,2", string.Join(",", Enumerable.Range(0, 4).Select(b => g.Units[0, b])), "Phone");
+            Check.Equal("0,1,0,1", string.Join(",", Enumerable.Range(0, 4).Select(b => g.Units[1, b])), "CW");
+            Check.Equal("1,2,1,3", string.Join(",", Enumerable.Range(0, 4).Select(b => g.Units[3, b])), "All: every country once");
+            Check.Equal(3, g.Qsos[0, 1].Count, "the QSOs behind 20m Phone");
+            Check.Equal(0, ArrlCertificates.BandModeGrid(Get(new List<CertQso>(), "DXCC-MIXED")).Bands.Count, "an empty log");
+        }
+
         [Test] public static void One_hundred_confirmed_countries_make_DXCC_Mixed()
         {
             Check.True(Get(Countries(100), "DXCC-MIXED").Qualifies, "100 countries");

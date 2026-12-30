@@ -1002,9 +1002,14 @@
                                 <!-- The report: what it takes and the answer at the top, a table of the
                                      countries (or bands) with ticks and crosses filling the rest. The table
                                      scrolls on its own, so the top stays in view. -->
-                                <DockPanel Grid.Column="1" Margin="14,0,0,0" TextElement.FontSize="16"
+                                <!-- In a low window the whole report scrolls, so the table under it always keeps
+                                     some rows (see FitCertReport). -->
+                                <ScrollViewer x:Name="CertScroll" Grid.Column="1" Margin="14,0,0,0"
+                                              VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                                              SizeChanged="CertReport_SizeChanged">
+                                <DockPanel x:Name="CertReport" VerticalAlignment="Top" TextElement.FontSize="16"
                                            TextElement.Foreground="{DynamicResource TextBrush}">
-                                    <StackPanel x:Name="CertReportHead" DockPanel.Dock="Top"/>
+                                    <StackPanel x:Name="CertReportHead" DockPanel.Dock="Top" SizeChanged="CertReport_SizeChanged"/>
                                     <DataGrid x:Name="CertTable" Margin="0,8,0,0" FontSize="16"
                                               AutoGenerateColumns="False" IsReadOnly="True"
                                               CanUserAddRows="False" CanUserDeleteRows="False"
@@ -1078,6 +1083,7 @@
                                         </DataGrid.ColumnHeaderStyle>
                                     </DataGrid>
                                 </DockPanel>
+                                </ScrollViewer>
                             </Grid>
                         </Border>
                     </Grid>
