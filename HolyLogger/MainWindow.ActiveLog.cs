@@ -40,6 +40,45 @@ namespace HolyLogger
     // The log that is open now: opening, switching, closing, and showing its QSOs on the screen.
     public partial class MainWindow
     {
+        // THE LOG IS EMPTY AND A BACKUP IS NOT: he is asked, and only his Yes brings it back (his rule, 2026-12-30).
+        private void OfferToPutTheLogBack()
+        {
+            string backup = dal?.BackupToOffer();
+            if (backup == null) return;
+
+            // The start-up picture is kept on top and would hide the question; and the pointer still says "wait".
+            foreach (var splash in Application.Current.Windows.OfType<SplashWindow>()) splash.Topmost = false;
+            var savedCursor = System.Windows.Input.Mouse.OverrideCursor;
+            System.Windows.Input.Mouse.OverrideCursor = null;
+            try
+            {
+                bool dismissed;
+                bool yes = HolyMessageBox.ShowConfirm(PutBackQuestion(backup), "Bring back your log?", HolyMsgType.Warning,
+                                                      null, out dismissed, "Yes", "No", 560);
+                if (yes)
+                {
+                    string wrong = dal.PutTheLogBack(backup);
+                    if (wrong != null)
+                        HolyMessageBox.ShowError("The backup could not be brought back.\n\n" + wrong.Trim()
+                            + "\n\nThe backup is kept. Try again in File > Backups & Restore.", "Bring back your log", null, 560);
+                }
+                else if (!dismissed) dal.DoNotOfferAgain(backup);   // closed with the X: no answer, so asked again next time
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+            finally { System.Windows.Input.Mouse.OverrideCursor = savedCursor; }
+        }
+
+        internal static string PutBackQuestion(string backup)
+        {
+            DateTime made = ContactBackup.MadeAt(backup) ?? System.IO.File.GetLastWriteTime(backup);
+            int n = DataAccess.QsosIn(backup);
+            return "Your log is empty.\n\nHolyLogger has a backup from **" + made.ToString("dd-MM-yyyy") + "** with **" + n.ToString("N0")
+                 + (n == 1 ? " QSO" : " QSOs") + "**.\n\n"
+                 + "If you choose No, the backup is kept. You can bring it back later in File > Backups & Restore.\n\n"
+                 // Last, right above the buttons: Yes and No must stand under the question they answer (his request).
+                 + "**Do you want to bring the backup back now?**";
+        }
+
         // Resolves which Log is active at startup.
         //
         // WHO IS ASKED TO CREATE A LOG, AND WHO IS NEVER ASKED.
@@ -59,9 +98,9 @@ namespace HolyLogger
         // So the count of logs is no longer the whole question. Three cases:
         //
         //   QSOs with no log      - the single-log database. Ask: this is what the window is for.
-        //   Nothing, but a backup - an operator whose log has been lost. DataAccess has already put
-        //                           it back (see PutTheLogBackIfItHasGone); if even that failed, make
-        //                           him a log and let him in. He is not asked, and he is not stopped.
+        //   Nothing, but a backup - an operator whose log was lost, or who deleted it. He was asked
+        //                           about the backup already (OfferToPutTheLogBack); after a No, make
+        //                           him a log and let him in. He is not asked to start again.
         //   Nothing at all        - a new operator on a new machine. Ask.
         //
         // Returns false only if the user dismissed the mandatory setup dialog (app then shuts down).

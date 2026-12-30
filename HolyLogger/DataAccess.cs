@@ -187,27 +187,13 @@ namespace HolyLogger
                 BackupDatabaseDaily();
                 openLap("daily backup");
 
-                // AND IF THE LOG IS NOT THERE AT ALL, IT IS PUT BACK BEFORE ANYTHING ELSE HAPPENS.
-                PutTheLogBackIfItHasGone();
-                openLap("present check");
-
                 OpenWithRetry();
                 openLap("open");
-
-                // The same again for a log that is present but empty - see the note on the method.
-                PutTheLogBackIfItIsEmpty();
-                openLap("empty check");
 
                 BackupBeforeLogsMigration();   // one-time safety copy before the logs-schema upgrade
                 openLap("migration backup");
                 UpdateSchema();
                 openLap("schema");
-                // The log was lost and a backup is in its place: the QSOs logged after it come back too.
-                if (_putBackFrom != null)
-                {
-                    try { AddSavedContacts(ContactBackup.NotIn(_putBackFrom)); }
-                    catch (Exception swallowed) { Log.Swallow(swallowed); }
-                }
                 if (_dailyCopiedNow) _qsosAtOpen = CountOrMinusOne(con, "qso");
                 Log.Warn("DATABASE opened in " + openClock.ElapsedMilliseconds + " ms (" + openParts + ")");
 
@@ -224,7 +210,7 @@ namespace HolyLogger
             
         }
 
-        // -- THE LOG COMES BACK BY ITSELF --------------------------------------------------------
+        // -- A LOST LOG IS OFFERED BACK --------------------------------------------------------
         //
         // WHAT HAPPENED. Every installer up to 8.9.0 laid an empty logDB.db into
         // %LOCALAPPDATA%\4Z1KD\HolyLogger - the folder the operator's own log lives in - and
@@ -239,32 +225,16 @@ namespace HolyLogger
         // version carries the fault with him: it fires on the day he updates.
         //
         // WHAT HAPPENS NOW. The daily backups are HolyLogger's own and no installer has ever touched
-        // them. If the database is missing, or is there and holds nothing, the newest backup that has
-        // QSOs in it is copied back into place before the program has finished starting.
+        // them. When the database holds nothing - a missing one is made empty on opening - the newest
+        // backup that has QSOs in it is OFFERED: MainWindow.OfferToPutTheLogBack asks, Yes or No.
         //
-        // AND IT IS DONE WITHOUT ASKING. A man whose log has just been deleted wants his log; a
-        // question at that moment tells him something is wrong and leaves him to guess the answer.
-        // It is written to holylogger.log, where it belongs, and the Backups window is there for
-        // anyone who wants to choose a different day himself.
+        // IT USED TO BE DONE WITHOUT ASKING, and that brought back 139,890 QSOs an operator had just
+        // deleted himself (4Z1TL, 2026-12-30). His rule: an action like this needs the user's yes,
+        // whatever the reason. A No is remembered inside the database, so a database lost later - a
+        // new file, without the mark - is asked about again.
         //
         // A GENUINELY NEW OPERATOR IS UNTOUCHED. He has no Backups folder, so nothing is found and
-        // nothing is done, and he gets the first-log window exactly as before.
-        private void PutTheLogBackIfItHasGone()
-        {
-            try
-            {
-                if (File.Exists(dbPath)) return;
-
-                string backup = NewestBackupWithQsos();
-                if (backup == null) return;
-
-                File.Copy(backup, dbPath);
-                _putBackFrom = backup;
-                Log.Warn("The log database was missing. " + Path.GetFileName(backup)
-                         + " was put back in its place automatically.");
-            }
-            catch (Exception swallowed) { Log.Swallow(swallowed); }
-        }
+        // nothing is asked, and he gets the first-log window exactly as before.
 
         // THE OTHER SHAPE OF THE SAME FAULT: the file is there and there is nothing in it. That is
         // what an installer REPLACING the database rather than deleting it leaves behind - the empty
@@ -280,33 +250,49 @@ namespace HolyLogger
         // anywhere, this machine must have run HolyLogger before, and there must be a backup with
         // real contacts in it. An operator with two logs who empties one still has the other's QSOs,
         // so nothing happens to him; a new operator has no backups, so nothing happens to him either.
-        private void PutTheLogBackIfItIsEmpty()
+        internal string BackupToOffer()
         {
-            try
+            lock (_dbLock)
             {
-                if (con == null) return;
-                if (CountOrMinusOne(con, "qso") != 0) return;
-
-                string backup = NewestBackupWithQsos();
-                if (backup == null) return;
-
-                // The file cannot be replaced under an open connection.
-                try { con.Dispose(); } catch (Exception swallowed) { Log.Swallow(swallowed); }
-                con = null;
-
-                File.Copy(backup, dbPath, true);
-                _putBackFrom = backup;
-                Log.Warn("The log database held no logs and no QSOs. " + Path.GetFileName(backup)
-                         + " was put back in its place automatically.");
-
-                OpenWithRetry();
+                try
+                {
+                    if (con == null) return null;
+                    using (var cmd = new SQLiteCommand("SELECT EXISTS (SELECT 1 FROM qso)", con))
+                        if (Convert.ToInt32(cmd.ExecuteScalar()) != 0) return null;
+                    if (GetDbState(PutBackDeclined).Length > 0) return null;
+                    return NewestBackupWithQsos();
+                }
+                catch (Exception swallowed) { Log.Swallow(swallowed); return null; }
             }
-            catch (Exception swallowed)
-            {
-                Log.Swallow(swallowed);
+        }
 
-                // Whatever went wrong, the program must still have a database to work with.
-                if (con == null) OpenWithRetry();
+        private const string PutBackDeclined = "put_back_declined";
+
+        // He said No. The same question is not asked at every start; Backups & Restore is there for later.
+        internal void DoNotOfferAgain(string backup)
+        {
+            SetDbState(PutBackDeclined, Path.GetFileName(backup));
+            Log.Warn("The log database held no QSOs. " + Path.GetFileName(backup) + " was offered, and the answer was No.");
+        }
+
+        // He said Yes: the backup goes in, and the QSOs logged after it too. null = done, else what went wrong.
+        internal string PutTheLogBack(string backup)
+        {
+            lock (_dbLock)
+            {
+                RestoreResult r = RestoreFromBackup(backup, SafetyCopyName("restore"));
+                if (!r.Ok) return r.Error ?? "unknown error";
+                try
+                {
+                    if (con == null) OpenWithRetry();
+                    BackupBeforeLogsMigration();
+                    UpdateSchema();        // the backup may be from an older version
+                }
+                catch (Exception ex) { Log.Warn("The backup put back could not be opened: " + ex.Message); return ex.Message; }
+                try { AddSavedContacts(ContactBackup.NotIn(backup)); }
+                catch (Exception swallowed) { Log.Swallow(swallowed); }
+                Log.Warn("The log database held no QSOs. " + Path.GetFileName(backup) + " was put back; the answer was Yes.");
+                return null;
             }
         }
 
@@ -358,7 +344,7 @@ namespace HolyLogger
         }
 
         // Opened read-only, so a backup this cannot make sense of is passed over rather than changed.
-        private static int QsosIn(string file)
+        internal static int QsosIn(string file)
         {
             try
             {
@@ -931,8 +917,6 @@ namespace HolyLogger
             }
         }
 
-        private string _putBackFrom;   // the backup put in place of a lost log at this start
-
         // ── THE QSOS SAVED ONE BY ONE (ContactBackup) ─────────────────────────────────────────────────
 
         internal static string LogAndKey(string logName, string key)
@@ -1125,7 +1109,8 @@ namespace HolyLogger
                              + (running / (1024 * 1024)) + " MB); the rest are past the "
                              + (DailyBackupsMaxBytes / (1024 * 1024)) + " MB limit.");
 
-                var old = newestFirst.Skip(keep);
+                var old = newestFirst.Skip(keep).ToList();
+                SpareTheLastWithQsos(newestFirst.Take(keep), old);
                 foreach (string f in old)
                 {
                     try { File.Delete(f); } catch (Exception ex) { Log.Swallow(ex); }
@@ -1135,6 +1120,15 @@ namespace HolyLogger
             {
                 Log.Swallow(ex);
             }
+        }
+
+        // THE LAST BACKUP THAT HOLDS QSOS IS NEVER DELETED. After the logs were deleted (or lost) every new backup is
+        // empty, and twelve days of those pushed out every good one - the one he may still say Yes to.
+        private static void SpareTheLastWithQsos(IEnumerable<string> kept, List<string> old)
+        {
+            if (old.Count == 0 || kept.Any(f => QsosIn(f) > 0)) return;
+            string last = old.FirstOrDefault(f => QsosIn(f) > 0);
+            if (last != null) old.Remove(last);
         }
 
         // The one or two folders he chose for extra copies (Backups & Restore), as they are used: each
@@ -1173,17 +1167,20 @@ namespace HolyLogger
                     throw;
                 }
             }
-            KeepNewest(folder, pattern, keep);
+            KeepNewest(folder, pattern, keep, file);
         }
 
         // The date (and time) in the names sort as text, so the newest are the first by name.
-        private static void KeepNewest(string folder, string pattern, int keep)
+        // newest: the file just added, on this computer. Read first, so that a folder on a slow drive is not.
+        private static void KeepNewest(string folder, string pattern, int keep, string newest)
         {
             try
             {
-                foreach (string f in Directory.GetFiles(folder, pattern)
-                                              .OrderByDescending(f => Path.GetFileName(f), StringComparer.OrdinalIgnoreCase)
-                                              .Skip(keep))
+                var all = Directory.GetFiles(folder, pattern)
+                                   .OrderByDescending(f => Path.GetFileName(f), StringComparer.OrdinalIgnoreCase).ToList();
+                var old = all.Skip(keep).ToList();
+                SpareTheLastWithQsos(new[] { newest }.Concat(all.Take(keep)), old);
+                foreach (string f in old)
                 {
                     try { File.Delete(f); } catch (Exception ex) { Log.Swallow(ex); }
                 }
@@ -1226,7 +1223,7 @@ namespace HolyLogger
                 if (File.Exists(file)) File.Delete(file);
                 File.Move(part, file);
                 result.File = file;
-                KeepNewest(dir, BackupNowPattern, BackupsNowToKeep);
+                KeepNewest(dir, BackupNowPattern, BackupsNowToKeep, file);
             }
             catch (Exception ex)
             {

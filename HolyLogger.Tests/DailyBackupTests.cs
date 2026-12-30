@@ -52,6 +52,83 @@ namespace HolyLogger.Tests
             }
         }
 
+        static long Count(DataAccess dal) { return TestDb.Scalar(dal, "SELECT count(*) FROM qso"); }
+        static void DeleteAll(DataAccess dal) { foreach (var l in dal.GetLogs()) dal.DeleteLog(l.Id); }
+
+        // 4Z1TL, 2026-12-30: he deleted every log, and at the next start 139,890 QSOs were back.
+        [Test] public static void An_empty_log_is_offered_its_backup_and_a_No_is_remembered()
+        {
+            DataAccess dal = NewLog(5, out string dir);
+            string good = Path.Combine(dir, "logDB-2026-12-29.db");
+            dal.CopyDatabaseTo(good);
+            Check.True(dal.BackupToOffer() == null, "a log with QSOs is asked nothing");
+
+            DeleteAll(dal);
+            dal.CopyDatabaseTo(Path.Combine(dir, "logDB-2026-12-30.db"));
+            Check.Equal(0L, Count(dal), "nothing comes back by itself");
+            Check.Equal(good, dal.BackupToOffer(), "the newest that holds QSOs is offered");
+            string q = MainWindow.PutBackQuestion(good);
+            Check.True(q.Contains("29-12-2026") && q.Contains("5 QSOs"), q);
+
+            Check.Equal(good, dal.BackupToOffer(), "no answer: asked again");
+            dal.DoNotOfferAgain(good);
+            Check.True(dal.BackupToOffer() == null, "after a No");
+            Check.True(TestDb.OpenCopy(TestDb.FileOf(dal)).BackupToOffer() == null, "and at the next start");
+            Check.True(File.Exists(good), "the backup is kept");
+
+            // a database lost later is a new file, without the No in it
+            DataAccess lost = TestDb.OpenCopy(Path.Combine(Path.GetDirectoryName(dir), "lost.db"));
+            Check.Equal(good, lost.BackupToOffer(), "a lost log is asked about");
+        }
+
+        [Test] public static void A_Yes_brings_the_backup_back_and_logging_goes_on()
+        {
+            DataAccess dal = NewLog(5, out string dir);
+            string good = Path.Combine(dir, "logDB-2026-12-29.db");
+            dal.CopyDatabaseTo(good);
+            DeleteAll(dal);
+            Check.True(dal.PutTheLogBack(good) == null, "no fault");
+            Check.Equal(5L, Count(dal), "the QSOs are back");
+            Check.True(dal.BackupToOffer() == null, "and nothing more to ask");
+            dal.ActiveLogId = dal.GetLogs().First().Id;
+            dal.Insert(new QSO { MyCall = "4X0TEST", DXCall = "W1AW", Date = "20261230", Time = "100000", Band = "20M", Mode = "CW", Freq = "14.025",
+                                 RST_RCVD = "599", RST_SENT = "599", Comment = "", SRX = "", STX = "", Name = "" });
+            Check.Equal(6L, Count(dal), "logging goes on");
+            Check.True(dal.PutTheLogBack(good + ".none") != null, "a backup that is not there is told");
+            Check.Equal(6L, Count(dal), "and the log stays");
+        }
+
+        [Test] public static void A_new_user_is_asked_nothing()
+        {
+            DataAccess dal = NewLog(0, out string dir);
+            Check.True(dal.BackupToOffer() == null, "no backups");
+            dal.CopyDatabaseTo(Path.Combine(dir, "logDB-2026-12-29.db"));
+            Check.True(dal.BackupToOffer() == null, "only empty ones");
+        }
+
+        [Test] public static void Empty_backups_do_not_push_out_the_last_one_with_QSOs()
+        {
+            DataAccess dal = NewLog(5, out string dir);
+            string older = Path.Combine(dir, "logDB-2020-01-01.db"), good = Path.Combine(dir, "logDB-2020-01-02.db");
+            dal.CopyDatabaseTo(older); File.Copy(older, good);
+            DeleteAll(dal);
+            string empty = Path.Combine(dir, "logDB-2020-02-01.db");
+            dal.CopyDatabaseTo(empty);
+            for (int i = 2; i <= 14; i++) File.Copy(empty, Path.Combine(dir, "logDB-2020-02-" + i.ToString("00") + ".db"));
+            typeof(DataAccess).GetMethod("PruneDailyBackups", BindingFlags.Static | BindingFlags.NonPublic).Invoke(null, new object[] { dir });
+            Check.Equal(13, Daily(dir).Length, "twelve, and the one that is spared");
+            Check.True(File.Exists(good) && !File.Exists(older), "the newest that holds QSOs is spared");
+
+            // the same in an extra folder
+            string own = Path.Combine(dir, "extra");
+            Directory.CreateDirectory(own);
+            File.Copy(good, Path.Combine(own, "logDB-2020-01-02.db"));
+            foreach (string f in Directory.GetFiles(dir, "logDB-2020-02-*.db").OrderBy(f => f))
+                DataAccess.CopyBackupToFolder(f, own, DataAccess.DailyBackupPattern, 3);
+            Check.Equal(4, Daily(own).Length, "three, and the one that is spared");
+            Check.True(File.Exists(Path.Combine(own, "logDB-2020-01-02.db")), "in the extra folder too");
+        }
+
         [Test] public static void A_good_copy_becomes_the_backup_and_the_oldest_goes()
         {
             string dir;

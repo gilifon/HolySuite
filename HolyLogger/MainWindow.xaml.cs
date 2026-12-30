@@ -634,6 +634,7 @@ namespace HolyLogger
                 return;
             }
             Log.Step("ctor: database opened");
+            OfferToPutTheLogBack();
 
             // A profile brought from another computer: its eQSL accounts go into the database now that
             // it is open (the rest of what it carried was applied at startup - see ProfileManager).
