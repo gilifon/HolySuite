@@ -1661,7 +1661,7 @@ namespace HolyLogger
                         contest ? (FrameworkElement)ContestRxPanel : TB_Exchange),
                     new WizardSpotlight.Part("RST is the signal report. S is the one you send, and R is the one you get."
                         + (contest ? ""
-                           : SMeter.IsVisible ? "\nThe bar below them is the S meter of your radio: green up to S9, red over S9. The value is beside it.\nDouble-click the bar to write the strongest signal of this contact in the S box."
+                           : SMeter.IsVisible ? "\nThe bar below them is the S meter of your radio: green up to S9, red over S9. The value is beside it.\nDouble-click the bar to write the strongest signal of this contact in the S box. Right-click it to reset that signal."
                            : "\nWith CAT on, many radios also show their S meter here, as a bar. The list of radios is in Help > User Manual, under S Meter."),
                         contest ? new FrameworkElement[] { ContestRxPanel, ContestTxPanel }
                                 : SMeter.IsVisible ? new FrameworkElement[] { L_RstSLabel, TB_RSTSent, L_RstRLabel, TB_RSTRcvd, SMeter }

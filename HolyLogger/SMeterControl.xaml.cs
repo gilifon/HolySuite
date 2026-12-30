@@ -27,7 +27,7 @@ namespace HolyLogger
         // THE STRONGEST SIGNAL OF THE CURRENT CALL (his rule, 2026-12-26). The level moves all the time, so the report
         // is the highest since the DX callsign was last typed or changed, or the QSO saved.
         readonly SMeterPeak _peak = new SMeterPeak();
-        const string HowToUse = "S meter\nDouble-click to fill in RST S";
+        const string HowToUse = "S meter\nDouble-click to fill in RST S\nRight-click to reset the strongest signal";
 
         /// <summary>Double-clicked: write the report.</summary>
         internal event Action ReportWanted;
@@ -46,6 +46,39 @@ namespace HolyLogger
             ToolTip = HowToUse;
             ToolTipOpening += (s, e) =>
                 ToolTip = HowToUse + (_radio == null || _peak.Value < 0 ? "" : "\nStrongest signal in this call: " + _radio.Text(_peak.Value));
+        }
+
+        // A strong station or a burst of noise in the middle of the contact counts as the strongest signal of the call,
+        // and the report comes out too high. Right-click forgets it, and the measuring starts again (his request,
+        // 2026-12-30). RST S is not touched: a report already there is his. No menu when nothing was measured.
+        protected override void OnMouseRightButtonUp(System.Windows.Input.MouseButtonEventArgs e)
+        {
+            base.OnMouseRightButtonUp(e);
+            ContextMenu menu = ResetMenu();
+            if (menu == null) return;
+            e.Handled = true;
+            menu.PlacementTarget = this;
+            menu.IsOpen = true;
+        }
+
+        internal ContextMenu ResetMenu()
+        {
+            if (_radio == null || _peak.Value < 0) return null;
+            string strongest = _radio.Text(_peak.Value);
+            var menu = new ContextMenu { Style = (Style)FindResource("HolyCtxMenu") };
+            menu.Items.Add(new MenuItem
+            {
+                Style = (Style)FindResource("HolyCtxTitle"),
+                Header = new TextBlock { Text = "Strongest signal in this call: " + strongest, FontSize = 16, Foreground = Brushes.Black, Margin = new Thickness(6, 2, 6, 4) }
+            });
+            var reset = new MenuItem { Style = (Style)FindResource("HolyCtxItemGo"), Header = "Reset it" };
+            reset.Click += (s, e) =>
+            {
+                Log.Warn("S meter: the strongest signal (" + strongest + ") was reset by hand");
+                _peak.Reset();
+            };
+            menu.Items.Add(reset);
+            return menu;
         }
 
         internal void StartNewCall() { _peak.Reset(); }

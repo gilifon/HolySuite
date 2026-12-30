@@ -2407,7 +2407,7 @@
                   GotFocus="RST_GotFocus" DropDownClosed="RST_DropDownClosed" DropDownOpened="RST_DropDownOpened" PreviewTextInput="RST_PreviewTextInput" PreviewMouseLeftButtonUp="RST_PreviewMouseLeftButtonUp" FontSize="16" TabIndex="10" TextBoxBase.TextChanged="TB_RSTSent_TextChanged"/>
         <!-- THE RADIO'S S METER, under the two RST boxes (his request, 2026-12-25), for the radios in SMeterRadio -
              see RunSMeter. Measured to the pixel (his request): the value begins under the R of RST, the bar ends under the H of QTH. The boxes went 24 -> 20 high and the Name / Country / State row 4px down to make its room. -->
-        <local:SMeterControl x:Name="SMeter" HorizontalAlignment="Left" Margin="235,145,0,0" Width="169" Height="22" Grid.Row="1" VerticalAlignment="Top" Visibility="Collapsed"/>
+        <local:SMeterControl x:Name="SMeter" local:RightClickHint.Marked="True" HorizontalAlignment="Left" Margin="235,145,0,0" Width="169" Height="22" Grid.Row="1" VerticalAlignment="Top" Visibility="Collapsed"/>
         <!-- RST R + QTH were pulled left off the x=349 RST R used to have, and the whole group is
              anchored on its RIGHT edge: TB_QTH ends at x=560, exactly under the Time box (496 + 64), so
              this row lines up with the Date/Time row above it. Move any of the four and the group has to

@@ -721,6 +721,8 @@ The bar under the two **RST** boxes is the S meter of your radio. It shows how s
 
 The strongest signal is measured again each time you type or change the DX callsign, clear the form or save the QSO.
 
+If a strong noise or another station made that value too high, **right-click the bar** and choose **Reset it**. The strongest signal is then measured again from now. A report that is already in **RST S** does not change; double-click the bar to write the new one.
+
 The bar is empty while you transmit, and when the radio is off. It is not shown in a contest log.
 
 ## Radios with the S meter

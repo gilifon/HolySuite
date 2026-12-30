@@ -8,6 +8,7 @@ New
 - Log Fixer: when a frequency is outside its band (24.000 on 12M), it shows the range of the band, and you can type the right frequency in the row.
 - Log Fixer: a Send email button. You can write to the developers while the Log Fixer is open.
 - Log Fixer: when a QSO is wrong entirely, press Edit and then Delete QSO. HolyLogger asks before it deletes, and Undo in the main window brings the QSO back.
+- S meter: right-click the bar to reset the strongest signal of this contact, for example after a strong noise.
 
 Changed
 - Radio Control: when Manual mode is on, the window now says so in red. Click Follow the radio to go back to CAT.
