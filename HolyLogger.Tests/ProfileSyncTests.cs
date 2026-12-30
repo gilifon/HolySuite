@@ -187,6 +187,82 @@ namespace HolyLogger.Tests
             Check.Equal("HOME1", a.Read("Contest")["MyCall"], "and keeps it until he answers");
         }
 
+        // HolyLogger closed in the middle: the send reached Drive, and this computer never heard that it did.
+        sealed class CutDrive : ISyncDrive
+        {
+            public ISyncDrive Real;
+            public bool Cut;
+            void End() { if (Cut) throw new IOException("closed in the middle"); }
+            public List<GoogleDrive.DriveFile> List() { return Real.List(); }
+            public string Create(string name, byte[] data, IDictionary<string, string> props) { string id = Real.Create(name, data, props); End(); return id; }
+            public void Replace(string fileId, byte[] data) { Real.Replace(fileId, data); }
+            public void SetProps(string fileId, IDictionary<string, string> props) { Real.SetProps(fileId, props); End(); }
+            public void ReadTo(string fileId, long offset, string path, bool append) { Real.ReadTo(fileId, offset, path, append); }
+            public void Delete(string fileId) { Real.Delete(fileId); }
+        }
+
+        // His screenshot, 2026-12-30: "changed on this computer and also on 4Z5SLBASE" - on 4Z5SLBASE itself.
+        [Test] public static void His_own_send_cut_short_is_not_taken_for_another_computers()
+        {
+            Two(out var a, out var b, out var drive);
+            var cut = new CutDrive { Real = drive, Cut = true };
+            a.Core.Drive = cut;
+            a.Write("Contest", Profile("4X0A", "COM7"));
+            a.Core.Tick();                          // the very first send, cut short
+            a.Set("Contest", "MyCall", "HOME1");    // and changed since
+            cut.Cut = false;
+            a.Core.Tick();
+            Check.Equal(0, a.Asked.Count, "after the first send");
+            Check.Equal("2", drive.List().Single().Props["num"]);
+
+            cut.Cut = true;
+            a.Set("Contest", "MyCall", "HOME2");
+            a.Core.Tick();                          // a later one, cut short
+            Check.Equal("3", drive.List().Single().Props["num"], "it reached Drive");
+            a.Set("Contest", "MyCall", "HOME3");
+            cut.Cut = false;
+            a.Core.Tick(); b.Core.Tick();
+            Check.Equal(0, a.Asked.Count + b.Asked.Count, "after a later send");
+            Check.Equal("HOME3", a.Read("Contest")["MyCall"]);
+            Check.Equal("HOME3", b.Read("Contest")["MyCall"], "his newest one is on both");
+        }
+
+        // The version before this one left no note of a send it had begun: the same name and the same text is his own.
+        [Test] public static void His_own_send_from_an_older_version_is_known_by_its_text()
+        {
+            Two(out var a, out var b, out var drive);
+            a.Write("Contest", Profile("4X0A", "COM7"));
+            a.Core.Tick();
+            string before = File.ReadAllText(a.Core.StatePath);
+            a.Set("Contest", "MyCall", "HOME1");
+            a.Core.Tick();
+            File.WriteAllText(a.Core.StatePath, before);   // it never wrote down that number 2 was sent
+            a.Core.Tick();
+            Check.Equal(0, a.Asked.Count);
+            Check.Equal("2", drive.List().Single().Props["num"], "and nothing is sent again");
+        }
+
+        [Test] public static void A_send_cut_short_does_not_hide_the_other_computers_change()
+        {
+            Two(out var a, out var b, out var drive);
+            var cut = new CutDrive { Real = drive };
+            a.Core.Drive = cut;
+            a.Write("Contest", Profile("4X0A", "COM7"));
+            a.Core.Tick(); b.Core.Tick();
+            cut.Cut = true;
+            a.Set("Contest", "MyCall", "HOME1");
+            a.Core.Tick();                          // reached Drive, cut short here
+            b.Core.Tick();                          // the laptop takes it
+            b.Set("Contest", "MyCall", "LAPTOP1");
+            b.Core.Tick();                          // and changes it
+            a.Set("Contest", "MyCall", "HOME2");
+            cut.Cut = false;
+            a.Core.Tick();
+            Check.Equal(1, a.Asked.Count, "changed on both: he is asked");
+            Check.Equal("LAPTOP", a.Asked[0].OtherMachine);
+            Check.Equal("HOME2", a.Read("Contest")["MyCall"]);
+        }
+
         [Test] public static void A_deleted_profile_is_deleted_on_the_other_computer_and_does_not_come_back()
         {
             Two(out var a, out var b, out var drive);

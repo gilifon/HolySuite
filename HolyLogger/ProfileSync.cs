@@ -102,6 +102,10 @@ namespace HolyLogger
         {
             public string Account;
             public Dictionary<string, Entry> Profiles = new Dictionary<string, Entry>(StringComparer.OrdinalIgnoreCase);
+            // SENDS THAT WERE BEGUN (2026-12-30): written before the first byte goes, taken out when Drive has
+            // answered. HolyLogger was closed in between: Drive held number 23 from this very computer, the
+            // state still said 22, and he was asked to choose between his computer and his computer.
+            public Dictionary<string, Entry> Sending = new Dictionary<string, Entry>(StringComparer.OrdinalIgnoreCase);
         }
 
         sealed class Remote
@@ -113,6 +117,7 @@ namespace HolyLogger
         }
 
         readonly object _gate = new object();
+        StateFile _state;   // this look's, for the note of a send (Send)
         readonly HashSet<string> _asked = new HashSet<string>(StringComparer.OrdinalIgnoreCase);   // name#number
 
         // ── the state ──
@@ -128,6 +133,7 @@ namespace HolyLogger
             if (s == null || s.Profiles == null || !string.Equals(s.Account ?? "", Account ?? "", StringComparison.OrdinalIgnoreCase))
                 s = new StateFile { Account = Account ?? "" };
             s.Profiles = new Dictionary<string, Entry>(s.Profiles, StringComparer.OrdinalIgnoreCase);
+            s.Sending = new Dictionary<string, Entry>(s.Sending ?? new Dictionary<string, Entry>(), StringComparer.OrdinalIgnoreCase);
             return s;
         }
 
@@ -251,7 +257,7 @@ namespace HolyLogger
         {
             lock (_gate)
             {
-                var state = LoadState();
+                var state = _state = LoadState();
                 var local = ReadLocal();
                 var remote = ReadRemote(out var extra);
                 if (!SendOnly)
@@ -278,6 +284,14 @@ namespace HolyLogger
                         local.TryGetValue(name, out var l);
                         remote.TryGetValue(name, out var r);
                         state.Profiles.TryGetValue(name, out var e);
+                        if (r != null && state.Sending.TryGetValue(name, out var begun) && begun.Tag == r.Tag)
+                        {
+                            // begun here and cut short, but it did arrive: what Drive holds is our own
+                            Log.Warn("Profile sync: \"" + name + "\" number " + r.Num + " is this computer's own, sent just before HolyLogger closed.");
+                            begun.FileId = r.File.Id;
+                            state.Profiles[name] = e = begun;
+                            state.Sending.Remove(name);
+                        }
                         Entry now = Step(name, l, r, e);
                         if (now == null) state.Profiles.Remove(name); else state.Profiles[name] = now;
                     }
@@ -334,7 +348,15 @@ namespace HolyLogger
                     if (SendOnly) return e;
                     bool active = IsActive(name);
                     if (localChanged || e.Mine && r.Num == e.Number || active && ActiveHasUnsavedChanges())
-                    { AskOnce(name, r); return e; }
+                    {
+                        // Sent from here by a version that left no note of it (up to 10.0.45): the same computer
+                        // and the same text. Not read again every minute while a question waits.
+                        if (string.Equals(r.Machine, Machine, StringComparison.OrdinalIgnoreCase) && !_asked.Contains(AskKey(name, r))
+                            && HashOf(Download(r)) == h)
+                            return new Entry { Number = r.Num, Tag = r.Tag, Hash = h, FileId = r.File.Id, Mine = true, KitMark = e.KitMark };
+                        AskOnce(name, r);
+                        return e;
+                    }
                     return Take(name, l, r);
                 }
                 // The extras changed (an eQSL account, a recording): sent again with them. Every profile once
@@ -396,6 +418,9 @@ namespace HolyLogger
             {
                 ["num"] = n.ToString(), ["tag"] = tag, ["machine"] = Machine, ["deleted"] = deleted ? "1" : "0",
             };
+            // before the first byte: if HolyLogger is closed before Drive answers, the next look knows its own
+            _state.Sending[name] = new Entry { Number = n, Tag = tag, Hash = h, Mine = true, Deleted = deleted, KitMark = _mark ?? e?.KitMark };
+            SaveState(_state);
             string id = r?.File.Id;
             if (id == null && !string.IsNullOrEmpty(e?.FileId))
             {
@@ -417,6 +442,7 @@ namespace HolyLogger
         Entry Sent(string name, long n, string tag, string h, string id, bool deleted)
         {
             Log.Warn("Profile sync: \"" + name + "\" " + (deleted ? "deleted" : "sent") + " (number " + n + ").");
+            _state.Sending.Remove(name);
             return new Entry { Number = n, Tag = tag, Hash = h, FileId = id, Mine = true, Deleted = deleted };
         }
 
@@ -448,9 +474,11 @@ namespace HolyLogger
             Log.Warn("Profile sync: \"" + name + "\" was deleted on another computer, so here too.");
         }
 
+        static string AskKey(string name, Remote r) { return name + "#" + r.Num + "#" + r.Tag; }
+
         void AskOnce(string name, Remote r)
         {
-            if (SendOnly || !_asked.Add(name + "#" + r.Num + "#" + r.Tag)) return;
+            if (SendOnly || !_asked.Add(AskKey(name, r))) return;
             Log.Warn("Profile sync: \"" + name + "\" changed here and on " + r.Machine + " - asking which to keep.");
             Ask(new Conflict { Name = name, OtherMachine = r.Machine, RemoteNumber = r.Num, Active = IsActive(name) });
         }
