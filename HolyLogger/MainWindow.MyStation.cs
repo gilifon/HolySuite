@@ -4069,7 +4069,7 @@ namespace HolyLogger
                 new Step
                 {
                     Title = "User Interface",
-                    Subs = new[] { "What the main window shows", "Lock My Callsign", "Highlight last QSO", "CW keyer on CW", "CW windows on any CW", "Suggest list lines", "Map Auto Fit and distance", "The Enter key", "Log table rows", "Mark LoTW users", "Picture box", "Map", "Cluster", "Control Panel" },
+                    Subs = new[] { "What the main window shows", "Highlight last QSO", "CW keyer on CW", "CW windows on any CW", "Suggest list lines", "Map Auto Fit and distance", "The Enter key", "Log table rows", "Mark LoTW users", "Matrix on the main window", "Matrix modes", "Matrix colors", "Picture box", "Map", "Cluster", "Control Panel" },
                     Text = "What the main window shows, what Enter does, the map and the cluster.",
                     Buttons = new (string, Action)[] { ("Open User Interface Settings", () => _main.OpenOptionsTour(o => o.UlItem, o =>
                     {
@@ -4077,11 +4077,8 @@ namespace HolyLogger
                         // Left out on purpose: "Use default grid for DXCC" - nothing in the program reads it.
                         return new[]
                         {
-                            new WizardSpotlight.Part("Tick what the main window shows: the worked-before matrix, "
-                                + "a UTC clock in the title, the network icon, the photo from QRZ.com.",
-                                u.CBX_IsShowMatrix, u.CBX_ShowTitleClock, u.CBX_ShowNetworkFlag, u.CBX_ShowPhotoFromQrz),
-                            new WizardSpotlight.Part("Lock My Callsign does the same as the lock key on the main window.",
-                                u.CBX_Lock),
+                            new WizardSpotlight.Part("Tick what the main window shows: the network icon, the photo from QRZ.com.",
+                                u.CBX_ShowNetworkFlag, u.CBX_ShowPhotoFromQrz),
                             new WizardSpotlight.Part("With Highlight last QSO, your last QSO stays at the top while the QSOs table is filtered by a "
                                 + "callsign.",
                                 u.CBX_DisplayLastQSOinGrid),
@@ -4104,6 +4101,13 @@ namespace HolyLogger
                             new WizardSpotlight.Part("Mark LOTW User tints the callsign of a station that uploads to LoTW yellow, in the log table, "
                                 + "in the Log Workshop and in the DX Callsign box.",
                                 u.CBX_MarkLotwUsers, u.MarkLotwNote),
+                            new WizardSpotlight.Part("Tick it to see the matrix in the main window: on which bands and modes you worked the station.",
+                                u.CBX_IsShowMatrix),
+                            new WizardSpotlight.Part("Choose if the matrix shows all modes, or only the mode you are using now.",
+                                u.SP_MatrixModes),
+                            new WizardSpotlight.Part("A green tick means you worked the station on this band. Yellow behind it means the QSO is "
+                                + "also confirmed.",
+                                u.SP_MatrixSamples),
                             new WizardSpotlight.Part("Choose what the picture box shows when the map is not pinned there: nothing, a compass, the "
                                 + "QRZ.com photo, or your own picture (Browse...).",
                                 MainWindow.GroupBoxOf(u.RB_MapDisplay_None)),

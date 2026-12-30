@@ -10,9 +10,12 @@ New
 - Log Fixer: when a QSO is wrong entirely, press Edit and then Delete QSO. HolyLogger asks before it deletes, and Undo in the main window brings the QSO back.
 - S meter: right-click the bar to reset the strongest signal of this contact, for example after a strong noise.
 - Help > Support > Messages you sent: HolyLogger now keeps a copy of every message you send to the developers. Click a message to read it again.
+- Options > User Interface, Matrix: choose if the matrix shows all modes or only the current mode.
+- Matrix: a band you worked is green, as before. Yellow behind it means the QSO is also confirmed, by LoTW, QRZ.com, eQSL, Club Log or a paper card.
 - Options > General: Auto-save settings to active profile. It is on: HolyLogger saves your changes to the profile when you close it, and does not ask. Clear it if you want to be asked.
 
 Changed
+- Options > User Interface: Show UTC clock and Lock My Callsign are no longer there. The clock always shows, and the lock is beside My Callsign in the main window.
 - HolyLogger always starts in CAT, also when it was closed in Manual. With no radio you can still type the frequency and choose the mode.
 - Radio Control: when Manual mode is on, the window now says so in red. Click Follow the radio to go back to CAT.
 - When the log is empty and there is a backup with QSOs, HolyLogger now asks before it brings the backup back. If you deleted your logs, choose No and they stay deleted.

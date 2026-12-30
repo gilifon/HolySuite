@@ -1160,6 +1160,8 @@ namespace HolyLogger
 
                 ResetRstForMode(val);
                 UpdateDup();
+                // Later, not now: the box's Text still holds the old mode here (see above).
+                Dispatcher.BeginInvoke(new Action(ApplyMatrixModes), DispatcherPriority.Background);
                 CloseCwKeyerIfModeBoxLeftCw(val, e);
                 // Refresh the Msg buttons so they switch to/from the CW look immediately on a mode
                 // change (matters when the radio is off, where the mode comes from this dropdown).

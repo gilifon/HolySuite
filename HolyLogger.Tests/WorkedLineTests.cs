@@ -1,4 +1,5 @@
 using System.Linq;
+using HolyParser;
 
 namespace HolyLogger.Tests
 {
@@ -26,6 +27,30 @@ namespace HolyLogger.Tests
             MatrixControl.Tick(line, Mode.DIGI, "23CM");
             Check.Equal("SSB 70cm, CW 60", string.Join(", ", line.SelectMany(s =>
                 s.Cells.Where(c => c.Worked).Select(c => s.Name + " " + c.Label))), "the ticks");
+        }
+
+        [Test] public static void Only_the_current_mode_is_shown_when_asked()
+        {
+            var line = MatrixControl.NewSections();
+            MatrixControl.ShowOnly(line, Mode.CW);
+            Check.Equal("CW", string.Join(" ", line.Where(s => s.Visibility == System.Windows.Visibility.Visible).Select(s => s.Name)), "CW only");
+            MatrixControl.ShowOnly(line, null);
+            Check.Equal(3, line.Count(s => s.Visibility == System.Windows.Visibility.Visible), "all modes");
+        }
+
+        [Test] public static void Any_confirmation_turns_the_band_yellow()
+        {
+            Check.False(MainWindow.IsConfirmed(new QSO()), "worked, not confirmed");
+            foreach (var q in new[] { new QSO { LotwQslRcvd = 1 }, new QSO { QrzQslRcvd = 1 }, new QSO { EqslQslRcvd = 1 },
+                                      new QSO { ClublogQslRcvd = 1 }, new QSO { PaperQslRcvd = 1 } })
+                Check.True(MainWindow.IsConfirmed(q), "confirmed");
+
+            var line = MatrixControl.NewSections();
+            MatrixControl.Tick(line, Mode.CW, "40M", true);
+            MatrixControl.Tick(line, Mode.CW, "40M", false);
+            MatrixControl.Tick(line, Mode.CW, "20M", false);
+            Check.Equal("40", string.Join(" ", line[1].Cells.Where(x => x.Confirmed).Select(x => x.Label)), "yellow");
+            Check.Equal("20 40", string.Join(" ", line[1].Cells.Where(x => x.Worked).Select(x => x.Label)), "green");
         }
 
         [Test] public static void A_satellite_QSO_ticks_the_dish()

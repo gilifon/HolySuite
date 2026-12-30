@@ -5029,5 +5029,17 @@ namespace HolyLogger.Properties {
                 this["AutoSaveProfile"] = value;
             }
         }
+        
+        [global::System.Configuration.UserScopedSettingAttribute()]
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
+        [global::System.Configuration.DefaultSettingValueAttribute("False")]
+        public bool MatrixCurrentModeOnly {
+            get {
+                return ((bool)(this["MatrixCurrentModeOnly"]));
+            }
+            set {
+                this["MatrixCurrentModeOnly"] = value;
+            }
+        }
     }
 }

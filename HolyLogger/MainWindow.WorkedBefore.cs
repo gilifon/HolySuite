@@ -40,6 +40,24 @@ namespace HolyLogger
     // Worked-before matrix and the duplicate warning.
     public partial class MainWindow
     {
+        // Options > User Interface > Matrix: all modes, or only the one in the Mode box.
+        private void ApplyMatrixModes()
+        {
+            if (!isInitializeComponentsComplete) return;
+            HolyLogger.Mode? only = null;
+            if (Properties.Settings.Default.MatrixCurrentModeOnly) only = MatrixModeOf(CB_Mode.Text);
+            MatrixC.ShowOnly(only);
+            matrix?.ShowOnly(only);
+        }
+
+        // Worked is a green tick; confirmed as well puts yellow behind it (his design, 2026-12-30). Any
+        // confirmation will do, on paper or from any of the four services.
+        internal static bool IsConfirmed(QSO qso)
+        {
+            return qso.LotwQslRcvd == 1 || qso.QrzQslRcvd == 1 || qso.EqslQslRcvd == 1
+                   || qso.ClublogQslRcvd == 1 || qso.PaperQslRcvd == 1;
+        }
+
         private void UpdateMatrix()
         {
             if (!isInitializeComponentsComplete) return;
@@ -58,10 +76,10 @@ namespace HolyLogger
                 try
                 {
                     qsoMode = MatrixModeOf(item.Mode);
-                    MatrixC.SetMatrix(qsoMode, MatrixControl.PlaceOf(item.Band, item.PROP_MODE, item.SAT_NAME));
+                    MatrixC.SetMatrix(qsoMode, MatrixControl.PlaceOf(item.Band, item.PROP_MODE, item.SAT_NAME), IsConfirmed(item));
                     if (matrix != null)
                     {
-                        matrix.SetMatrix(qsoMode, item.Band);
+                        matrix.SetMatrix(qsoMode, item.Band, IsConfirmed(item));
                     }
                 }
                 catch (Exception)
@@ -89,10 +107,10 @@ namespace HolyLogger
                 try
                 {
                     qsoMode = MatrixModeOf(item.Mode);
-                    MatrixC.SetMatrix(qsoMode, MatrixControl.PlaceOf(item.Band, item.PROP_MODE, item.SAT_NAME));
+                    MatrixC.SetMatrix(qsoMode, MatrixControl.PlaceOf(item.Band, item.PROP_MODE, item.SAT_NAME), IsConfirmed(item));
                     if (matrix != null)
                     {
-                        matrix.SetMatrix(qsoMode, item.Band);
+                        matrix.SetMatrix(qsoMode, item.Band, IsConfirmed(item));
                     }
                 }
                 catch (Exception)

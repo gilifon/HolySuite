@@ -8,40 +8,37 @@
              d:DesignHeight="560" d:DesignWidth="850">
 
     <Grid ShowGridLines="false" HorizontalAlignment="Stretch">
-        <CheckBox x:Name="CBX_IsShowMatrix" Content="Show matrix in main window" HorizontalAlignment="Left" VerticalAlignment="Top" IsChecked="{Binding Default.IsShowMatrixControl, Source={StaticResource Settings}, Mode=TwoWay}" FontSize="16" Margin="0,0,0,0"/>
-        <CheckBox x:Name="CBX_ShowTitleClock" Content="Show UTC clock in the title" HorizontalAlignment="Left" VerticalAlignment="Top" IsChecked="{Binding Default.ShowTitleClock, Mode=TwoWay, Source={StaticResource Settings}}" FontSize="16" Margin="0,26,0,0" Click="HasChanged_Click"/>
-        <CheckBox x:Name="CBX_ShowNetworkFlag" Content="Show the Network connectivity icon" HorizontalAlignment="Left" VerticalAlignment="Top" IsChecked="{Binding Default.ShowNetworkFlag, Mode=TwoWay, Source={StaticResource Settings}}" FontSize="16" Margin="0,52,0,0"/>
-        <CheckBox x:Name="CBX_ShowPhotoFromQrz" Content="Show Photo From QRZ" HorizontalAlignment="Left" VerticalAlignment="Top" IsChecked="{Binding Default.ShowPhotoFromQRZ, Mode=TwoWay, Source={StaticResource Settings}}" FontSize="16" Margin="0,78,0,0" Click="ShowPhotoFromQRZ_Click"/>
-        <CheckBox x:Name="CBX_Lock" Content="Lock My Callsign" HorizontalAlignment="Left" VerticalAlignment="Top" IsChecked="{Binding Default.isLocked, Mode=TwoWay, Source={StaticResource Settings}}" FontSize="16" Margin="0,104,0,0"/>
-        <CheckBox x:Name="CBX_DisplayLastQSOinGrid" Content="Highlight last QSO" HorizontalAlignment="Left" VerticalAlignment="Top" IsChecked="{Binding Default.DisplayLastQSOinGrid, Source={StaticResource Settings}, Mode=TwoWay}" FontSize="16" Margin="0,130,0,0"/>
-        <CheckBox x:Name="CBX_UseDXCCDefaultGrid" Content="Use default grid for DXCC" HorizontalAlignment="Left" VerticalAlignment="Top" IsChecked="{Binding Default.UseDXCCDefaultGrid, Source={StaticResource Settings}, Mode=TwoWay}" FontSize="16" Margin="0,156,0,0"/>
+        <CheckBox x:Name="CBX_ShowNetworkFlag" Content="Show the Network connectivity icon" HorizontalAlignment="Left" VerticalAlignment="Top" IsChecked="{Binding Default.ShowNetworkFlag, Mode=TwoWay, Source={StaticResource Settings}}" FontSize="16" Margin="0,0,0,0"/>
+        <CheckBox x:Name="CBX_ShowPhotoFromQrz" Content="Show Photo From QRZ" HorizontalAlignment="Left" VerticalAlignment="Top" IsChecked="{Binding Default.ShowPhotoFromQRZ, Mode=TwoWay, Source={StaticResource Settings}}" FontSize="16" Margin="0,26,0,0" Click="ShowPhotoFromQRZ_Click"/>
+        <CheckBox x:Name="CBX_DisplayLastQSOinGrid" Content="Highlight last QSO" HorizontalAlignment="Left" VerticalAlignment="Top" IsChecked="{Binding Default.DisplayLastQSOinGrid, Source={StaticResource Settings}, Mode=TwoWay}" FontSize="16" Margin="0,52,0,0"/>
+        <CheckBox x:Name="CBX_UseDXCCDefaultGrid" Content="Use default grid for DXCC" HorizontalAlignment="Left" VerticalAlignment="Top" IsChecked="{Binding Default.UseDXCCDefaultGrid, Source={StaticResource Settings}, Mode=TwoWay}" FontSize="16" Margin="0,78,0,0"/>
         <CheckBox x:Name="CBX_OpenCwKeyerOnCw" Content="Show CW keyer when the radio goes into CW"
-                  HorizontalAlignment="Left" VerticalAlignment="Top" FontSize="16" Margin="0,182,0,0"
+                  HorizontalAlignment="Left" VerticalAlignment="Top" FontSize="16" Margin="0,104,0,0"
                   IsChecked="{Binding Default.OpenCwKeyerOnCw, Source={StaticResource Settings}, Mode=TwoWay}"
                   ToolTip="Off: the keyer only opens when you ask for it with Ctrl+K or from the View menu."/>
         <!-- Ticked: the window opens every time the radio goes into CW, also after he closed it by
              hand in CW. Not ticked: as before - a window closed by hand in CW stays closed. -->
         <CheckBox x:Name="CBX_AlwaysOpenCwKeyerOnCw" Content="Open CW Keyer on any switching to CW"
-                  HorizontalAlignment="Left" VerticalAlignment="Top" FontSize="16" Margin="0,208,0,0"
+                  HorizontalAlignment="Left" VerticalAlignment="Top" FontSize="16" Margin="0,130,0,0"
                   IsChecked="{Binding Default.AlwaysOpenCwKeyerOnCw, Source={StaticResource Settings}, Mode=TwoWay}"
                   ToolTip="Ticked: the keyer opens every time the radio goes into CW, also after you closed it."/>
         <CheckBox x:Name="CBX_AlwaysOpenCwDecoderOnCw" Content="Open CW Decoder on any switching to CW"
-                  HorizontalAlignment="Left" VerticalAlignment="Top" FontSize="16" Margin="0,234,0,0"
+                  HorizontalAlignment="Left" VerticalAlignment="Top" FontSize="16" Margin="0,156,0,0"
                   IsChecked="{Binding Default.AlwaysOpenCwDecoderOnCw, Source={StaticResource Settings}, Mode=TwoWay}"
                   ToolTip="Ticked: the decoder opens every time the radio goes into CW, also after you closed it."/>
 
         <!-- The dropdown itself is switched by the Suggest button on the main window, which is where
              a man is when he wants it on or off. This is only how many lines it shows. -->
-        <Label x:Name="LBL_SuggestRows" Content="Number of lines in Suggest list" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="0,260,0,0" FontSize="16"/>
-        <ComboBox x:Name="CB_CallsignSuggestionRows" HorizontalAlignment="Left" VerticalAlignment="Top" Width="60" Height="28" Margin="260,266,0,0" SelectionChanged="CB_CallsignSuggestionRows_SelectionChanged" FontSize="16">
+        <Label x:Name="LBL_SuggestRows" Content="Number of lines in Suggest list" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="0,182,0,0" FontSize="16"/>
+        <ComboBox x:Name="CB_CallsignSuggestionRows" HorizontalAlignment="Left" VerticalAlignment="Top" Width="60" Height="28" Margin="260,184,0,0" SelectionChanged="CB_CallsignSuggestionRows_SelectionChanged" FontSize="16">
             <ComboBoxItem Content="10"/>
             <ComboBoxItem Content="15"/>
             <ComboBoxItem Content="20"/>
             <ComboBoxItem Content="25"/>
             <ComboBoxItem Content="30"/>
         </ComboBox>
-        <Label x:Name="LBL_MapAutoFit" Content="Auto Fit Map Radius increase by" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="0,306,0,0" FontSize="16"/>
-        <ComboBox x:Name="CB_MapAutoFitMargin" HorizontalAlignment="Left" VerticalAlignment="Top" Width="60" Height="28" Margin="260,312,0,0" SelectionChanged="CB_MapAutoFitMargin_SelectionChanged" FontSize="16">
+        <Label x:Name="LBL_MapAutoFit" Content="Auto Fit Map Radius increase by" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="0,218,0,0" FontSize="16"/>
+        <ComboBox x:Name="CB_MapAutoFitMargin" HorizontalAlignment="Left" VerticalAlignment="Top" Width="60" Height="28" Margin="260,220,0,0" SelectionChanged="CB_MapAutoFitMargin_SelectionChanged" FontSize="16">
             <ComboBoxItem Content="0"/>
             <ComboBoxItem Content="5"/>
             <ComboBoxItem Content="10"/>
@@ -49,13 +46,13 @@
             <ComboBoxItem Content="20"/>
             <ComboBoxItem Content="25"/>
         </ComboBox>
-        <Label x:Name="LBL_MapAutoFitPct" Content="%" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="326,312,0,0" FontSize="16"/>
-        <Label x:Name="LBL_DistanceUnit" Content="DX station distance unit" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="0,350,0,0" FontSize="16"/>
-        <ComboBox x:Name="CB_MapDistanceUnit" HorizontalAlignment="Left" VerticalAlignment="Top" Width="90" Height="28" Margin="260,356,0,0" SelectionChanged="CB_MapDistanceUnit_SelectionChanged" FontSize="16">
+        <Label x:Name="LBL_MapAutoFitPct" Content="%" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="326,220,0,0" FontSize="16"/>
+        <Label x:Name="LBL_DistanceUnit" Content="DX station distance unit" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="0,254,0,0" FontSize="16"/>
+        <ComboBox x:Name="CB_MapDistanceUnit" HorizontalAlignment="Left" VerticalAlignment="Top" Width="90" Height="28" Margin="260,256,0,0" SelectionChanged="CB_MapDistanceUnit_SelectionChanged" FontSize="16">
             <ComboBoxItem Content="KM"/>
             <ComboBoxItem Content="Miles"/>
         </ComboBox>
-        <GroupBox x:Name="groupBox" Header="When 'Enter' is pressed" Height="90" Margin="0,396,0,0" VerticalAlignment="Top" Width="360" FontSize="16" HorizontalAlignment="Left">
+        <GroupBox x:Name="groupBox" Header="When 'Enter' is pressed" Height="90" Margin="0,296,0,0" VerticalAlignment="Top" Width="360" FontSize="16" HorizontalAlignment="Left">
             <Grid>
             <!-- The key itself, at the right: the tall ISO Enter key, so it is plain which key this is
                  about (his word, 2026-12-07). Drawn, not a picture, so it is sharp at any size. -->
@@ -76,7 +73,7 @@
         </GroupBox>
         <!-- Placed below the Color Theme box; the options pages sit in a ScrollViewer, so content
              past the design height is reachable rather than cut off. -->
-        <GroupBox Header="Log and Search tables" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="0,496,0,0" Width="360" Height="177" FontSize="16">
+        <GroupBox Header="Log and Search tables" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="0,396,0,0" Width="360" Height="177" FontSize="16">
             <StackPanel Margin="10,6,10,8">
                 <!-- Used by View > Reset Window Layout: the log window is made just tall enough for
                      this many QSO rows (never taller than the screen). -->
@@ -96,6 +93,37 @@
                 <TextBlock x:Name="MarkLotwNote" Text="Tints the callsign of a station that uploads to LoTW, in the log table, in the Log Workshop and in the DX Callsign box."
                            FontSize="16" TextWrapping="Wrap" Margin="0,6,0,0"
                            Foreground="{DynamicResource MutedTextBrush}"/>
+            </StackPanel>
+        </GroupBox>
+        <!-- Everything about the worked-before matrix in one frame (his design, 2026-12-30). The choices hold
+             for the line in the main window and for the Matrix window of the View menu alike. "Show UTC clock
+             in the title" and "Lock My Callsign" left this page the same day: the clock always shows, and the
+             lock is the key beside My Callsign. -->
+        <GroupBox x:Name="GB_Matrix" Header="Matrix" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="0,583,0,0" Width="360" FontSize="16">
+            <StackPanel Margin="10,6,10,8">
+                <CheckBox x:Name="CBX_IsShowMatrix" Content="Show matrix in main window" FontSize="16" Margin="0,2"
+                          IsChecked="{Binding Default.IsShowMatrixControl, Source={StaticResource Settings}, Mode=TwoWay}"/>
+                <StackPanel x:Name="SP_MatrixModes" Orientation="Horizontal" Margin="0,8,0,2">
+                    <RadioButton x:Name="RB_MatrixAllModes" Content="All modes" GroupName="MatrixModes" FontSize="16" Checked="MatrixChoice_Changed"/>
+                    <RadioButton x:Name="RB_MatrixCurrentMode" Content="Current mode only" GroupName="MatrixModes" FontSize="16" Margin="24,0,0,0" Checked="MatrixChoice_Changed"/>
+                </StackPanel>
+                <!-- Shown, not told (his design, 2026-12-30): a band just as it looks in the matrix. -->
+                <StackPanel x:Name="SP_MatrixSamples" Orientation="Horizontal" Margin="0,10,0,0">
+                    <Border CornerRadius="3" Padding="3,0,3,2" Margin="0">
+                        <StackPanel>
+                            <TextBlock Text="20" FontSize="20" FontWeight="Bold" HorizontalAlignment="Center" Margin="0,-3,0,-1"/>
+                            <Image Source="/HolyLogger;component/Images/v.png" Width="25" Height="18" Stretch="Fill" RenderOptions.BitmapScalingMode="HighQuality"/>
+                        </StackPanel>
+                    </Border>
+                    <TextBlock Text="Worked" FontSize="16" VerticalAlignment="Center" Margin="6,0,0,0"/>
+                    <Border CornerRadius="3" Padding="3,0,3,2" Margin="22,0,0,0" Background="{DynamicResource RowLotwBg}">
+                        <StackPanel>
+                            <TextBlock Text="20" FontSize="20" FontWeight="Bold" HorizontalAlignment="Center" Margin="0,-3,0,-1"/>
+                            <Image Source="/HolyLogger;component/Images/v.png" Width="25" Height="18" Stretch="Fill" RenderOptions.BitmapScalingMode="HighQuality"/>
+                        </StackPanel>
+                    </Border>
+                    <TextBlock Text="Worked and confirmed" FontSize="16" VerticalAlignment="Center" Margin="6,0,0,0"/>
+                </StackPanel>
             </StackPanel>
         </GroupBox>
         <!-- The Color Theme frame was here until 2026-12-09: it only said where colours are set (View >
@@ -122,7 +150,7 @@
              under the last radio button behind it. -->
         <!-- Map and Cluster are each as tall as what they hold (his call 2026-12-15: the old fixed
              heights 184 and 177, set to line up with the boxes on the left, left big empty space). -->
-        <!-- Cluster's top lines up with "When 'Enter' is pressed" (top 396, his call); Map sits 10 above
+        <!-- Cluster's top lines up with "Log and Search tables" (top 396); Map sits 10 above
              it. Map measured 151 tall, so it starts at 396 - 10 - 151 = 235. -->
         <GroupBox Header="Map" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="370,235,0,0" Width="300" FontSize="16">
             <StackPanel Margin="10">

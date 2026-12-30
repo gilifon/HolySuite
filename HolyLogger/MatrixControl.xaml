@@ -26,7 +26,7 @@
                     <DataTemplate>
                         <!-- A fine frame round each mode, in the mode's own colour (his request, 2026-12-28).
                              The sides are drawn thicker because the line is squeezed sideways. -->
-                        <Border BorderBrush="{Binding Frame}" BorderThickness="1.4,1,1.4,1" CornerRadius="3" Margin="4,0,0,0" Padding="4,0,2,1">
+                        <Border Visibility="{Binding Visibility}" BorderBrush="{Binding Frame}" BorderThickness="1.4,1,1.4,1" CornerRadius="3" Margin="4,0,0,0" Padding="4,0,2,1">
                         <StackPanel Orientation="Horizontal">
                             <!-- On the row of the marks, not of the band numbers (his request, 2026-12-28). -->
                             <TextBlock Text="{Binding Name}" FontSize="20" FontWeight="Bold" VerticalAlignment="Bottom"
@@ -41,7 +41,11 @@
                                 </ItemsControl.ItemsPanel>
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
-                                        <StackPanel Margin="2.3,0" VerticalAlignment="Bottom">
+                                        <Grid Margin="2.3,0">
+                                        <!-- Yellow behind the band and its tick: worked and confirmed. The yellow of the
+                                             LoTW users, a little wider than the cell; it takes no room of its own. -->
+                                        <Border x:Name="confirmed" Background="{DynamicResource RowLotwBg}" CornerRadius="3" Margin="-2,0" Visibility="Collapsed"/>
+                                        <StackPanel VerticalAlignment="Bottom">
                                             <TextBlock x:Name="band" Text="{Binding Label}" FontSize="16" HorizontalAlignment="Center"
                                                        Foreground="{DynamicResource TextBrush}"/>
                                             <!-- Wider than it is high, because the line is squeezed sideways. The
@@ -51,11 +55,15 @@
                                                    RenderOptions.BitmapScalingMode="HighQuality"/>
                                             <Image x:Name="mark" Source="{StaticResource Cross}" Width="16" Height="16"/>
                                         </StackPanel>
+                                        </Grid>
                                         <DataTemplate.Triggers>
                                             <!-- Through a satellite: the dish stands where a band number would. -->
                                             <DataTrigger Binding="{Binding IsSatellite}" Value="True">
                                                 <Setter TargetName="band" Property="Visibility" Value="Collapsed"/>
                                                 <Setter TargetName="dish" Property="Visibility" Value="Visible"/>
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding Confirmed}" Value="True">
+                                                <Setter TargetName="confirmed" Property="Visibility" Value="Visible"/>
                                             </DataTrigger>
                                             <!-- A worked band stands out (his wish, 2026-12-28): bigger, and its number bold. -->
                                             <DataTrigger Binding="{Binding Worked}" Value="True">

@@ -1161,6 +1161,7 @@ namespace HolyLogger
         private void GenerateNewMatrixWindow()
         {
             matrix = new MatrixWindow { Owner = this };
+            ApplyMatrixModes();
 
             // A saved spot is used only when it is REACHABLE. Clamping a negative Left to 0 - what this
             // used to do - is not a fix but a bug of its own: on a desk whose second monitor sits to the

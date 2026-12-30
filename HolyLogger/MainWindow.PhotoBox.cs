@@ -49,6 +49,7 @@ namespace HolyLogger
             MatrixC.Visibility = Properties.Settings.Default.IsShowMatrixControl
                 ? Visibility.Visible
                 : Visibility.Hidden;
+            ApplyMatrixModes();
 
             // THE HEIGHT IS THE XAML'S TO DECIDE, NOT THIS METHOD'S. These two lines used to re-assert
             // 325 every time the matrix was shown or hidden, which silently overruled the form row and

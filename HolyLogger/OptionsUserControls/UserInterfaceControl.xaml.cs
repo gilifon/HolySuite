@@ -40,9 +40,29 @@ namespace HolyLogger.OptionsUserControls
             SetLogTableRowsSelection();
             SetMapAutoFitMarginSelection();
             SetMapDistanceUnitSelection();
+            LoadMatrixSettings();
             LoadMapDisplayModeSettings();
             LoadClusterMapSettings();
             LoadClusterSettings();
+        }
+
+        private bool _loadingMatrixSettings;
+
+        private void LoadMatrixSettings()
+        {
+            var s = Properties.Settings.Default;
+            _loadingMatrixSettings = true;
+            RB_MatrixAllModes.IsChecked = !s.MatrixCurrentModeOnly;
+            RB_MatrixCurrentMode.IsChecked = s.MatrixCurrentModeOnly;
+            _loadingMatrixSettings = false;
+        }
+
+        // Only writes the settings: the main window watches them and redraws the matrix at once.
+        private void MatrixChoice_Changed(object sender, RoutedEventArgs e)
+        {
+            if (_loadingMatrixSettings) return;
+            Properties.Settings.Default.MatrixCurrentModeOnly = RB_MatrixCurrentMode.IsChecked == true;
+            Properties.Settings.Default.Save();
         }
 
         private void ShowRadioControlPanel_Changed(object sender, RoutedEventArgs e)

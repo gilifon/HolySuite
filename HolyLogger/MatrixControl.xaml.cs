@@ -15,7 +15,7 @@ namespace HolyLogger
         /// <summary>One band of one mode.</summary>
         public sealed class Cell : INotifyPropertyChanged
         {
-            private bool _worked;
+            private bool _worked, _confirmed;
 
             public string Band { get; set; }
             public bool IsSatellite { get { return Band == Satellite; } }
@@ -37,12 +37,40 @@ namespace HolyLogger
                 }
             }
 
+            /// <summary>Worked, and at least one of the QSOs there is confirmed: yellow behind the tick.</summary>
+            public bool Confirmed
+            {
+                get { return _confirmed; }
+                set
+                {
+                    if (_confirmed == value) return;
+                    _confirmed = value;
+                    PropertyChanged?.Invoke(this, new PropertyChangedEventArgs("Confirmed"));
+                }
+            }
+
             public event PropertyChangedEventHandler PropertyChanged;
         }
 
         /// <summary>One mode on the line, with its bands.</summary>
-        public sealed class ModeSection
+        public sealed class ModeSection : INotifyPropertyChanged
         {
+            private System.Windows.Visibility _visibility;
+
+            /// <summary>Hidden when only the current mode is shown and this is not it.</summary>
+            public System.Windows.Visibility Visibility
+            {
+                get { return _visibility; }
+                set
+                {
+                    if (_visibility == value) return;
+                    _visibility = value;
+                    PropertyChanged?.Invoke(this, new PropertyChangedEventArgs("Visibility"));
+                }
+            }
+
+            public event PropertyChangedEventHandler PropertyChanged;
+
             public Mode Mode { get; set; }
             public string Name { get { return Mode.ToString(); } }
             public List<Cell> Cells { get; set; }
@@ -94,21 +122,36 @@ namespace HolyLogger
         public void ClearMatrix()
         {
             foreach (var section in _sections)
-                foreach (var cell in section.Cells) cell.Worked = false;
+                foreach (var cell in section.Cells) cell.Worked = cell.Confirmed = false;
         }
 
-        public void SetMatrix(Mode mode, string band)
+        /// <summary>Shows one mode only, or all of them with null. The ticks of a hidden mode are kept.</summary>
+        public void ShowOnly(Mode? mode)
         {
-            Tick(_sections, mode, band);
+            ShowOnly(_sections, mode);
+        }
+
+        internal static void ShowOnly(List<ModeSection> sections, Mode? mode)
+        {
+            foreach (var section in sections)
+                section.Visibility = mode == null || section.Mode == mode.Value
+                    ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed;
+        }
+
+        public void SetMatrix(Mode mode, string band, bool confirmed)
+        {
+            Tick(_sections, mode, band, confirmed);
         }
 
         // A band that is not on the line (23 cm, 630 m) has no cell to tick, and is passed over.
-        internal static void Tick(List<ModeSection> sections, Mode mode, string band)
+        internal static void Tick(List<ModeSection> sections, Mode mode, string band, bool confirmed = false)
         {
             string b = (band ?? "").Trim();
             var cell = sections.First(s => s.Mode == mode).Cells
                 .FirstOrDefault(c => string.Equals(c.Band, b, StringComparison.OrdinalIgnoreCase));
-            if (cell != null) cell.Worked = true;
+            if (cell == null) return;
+            cell.Worked = true;
+            if (confirmed) cell.Confirmed = true;   // never taken back by an unconfirmed QSO after it
         }
     }
 }

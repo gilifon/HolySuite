@@ -60,6 +60,9 @@ namespace HolyLogger
         }
         public void ClearMatrix()
         {
+            foreach (var yellow in _yellow) ((Panel)Content).Children.Remove(yellow);
+            _yellow.Clear();
+
             SSB4.Source = x;
             SSB6.Source = x;
             SSB10.Source = x;
@@ -91,7 +94,56 @@ namespace HolyLogger
             DIGISAT.Source = satx;
         }
 
-        public void SetMatrix(Mode mode, string band)
+        /// <summary>Shows one mode only, beside the band names, or all of them with null.</summary>
+        public void ShowOnly(Mode? mode)
+        {
+            ShowColumn(mode, Mode.SSB, LSSB, SSB4, SSB6, SSB10, SSB15, SSB20, SSB40, SSB80, SSB160, SSBSAT);
+            ShowColumn(mode, Mode.CW, LCW, CW4, CW6, CW10, CW15, CW20, CW40, CW80, CW160, CWSAT);
+            ShowColumn(mode, Mode.DIGI, LDIGI, DIGI4, DIGI6, DIGI10, DIGI15, DIGI20, DIGI40, DIGI80, DIGI160, DIGISAT);
+        }
+
+        // The column that is alone moves to the place of the first one, so its marks stand beside the bands.
+        private void ShowColumn(Mode? only, Mode column, params FrameworkElement[] parts)
+        {
+            bool shown = only == null || only.Value == column;
+            double left = parts[1].Margin.Left - SSB4.Margin.Left;
+            foreach (var part in parts)
+            {
+                part.Visibility = shown ? Visibility.Visible : Visibility.Collapsed;
+                part.RenderTransform = only == null ? Transform.Identity : new TranslateTransform(-left, 0);
+            }
+        }
+
+        // Yellow behind the tick of a band that is confirmed, as in the main window's line. It goes with its
+        // tick: hidden and moved together with it when only one mode is shown.
+        private readonly List<Border> _yellow = new List<Border>();
+
+        private void PutYellowBehind(Image mark)
+        {
+            if (_yellow.Any(y => ReferenceEquals(y.Tag, mark))) return;
+            const double rim = 5;
+            var yellow = new Border
+            {
+                Tag = mark, Width = mark.Width + 2 * rim, Height = mark.Height + 2 * rim, CornerRadius = new CornerRadius(4),
+                Margin = new Thickness(mark.Margin.Left - rim, mark.Margin.Top - rim, 0, 0),
+                HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top,
+            };
+            yellow.SetResourceReference(Border.BackgroundProperty, "RowLotwBg");
+            yellow.SetBinding(VisibilityProperty, new System.Windows.Data.Binding("Visibility") { Source = mark });
+            yellow.SetBinding(RenderTransformProperty, new System.Windows.Data.Binding("RenderTransform") { Source = mark });
+            _yellow.Add(yellow);
+            ((Panel)Content).Children.Insert(0, yellow);
+        }
+
+        public void SetMatrix(Mode mode, string band, bool confirmed)
+        {
+            SetMatrix(mode, band);
+            if (!confirmed) return;
+            var mark = FindName(mode + (band == "13CM" ? "SAT" : (band ?? "").TrimEnd('M'))) as Image;
+            if (mark != null) PutYellowBehind(mark);
+        }
+
+        private void SetMatrix(Mode mode, string band)
         {
             switch (mode)
             {

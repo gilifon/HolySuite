@@ -1289,19 +1289,13 @@ namespace HolyLogger
         }
 
         // Updates the big centered UTC clock in the menu row (HH:mm:ss UTC). The window title itself
-        // no longer carries the clock. Honors the ShowTitleClock setting.
+        // no longer carries the clock. Always shown: its tick in Options was taken out (his call,
+        // 2026-12-30), so an old ShowTitleClock = False no longer counts.
         private void UpdateTitleClock()
         {
             if (L_TitleClock == null) return;
-            if (Properties.Settings.Default.ShowTitleClock)
-            {
-                L_TitleClock.Text = DateTime.UtcNow.Hour.ToString("D2") + ":" + DateTime.UtcNow.Minute.ToString("D2") + ":" + DateTime.UtcNow.Second.ToString("D2") + " UTC";
-                L_TitleClock.Visibility = Visibility.Visible;
-            }
-            else
-            {
-                L_TitleClock.Visibility = Visibility.Collapsed;
-            }
+            L_TitleClock.Text = DateTime.UtcNow.Hour.ToString("D2") + ":" + DateTime.UtcNow.Minute.ToString("D2") + ":" + DateTime.UtcNow.Second.ToString("D2") + " UTC";
+            L_TitleClock.Visibility = Visibility.Visible;
         }
 
         // The dish beside the clock: shown only while Satellite Mode is ticked. It is the only place on
@@ -1771,6 +1765,11 @@ namespace HolyLogger
             {
                 Dispatcher.BeginInvoke(new Action(() => { _esmStage = EsmStage.Nothing; RefreshEsmHint(); }),
                                        DispatcherPriority.Background);
+            }
+
+            if (e.PropertyName == nameof(Properties.Settings.Default.MatrixCurrentModeOnly))
+            {
+                Dispatcher.BeginInvoke(new Action(ApplyMatrixModes), DispatcherPriority.Background);
             }
 
             if (e.PropertyName == nameof(Properties.Settings.Default.MarkLotwUsersInLog))
