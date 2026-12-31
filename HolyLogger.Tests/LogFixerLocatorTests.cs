@@ -43,6 +43,42 @@ namespace HolyLogger.Tests
             Check.True(!Fits("Israel", "JM76"), "Israel JM76"); Check.True(Fits("Israel", "KM72"), "Israel KM72");
         }
 
+        // His own six, 2026-12-31: Tasmania and the north of Serbia were missing in the old map.
+        [Test] public static void Every_part_of_a_country_is_in_it()
+        {
+            foreach (string s in new[] { "Australia QE38LP", "Serbia JN95PM", "Denmark JO75IC", "Italy JM65HM", "Ukraine KN74BX", "European Russia KN74BX",
+                "European Russia LN04BO", "Greece KM18", "Crete KM25NH", "Dodecanese KM46TD", "New Zealand RF80", "Asiatic Turkey KM69KW", "Asiatic Russia QN16IW",
+                "Hawaii BL11BH", "Alaska BP51BE", "Canada GN37PN", "Spain IN80DK", "Balearic Islands JM19HN", "Canary Islands IL18TC", "Fiji RH91", "Fiji AH02",
+                "Willis Island QH43XR", "Market Reef JP90NH", "Vatican City JN61FV", "Gibraltar IM76HD", "Israel KM72LS", "Israel KL79LN", "Republic of Kosovo KN02NQ" })
+            {
+                int i = s.LastIndexOf(' ');
+                Check.True(Fits(s.Substring(0, i), s.Substring(i + 1)), s);
+            }
+        }
+
+        [Test] public static void Every_entity_has_an_area()
+        {
+            int n = 0;
+            foreach (string line in DXCCManager.EntityResolver.GetEmbeddedCtyDat().Split('\n'))
+            {
+                if (line.Length == 0 || char.IsWhiteSpace(line[0]) || line.Split(':').Length < 8) continue;
+                string name = line.Split(':')[0].Trim();
+                n++; Check.True(DXCCManager.CountryBoundaryService.HasBoundary(name), name);
+            }
+            Check.True(n > 330, n + " entities");
+            foreach (string other in new[] { "DENMARK", "UNITED STATES OF AMERICA", "Turkey", "Cape Verde", "FEDERAL REPUBLIC OF GERMANY" })
+                Check.True(DXCCManager.CountryBoundaryService.HasBoundary(other), other);
+        }
+
+        // A square with the border in it is good for both; deeper inside it is good for one.
+        [Test] public static void A_locator_on_a_border_is_good_for_both_neighbours()
+        {
+            Check.True(Fits("France", "JN38VN") && Fits("Fed. Rep. of Germany", "JN38VN"), "Strasbourg and Kehl");
+            Check.True(Fits("Israel", "KM72") && Fits("Jordan", "KM72") && Fits("Palestine", "KM72"), "a 4-sign square of three");
+            Check.True(!Fits("France", "JN48LR") && !Fits("Fed. Rep. of Germany", "JN18EU"), "Karlsruhe is not in France, Paris not in Germany");
+            Check.True(Fits("Lesotho", "KG30RQ") && !Fits("South Africa", "KG40CK"), "Lesotho is not South Africa");
+        }
+
         [Test] public static void Only_a_short_locator_counts_as_a_whole_square()
         {
             double km, allowed;

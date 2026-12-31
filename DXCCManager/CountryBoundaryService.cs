@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -10,25 +11,17 @@ namespace DXCCManager
     // Answers "does this lat/lon look like it's really in this DXCC entity's territory?" - the
     // question behind the grid-locator-vs-callsign-country check in the Log Fixer.
     //
-    // Backed by DxccBoundaries.txt, a curated subset of Natural Earth's 1:50m Admin 0 - Map
-    // Subunits (public domain, naturalearthdata.com), keyed by the same entity name cty.dat
-    // uses (QSO.Country). Only entities where that entity's own official reference point lands
-    // on or close to its matched polygon were kept - about 250 of DXCC's ~340 entities. The rest
-    // (mostly small remote islands and country-internal splits like Asiatic/European Russia that
-    // no general-purpose boundary data captures) are simply ABSENT here on purpose: TryCheck
-    // returns false for them, and the caller shows nothing rather than risk a wrong verdict.
+    // Backed by DxccBoundaries.txt: the area of EVERY entity of cty.dat, keyed by the entity name
+    // cty.dat uses (QSO.Country). It is made by tools/build_dxcc_boundaries.py from Natural Earth's
+    // 1:10m maps (public domain); see there which piece of land belongs to which entity.
     //
-    // Not a bare "point in polygon" test - a 50m-scale coastline is a simplification, and a
-    // country's own reference point can legitimately sit offshore of it. But the tolerance is
-    // PER ENTITY, not one flat number for everyone: it comes from the data file, sized to what
-    // that specific entity actually needed when it was curated (how far ITS OWN official cty.dat
-    // point sits from ITS OWN polygon), plus a 30% safety margin, floored at 50km for ordinary
-    // coastline slop. So Israel or Monaco - a compact country whose own point lands exactly
-    // inside its border - gets the tight 50km floor, while a scattered-atoll nation like the
-    // Marshall Islands, whose own point legitimately sits 235km from any single island, keeps the
-    // slack it actually needs. A single flat tolerance loose enough for the Marshall Islands
-    // would let a wrong-country locator for a small, compact country pass unnoticed - the exact
-    // mistake this check exists to catch.
+    // HISTORY. Until 2026-12-31 this was a hand-picked part of the 1:50m map: 90 entities were
+    // missing, and others missed whole parts - Tasmania, the north of Serbia, Bornholm, Lampedusa -
+    // so good locators were called wrong (his own VK7AC and YU65AEC). Each entity had its own margin,
+    // 50 km and up, to cover for that map. The new map has the parts, so one small margin does.
+    //
+    // A LOCATOR ON A BORDER belongs to both neighbours: a locator is a square, and a caller that gives
+    // the size of the square gets distance 0 for every entity that has a piece of land in it.
     public static class CountryBoundaryService
     {
         private class Entity
@@ -36,7 +29,14 @@ namespace DXCCManager
             public string Name;
             public string Prefix;
             public double ToleranceKm;
-            public List<double[][]> Rings; // each ring: [ [lon,lat], [lon,lat], ... ]
+            public List<Ring> Rings;
+        }
+
+        private class Ring
+        {
+            public double[][] Points;   // [ [lon,lat], [lon,lat], ... ]
+            public bool Hole;           // land of another entity inside this one: Lesotho in South Africa
+            public double West, East, South, North;
         }
 
         private static readonly object _lock = new object();
@@ -69,9 +69,8 @@ namespace DXCCManager
         }
 
         /// <summary>
-        /// Checks (lat, lon) against the named DXCC entity's territory and its OWN tolerance (see
-        /// the class remarks for why the tolerance is per-entity rather than a shared constant).
-        /// Returns false when the entity is not in the curated set - there is nothing to say
+        /// Checks (lat, lon) against the named DXCC entity's territory.
+        /// Returns false when the name is not known - there is nothing to say
         /// either way, and the caller must treat that as "don't check", not "invalid". A caller
         /// flags a mismatch when it returns true and distanceKm &gt; toleranceKm.
         /// </summary>
@@ -86,24 +85,34 @@ namespace DXCCManager
             if (!ByName.TryGetValue(dxccEntityName.Trim(), out e)) return false;
 
             toleranceKm = e.ToleranceKm;
-
-            foreach (double[][] ring in e.Rings)
-            {
-                if (PointInRing(lon, lat, ring))
-                {
-                    distanceKm = 0;
-                    return true;
-                }
-            }
-
-            double best = double.MaxValue;
-            foreach (double[][] ring in e.Rings)
-            {
-                double d = MinEdgeDistanceKm(lat, lon, ring);
-                if (d < best) best = d;
-            }
-            distanceKm = best;
+            distanceKm = OnLand(e, lon, lat) ? 0 : NearestKm(e, lat, lon);
             return true;
+        }
+
+        private static bool OnLand(Entity e, double lon, double lat)
+        {
+            bool land = false;
+            foreach (Ring ring in e.Rings)
+            {
+                if (lon < ring.West || lon > ring.East || lat < ring.South || lat > ring.North) continue;
+                if (!PointInRing(lon, lat, ring.Points)) continue;
+                if (ring.Hole) return false;
+                land = true;
+            }
+            return land;
+        }
+
+        private static double NearestKm(Entity e, double lat, double lon)
+        {
+            double best = double.MaxValue;
+            foreach (Ring ring in e.Rings)
+            {
+                // a ring that is farther to the north or south than the best one cannot win
+                double gap = Math.Max(ring.South - lat, lat - ring.North) * 111;
+                if (gap > best) continue;
+                best = Math.Min(best, MinEdgeDistanceKm(lat, lon, ring.Points));
+            }
+            return best;
         }
 
         /// <summary>
@@ -115,22 +124,40 @@ namespace DXCCManager
         public static bool TryCheck(string dxccEntityName, double lat, double lon, double halfLat, double halfLon,
                                      out double distanceKm, out double toleranceKm)
         {
+            // A log holds the same station many times, and the maps are large: an answer is kept.
+            var key = Tuple.Create(dxccEntityName, lat, lon, halfLat);
+            double[] known;
+            if (_answers.TryGetValue(key, out known)) { distanceKm = known[0]; toleranceKm = known[1]; return true; }
+            if (!CheckSquare(dxccEntityName, lat, lon, halfLat, halfLon, out distanceKm, out toleranceKm)) return false;
+            if (_answers.Count > 50000) _answers.Clear();
+            _answers[key] = new[] { distanceKm, toleranceKm };
+            return true;
+        }
+
+        private static readonly ConcurrentDictionary<Tuple<string, double, double, double>, double[]> _answers =
+            new ConcurrentDictionary<Tuple<string, double, double, double>, double[]>();
+
+        private static bool CheckSquare(string dxccEntityName, double lat, double lon, double halfLat, double halfLon,
+                                        out double distanceKm, out double toleranceKm)
+        {
             if (!TryCheck(dxccEntityName, lat, lon, out distanceKm, out toleranceKm)) return false;
             if (distanceKm == 0 || (halfLat <= 0 && halfLon <= 0)) return true;
 
+            Entity entity = ByName[dxccEntityName.Trim()];
             double s = lat - halfLat, n = lat + halfLat, w = lon - halfLon, e = lon + halfLon;
-            var corners = new[] { new[] { w, s }, new[] { w, n }, new[] { e, s }, new[] { e, n } };
-            foreach (double[][] ring in ByName[dxccEntityName.Trim()].Rings)
+            foreach (double[] c in new[] { new[] { w, s }, new[] { w, n }, new[] { e, s }, new[] { e, n } })
             {
-                foreach (double[] c in corners)
+                if (OnLand(entity, c[0], c[1])) { distanceKm = 0; return true; }
+                distanceKm = Math.Min(distanceKm, NearestKm(entity, c[1], c[0]));
+            }
+            foreach (Ring ring in entity.Rings)
+            {
+                if (Math.Max(ring.South - n, s - ring.North) * 111 > distanceKm) continue;
+                double[][] points = ring.Points;
+                for (int k = 0; k < points.Length; k++)
                 {
-                    if (PointInRing(c[0], c[1], ring)) { distanceKm = 0; return true; }
-                    distanceKm = Math.Min(distanceKm, MinEdgeDistanceKm(c[1], c[0], ring));
-                }
-                for (int k = 0; k < ring.Length; k++)
-                {
-                    double x = ring[k][0], y = ring[k][1];
-                    if (k > 0 && SegmentTouchesBox(ring[k - 1][0], ring[k - 1][1], x, y, w, s, e, n)) { distanceKm = 0; return true; }
+                    double x = points[k][0], y = points[k][1];
+                    if (k > 0 && SegmentTouchesBox(points[k - 1][0], points[k - 1][1], x, y, w, s, e, n)) { distanceKm = 0; return true; }
                     distanceKm = Math.Min(distanceKm, HaversineKm(y, x, Math.Max(s, Math.Min(n, y)), Math.Max(w, Math.Min(e, x))));
                 }
             }
@@ -154,7 +181,7 @@ namespace DXCCManager
 
         private static Dictionary<string, Entity> Load()
         {
-            var result = new Dictionary<string, Entity>(StringComparer.Ordinal);
+            var result = new Dictionary<string, Entity>(StringComparer.OrdinalIgnoreCase);   // other programs write DENMARK
             string text = ReadEmbeddedBoundaries();
             if (string.IsNullOrEmpty(text)) return result;
 
@@ -177,7 +204,7 @@ namespace DXCCManager
                     Name = header[0],
                     Prefix = header[1],
                     ToleranceKm = toleranceKm,
-                    Rings = new List<double[][]>()
+                    Rings = new List<Ring>()
                 };
 
                 if (i >= lines.Length) break;
@@ -193,17 +220,24 @@ namespace DXCCManager
                     i++;
 
                     int pointCount = int.Parse(parts[0], CultureInfo.InvariantCulture);
-                    var ring = new double[pointCount][];
+                    var ring = new Ring { Hole = pointCount < 0, West = 999, East = -999, South = 999, North = -999 };
+                    pointCount = Math.Abs(pointCount);
+                    ring.Points = new double[pointCount][];
                     for (int p = 0; p < pointCount; p++)
                     {
                         double lon = double.Parse(parts[1 + p * 2], CultureInfo.InvariantCulture);
                         double lat = double.Parse(parts[2 + p * 2], CultureInfo.InvariantCulture);
-                        ring[p] = new[] { lon, lat };
+                        ring.Points[p] = new[] { lon, lat };
+                        ring.West = Math.Min(ring.West, lon); ring.East = Math.Max(ring.East, lon);
+                        ring.South = Math.Min(ring.South, lat); ring.North = Math.Max(ring.North, lat);
                     }
                     entity.Rings.Add(ring);
                 }
 
                 result[entity.Name] = entity;
+                // the names that Club Log, LoTW and older files give the same entity: UNITED STATES OF AMERICA
+                if (header.Length > 3)
+                    foreach (string other in header[3].Split('|')) result[other] = entity;
             }
 
             return result;
@@ -223,9 +257,7 @@ namespace DXCCManager
             }
         }
 
-        // Ray casting. Rings here are always the OUTER boundary only (holes were dropped when the
-        // data was curated) - a point inside a hole (a lake, an enclave like Lesotho) reads as
-        // "inside", which only ever makes the check more lenient, never a false "not in country".
+        // Ray casting.
         private static bool PointInRing(double x, double y, double[][] ring)
         {
             bool inside = false;
@@ -260,6 +292,9 @@ namespace DXCCManager
         // has, and far cheaper than a true great-circle nearest-point solve.
         private static double PointToSegmentKm(double lat, double lon, double lat1, double lon1, double lat2, double lon2)
         {
+            // the short way round: Fiji lies on both sides of 180 degrees
+            if (lon1 - lon > 180) lon1 -= 360; else if (lon1 - lon < -180) lon1 += 360;
+            if (lon2 - lon1 > 180) lon2 -= 360; else if (lon2 - lon1 < -180) lon2 += 360;
             double cosLat = Math.Cos(lat * Math.PI / 180.0);
             double x = lon * cosLat, y = lat;
             double x1 = lon1 * cosLat, y1 = lat1;

@@ -5,6 +5,10 @@ New
 
 Changed
 - Import ADIF: HolyLogger no longer asks about uploading the new QSOs. It keeps what the file says. When the file does not say if a QSO was sent, the QSO is "Not sent". To upload these QSOs later, right-click the upload queue of the service in the Tools menu, choose View Queue and press Re-queue All.
+- Locators: HolyLogger now knows the area of every ham radio entity, islands included (before: 250 of the 340). A locator on a border is good for both countries.
+
+Fixed
+- Log Fixer: a good locator in Tasmania, in the north of Serbia, on Bornholm, on Lampedusa and in some other places is no longer called wrong.
 
 == 10.0.46 ==
 

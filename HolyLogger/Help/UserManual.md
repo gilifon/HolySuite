@@ -940,6 +940,7 @@ The Log Fixer checks your QSOs for errors and offers corrections. Nothing is cha
 
 - When the letter O was typed for the number 0, or the letter I for the number 1, the Log Fixer offers the right locator. For example, KO8O becomes KO80. It does so only when the place is in the country of the QSO.
 - For any other wrong locator, it says which sign is wrong.
+- **DX Locator does not match the entity** means that no part of the locator square is in the country of the QSO, and that it is more than 10 km away from it. A locator on a border is good for both countries.
 - **Check locators** looks the locators up on QRZ.com, and on HamQTH.com when QRZ gives none. It stops when QRZ.com refuses more questions and HamQTH is not set, and it tells you why.
 
 ## A WWFF park in a comment

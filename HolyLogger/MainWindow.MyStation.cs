@@ -626,8 +626,8 @@ namespace HolyLogger
             }
 
             // Well-formed, but is it really where My Callsign says the station is? Only asked when
-            // the callsign resolves to a country we hold a boundary for (see CountryBoundaryService) -
-            // most entities are, but for the ones that are not this says nothing, on purpose: a wrong
+            // the callsign resolves to a country whose area is known (see CountryBoundaryService) -
+            // for a name that is not known this says nothing, on purpose: a wrong
             // "does not match" here would be corrected by typing over a locator that was right all
             // along, which is worse than not asking.
             string myCall = ((TB_MyCallsign != null ? TB_MyCallsign.Text : null) ?? string.Empty).Trim();
@@ -638,8 +638,6 @@ namespace HolyLogger
             catch { return; }
             if (myEntity == null || string.IsNullOrWhiteSpace(myEntity.Name)) return;
 
-            // Each entity carries its own tolerance (see CountryBoundaryService) - tight for a
-            // compact country, looser only for the few that genuinely need it.
             double distanceKm, toleranceKm;
             if (!LogVerifierWindow.TryCheckLocator(myEntity.Name, locator, out distanceKm, out toleranceKm))
                 return;

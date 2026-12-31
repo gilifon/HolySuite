@@ -1024,28 +1024,24 @@ namespace HolyLogger
             return grid != null && grid.Trim().StartsWith("AA00", StringComparison.OrdinalIgnoreCase);
         }
 
-        // How far a locator is from a country, for the three places that ask. A 4-sign locator is a big square,
-        // so the whole square counts and not only its middle. False: not a locator, or no boundary is held.
+        // How far a locator is from a country, for the three places that ask. A locator is a square and not a
+        // point, so the whole square counts: one on a border is good for both neighbours (his question,
+        // 2026-12-31). False: not a locator, or a country that is not known.
         internal static bool TryCheckLocator(string country, string grid, out double distanceKm, out double toleranceKm)
         {
             distanceKm = toleranceKm = 0;
             LatLng ll;
             try { ll = MaidenheadLocator.LocatorToLatLng(grid); }
             catch { return false; }
-            return grid.Trim().Length == 4
-                ? CountryBoundaryService.TryCheck(country, ll.Lat, ll.Long, 0.5, 1, out distanceKm, out toleranceKm)
-                : CountryBoundaryService.TryCheck(country, ll.Lat, ll.Long, out distanceKm, out toleranceKm);
+            int signs = grid.Trim().Length;
+            double halfLat = signs <= 4 ? 0.5 : signs <= 6 ? 0.5 / 24 : 0.5 / 240;
+            return CountryBoundaryService.TryCheck(country, ll.Lat, ll.Long, halfLat, 2 * halfLat, out distanceKm, out toleranceKm);
         }
 
         // Does the worked station's grid square look like it is really in the country the callsign
-        // resolved to? Only fires when CountryBoundaryService actually holds a boundary for that
-        // country - about 250 of DXCC's ~340 entities (see the data file's own header for which and
-        // why). For everything else this says nothing at all, on purpose: a wrong "does not match"
-        // told to an operator whose grid was correct all along is worse than never checking.
-        //
-        // The tolerance is not fixed here - each entity carries its OWN, sized to what that entity
-        // actually needed when the data was curated (see CountryBoundaryService). A flat number
-        // loose enough for a scattered-atoll nation would have been useless for a compact country.
+        // resolved to? CountryBoundaryService holds the area of every entity. For a country name that it
+        // does not know this says nothing at all, on purpose: a wrong "does not match" told to an
+        // operator whose grid was correct all along is worse than never checking.
         private static void CheckGridAgainstCountry(QSO q, string grid, List<Finding> findings)
         {
             string country = (q.Country ?? string.Empty).Trim();
