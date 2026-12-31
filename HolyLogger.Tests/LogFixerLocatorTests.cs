@@ -179,6 +179,20 @@ namespace HolyLogger.Tests
             }
         }
 
+        // 4Z1TL, 2026-12-31: the "?" window showed all the problems of a QSO as one text.
+        [Test] public static void The_question_mark_shows_the_chosen_problem_first()
+        {
+            var band = new LogVerifierWindow.Finding { Qso = Q("DL1AA", "Germany", "ZZ99", "20180708"), Problem = "Frequency is outside the ham bands", Current = "24.0", Suggested = "x" };
+            var loc = new LogVerifierWindow.Finding { Qso = band.Qso, Problem = "DX Locator is wrong", Current = "ZZ99", Suggested = "y" };
+            var both = new[] { band, loc };
+            string s = LogVerifierWindow.WhyParts(both, "DX Locator is wrong", "The country report");
+            int a = s.IndexOf("**DX Locator is wrong**"), t = s.IndexOf("**Other problems in this QSO**"), b = s.IndexOf("**Frequency"), c = s.IndexOf("The country report");
+            Check.True(a == 0 && t > a && b > t && c > b, s);
+            Check.True(LogVerifierWindow.WhyParts(both, "Frequency is outside the ham bands", null).Contains("**Another problem in this QSO**"), "one other");
+            Check.False(LogVerifierWindow.WhyParts(both, null, null).Contains("in this QSO**"), "no kind chosen");
+            Check.False(LogVerifierWindow.WhyParts(new[] { loc }, "DX Locator is wrong", null).Contains("in this QSO**"), "only one problem");
+        }
+
         [Test] public static void The_chosen_kind_stays_while_it_has_QSOs()
         {
             Check.Equal("DX Locator is wrong", LogVerifierWindow.KindToKeep("DX Locator is wrong", new[] { "Duplicate contact", "DX Locator is wrong" }));

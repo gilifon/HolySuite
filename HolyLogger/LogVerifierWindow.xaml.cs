@@ -1467,6 +1467,24 @@ namespace HolyLogger
             return text + nl + (wanted ? "It should be: " + check : "Note: " + char.ToUpperInvariant(check[0]) + check.Substring(1));
         }
 
+        // THE KIND HE CHOSE COMES FIRST, the rest of the row under a title of its own (4Z1TL, 2026-12-31: with three
+        // problems in one text, nobody could see which one the row was in the list for). No kind chosen: all of them,
+        // in their order. "country" is the report of the two country databases, or null.
+        internal static string WhyParts(IEnumerable<Finding> findings, string chosen, string country)
+        {
+            string gap = Environment.NewLine + Environment.NewLine;
+            List<Finding> own = findings.Where(f => !IsCountryKind(f.Problem)).ToList();
+            var first = own.Where(f => chosen == null || f.Problem == chosen).Select(WhyText).ToList();
+            var others = own.Where(f => chosen != null && f.Problem != chosen).Select(WhyText).ToList();
+            if (!string.IsNullOrEmpty(country))
+                (chosen == null || IsAboutCountry(chosen) ? first : others).Add(country.Trim());
+
+            if (first.Count == 0) return string.Join(gap, others);
+            if (others.Count == 0) return string.Join(gap, first);
+            return string.Join(gap, first) + gap + new string('\u2500', 30) + Environment.NewLine
+                   + "**" + (others.Count == 1 ? "Another problem" : "Other problems") + " in this QSO**" + gap + string.Join(gap, others);
+        }
+
         private void Btn_Why_Click(object sender, RoutedEventArgs e)
         {
             var button = sender as FrameworkElement;
@@ -1475,8 +1493,7 @@ namespace HolyLogger
 
             // The row's own problems first. The report of the two country databases below says it better for a
             // "different entity", so those are left to it; a row with no country problem ends here.
-            string own = string.Join(Environment.NewLine + Environment.NewLine,
-                                     row.Findings.Where(f => !IsCountryKind(f.Problem)).Select(WhyText).ToArray());
+            string own = WhyParts(row.Findings, _filterKind, null);
             string call = Text(row.Qso.DXCall);
             if (call.Length == 0 || row.Findings.Count > 0 && !row.Findings.Any(f => IsAboutCountry(f.Problem)))
             {
@@ -1511,7 +1528,7 @@ namespace HolyLogger
             // disagree with the AI on grounds of his own.
             string said = AiParagraph(row);
             if (said.Length > 0) text = text.TrimEnd() + Environment.NewLine + Environment.NewLine + said;
-            if (own.Length > 0) text = own + Environment.NewLine + Environment.NewLine + text;
+            text = WhyParts(row.Findings, _filterKind, text);
 
             HolyMessageBox.Show(text, own.Length > 0 ? WhyTitle : "Why this entity?", HolyMsgType.Info, this, 640);
         }
