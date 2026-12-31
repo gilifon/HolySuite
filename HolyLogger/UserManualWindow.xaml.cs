@@ -28,11 +28,11 @@ namespace HolyLogger
         private const string ResourceName = "HolyLogger.Help.UserManual.md";
         private const string ImageFolder = "pack://application:,,,/HolyLogger;component/Help/Images/";
 
-        // Word's default heading colour and fonts, so the page reads as a Word document.
+        // Word's default heading colour. The font is the main window's: Calibri was less sharp on the screen (user, 2026-12-31).
         private static readonly Brush HeadingBrush = Frozen(new SolidColorBrush(Color.FromRgb(0x2F, 0x54, 0x96)));
         private static readonly Brush CaptionBrush = Frozen(new SolidColorBrush(Color.FromRgb(0x59, 0x59, 0x59)));
-        private static readonly FontFamily BodyFont = new FontFamily("Calibri, Segoe UI");
-        private static readonly FontFamily HeadingFont = new FontFamily("Calibri Light, Calibri, Segoe UI");
+        private static readonly FontFamily BodyFont = new FontFamily("Segoe UI");
+        private static readonly FontFamily HeadingFont = BodyFont;
 
         private readonly List<Paragraph> _headings = new List<Paragraph>();
 
@@ -87,7 +87,7 @@ namespace HolyLogger
             var doc = new FlowDocument
             {
                 FontFamily = BodyFont,
-                FontSize = 17,
+                FontSize = 16,
                 Foreground = Brushes.Black,
                 Background = Brushes.White,
                 TextAlignment = TextAlignment.Left
@@ -117,16 +117,26 @@ namespace HolyLogger
                     endParagraph(); endList();
                     int level = line.StartsWith("##") ? 2 : 1;
                     string title = line.TrimStart('#').Trim();
-                    var h = new Paragraph(new Run(title))
+                    // EVERY SUBJECT HAS A NUMBER, the same in the list and on the page (user, 2026-12-31). It is counted
+                    // here, so a new subject in the file needs no number and moves the ones after it.
+                    int number = level == 1 ? _subjects.FindAll(x => x.Level == 1).Count + 1 : 0;
+                    var h = new Paragraph(new Run(number > 0 ? number + ". " + title : title))
                     {
                         FontFamily = HeadingFont,
                         FontSize = level == 1 ? 30 : 22,
                         Foreground = HeadingBrush,
                         Margin = new Thickness(0, doc.Blocks.Count == 0 ? 0 : (level == 1 ? 32 : 20), 0, 8)
                     };
+                    // A LINE BETWEEN THE SUBJECTS (user, 2026-12-31): one ended and the next began with nothing to show it.
+                    if (level == 1 && doc.Blocks.Count > 0)
+                    {
+                        h.BorderBrush = HeadingBrush;
+                        h.BorderThickness = new Thickness(0, 2, 0, 0);
+                        h.Padding = new Thickness(0, 24, 0, 0);
+                    }
                     doc.Blocks.Add(h);
                     _headings.Add(h);
-                    AddSubject(title, level, h);
+                    AddSubject(title, level, number, h);
                     continue;
                 }
 
@@ -259,6 +269,7 @@ namespace HolyLogger
         {
             public string Title;
             public int Level;                          // 1 a subject, 2 a part of one
+            public int Number;                         // 1, 2, 3... of a subject; 0 for a part
             public int Parent;                         // the index of its subject - its own, for a subject
             public Paragraph Heading;
             public readonly StringBuilder Text = new StringBuilder();
@@ -268,10 +279,10 @@ namespace HolyLogger
         private int _open = -1;                        // the subject whose parts are shown
         private bool _filling;
 
-        private void AddSubject(string title, int level, Paragraph heading)
+        private void AddSubject(string title, int level, int number, Paragraph heading)
         {
             int parent = level == 1 || _subjects.Count == 0 ? _subjects.Count : _subjects[_subjects.Count - 1].Parent;
-            _subjects.Add(new Subject { Title = title, Level = level, Parent = parent, Heading = heading });
+            _subjects.Add(new Subject { Title = title, Level = level, Number = number, Parent = parent, Heading = heading });
         }
 
         private static bool Has(Subject s, string words)
@@ -296,6 +307,7 @@ namespace HolyLogger
                     if (!show) continue;
 
                     string mark = s.Level == 1 && words.Length == 0 ? (i == _open ? "▾" : "▸") : string.Empty;
+                    // A subject is bold: normal letters were tried, and he found bold nicer (user, 2026-12-31).
                     var text = new TextBlock
                     {
                         Text = s.Title,
@@ -307,13 +319,21 @@ namespace HolyLogger
 
                     // The arrow stands in a column of its own, so a long title that wraps starts its second
                     // line under the first word, not under the arrow (his wish, 2026-12-17).
-                    var row = new DockPanel { Margin = new Thickness(s.Level == 1 ? 2 : 20, s.Level == 1 ? 6 : 2, 4, 2) };
+                    var row = new DockPanel { Margin = new Thickness(s.Level == 1 ? 2 : 48, s.Level == 1 ? 6 : 2, 4, 2) };
                     if (mark.Length > 0)
                     {
                         var arrow = new TextBlock { Text = mark, FontSize = 16, FontWeight = FontWeights.Bold, Width = 16 };
                         arrow.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
                         DockPanel.SetDock(arrow, Dock.Left);
                         row.Children.Add(arrow);
+                    }
+                    // The number has its own column too, for the same reason.
+                    if (s.Number > 0)
+                    {
+                        var number = new TextBlock { Text = s.Number + ".", FontSize = 16, FontWeight = FontWeights.Bold, Width = 30 };
+                        number.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
+                        DockPanel.SetDock(number, Dock.Left);
+                        row.Children.Add(number);
                     }
                     row.Children.Add(text);
                     LB_Subjects.Items.Add(new ListBoxItem { Content = row, Tag = i, Cursor = System.Windows.Input.Cursors.Hand });

@@ -933,59 +933,145 @@ HolyLogger goes by the country number saved in each QSO. So it also finds QSOs w
 
 The Log Fixer checks your QSOs for errors and offers corrections. Nothing is changed until you approve it.
 
-- Open **Tools > Log Workshop** and press **Log Fixer**.
-- The kinds of errors it found are listed at the top. Tick a kind to choose all its QSOs.
-- On each row, red is what your log says now, and green is what it would become.
-- Click the name of a kind to see only its QSOs. The **Fix** and **Do not change** boxes appear then.
+1. Open **Tools > Log Workshop** and press **Log Fixer**.
+2. Choose which QSOs to check: all, never checked, or QSOs you already fixed, approved or edited.
+
+![The Log Fixer, with invented QSOs](log-fixer.png)
+
+- **A: the kinds of problems it found**, with the number of QSOs and a short explanation. Click a kind to see only its QSOs. Tick the box beside it to choose all its QSOs. A pink kind has no correction to offer, so you correct it by hand.
+- **B: Check locators** looks for DX locators on the internet.
+- **C: Show all kinds** shows all the QSOs again, after you clicked one kind.
+- **D: Fix selected** writes the corrections you ticked. The kind you chose stays on show as long as it has QSOs left.
+- **E: Fix** takes the correction. **Do not change** keeps the QSO as it is. You see these boxes only after you click a kind.
+- **F: Edit** opens the whole QSO. When a QSO is wrong entirely, press **Delete QSO…** there. HolyLogger asks you first. **Undo** in the main window brings the QSO back, if it was in the log that is open there.
+- **G: the ?** explains the problem of the row. When the QSO has more than one problem, the kind you chose is shown first, and the others are below it.
+- **H: red** is what your log says now, and **green** is what it would become. When there is no correction to offer, type the right value in the lower half of the row.
+
+More to know:
+
+- Every kind of problem is answered by itself. When a QSO has two problems and you fix one, it stays in the list of the other one. **Do not change** hides only the problem you chose. If you edit the QSO later, it is checked again.
 - Click a column title to sort the table by it. Click again to turn the order around. The triangle shows which column sorts, and in which direction.
-- Tick **Fix** to take the correction, or **Do not change** to keep the QSO as it is.
-- Every kind of problem is answered by itself. When a QSO has two problems and you fix one, it stays in the list of the other one. **Do not change** hides only the problem you chose.
-- When there is no correction to offer, type the right value in the lower half of the row. For a frequency outside its band, the row shows the range of the band.
-- Press **Fix selected** to write the corrections you ticked. The kind of problem you chose stays on show as long as it has QSOs left.
-- The **?** on a row explains the problem of that row. When the QSO has more than one problem, the kind you chose is shown first, and the others are below it.
-- When a QSO is wrong entirely, press **Edit** and then **Delete QSO…**. HolyLogger asks you first. **Undo** in the main window brings the QSO back, if it was in the log that is open there.
 - **Send email…** writes to the developers while the Log Fixer is open.
 
-## Locators
+The next parts explain the 40 kinds of problems, each with its number: what the rule is, and what **Fix** does. **By hand** means that HolyLogger cannot know the right value, so only you can correct it.
 
-- When the letter O was typed for the number 0, or the letter I for the number 1, the Log Fixer offers the right locator. For example, KO8O becomes KO80. It does so only when the place is in the country of the QSO.
-- For any other wrong locator, it says which sign is wrong.
-- **DX Locator does not match the entity** means that no part of the locator square is in the country of the QSO, and that it is more than 10 km away from it. A locator on a border is good for both countries.
-- HolyLogger looks for the right locator by itself, right after the check: first in another QSO with the same station in your log, then on QRZ.com and HamQTH.com. A station like SM6/DL1HTW is looked up with its full callsign first, and then with its home callsign.
-- When it finds none, the row says so. You can **fix by deleting** the wrong locator: tick **Fix**. The QSO stays in the log. This is often so for a station that worked from another country, like EA6/DK5ON: usually only its home is known. If you know the right locator, type it in the row instead.
+## Kinds: callsign
+
+The rule: a callsign has only letters, numbers and /.
+
+1. **No callsign:** the callsign is empty. By hand.
+2. **Damaged callsign:** there is an odd sign before or after the callsign. **Fix** takes it off.
+3. **Callsign holds odd characters:** there is a space or an odd sign inside, like "DF1P I". **Fix** writes it without the sign: DF1PI. The row tells you if this callsign was found on QRZ.com or HamQTH.com. HolyLogger cannot know which callsign was really in the QSO, so the decision is yours. A callsign with brackets, like N1WON/P(KP2), is by hand.
+
+The number of a listener, like UA3-15132, is good and is not shown.
+
+## Kinds: date and time
+
+4. **Unreadable date:** the date is empty, or it is not a date. By hand.
+5. **Date in the future:** the date is later than today. By hand.
+6. **Impossible date:** the date is before 1920. By hand.
+7. **Impossible time:** the time is not between 00:00 and 23:59. By hand.
+
+## Kinds: band and frequency
+
+The rule: the frequency must be inside a ham band, and the band must be the band of the frequency.
+
+8. **Frequency is outside the ham bands:** by hand. The row shows where the band starts and ends.
+9. **No band:** the band is empty, but there is a frequency. **Fix** writes the band of the frequency.
+10. **Band does not match the frequency:** for example 20M with 7.050. **Fix** changes the band, not the frequency. If the frequency is the wrong one, press **Edit** and correct it.
+11. **No band and no frequency:** both are empty. By hand.
+
+## Kinds: mode
+
+The rule: the mode and the submode must be names from the official ADIF rules. Other programs may refuse a name that is not there.
+
+12. **No mode:** the mode is empty. By hand.
+13. **Mode is not an official name:** for example PSK31. **Fix** writes it the official way: mode PSK, submode PSK31. A name like DIGI does not say which mode it was, so it is by hand.
+14. **Submode repeats the mode:** for example mode SSB, submode SSB. Fix by deleting only the submode. The QSO stays.
+15. **Submode is not an official name:** the submode does not belong to this mode. By hand.
+
+## Kinds: DX locator
+
+The rule: a locator has 4, 6, 8 or 10 signs in the right order, like KM72 or KM72KC, and its place is in the country of the QSO.
+
+16. **DX Locator: letter and number mixed up:** the letter O was typed for the number 0, or I for 1, or the other way round. **Fix** writes the right sign: KO8O becomes KO80. It is offered only when the place is then in the country of the QSO.
+17. **DX Locator is wrong:** it is not written like a locator. The row says which sign is wrong.
+18. **DX Locator does not match the entity:** no part of the locator square is in the country of the QSO, and it is more than 10 km away from it. A locator on a border is good for both countries.
+19. **Another DX Locator found on the internet:** the locator in the log is good, but another one was found. It says where the station is today, and not always where it was then. **Fix** writes it.
+20. **No DX Locator:** the locator is empty, and one was found on the internet. **Fix** writes it.
+
+You see the last two only after you press **Check locators** and choose **Every QSO**.
+
+For a wrong locator, HolyLogger looks for the right one by itself, in this order:
+
+- First, in another QSO with the same station in your log.
+- Then, when the locator has one sign too many, it tries the locator without the last sign.
+- Then on QRZ.com, and after it on HamQTH.com. A station like SM6/DL1HTW is looked up with its full callsign first, and then with its home callsign.
+- When nothing is found, you can **fix by deleting** the wrong locator: tick **Fix**. The QSO stays in the log. If you know the right locator, type it in the row instead.
+- A station that worked from another country, like EA6/DK5ON, often has no right locator: usually only its home is known.
 - When the station gives the same place as your log on its own page, the locator is good, and the QSO is not shown. Example: KL7YK is a callsign of Alaska, but the station is in Texas.
-- **Check locators** looks the locators up on QRZ.com, and on HamQTH.com when QRZ gives none. It stops when QRZ.com refuses more questions and HamQTH is not set, and it tells you why.
+- When no answer comes from the internet, nothing is deleted. Press **Check locators** to try again. It stops when QRZ.com refuses more questions and HamQTH is not set, and it tells you why.
 
-## An odd sign in a callsign
+## Kinds: a park, island or summit in the comment
 
-When a callsign has a space or an odd sign inside, like "DF1P I", the Log Fixer offers it without the sign: DF1PI. It also tells you if this callsign was found on QRZ.com or HamQTH.com. HolyLogger cannot know which callsign was really in the QSO, so the decision is yours. A hyphen, as in DL-1213867, and brackets are not touched.
+The rule: an IOTA, SOTA, POTA or WWFF number should be in its own field, not in the comment. A QSO that already has such a number in its field is not checked.
 
-## A WWFF park in a comment
+21. **Reference sitting in the comment:** the comment is only the number. **Fix** moves it to the right field.
+22. **WWFF park in the comment:** the comment holds a WWFF park, maybe with other words or a small mistake, like WWFF-0041 for 4XFF-0041. The row shows the name of the park. **Fix** puts the park in the WWFF field, and the comment stays as it is.
+23. **Comment holds a … reference:** there are other words beside the number, or the park is not in the WWFF list. By hand.
 
-When a comment holds a WWFF park number, the Log Fixer shows the name of the park. This works also with a small mistake, like WWFF-0041 for 4XFF-0041. Tick **Fix** to put the park in the WWFF field. The comment stays as it is.
+## Kinds: country
 
-## A QSO that is in the log twice
+HolyLogger works out the country from the callsign **and the date of the QSO**, because a callsign can belong to one country today and to another one years ago. It asks two lists, **cty.dat** and **Club Log**. Club Log knows the dates. When the two do not agree, HolyLogger proposes the one that fits the callsign and the date better.
 
-Two QSOs are the same contact when the callsign, date, band, mode and minute are the same. The Log Fixer shows them under **Duplicate contact**, and **Tools > Remove Duplicates** finds them too.
+HolyLogger also has a few rules of its own, and they are stronger than the two lists:
+
+- **ARRL dates:** a country counts only from the day the ARRL counts it. Example: Montenegro from 28 June 2006.
+- **KG4:** with two letters after the 4 it is Guantanamo Bay. Any other KG4 is United States.
+- **Russian callsigns:** the number and the letters tell European Russia, Asiatic Russia and Kaliningrad apart.
+
+A country is counted by its **country code**, a number, and not by its name. So a name and a code can be wrong one without the other:
+
+24. **Different entity — safe to accept:** cty.dat and Club Log agree on another country. **Fix** writes it.
+25. **Different entity — needs a decision:** the two lists do not agree, or only one of them has an answer. Press **?** on the row before you tick **Fix**.
+26. **Different entity — our rule decides:** one of the three rules above gave the answer. The **?** says which one.
+27. **Wrong country code:** the name is right, but the code is of another country. **Fix** corrects the code.
+28. **No country code:** the code is empty. **Fix** adds it.
+29. **No country:** the name is empty. **Fix** adds it.
+30. **Wrong country name:** the code is right, but the name is of another country. **Fix** corrects the name.
+31. **Country spelled differently:** the country and the code are right, and only the name is written another way. Nothing counts wrong, so you can leave it.
+32. **Country name: capital letters:** every word should start with a capital letter. **Fix** changes only the letters: israel or ISRAEL becomes Israel. Small words like "of" stay small: Isle of Man.
+33. **Wrong continent:** the continent is not the one of the country. **Fix** corrects it.
+34. **Entity did not exist on QSO date:** the country in the log had already ended. By hand.
+35. **Entity did not count yet on QSO date:** the ARRL did not count the country yet on that day. By hand.
+36. **Club Log: operation did not count:** Club Log says that this station did not count for awards on that date. Nothing is offered.
+
+When **Fix** changes the country, the code, the continent and the zones change with it.
+
+For a callsign with a stroke, like M/ON4CJK, the country may be the one before the stroke or the one after it. When your log has one of the two, HolyLogger leaves it as it is, unless Club Log lists this exact callsign as another country.
+
+The lists can be wrong for a single station. If you know better, for example from a QSL card, put the right country in the QSO and tick **Do not change**. This problem is then not shown again for this QSO, as long as you do not edit it.
+
+## Kinds: a QSO that is in the log twice
+
+37. **Duplicate contact:** two QSOs are the same contact when the callsign, date, band, mode and minute are the same. **Tools > Remove Duplicates** finds them too.
+
+This is how it is fixed:
 
 - The QSO with more details stays. Every detail that only the other one has, like the RST, the name or a confirmation, is moved to it. Then the other one is deleted.
 - When the two say different things, you see both QSOs, one above the other, with the differences in yellow. Choose in **Keep** which one stays.
 
-## Mode names
+## Kinds: LoTW does not agree
 
-The official ADIF rules have a list of mode names, and other programs may refuse a name that is not in it. The Log Fixer shows these QSOs:
+After a check of LoTW in **Tools > Statistics & Confirmations**, HolyLogger may tell you that LoTW holds a QSO of yours with another detail. The Log Fixer then opens with only these QSOs.
 
-- **Mode is not an official name:** for example PSK31. It becomes mode PSK, submode PSK31. For a name like DIGI, you type the right mode.
-- **Submode repeats the mode:** for example mode SSB, submode SSB. Fix by deleting only the submode. The QSO stays.
-- **Submode is not an official name:** type the right one, or tick **Do not change**.
+Green is what the other station wrote in LoTW, and **Fix** puts it in your log. Tick it only where you think that LoTW is right.
 
-## Capital letters in country names
+38. **LoTW logged another band:** for example 40M in your log, and 20M in LoTW.
+39. **LoTW logged another mode:** for example SSB in your log, and CW in LoTW.
+40. **LoTW logged another entity:** the country code in LoTW is another one. **Fix** changes the country, its code, the continent and the zones.
 
-Every word of a country name should start with a capital letter. When a name is written another way, the Log Fixer shows it under **Country name: capital letters**.
-
-- **israel** or **ISRAEL** becomes **Israel**, and **united states** becomes **United States**.
-- Small words like **of** stay small: **Isle of Man**.
-- Only the letters change. The country itself stays the same.
+The time is not compared, because the clocks of two stations often differ by a minute or two.
 
 # Potential Certificates
 

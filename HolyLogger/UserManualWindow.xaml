@@ -19,8 +19,10 @@
 
         <!-- ONLY THE SUBJECTS, AND A SEARCH (user, 2026-11-15): with every part of every subject listed, the
              list grew long and a subject was hard to find. The list shows the subjects; a click opens that
-             subject's parts under it. Typing in Search shows only what has the words in it. -->
-        <DockPanel Grid.Column="0">
+             subject's parts under it. Typing in Search shows only what has the words in it.
+             SHARP LETTERS (user, 2026-12-31): a line of text is 21.3 high, so each title stood between two pixels and
+             was blurred. Now places are rounded, and the letters are drawn on whole pixels. -->
+        <DockPanel Grid.Column="0" UseLayoutRounding="True" TextOptions.TextFormattingMode="Display">
             <TextBlock DockPanel.Dock="Top" Text="Search:" FontSize="16" Margin="2,0,0,4"/>
             <TextBox x:Name="TB_Search" DockPanel.Dock="Top" FontSize="16" Margin="0,0,0,8" Padding="2"
                      TextChanged="Search_TextChanged" KeyDown="Search_KeyDown"
@@ -40,16 +42,21 @@
              (816 = 8.5 inches) when there is room, narrower when the window is. -->
         <ScrollViewer x:Name="SV_Desk" Grid.Column="2" VerticalScrollBarVisibility="Auto"
                       HorizontalScrollBarVisibility="Disabled" Background="#E6E6E6" Focusable="False">
-            <Border x:Name="Paper" MaxWidth="816" Margin="20,20,20,20" Background="White"
-                    BorderBrush="#D0D0D0" BorderThickness="1">
-                <Border.Effect>
-                    <DropShadowEffect BlurRadius="8" ShadowDepth="2" Opacity="0.3"/>
-                </Border.Effect>
+            <!-- THE SHADOW HAS A SHEET OF ITS OWN, behind the text. On the sheet that holds the text it made Windows
+                 draw all of it as a picture, and the letters were blurred (user, 2026-12-31). -->
+            <Grid x:Name="Paper" MaxWidth="816" Margin="20,20,20,20" UseLayoutRounding="True">
+                <Border Background="White">
+                    <Border.Effect>
+                        <DropShadowEffect BlurRadius="8" ShadowDepth="2" Opacity="0.3"/>
+                    </Border.Effect>
+                </Border>
+                <Border Background="White" BorderBrush="#D0D0D0" BorderThickness="1">
                 <RichTextBox x:Name="RTB_Text" IsReadOnly="True" IsDocumentEnabled="True"
                              BorderThickness="0" Background="White" Foreground="Black"
                              Padding="56,48,56,48" VerticalScrollBarVisibility="Disabled"
                              HorizontalScrollBarVisibility="Disabled"/>
-            </Border>
+                </Border>
+            </Grid>
         </ScrollViewer>
     </Grid>
 </Window>
