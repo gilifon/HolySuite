@@ -937,6 +937,7 @@ The Log Fixer checks your QSOs for errors and offers corrections. Nothing is cha
 - The kinds of errors it found are listed at the top. Tick a kind to choose all its QSOs.
 - On each row, red is what your log says now, and green is what it would become.
 - Click the name of a kind to see only its QSOs. The **Fix** and **Do not change** boxes appear then.
+- Click a column title to sort the table by it. Click again to turn the order around. The triangle shows which column sorts, and in which direction.
 - Tick **Fix** to take the correction, or **Do not change** to keep the QSO as it is.
 - Every kind of problem is answered by itself. When a QSO has two problems and you fix one, it stays in the list of the other one. **Do not change** hides only the problem you chose.
 - When there is no correction to offer, type the right value in the lower half of the row. For a frequency outside its band, the row shows the range of the band.

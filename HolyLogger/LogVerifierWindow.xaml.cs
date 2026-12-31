@@ -677,6 +677,7 @@ namespace HolyLogger
             public string AiWho { get; private set; }
             public bool AiBacksLog { get { return aiSide == AiSide.Now; } }
             public bool AiAsked { get { return aiSide != AiSide.None; } }
+            public AiSide AiAnswer { get { return aiSide; } }
             public bool AiCouldNotTell { get { return aiSide == AiSide.Unsure; } }
             public bool AiSaysNeither { get { return aiSide == AiSide.Neither; } }
 
@@ -1270,7 +1271,7 @@ namespace HolyLogger
             InitializeComponent();
             DeletedCountryMark.Apply(Col_FixCall);
             RightClickHint.MarkRows(FindingsGrid);   // the menu pointer on the rows: they have a right-click menu
-            DateTimeSort.Attach(FindingsGrid, "DateText", "Time");   // date + time sort together
+            FindingsGrid.Sorting += FindingsGrid_Sorting;
             _qsos = (qsos ?? Enumerable.Empty<QSO>()).Where(q => q != null).ToList();
             _hideAlreadySettled = hideAlreadySettled;
             _logName = string.IsNullOrWhiteSpace(logName) ? "" : logName.Trim();
@@ -1304,7 +1305,7 @@ namespace HolyLogger
             InitializeComponent();
             DeletedCountryMark.Apply(Col_FixCall);
             RightClickHint.MarkRows(FindingsGrid);   // the menu pointer on the rows: they have a right-click menu
-            DateTimeSort.Attach(FindingsGrid, "DateText", "Time");   // date + time sort together
+            FindingsGrid.Sorting += FindingsGrid_Sorting;
             _qsos = new List<QSO>();
             _logName = "";
             Title = title;
@@ -1769,6 +1770,7 @@ namespace HolyLogger
             List<string> columns = BuildRows(found);
             BuildColumns(columns);
             FindingsGrid.ItemsSource = _rows;
+            ApplySort();
             BuildKinds(found);
 
             TB_Header.Text = _preparedHeadline ?? "";
@@ -1889,6 +1891,7 @@ namespace HolyLogger
             List<string> columns = BuildRows(found);
             BuildColumns(columns);
             FindingsGrid.ItemsSource = _rows;
+            ApplySort();
             BuildKinds(found);
 
             int suggested = found.Count(f => f.Fixable);
@@ -2986,6 +2989,7 @@ namespace HolyLogger
         // boxes and no green button: there is nothing on this screen to answer.
         public void ShowList(string headline)
         {
+            HoldSort();
             _findings.Clear();
             _rows.Clear();
             _rowsOfKind.Clear();
@@ -3096,6 +3100,7 @@ namespace HolyLogger
             }
 
             FindingsGrid.ItemsSource = _rows;
+            ApplySort();
 
             TB_Header.Text = headline;
             TB_Summary.Text = recorded > 0
@@ -3144,8 +3149,148 @@ namespace HolyLogger
             if (_rowsOfKind.Count == 0) return;      // a plain list, with no kinds
             bool was = _syncingApply;
             _syncingApply = true;                    // rows leaving the screen keep their ticks
-            try { ShowRowsNow(kind); }
+            try { HoldSort(); ShowRowsNow(kind); ApplySort(); }
             finally { _syncingApply = was; }
+        }
+
+        // ── SORTING BY A CLICK ON A COLUMN'S TITLE (4Z1TL, 2026-12-31) ──────────────────────────────
+        //
+        // By what the LOG holds, the upper half of the row. Date and Time are one moment, as in every other
+        // table. The order he chose stays when he goes to another kind and after a Fix.
+        private string _sortKey;
+        private bool _sortDown;
+
+        // The triangle of our other tables, beside the title: up-down while the list is not sorted by this
+        // column, up or down once it is - and then the title is bold too.
+        private void AddSortMark(DataGridColumn c)
+        {
+            var mark = new TextBlock { FontSize = 16, Margin = new Thickness(6, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+            var head = new StackPanel { Orientation = Orientation.Horizontal };
+            head.Children.Add(new TextBlock { Text = c.Header as string, VerticalAlignment = VerticalAlignment.Center });
+            head.Children.Add(mark);
+            c.Header = head;
+            c.HeaderStyle = SortHint.HandHeader(FindingsGrid, FindingsGrid.ColumnHeaderStyle);
+            SortHint.SetMark(mark, null);
+        }
+
+        private static string SortKeyOf(DataGridColumn c)
+        {
+            string key = c.CanUserSort ? c.SortMemberPath : null;
+            return key == "Time" ? "Date" : string.IsNullOrEmpty(key) ? null : key;
+        }
+
+        private void FindingsGrid_Sorting(object sender, DataGridSortingEventArgs e)
+        {
+            e.Handled = true;
+            string key = SortKeyOf(e.Column);
+            if (key == null) return;
+            // The first click on a date shows the newest first, as in the other tables.
+            _sortDown = key == _sortKey ? !_sortDown : key == "Date" || key == WhenColumn;
+            _sortKey = key;
+
+            CloseOpenCell();
+            bool was = _syncingApply;
+            _syncingApply = true;                    // rows that change their place keep their ticks
+            try { ApplySort(); }
+            finally { _syncingApply = was; }
+        }
+
+        // While the list is being filled it is not sorted: every added row would look for its place.
+        private void HoldSort()
+        {
+            var view = System.Windows.Data.CollectionViewSource.GetDefaultView(_rows) as System.Windows.Data.ListCollectionView;
+            if (view != null && view.CustomSort != null) { CloseOpenCell(); view.CustomSort = null; }
+        }
+
+        private void ApplySort()
+        {
+            bool there = false;
+            foreach (DataGridColumn c in FindingsGrid.Columns)
+            {
+                bool mine = _sortKey != null && SortKeyOf(c) == _sortKey;
+                there |= mine;
+                c.SortDirection = !mine ? (System.ComponentModel.ListSortDirection?)null
+                    : _sortDown ? System.ComponentModel.ListSortDirection.Descending
+                                : System.ComponentModel.ListSortDirection.Ascending;
+                var head = c.Header as StackPanel;
+                if (head == null || SortKeyOf(c) == null) continue;
+                ((TextBlock)head.Children[0]).FontWeight = mine ? FontWeights.Bold : FontWeights.Normal;
+                SortHint.SetMark((TextBlock)head.Children[1], mine ? !_sortDown : (bool?)null);
+            }
+            var view = System.Windows.Data.CollectionViewSource.GetDefaultView(_rows) as System.Windows.Data.ListCollectionView;
+            if (view != null && (there || view.CustomSort != null)) view.CustomSort = there ? new RowOrder(_sortKey, _sortDown) : null;
+        }
+
+        private sealed class RowOrder : System.Collections.IComparer
+        {
+            private readonly string _key;
+            private readonly int _sign;
+            private readonly Dictionary<FixRow, string[]> _seen = new Dictionary<FixRow, string[]>();
+
+            public RowOrder(string key, bool down) { _key = key; _sign = down ? -1 : 1; }
+
+            public int Compare(object x, object y)
+            {
+                string[] a = Read(x as FixRow), b = Read(y as FixRow);
+                if (a[0].Length == 0 || b[0].Length == 0)
+                {
+                    // Rows with nothing in this column are at the bottom in both directions.
+                    if (a[0].Length != b[0].Length) return a[0].Length == 0 ? 1 : -1;
+                }
+                else
+                {
+                    int c = CompareText(_key, a[0], b[0]);
+                    if (c != 0) return _sign * c;
+                }
+                return string.CompareOrdinal(b[1], a[1]);      // the same value: the newest first
+            }
+
+            // The value of the column, and the moment of the QSO.
+            private string[] Read(FixRow r)
+            {
+                if (r == null) return new[] { "", "" };
+                string[] k;
+                if (_seen.TryGetValue(r, out k)) return k;
+                string moment = DateTimeSort.MomentKey(Now(r, "Date"), Now(r, "Time")) ?? "";
+                string value = Now(r, _key);
+                if (_key == "Date") value = moment;
+                else if (_key == WhenColumn && value.Length >= 10) value = DateTimeSort.MomentKey(value.Substring(0, 10), value.Substring(10)) ?? "";
+                else if (_key == "AI") value = r.AiCount == 0 ? "" : ((int)r.AiAnswer).ToString(CultureInfo.InvariantCulture);
+                return _seen[r] = new[] { value, moment };
+            }
+
+            private static string Now(FixRow r, string key)
+            {
+                Cell c;
+                return r.Cells.TryGetValue(key, out c) ? (c.Current ?? "").Trim() : "";
+            }
+        }
+
+        // 7.100 comes before 14.070, and 80M before 20M.
+        internal static int CompareText(string column, string a, string b)
+        {
+            if (column == "Frequency" || column == "Country Code" || column == "Band")
+            {
+                double? x = Number(column, a), y = Number(column, b);
+                if (x != null && y != null && x != y) return x.Value.CompareTo(y.Value);
+                if (x == null != (y == null)) return x == null ? 1 : -1;
+            }
+            return string.Compare(a, b, StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static double? Number(string column, string text)
+        {
+            string t = text.Trim().ToUpperInvariant();
+            double unit = 1;
+            if (column == "Band")
+            {
+                if (t.EndsWith("MM")) { unit = 0.001; t = t.Substring(0, t.Length - 2); }
+                else if (t.EndsWith("CM")) { unit = 0.01; t = t.Substring(0, t.Length - 2); }
+                else if (t.EndsWith("M")) t = t.Substring(0, t.Length - 1);
+                unit = -unit;                                   // a longer wave is a lower band
+            }
+            double n;
+            return double.TryParse(t, NumberStyles.Float, CultureInfo.InvariantCulture, out n) ? n * unit : (double?)null;
         }
 
         private void ShowRowsNow(string kind)
@@ -3164,6 +3309,7 @@ namespace HolyLogger
 
         private List<string> BuildRows(List<Finding> found)
         {
+            HoldSort();
             _rowsOfKind.Clear();
             _columnsOnShow = null;
             _columnsOnShow = MakeRows(found);
@@ -3716,7 +3862,7 @@ namespace HolyLogger
                     // thing is the explanation under a red cell. One long note pushed the Callsign
                     // column across half the window and shoved everything else off the edge. Capped,
                     // the note wraps onto a second line and the table keeps its shape.
-                    + "Header='" + safe + "' Width='Auto' MinWidth='70' MaxWidth='230' CanUserSort='False'>"
+                    + "Header='" + safe + "' Width='Auto' MinWidth='70' MaxWidth='230'>"
                     + "<DataGridTemplateColumn.CellTemplate><DataTemplate>"
                     + "<Grid><Grid.RowDefinitions><RowDefinition Height='Auto'/><RowDefinition Height='Auto'/>"
                     + "</Grid.RowDefinitions>"
@@ -3760,10 +3906,12 @@ namespace HolyLogger
                 // nothing at all unless told, and the top half is the log - which is what an operator
                 // pasting into a mail is asking for.
                 col.ClipboardContentBinding = new System.Windows.Data.Binding("Cells[" + key + "].Current");
+                if (key != WasNowColumn) col.SortMemberPath = key;
                 FindingsGrid.Columns.Add(col);
             }
 
             AddAiColumn(columns);
+            foreach (DataGridColumn c in FindingsGrid.Columns) if (SortKeyOf(c) != null) AddSortMark(c);
         }
 
         // THE COLUMNS A VERDICT FROM THE AI IS ABOUT. It is asked one question and one only - which of
@@ -3792,7 +3940,7 @@ namespace HolyLogger
             const string xaml =
                 "<DataGridTemplateColumn xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' "
                 + "xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml' "
-                + "Header='AI' Width='Auto' MinWidth='58' CanUserSort='False'>"
+                + "Header='AI' Width='Auto' MinWidth='58'>"
                 + "<DataGridTemplateColumn.CellTemplate><DataTemplate>"
                 + "<Grid ToolTip='{Binding AiReason}'>"
                 + "<Grid.RowDefinitions><RowDefinition Height='Auto'/><RowDefinition Height='Auto'/>"
@@ -3843,6 +3991,7 @@ namespace HolyLogger
 
             var col = (DataGridTemplateColumn)XamlReader.Parse(xaml);
             col.ClipboardContentBinding = new System.Windows.Data.Binding("AiReason");
+            col.SortMemberPath = "AI";
 
             int after = -1;
             if (columns != null)
