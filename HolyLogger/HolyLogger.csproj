@@ -292,6 +292,7 @@
     <Compile Include="EqslQueueWindow.cs" />
     <Compile Include="LotwUploader.cs" />
     <Compile Include="ClublogService.cs" />
+    <Compile Include="HamQthService.cs" />
     <Compile Include="AiCountryVote.cs" />
     <Compile Include="AiQsoCheck.cs" />
     <Compile Include="AiQsoCheckWindow.cs" />
@@ -356,6 +357,9 @@
     </Compile>
     <Compile Include="OptionsUserControls\ClublogServiceControl.xaml.cs">
       <DependentUpon>ClublogServiceControl.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="OptionsUserControls\HamQthServiceControl.xaml.cs">
+      <DependentUpon>HamQthServiceControl.xaml</DependentUpon>
     </Compile>
     <Compile Include="OptionsUserControls\LotwControl.xaml.cs">
       <DependentUpon>LotwControl.xaml</DependentUpon>
@@ -1068,6 +1072,10 @@
       <Generator>MSBuild:Compile</Generator>
     </Page>
     <Page Include="OptionsUserControls\ClublogServiceControl.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="OptionsUserControls\HamQthServiceControl.xaml">
       <SubType>Designer</SubType>
       <Generator>MSBuild:Compile</Generator>
     </Page>

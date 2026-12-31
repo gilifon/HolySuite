@@ -1,5 +1,8 @@
 == 10.0.47 ==
 
+New
+- Options > HamQTH Service: HamQTH.com is a free callsign site. When QRZ gives no name or no locator, HolyLogger now asks HamQTH, while you log a QSO and in the Log Fixer (Check locators). You need a free HamQTH account: type its user name and password in the new page.
+
 Changed
 - Import ADIF: HolyLogger no longer asks about uploading the new QSOs. It keeps what the file says. When the file does not say if a QSO was sent, the QSO is "Not sent". To upload these QSOs later, right-click the upload queue of the service in the Tools menu, choose View Queue and press Re-queue All.
 

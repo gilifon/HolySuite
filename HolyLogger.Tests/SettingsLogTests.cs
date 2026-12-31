@@ -11,7 +11,7 @@ namespace HolyLogger.Tests
         {
             foreach (string name in new[] { "qrz_password", "EqslPassword", "ClublogPassword", "LotwWebPassword", "LotwTqslPassword",
                                             "qrz_api_key", "QrzMoreKeys", "AiApiKey", "AiApiKeyOpenRouter",
-                                            "qrz_username", "EqslUsername", "LotwWebUser", "ClublogEmail",
+                                            "qrz_username", "hamqth_username", "hamqth_password", "EqslUsername", "LotwWebUser", "ClublogEmail",
                                             "PersonalInfoEmail", "SupportSenderEmail", "CabrilloHeaderStore" })
             {
                 Check.Equal(name + "=(filled in, not shown)", SettingsLog.Describe(name, "abc123"), name);

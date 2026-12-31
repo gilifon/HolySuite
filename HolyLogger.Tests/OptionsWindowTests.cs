@@ -28,12 +28,12 @@ namespace HolyLogger.Tests
         {
             w.GeneralSettingsControlControlInstance, w.UserInterfaceControlInstance, w.PersonalInfoControlInstance,
             w.QRZServicesControlInstance, w.EqslServiceControlInstance, w.ClublogServiceControlInstance,
-            w.LotwControlInstance, w.ImportControlInstance, w.SatelliteControlInstance, w.RadioControlPanelControlInstance,
+            w.LotwControlInstance, w.HamQthServiceControlInstance, w.ImportControlInstance, w.SatelliteControlInstance, w.RadioControlPanelControlInstance,
         };
 
         static TreeViewItem[] Rows(OptionsWindow w) => new[]
         {
-            w.GeneralItem, w.UlItem, w.PersonalInfoItem, w.QRZItem, w.EqslItem, w.ClublogItem, w.LotwItem,
+            w.GeneralItem, w.UlItem, w.PersonalInfoItem, w.QRZItem, w.EqslItem, w.ClublogItem, w.LotwItem, w.HamQthItem,
             w.ImportItem, w.SatelliteItem, w.RadioPanelItem,
         };
 
@@ -75,7 +75,7 @@ namespace HolyLogger.Tests
                     () => new OptionsUserControls.GeneralSettingsControl(), () => new OptionsUserControls.UserInterfaceControl(),
                     () => new OptionsUserControls.PersonalInfoControl(), () => new OptionsUserControls.QRZServicesControl(),
                     () => new OptionsUserControls.EqslServiceControl(), () => new OptionsUserControls.ClublogServiceControl(),
-                    () => new OptionsUserControls.LotwControl(), () => new OptionsUserControls.ImportControl(),
+                    () => new OptionsUserControls.LotwControl(), () => new OptionsUserControls.HamQthServiceControl(), () => new OptionsUserControls.ImportControl(),
                     () => new OptionsUserControls.SatelliteControl(), () => new OptionsUserControls.RadioControlPanelControl() })
                 {
                     make();

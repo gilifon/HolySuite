@@ -2594,6 +2594,42 @@ namespace HolyLogger.Properties {
                 this["ClublogPassword"] = value;
             }
         }
+        
+        [global::System.Configuration.UserScopedSettingAttribute()]
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
+        [global::System.Configuration.DefaultSettingValueAttribute("True")]
+        public bool UseHamQth {
+            get {
+                return ((bool)(this["UseHamQth"]));
+            }
+            set {
+                this["UseHamQth"] = value;
+            }
+        }
+        
+        [global::System.Configuration.UserScopedSettingAttribute()]
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
+        [global::System.Configuration.DefaultSettingValueAttribute("")]
+        public string hamqth_username {
+            get {
+                return ((string)(this["hamqth_username"]));
+            }
+            set {
+                this["hamqth_username"] = value;
+            }
+        }
+        
+        [global::System.Configuration.UserScopedSettingAttribute()]
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
+        [global::System.Configuration.DefaultSettingValueAttribute("")]
+        public string hamqth_password {
+            get {
+                return ((string)(this["hamqth_password"]));
+            }
+            set {
+                this["hamqth_password"] = value;
+            }
+        }
 
         [global::System.Configuration.UserScopedSettingAttribute()]
         [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]

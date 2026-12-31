@@ -35,6 +35,7 @@ namespace HolyLogger
             new[] { "EqslUsername", "EqslPassword", "EqslQthNickname", "EqslAutoUpload" },
             new[] { "ClublogEmail", "ClublogPassword", "ClublogAutoUpload" },
             new[] { "LotwWebUser", "LotwWebPassword" },
+            new[] { "hamqth_username", "hamqth_password" },
             new[] { "LotwTqslPath", "LotwTqslPassword", "LotwStationLocation", "LotwCallsignLocations" },
             // WHO THE OPERATOR IS. Typed once and expected to stay typed - and it did not: an operator
             // who upgraded found their grid square, their Holyland square and their operator name all

@@ -725,6 +725,7 @@ namespace HolyLogger
             "qrz_username", "qrz_password", "qrz_api_key", "QrzMoreKeys", "qrz_logbook_key_valid", "qrz_logbook_auto_push",
             "EqslUsername", "EqslPassword", "EqslQthNickname", "EqslLastSelectedCallsign", "EqslAutoUpload",
             "ClublogEmail", "ClublogPassword", "ClublogAutoUpload",
+            "hamqth_username", "hamqth_password",
             "LotwWebUser", "LotwWebPassword", "LotwTqslPassword", "LotwStationLocation", "LotwCallsignLocations",
             "LotwUploadOnExitMode", "EqslUploadOnExitMode", "QrzUploadOnExitMode", "ClublogUploadOnExitMode",
             "AiApiKey", "AiApiKeyOpenRouter",

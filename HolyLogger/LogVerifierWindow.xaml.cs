@@ -5326,6 +5326,7 @@ namespace HolyLogger
             {
                 string free = _free && _grids == 0
                     ? "\n\nYour QRZ account is free. Most likely QRZ gives locators only with a paid XML subscription." : "";
+                string ham = HamQthService.Ready ? "" : "\n\nHamQTH.com gives locators for free: Options > HamQTH Service.";
                 string got = hits > 0
                     ? "\n\nLocators found so far: " + hits.ToString("N0") + ". They are used now. For the rest, press Check locators again." : "";
                 switch (Stop)
@@ -5333,9 +5334,9 @@ namespace HolyLogger
                     case LocatorStop.TooMany:
                         return "QRZ stopped answering: too many questions in a short time." + (hits > 0 ? got.Replace("again.", "again later.") : free + "\n\nTry again later.");
                     case LocatorStop.NoLogin:
-                        return "You are not logged in to QRZ." + got + "\n\nOpen Options > QRZ Services and check your QRZ login.";
+                        return "You are not logged in to QRZ." + got + "\n\nOpen Options > QRZ Services and check your QRZ login." + ham;
                     case LocatorStop.FreeAccount:
-                        return "QRZ answered, but it gave no locators." + free;
+                        return "QRZ answered, but it gave no locators." + free + ham;
                     default:
                         return "No locators came back." + (free.Length > 0 ? free
                             : _found > 0 ? "\n\nQRZ has no locator for these callsigns."

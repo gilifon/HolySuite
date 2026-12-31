@@ -780,6 +780,18 @@ Take off the tick **Satellite Mode**. If you leave it on, your next QSOs are sav
 
 When you open a contest that is not worked through satellites, HolyLogger turns Satellite Mode off by itself.
 
+# Callsign information from HamQTH
+
+QRZ.com gives a locator only to paying members. HamQTH.com is a free site that also knows many callsigns.
+
+HolyLogger always asks QRZ first. When QRZ gives no name or no locator, or when you have no QRZ login, HolyLogger asks HamQTH. It fills in only the boxes that are still empty. A locator that is not in the country of the callsign is not used.
+
+1. Open **Tools > Options > HamQTH Service**.
+2. Press **Open a free account**, and register on HamQTH.com.
+3. Type your HamQTH user name and password, and press **Test Connection**.
+
+**Get callsign information from HamQTH** is ticked from the start. Clear it if you do not want HolyLogger to ask HamQTH.
+
 # LoTW and a callsign with a /
 
 LoTW needs its own certificate for every callsign you used on the air. 4Z5SL/1 is not 4Z5SL for LoTW, because the other station logged 4Z5SL/1. Without that certificate, HolyLogger leaves those QSOs in the LoTW queue and the upload report says "no TQSL certificate".
@@ -928,7 +940,7 @@ The Log Fixer checks your QSOs for errors and offers corrections. Nothing is cha
 
 - When the letter O was typed for the number 0, or the letter I for the number 1, the Log Fixer offers the right locator. For example, KO8O becomes KO80. It does so only when the place is in the country of the QSO.
 - For any other wrong locator, it says which sign is wrong.
-- **Check locators** looks the locators up on QRZ.com. It stops when QRZ.com refuses more questions, and it tells you why.
+- **Check locators** looks the locators up on QRZ.com, and on HamQTH.com when QRZ gives none. It stops when QRZ.com refuses more questions and HamQTH is not set, and it tells you why.
 
 ## A WWFF park in a comment
 

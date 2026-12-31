@@ -183,6 +183,11 @@ namespace HolyLogger
             HideAllControls();
             LotwControlInstance.Visibility = Visibility.Visible;
         }
+        private void HamQthItem_Selected(object sender, RoutedEventArgs e)
+        {
+            HideAllControls();
+            HamQthServiceControlInstance.Visibility = Visibility.Visible;
+        }
         private void ImportItem_Selected(object sender, RoutedEventArgs e)
         {
             HideAllControls();
@@ -299,6 +304,7 @@ namespace HolyLogger
             EqslServiceControlInstance.Visibility = Visibility.Collapsed;
             ClublogServiceControlInstance.Visibility = Visibility.Collapsed;
             LotwControlInstance.Visibility = Visibility.Collapsed;
+            HamQthServiceControlInstance.Visibility = Visibility.Collapsed;
             UserInterfaceControlInstance.Visibility = Visibility.Collapsed;
             GeneralSettingsControlControlInstance.Visibility = Visibility.Collapsed;
             ImportControlInstance.Visibility = Visibility.Collapsed;

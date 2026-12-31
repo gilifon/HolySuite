@@ -91,6 +91,9 @@
                 <TreeViewItem x:Name="LotwItem" Selected="LotwItem_Selected">
                     <TreeViewItem.Header><TextBlock><Run FontWeight="Bold" Text="LoTW"/><Run Text=" Services"/></TextBlock></TreeViewItem.Header>
                 </TreeViewItem>
+                <TreeViewItem x:Name="HamQthItem" Selected="HamQthItem_Selected">
+                    <TreeViewItem.Header><TextBlock><Run FontWeight="Bold" Text="HamQTH"/><Run Text=" Service"/></TextBlock></TreeViewItem.Header>
+                </TreeViewItem>
                 <TreeViewItem x:Name="ImportItem" Header="Import Settings" Selected="ImportItem_Selected"/>
                 <TreeViewItem x:Name="SatelliteItem" Header="Satellite Mode" Selected="SatelliteItem_Selected"/>
                 <TreeViewItem x:Name="RadioPanelItem" Header="Radio Control Panel" Selected="RadioPanelItem_Selected"/>
@@ -111,6 +114,7 @@
                 <OptionsUserControls:EqslServiceControl x:Name="EqslServiceControlInstance" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="10,10,0,0" Visibility="Collapsed"/>
                 <OptionsUserControls:ClublogServiceControl x:Name="ClublogServiceControlInstance" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="10,10,0,0" Visibility="Collapsed"/>
                 <OptionsUserControls:LotwControl x:Name="LotwControlInstance" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="10,10,0,0" Visibility="Collapsed"/>
+                <OptionsUserControls:HamQthServiceControl x:Name="HamQthServiceControlInstance" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="10,10,0,0" Visibility="Collapsed"/>
                 <OptionsUserControls:UserInterfaceControl x:Name="UserInterfaceControlInstance" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="10,10,0,0" Visibility="Collapsed"/>
                 <OptionsUserControls:GeneralSettingsControl x:Name="GeneralSettingsControlControlInstance" HorizontalAlignment="Left" Margin="10,10,0,0" VerticalAlignment="Top" Visibility="Collapsed"/>
                 <OptionsUserControls:ImportControl x:Name="ImportControlInstance" HorizontalAlignment="Left" Margin="10,10,0,0" VerticalAlignment="Top" Visibility="Collapsed"/>

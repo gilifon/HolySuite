@@ -137,7 +137,54 @@ namespace HolyLogger
             if (dxcall == (TB_DXCallsign.Text ?? string.Empty).Trim()) SetDXLocator(ownGrid);
         }
 
-        private async void GetQrzData(bool isRetry = false)
+        // QRZ FIRST, THEN HamQTH FOR WHAT IS STILL MISSING. A free QRZ account gets no locator, and an operator with no
+        // QRZ login gets nothing at all (4X1ZQ, 2026-12-31). Only empty boxes are filled: what QRZ gave, or what the
+        // operator typed meanwhile, stays.
+        private async void GetQrzData()
+        {
+            int revision = callsignLookupRevision;
+            string dxcall = (TB_DXCallsign.Text ?? string.Empty).Trim();
+            await AskQrzForForm();
+            Func<bool> moved = () => revision != callsignLookupRevision || dxcall != (TB_DXCallsign.Text ?? string.Empty).Trim();
+            bool noGrid = string.IsNullOrWhiteSpace(TB_DXLocator.Text);
+            if (moved() || dxcall.Length < 3 || !isNetworkAvailable || !HamQthService.Ready) return;
+            if (!noGrid && !string.IsNullOrWhiteSpace(FName)) return;
+
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            string bare = Services.getBareCallsign(dxcall);
+            HamQthAnswer a = await HamQthService.LookUpAsync(bare);
+            if (moved()) return;
+            string grid = HamQthGridToUse(a.Grid, Country);
+            Log.Warn("HamQTH lookup for " + bare + ": " + (!a.Answered ? "no answer" : !a.Found ? "not known there" : "found, "
+                     + (a.Grid.Length == 0 ? "no locator" : grid == null ? "its locator is not in " + Country : "with a locator"))
+                     + " | " + clock.ElapsedMilliseconds + " ms");
+            if (!a.Found) return;
+
+            if (string.IsNullOrWhiteSpace(FName)) FName = a.Name;
+            if (string.IsNullOrWhiteSpace(TB_QTH.Text)) TB_QTH.Text = a.Qth;
+            if (string.IsNullOrWhiteSpace(TB_State.Text)) TB_State.Text = a.State;
+            if (string.IsNullOrWhiteSpace(TB_ITUZone.Text)) TB_ITUZone.Text = a.ItuZone;
+            if (string.IsNullOrWhiteSpace(TB_CQZone.Text)) TB_CQZone.Text = a.CqZone;
+            if (grid != null && string.IsNullOrWhiteSpace(TB_DXLocator.Text))
+            {
+                QRZGrid = grid;
+                SetDXLocator(grid);
+                SetAzimuth();
+            }
+        }
+
+        // HamQTH gives the home locator, also for EA6/DK5ON. It goes into the log, so it is used only when it is in the
+        // country of the contact. A country without a held border cannot be checked, and then it is taken. Else null.
+        internal static string HamQthGridToUse(string grid, string country)
+        {
+            if (string.IsNullOrWhiteSpace(grid) || LogVerifierWindow.IsNoLocator(grid)) return null;
+            try { MaidenheadLocator.LocatorToLatLng(grid); }
+            catch { return null; }
+            double km, allowed;
+            return LogVerifierWindow.TryCheckLocator((country ?? string.Empty).Trim(), grid, out km, out allowed) && km > allowed ? null : grid;
+        }
+
+        private async Task AskQrzForForm(bool isRetry = false)
         {
             // Snapshot the lookup revision up front. Typing another character, and clearing the form
             // with F9 or Add-with-F1 (both empty the DX-callsign box, which bumps this counter), all
@@ -298,7 +345,7 @@ namespace HolyLogger
                                     _SessionKey = await Helper.LoginToQRZAsync();
                                     SetQrzConnected(!string.IsNullOrWhiteSpace(_SessionKey));
                                     if (!string.IsNullOrWhiteSpace(_SessionKey) && revisionAtStart == callsignLookupRevision)
-                                        GetQrzData(isRetry: true);
+                                        await AskQrzForForm(isRetry: true);
                                 }
                                 return;
                             }
@@ -497,9 +544,25 @@ namespace HolyLogger
                 foreach (Window w in Application.Current.Windows)
                     if (w is MainWindow) { mw = (MainWindow)w; break; }
             if (mw == null) return new QrzAnswer();
-            QrzAnswer a = await mw.AskQrzForCall(callsign);
+            // With HamQTH ready, a QRZ that gives no locators is not asked 17,000 times first.
+            bool skipQrz = HamQthService.Ready && (mw._qrzNoGridsKey != null && mw._qrzNoGridsKey == mw.SessionKey
+                                                   || DateTime.UtcNow < mw._qrzRestUntil);
+            QrzAnswer a = skipQrz ? new QrzAnswer() : await mw.AskQrzForCall(callsign);
             a.Grid = (a.Grid ?? "").Trim().ToUpperInvariant();
-            return a;
+            if (a.Grid.Length > 0 || !HamQthService.Ready) return a;
+            if (a.FreeAccount) mw._qrzNoGridsKey = mw.SessionKey;
+            if (a.TooMany) mw._qrzRestUntil = DateTime.UtcNow.AddMinutes(10);
+            return WithHamQth(a, await HamQthService.LookUpAsync(Services.getBareCallsign(callsign)));
+        }
+
+        private string _qrzNoGridsKey;      // the QRZ session that turned out to be a free account: no locators from it
+        private DateTime _qrzRestUntil;     // QRZ said "too many"
+
+        // HamQTH answered, so why QRZ gave nothing no longer matters: the Log Fixer goes on. It did not: QRZ's reason stands.
+        internal static QrzAnswer WithHamQth(QrzAnswer qrz, HamQthAnswer ham)
+        {
+            if (!ham.Answered) return qrz;
+            return new QrzAnswer { Found = qrz.Found || ham.Found, Grid = ham.Grid, Name = string.IsNullOrWhiteSpace(qrz.Name) ? ham.Name : qrz.Name };
         }
 
         private async Task<(string Name, string Grid)> GetQrzForCall(string callsign)

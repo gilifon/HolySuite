@@ -1,0 +1,68 @@
+<UserControl x:Class="HolyLogger.OptionsUserControls.HamQthServiceControl"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             mc:Ignorable="d" Width="660">
+    <DockPanel>
+        <!-- Master switch, like the other services. On from the start (his decision, 2026-12-31): the service is free,
+             and without a user name and password nothing is asked. -->
+        <Border DockPanel.Dock="Top" HorizontalAlignment="Left" Background="#FFF59D" Margin="0,4,0,8" Padding="6,4,10,4">
+            <CheckBox x:Name="CBX_UseHamQth" Content="Get callsign information from HamQTH"
+                      FontSize="16" FontWeight="Bold"
+                      IsChecked="{Binding Default.UseHamQth, Source={StaticResource Settings}, Mode=TwoWay}"
+                      Checked="Setting_Changed" Unchecked="Setting_Changed"/>
+        </Border>
+        <StackPanel IsEnabled="{Binding IsChecked, ElementName=CBX_UseHamQth}">
+            <StackPanel.Style>
+                <Style TargetType="StackPanel">
+                    <Style.Triggers>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Opacity" Value="0.45"/>
+                        </Trigger>
+                    </Style.Triggers>
+                </Style>
+            </StackPanel.Style>
+
+            <TextBlock Text="HamQTH" FontSize="17" FontWeight="Bold" Margin="2,2,0,2"/>
+            <TextBlock Margin="2,0,8,10" TextWrapping="Wrap" FontSize="16" Foreground="#555555"
+                       Text="HamQTH.com is a free callsign site. HolyLogger asks QRZ first. When QRZ gives no name or no locator, HolyLogger asks HamQTH. You need a free HamQTH account."/>
+
+            <Grid Margin="0,2,0,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="160"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <Label Content="User Name" HorizontalAlignment="Left" VerticalAlignment="Center" FontSize="16"/>
+                <TextBox Grid.Column="1" x:Name="TB_UserName" Height="26" Width="280" TextWrapping="NoWrap"
+                         FontSize="16" VerticalContentAlignment="Center" TextChanged="TB_UserName_TextChanged"
+                         ToolTip="Your callsign, as you registered it on HamQTH.com"/>
+            </Grid>
+
+            <Grid Margin="0,8,0,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="160"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <Label Content="Password" HorizontalAlignment="Left" VerticalAlignment="Center" FontSize="16"/>
+                <!-- The masked box and the plain box occupy the same cell; only one is visible. -->
+                <PasswordBox Grid.Column="1" x:Name="PB_Password" Height="26" Width="280" FontSize="16"
+                             VerticalContentAlignment="Center" PasswordChanged="PB_Password_Changed"/>
+                <TextBox Grid.Column="1" x:Name="TB_PasswordPlain" Height="26" Width="280" TextWrapping="NoWrap" FontSize="16"
+                         VerticalContentAlignment="Center" Visibility="Collapsed" TextChanged="TB_PasswordPlain_TextChanged"/>
+                <ToggleButton Grid.Column="2" x:Name="TG_ShowPassword" Width="30" Height="26" Margin="8,0,0,0"
+                              FontFamily="Segoe MDL2 Assets" FontSize="16" Content="&#xE7B3;" ToolTip="Show / hide the password"
+                              Checked="TG_ShowPassword_Changed" Unchecked="TG_ShowPassword_Changed"/>
+            </Grid>
+
+            <StackPanel Orientation="Horizontal" Margin="160,12,0,0">
+                <Button x:Name="TestBtn" Content="Test Connection" Width="150" FontSize="16" Padding="8,4,8,4" Click="TestBtn_Click"/>
+                <Button x:Name="RegisterBtn" Content="Open a free account" FontSize="16" Padding="12,4,12,4" Margin="12,0,0,0"
+                        Click="RegisterBtn_Click" ToolTip="Opens the HamQTH.com registration page in your browser"/>
+            </StackPanel>
+
+            <TextBlock Margin="2,22,8,8" FontSize="16" Foreground="#555555" Text="Data provided by HamQTH.com"/>
+        </StackPanel>
+    </DockPanel>
+</UserControl>

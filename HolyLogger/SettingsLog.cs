@@ -25,7 +25,7 @@ namespace HolyLogger
 
         private static readonly HashSet<string> Private = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
-            "QrzMoreKeys", "qrz_username", "EqslUsername", "ClublogEmail", "LotwWebUser",
+            "QrzMoreKeys", "qrz_username", "hamqth_username", "EqslUsername", "ClublogEmail", "LotwWebUser",
             "PersonalInfoName", "PersonalInfoEmail", "PersonalInfoEmailConf", "SupportSenderName", "SupportSenderEmail",
             "CabrilloHeaderStore",      // name, address and mail of the contest header
         };
