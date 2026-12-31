@@ -776,7 +776,7 @@ namespace HolyLogger
         private void Btn_Adif_Click(object sender, RoutedEventArgs e)
         {
             if (!RequireSelection()) return;
-            _main.ExportQsosToAdif(_dal.GetQSOsForLog(Selected.Id), this);
+            _main.ExportQsosToAdif(_dal.GetQSOsForLog(Selected.Id), this, Selected.Name);
         }
 
         private void Btn_ExtractDb_Click(object sender, RoutedEventArgs e)

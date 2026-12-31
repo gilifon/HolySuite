@@ -53,6 +53,15 @@ namespace HolyLogger.Tests
             Check.Equal(q.Comment, back.Comment, "the comment");
         }
 
+        // A file for the operator names the newest ADIF version; what the services are sent keeps the old one.
+        [Test] public static void The_file_names_the_newest_ADIF_version()
+        {
+            QSO q = Parse("<name:4>Dave");
+            string file = Services.GenerateAdif(new[] { q }, null, true), upload = Services.GenerateAdif(new[] { q });
+            Check.True(file.StartsWith("HolyLogger ADIF export\r\n<adif_ver:5>3.1.8\r\n<programid:10>HolyLogger"), "the file: " + file.Substring(0, 40));
+            Check.True(upload.StartsWith("<adif_ver:5>3.1.4\r\n<programid:10>HolyLogger"), "the upload: " + upload.Substring(0, 40));
+        }
+
         [Test] public static void A_file_in_Windows_letters_is_read()
         {
             Encoding hebrew = Encoding.GetEncoding(1255);

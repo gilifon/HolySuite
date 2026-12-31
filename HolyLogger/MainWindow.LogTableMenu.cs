@@ -555,6 +555,8 @@ namespace HolyLogger
         private void ExportSelectedToAdif(List<QSO> picked)
         {
             if (picked == null || picked.Count == 0) return;
+            LogVerifierWindow fixer;
+            if (!AdifNotice.GoOn(picked, SafeActiveLogName(), this, out fixer)) return;
             try
             {
                 // The carried ADIF fields are not loaded with the log - they are most of its weight and
@@ -577,7 +579,8 @@ namespace HolyLogger
 
                 System.IO.File.WriteAllText(save.FileName, adif);
                 HolyMessageBox.ShowSuccess(
-                    string.Format("{0:N0} QSO{1} exported.", picked.Count, picked.Count == 1 ? "" : "s"),
+                    string.Format("{0:N0} QSO{1} exported.", picked.Count, picked.Count == 1 ? "" : "s")
+                        + "\n\nADIF version: " + HolyParser.Services.AdifFileVersion,
                     "Export ADIF", this);
             }
             catch (Exception ex)

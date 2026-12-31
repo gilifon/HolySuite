@@ -198,6 +198,7 @@
     <Compile Include="HamFreqWarningWindow.xaml.cs">
       <DependentUpon>HamFreqWarningWindow.xaml</DependentUpon>
     </Compile>
+    <Compile Include="AdifNotice.cs" />
     <Compile Include="DatabaseToAdif.cs" />
     <Compile Include="ExtractDatabaseWindow.xaml.cs">
       <DependentUpon>ExtractDatabaseWindow.xaml</DependentUpon>

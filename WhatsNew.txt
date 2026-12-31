@@ -14,6 +14,8 @@ Changed
 - Log Fixer, the ? button: when a QSO has more than one problem, the problem you chose is shown first, and the others are below, under their own title.
 - Statistics, Potential Certificates: every list of entities now shows the entity number beside the name. This is also in the lists "waiting for a confirmation" and "not worked", and in the file you save. The list of contacts that LoTW or eQSL has and your log does not also shows it.
 - WAS certificates: "Show the 50 states by band" opens a table with a line for every state and a column for every band: confirmed, worked or not worked. The two letters of the state are now beside its name.
+- Export ADIF: the file is now written as ADIF 3.1.8, the newest version (before: 3.1.4), and the message after the export shows it.
+- Export ADIF: tells you before the export when the log has mode names that are not official, and can open the Log Fixer. The file always holds exactly what is in the log.
 - Log Fixer: finds modes and submodes that are not official ADIF names. PSK31 becomes mode PSK, submode PSK31, and a submode that only repeats the mode, like SSB / SSB, is taken out.
 - Log Fixer: every kind of problem is answered by itself. Fixing one problem of a QSO no longer hides its other problems. A QSO that was fixed before and still has a problem is shown again.
 - Log Fixer: shows how many QSOs are in the table.

@@ -1102,6 +1102,12 @@ namespace HolyLogger
         private void ExportQsosToAdif(List<QSO> qsos)
         {
             if (qsos == null || qsos.Count == 0) return;
+            LogVerifierWindow fixer;
+            if (!AdifNotice.GoOn(qsos, TB_TitleLog.Text, this, out fixer))
+            {
+                if (fixer != null) AfterLogFixer(fixer);
+                return;
+            }
             try
             {
                 // The carried ADIF fields are not loaded with the log - they are most of its weight and
@@ -1121,7 +1127,8 @@ namespace HolyLogger
                 if (save.ShowDialog() != true) return;
 
                 System.IO.File.WriteAllText(save.FileName, adif);
-                HolyMessageBox.ShowSuccess($"{qsos.Count:N0} QSO{(qsos.Count == 1 ? "" : "s")} exported.", "Export ADIF", this);
+                HolyMessageBox.ShowSuccess($"{qsos.Count:N0} QSO{(qsos.Count == 1 ? "" : "s")} exported.\n\nADIF version: {HolyParser.Services.AdifFileVersion}",
+                                           "Export ADIF", this);
                 TB_Status.Text = qsos.Count == 1
                     ? $"Exported the QSO with {qsos[0].DXCall} to {System.IO.Path.GetFileName(save.FileName)}."
                     : $"Exported {qsos.Count:N0} selected QSOs to {System.IO.Path.GetFileName(save.FileName)}.";
@@ -3206,14 +3213,7 @@ namespace HolyLogger
                 bool showSettled = scope == FixerScope.Fixed || scope == FixerScope.Approved;
                 var verifier = new LogVerifierWindow(list, $"{what}  ({list.Count:N0} QSOs)", !showSettled) { Owner = this };
                 verifier.ShowDialog();
-                if (verifier.DeletedIds.Count > 0)
-                {
-                    foreach (var rows in new[] { ResultsGrid.DataContext as ObservableCollection<QSO>, _allQsos })
-                        if (rows != null)
-                            foreach (var q in rows.Where(x => verifier.DeletedIds.Contains(x.id)).ToList()) rows.Remove(q);
-                    UpdatePickState();
-                }
-                ResultsGrid.Items.Refresh();   // corrections are written into the very objects shown here
+                AfterLogFixer(verifier);
             }
             catch (Exception ex)
             {
@@ -3222,6 +3222,18 @@ namespace HolyLogger
                     + HolyMessageBox.WhatToDo(ex.Message, "press Log Fixer"),
                     "Log Fixer", this);
             }
+        }
+
+        private void AfterLogFixer(LogVerifierWindow verifier)
+        {
+            if (verifier.DeletedIds.Count > 0)
+            {
+                foreach (var rows in new[] { ResultsGrid.DataContext as ObservableCollection<QSO>, _allQsos })
+                    if (rows != null)
+                        foreach (var q in rows.Where(x => verifier.DeletedIds.Contains(x.id)).ToList()) rows.Remove(q);
+                UpdatePickState();
+            }
+            ResultsGrid.Items.Refresh();   // corrections are written into the very objects shown here
         }
 
         public void SetTitleLog(string label)

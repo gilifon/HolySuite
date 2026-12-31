@@ -84,6 +84,13 @@ namespace HolyParser
             }
         }
 
+        // The ADIF version named in the files written for the operator: the newest one (adif.org, 2026-10-12).
+        // They can carry fields and modes of any version, from the program the log came from. Shown after
+        // every export (4X1ZQ asked, 2026-12-31). What goes to LoTW, eQSL, QRZ and Club Log keeps the 3.1.4
+        // they have always been sent.
+        public const string AdifFileVersion = "3.1.8";
+        private const string AdifUploadVersion = "3.1.4";
+
         // contestId (optional) tags every exported QSO with <contest_id:…>. Defaults to null so all
         // existing callers produce byte-identical output; only the contest-log file exports pass it.
         //
@@ -99,7 +106,11 @@ namespace HolyParser
             string version = Assembly.GetExecutingAssembly().GetName().Version.ToString();
 
             StringBuilder adif = new StringBuilder(200);
-            adif.AppendLine("<adif_ver:5>3.1.4");
+            // The official rules (ADIF 3.1.8, IV.A.3): a file whose first character is "<" has no header. So a
+            // file for the operator starts with a line of plain text.
+            if (includeImportedFields) adif.AppendLine("HolyLogger ADIF export");
+            string adifVersion = includeImportedFields ? AdifFileVersion : AdifUploadVersion;
+            adif.AppendFormat("<adif_ver:{0}>{1}", adifVersion.Length, adifVersion).AppendLine();
             adif.AppendLine("<programid:10>HolyLogger");
             adif.AppendFormat("<programversion:{0}>{1}", version.Length, version);
             adif.AppendLine();

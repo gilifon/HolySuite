@@ -54,6 +54,17 @@ namespace HolyLogger.Tests
             }
         }
 
+        [Test] public static void Before_an_export_only_open_problems_are_counted()
+        {
+            var log = new[]
+            {
+                new QSO { Mode = "CW" }, new QSO { Mode = "MFSK", SUBMode = "FT4" }, new QSO { Mode = "PSK31" }, new QSO { Mode = "SSB", SUBMode = "SSB" },
+                new QSO { Mode = "PSK", SUBMode = "BPSK", ReviewState = 2, FixerMarks = FixerMarks.With(null, LogVerifierWindow.SubmodeNotOfficial, 2, false) },
+            };
+            Check.Equal(2, AdifNotice.NotOfficial(log).Count, "the approved one is not counted");
+            Check.Equal(0, AdifNotice.NotOfficial(null).Count, "no log");
+        }
+
         // The check is new, so a QSO that was marked clean before is shown; one he approved for this problem is not.
         [Test] public static void Clean_marks_of_the_past_do_not_hide_it()
         {

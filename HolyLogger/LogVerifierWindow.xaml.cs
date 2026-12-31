@@ -1262,6 +1262,9 @@ namespace HolyLogger
 
         private string _listHeadline;
 
+        // Opens with this kind chosen. When the check does not find it, all the kinds are shown.
+        internal void StartWith(string kind) { _filterKind = kind; }
+
         public LogVerifierWindow(IEnumerable<QSO> qsos, string logName = null, bool hideAlreadySettled = true)
         {
             InitializeComponent();
@@ -7322,7 +7325,8 @@ namespace HolyLogger
 
                 File.WriteAllText(save.FileName, adif);
                 ExportedLogsFolder.Remember(save.FileName);
-                HolyMessageBox.ShowSuccess($"{qsos.Count:N0} QSO{(qsos.Count == 1 ? "" : "s")} exported.", "Export ADIF", this);
+                HolyMessageBox.ShowSuccess($"{qsos.Count:N0} QSO{(qsos.Count == 1 ? "" : "s")} exported.\n\nADIF version: {HolyParser.Services.AdifFileVersion}",
+                                           "Export ADIF", this);
             }
             catch (Exception ex)
             {

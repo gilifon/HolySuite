@@ -611,7 +611,7 @@ namespace HolyLogger
                     adif.AppendLine("HolyLogger — QSOs that could not be imported.");
                     adif.AppendLine("Each record below is preceded by the reason it was turned away.");
                     adif.AppendLine("Correct them and import this file; QSOs already in the log are recognised.");
-                    adif.AppendLine("<adif_ver:5>3.1.4");
+                    adif.AppendLine("<adif_ver:5>" + Services.AdifFileVersion);
                     adif.AppendLine("<programid:10>HolyLogger");
                     adif.AppendLine("<eoh>");
                     adif.AppendLine();

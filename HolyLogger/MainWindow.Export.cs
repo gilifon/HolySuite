@@ -42,8 +42,11 @@ namespace HolyLogger
     public partial class MainWindow
     {
         // Reusable ADIF export of a given QSO list (used by the File menu and by View Logs per-log).
-        public void ExportQsosToAdif(System.Collections.ObjectModel.ObservableCollection<QSO> qsos, Window owner)
+        public void ExportQsosToAdif(System.Collections.ObjectModel.ObservableCollection<QSO> qsos, Window owner, string logName = null)
         {
+            LogVerifierWindow fixer;
+            if (!AdifNotice.GoOn(qsos, logName ?? SafeActiveLogName(), owner, out fixer)) return;
+
             // A file written FOR THE OPERATOR carries everything their QSOs arrived with, including the
             // fields HolyLogger has no column for - an export they can re-import anywhere and still have
             // the log they started with. (Service uploads deliberately do not; see GenerateAdif.)
@@ -66,7 +69,7 @@ namespace HolyLogger
             {
                 System.IO.File.WriteAllText(save.FileName, adif);
                 ExportedLogsFolder.Remember(save.FileName);
-                HolyMessageBox.ShowSuccess("File created successfully!", "Export ADIF", owner);
+                HolyMessageBox.ShowSuccess("File created successfully!" + "\n\nADIF version: " + Services.AdifFileVersion, "Export ADIF", owner);
             }
             catch (Exception ex) { HolyMessageBox.ShowError(
                 "Export failed.\n\n" + ex.Message + "\n\n"

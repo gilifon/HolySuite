@@ -279,6 +279,8 @@ To save all your logs at once, open **File > Log Manager** and press **Extract D
 - Your park, and the park of the other station, are also written where WWFF and POTA look for them.
 - A contact with both a WWFF and a POTA park has the WWFF park there. The POTA site may then ask you for the park.
 - The contest serial number is also written as a number.
+- The message after the export shows the ADIF version of the file.
+- When the log has mode names that are not official in the ADIF rules, HolyLogger tells you before the export. **Open Log Fixer** lets you put them right in the log, and **Export anyway** writes the file as the log is.
 
 # UDP Ports Manager
 
