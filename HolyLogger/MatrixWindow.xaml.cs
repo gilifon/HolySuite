@@ -94,23 +94,24 @@ namespace HolyLogger
             DIGISAT.Source = satx;
         }
 
-        /// <summary>Shows one mode only, beside the band names, or all of them with null.</summary>
-        public void ShowOnly(Mode? mode)
+        /// <summary>Shows these modes only, side by side from the band names on.</summary>
+        public void ShowOnly(ICollection<Mode> modes)
         {
-            ShowColumn(mode, Mode.SSB, LSSB, SSB4, SSB6, SSB10, SSB15, SSB20, SSB40, SSB80, SSB160, SSBSAT);
-            ShowColumn(mode, Mode.CW, LCW, CW4, CW6, CW10, CW15, CW20, CW40, CW80, CW160, CWSAT);
-            ShowColumn(mode, Mode.DIGI, LDIGI, DIGI4, DIGI6, DIGI10, DIGI15, DIGI20, DIGI40, DIGI80, DIGI160, DIGISAT);
+            double[] places = { SSB4.Margin.Left, CW4.Margin.Left, DIGI4.Margin.Left };
+            int next = 0;
+            ShowColumn(modes.Contains(Mode.SSB), places, ref next, LSSB, SSB4, SSB6, SSB10, SSB15, SSB20, SSB40, SSB80, SSB160, SSBSAT);
+            ShowColumn(modes.Contains(Mode.CW), places, ref next, LCW, CW4, CW6, CW10, CW15, CW20, CW40, CW80, CW160, CWSAT);
+            ShowColumn(modes.Contains(Mode.DIGI), places, ref next, LDIGI, DIGI4, DIGI6, DIGI10, DIGI15, DIGI20, DIGI40, DIGI80, DIGI160, DIGISAT);
         }
 
-        // The column that is alone moves to the place of the first one, so its marks stand beside the bands.
-        private void ShowColumn(Mode? only, Mode column, params FrameworkElement[] parts)
+        // A shown column moves to the first free place, so no empty column stays between the bands and the marks.
+        private static void ShowColumn(bool shown, double[] places, ref int next, params FrameworkElement[] parts)
         {
-            bool shown = only == null || only.Value == column;
-            double left = parts[1].Margin.Left - SSB4.Margin.Left;
+            double left = shown ? parts[1].Margin.Left - places[next++] : 0;
             foreach (var part in parts)
             {
                 part.Visibility = shown ? Visibility.Visible : Visibility.Collapsed;
-                part.RenderTransform = only == null ? Transform.Identity : new TranslateTransform(-left, 0);
+                part.RenderTransform = left == 0 ? Transform.Identity : new TranslateTransform(-left, 0);
             }
         }
 

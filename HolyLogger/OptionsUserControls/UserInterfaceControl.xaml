@@ -102,9 +102,17 @@
             <StackPanel Margin="10,6,10,8">
                 <CheckBox x:Name="CBX_IsShowMatrix" Content="Show matrix in main window" FontSize="16" Margin="0,2"
                           IsChecked="{Binding Default.IsShowMatrixControl, Source={StaticResource Settings}, Mode=TwoWay}"/>
-                <StackPanel x:Name="SP_MatrixModes" Orientation="Horizontal" Margin="0,8,0,2">
-                    <RadioButton x:Name="RB_MatrixAllModes" Content="All modes" GroupName="MatrixModes" FontSize="16" Checked="MatrixChoice_Changed"/>
-                    <RadioButton x:Name="RB_MatrixCurrentMode" Content="Current mode only" GroupName="MatrixModes" FontSize="16" Margin="24,0,0,0" Checked="MatrixChoice_Changed"/>
+                <!-- Any of the three modes, side by side (his design, 2026-12-31; before: all or the current one). -->
+                <StackPanel x:Name="SP_MatrixModes" Margin="0,8,0,2">
+                    <RadioButton x:Name="RB_MatrixCurrentMode" Content="Current mode only" GroupName="MatrixModes" FontSize="16" Margin="0,0,0,4" Checked="MatrixChoice_Changed"/>
+                    <RadioButton x:Name="RB_MatrixTheseModes" Content="These modes:" GroupName="MatrixModes" FontSize="16" Checked="MatrixChoice_Changed"/>
+                    <StackPanel Orientation="Horizontal" Margin="22,4,0,0" Background="Transparent" ToolTip="Tick the modes you want to see in the matrix. At least one stays ticked."
+                                IsEnabled="{Binding IsChecked, ElementName=RB_MatrixTheseModes}">
+                        <CheckBox x:Name="CBX_MatrixAllModes" Content="All modes" FontSize="16" Margin="0,0,14,0" Click="MatrixAllModes_Click"/>
+                        <CheckBox x:Name="CBX_MatrixSsb" Content="SSB" FontSize="16" Margin="0,0,14,0" Click="MatrixMode_Click"/>
+                        <CheckBox x:Name="CBX_MatrixCw" Content="CW" FontSize="16" Margin="0,0,14,0" Click="MatrixMode_Click"/>
+                        <CheckBox x:Name="CBX_MatrixDigi" Content="DIGI" FontSize="16" Click="MatrixMode_Click"/>
+                    </StackPanel>
                 </StackPanel>
                 <!-- Shown, not told (his design, 2026-12-30): a band just as it looks in the matrix. -->
                 <StackPanel x:Name="SP_MatrixSamples" Orientation="Horizontal" Margin="0,10,0,0">

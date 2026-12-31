@@ -4122,10 +4122,11 @@ namespace HolyLogger
                                 u.CBX_MarkLotwUsers, u.MarkLotwNote),
                             new WizardSpotlight.Part("Tick it to see the matrix in the main window: on which bands and modes you worked the station.",
                                 u.CBX_IsShowMatrix),
-                            new WizardSpotlight.Part("Choose if the matrix shows all modes, or only the mode you are using now.",
+                            new WizardSpotlight.Part("Choose what the matrix shows: only the mode you are using now, or the modes you tick.",
                                 u.SP_MatrixModes),
                             new WizardSpotlight.Part("A green tick means you worked the station on this band. Yellow behind it means the QSO is "
-                                + "also confirmed. Tick who may confirm it: LoTW, eQSL, QRZ.com or Club Log. One of them is enough.",
+                                + "also confirmed. Tick who may confirm it: LoTW, eQSL, QRZ.com or Club Log. One of them is enough.\n"
+                                + "White with a black frame means you have a paper card. Tick Paper card to see it.",
                                 u.SP_MatrixSamples),
                             new WizardSpotlight.Part("Choose what the picture box shows when the map is not pinned there: nothing, a compass, the "
                                 + "QRZ.com photo, or your own picture (Browse...).",

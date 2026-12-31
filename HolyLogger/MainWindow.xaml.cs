@@ -1767,7 +1767,10 @@ namespace HolyLogger
                                        DispatcherPriority.Background);
             }
 
-            if (e.PropertyName == nameof(Properties.Settings.Default.MatrixCurrentModeOnly))
+            if (e.PropertyName == nameof(Properties.Settings.Default.MatrixCurrentModeOnly)
+                || e.PropertyName == nameof(Properties.Settings.Default.MatrixShowSsb)
+                || e.PropertyName == nameof(Properties.Settings.Default.MatrixShowCw)
+                || e.PropertyName == nameof(Properties.Settings.Default.MatrixShowDigi))
             {
                 Dispatcher.BeginInvoke(new Action(ApplyMatrixModes), DispatcherPriority.Background);
             }

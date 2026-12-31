@@ -32,9 +32,12 @@ namespace HolyLogger.Tests
         [Test] public static void Only_the_current_mode_is_shown_when_asked()
         {
             var line = MatrixControl.NewSections();
-            MatrixControl.ShowOnly(line, Mode.CW);
+            MatrixControl.ShowOnly(line, new[] { Mode.CW });
             Check.Equal("CW", string.Join(" ", line.Where(s => s.Visibility == System.Windows.Visibility.Visible).Select(s => s.Name)), "CW only");
-            MatrixControl.ShowOnly(line, null);
+            MatrixControl.ShowOnly(line, MainWindow.ChosenModes(true, true, false));
+            Check.Equal("SSB CW", string.Join(" ", line.Where(s => s.Visibility == System.Windows.Visibility.Visible).Select(s => s.Name)), "two modes");
+            Check.Equal(3, MainWindow.ChosenModes(false, false, false).Count, "none ticked shows all");
+            MatrixControl.ShowOnly(line, MainWindow.ChosenModes(true, true, true));
             Check.Equal(3, line.Count(s => s.Visibility == System.Windows.Visibility.Visible), "all modes");
         }
 

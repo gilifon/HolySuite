@@ -69,7 +69,7 @@ namespace HolyLogger
         {
             private System.Windows.Visibility _visibility;
 
-            /// <summary>Hidden when only the current mode is shown and this is not it.</summary>
+            /// <summary>Hidden when this mode is not one of those he chose to see.</summary>
             public System.Windows.Visibility Visibility
             {
                 get { return _visibility; }
@@ -137,16 +137,16 @@ namespace HolyLogger
                 foreach (var cell in section.Cells) cell.Worked = cell.Confirmed = cell.Paper = false;
         }
 
-        /// <summary>Shows one mode only, or all of them with null. The ticks of a hidden mode are kept.</summary>
-        public void ShowOnly(Mode? mode)
+        /// <summary>Shows these modes only. The ticks of a hidden mode are kept.</summary>
+        public void ShowOnly(ICollection<Mode> modes)
         {
-            ShowOnly(_sections, mode);
+            ShowOnly(_sections, modes);
         }
 
-        internal static void ShowOnly(List<ModeSection> sections, Mode? mode)
+        internal static void ShowOnly(List<ModeSection> sections, ICollection<Mode> modes)
         {
             foreach (var section in sections)
-                section.Visibility = mode == null || section.Mode == mode.Value
+                section.Visibility = modes.Contains(section.Mode)
                     ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed;
         }
 

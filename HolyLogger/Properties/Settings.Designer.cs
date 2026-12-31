@@ -5141,6 +5141,42 @@ namespace HolyLogger.Properties {
         [global::System.Configuration.UserScopedSettingAttribute()]
         [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
         [global::System.Configuration.DefaultSettingValueAttribute("True")]
+        public bool MatrixShowSsb {
+            get {
+                return ((bool)(this["MatrixShowSsb"]));
+            }
+            set {
+                this["MatrixShowSsb"] = value;
+            }
+        }
+        
+        [global::System.Configuration.UserScopedSettingAttribute()]
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
+        [global::System.Configuration.DefaultSettingValueAttribute("True")]
+        public bool MatrixShowCw {
+            get {
+                return ((bool)(this["MatrixShowCw"]));
+            }
+            set {
+                this["MatrixShowCw"] = value;
+            }
+        }
+        
+        [global::System.Configuration.UserScopedSettingAttribute()]
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
+        [global::System.Configuration.DefaultSettingValueAttribute("True")]
+        public bool MatrixShowDigi {
+            get {
+                return ((bool)(this["MatrixShowDigi"]));
+            }
+            set {
+                this["MatrixShowDigi"] = value;
+            }
+        }
+        
+        [global::System.Configuration.UserScopedSettingAttribute()]
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
+        [global::System.Configuration.DefaultSettingValueAttribute("True")]
         public bool AutoSaveProfile {
             get {
                 return ((bool)(this["AutoSaveProfile"]));

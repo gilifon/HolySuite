@@ -872,7 +872,8 @@ The matrix is in two places: a line in the main window, and a window of its own,
 In **Tools > Options > User Interface**, under **Matrix**, you choose:
 
 - **Show matrix in main window:** tick it to see the line in the main window.
-- **All modes** or **Current mode only:** see all the modes, or only the mode you are using now. This is for the line and for the window.
+- **Current mode only:** see only the mode you are using now.
+- **These modes:** tick the modes you want to see: **SSB**, **CW** and **DIGI**. **All modes** ticks the three together. At least one stays ticked. This is for the line and for the window.
 - **LoTW**, **eQSL**, **QRZ** and **Club Log**, under **Worked and confirmed:** tick who may confirm a QSO. One of the ticked services is enough to make the band yellow.
 - **Paper card:** tick it to see the bands with a paper card too. It is not ticked at first. At least one of the five ticks always stays.
 

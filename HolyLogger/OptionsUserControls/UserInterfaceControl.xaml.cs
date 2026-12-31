@@ -52,8 +52,12 @@ namespace HolyLogger.OptionsUserControls
         {
             var s = Properties.Settings.Default;
             _loadingMatrixSettings = true;
-            RB_MatrixAllModes.IsChecked = !s.MatrixCurrentModeOnly;
+            RB_MatrixTheseModes.IsChecked = !s.MatrixCurrentModeOnly;
             RB_MatrixCurrentMode.IsChecked = s.MatrixCurrentModeOnly;
+            CBX_MatrixSsb.IsChecked = s.MatrixShowSsb;
+            CBX_MatrixCw.IsChecked = s.MatrixShowCw;
+            CBX_MatrixDigi.IsChecked = s.MatrixShowDigi;
+            CBX_MatrixAllModes.IsChecked = s.MatrixShowSsb && s.MatrixShowCw && s.MatrixShowDigi;
             CBX_MatrixLotw.IsChecked = s.MatrixConfirmLotw;
             CBX_MatrixEqsl.IsChecked = s.MatrixConfirmEqsl;
             CBX_MatrixQrz.IsChecked = s.MatrixConfirmQrz;
@@ -68,6 +72,30 @@ namespace HolyLogger.OptionsUserControls
             if (_loadingMatrixSettings) return;
             Properties.Settings.Default.MatrixCurrentModeOnly = RB_MatrixCurrentMode.IsChecked == true;
             Properties.Settings.Default.Save();
+        }
+
+        // "All modes" ticks the three. It cannot be taken away by itself: that is done by leaving a mode out.
+        private void MatrixAllModes_Click(object sender, RoutedEventArgs e)
+        {
+            CBX_MatrixSsb.IsChecked = CBX_MatrixCw.IsChecked = CBX_MatrixDigi.IsChecked = true;
+            SaveMatrixModes();
+        }
+
+        private void MatrixMode_Click(object sender, RoutedEventArgs e)
+        {
+            if (CBX_MatrixSsb.IsChecked != true && CBX_MatrixCw.IsChecked != true && CBX_MatrixDigi.IsChecked != true)
+                ((CheckBox)sender).IsChecked = true;   // the last tick comes straight back
+            SaveMatrixModes();
+        }
+
+        private void SaveMatrixModes()
+        {
+            var s = Properties.Settings.Default;
+            s.MatrixShowSsb = CBX_MatrixSsb.IsChecked == true;
+            s.MatrixShowCw = CBX_MatrixCw.IsChecked == true;
+            s.MatrixShowDigi = CBX_MatrixDigi.IsChecked == true;
+            CBX_MatrixAllModes.IsChecked = s.MatrixShowSsb && s.MatrixShowCw && s.MatrixShowDigi;
+            s.Save();
         }
 
         // Who may confirm. With none ticked no band could ever be shown as confirmed, so the last

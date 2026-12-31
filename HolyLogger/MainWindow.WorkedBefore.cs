@@ -40,14 +40,25 @@ namespace HolyLogger
     // Worked-before matrix and the duplicate warning.
     public partial class MainWindow
     {
-        // Options > User Interface > Matrix: all modes, or only the one in the Mode box.
+        // Options > User Interface > Matrix: the ticked modes, or only the one in the Mode box.
         private void ApplyMatrixModes()
         {
             if (!isInitializeComponentsComplete) return;
-            HolyLogger.Mode? only = null;
-            if (Properties.Settings.Default.MatrixCurrentModeOnly) only = MatrixModeOf(CB_Mode.Text);
-            MatrixC.ShowOnly(only);
-            matrix?.ShowOnly(only);
+            var s = Properties.Settings.Default;
+            var modes = s.MatrixCurrentModeOnly ? new List<HolyLogger.Mode> { MatrixModeOf(CB_Mode.Text) }
+                                                : ChosenModes(s.MatrixShowSsb, s.MatrixShowCw, s.MatrixShowDigi);
+            MatrixC.ShowOnly(modes);
+            matrix?.ShowOnly(modes);
+        }
+
+        internal static List<HolyLogger.Mode> ChosenModes(bool ssb, bool cw, bool digi)
+        {
+            bool all = !ssb && !cw && !digi;   // an empty matrix says nothing; Options never leaves all three out
+            var modes = new List<HolyLogger.Mode>();
+            if (ssb || all) modes.Add(HolyLogger.Mode.SSB);
+            if (cw || all) modes.Add(HolyLogger.Mode.CW);
+            if (digi || all) modes.Add(HolyLogger.Mode.DIGI);
+            return modes;
         }
 
         // Worked is a green tick; confirmed as well puts yellow behind it (his design, 2026-12-30). Only
