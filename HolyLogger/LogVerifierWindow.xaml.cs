@@ -212,7 +212,7 @@ namespace HolyLogger
             public bool Fixable      // false = nothing to propose, so nothing to tick
             {
                 get { return fixable; }
-                set { if (fixable == value) return; fixable = value; Raise("Fixable"); }
+                set { if (fixable == value) return; fixable = value; Raise("Fixable"); Raise("HandNote"); }
             }
 
             public string CountText { get { return Count.ToString("N0"); } }
@@ -225,7 +225,7 @@ namespace HolyLogger
             // and merely repeated the window's own heading.
             public string HandNote
             {
-                get { return Explain(Name); }
+                get { return Name == OddCallsign && !Fixable ? "Odd characters inside the callsign. **You decide what is right**" : Explain(Name); }
             }
 
             // THE COUNTRY KINDS READ ALIKE UNTIL YOU KNOW WHICH HALF IS WRONG. Each of them shows a
@@ -249,8 +249,8 @@ namespace HolyLogger
                         return "The QSO has no callsign at all, so nothing else about it can be checked";
                     case "Damaged callsign":
                         return "Stray characters are stuck to the front or back of the callsign; the fix will take them off";
-                    case "Callsign holds odd characters":
-                        return "Odd characters inside the callsign — only you can fix it";
+                    case OddCallsign:
+                        return "HolyLogger offers the callsign without the odd sign. **You decide if it is the right one**";
 
                     // date and time
                     case "Unreadable date":
@@ -408,7 +408,7 @@ namespace HolyLogger
                     if (proposed == v) return;
                     proposed = v;
                     UserEdited = true;
-                    Raise("Proposed"); Raise("ThenBg"); Raise("ThenWeight"); Raise("NoteVisible"); Raise("EchoVisible");
+                    Raise("Proposed"); Raise("ThenBg"); Raise("ThenWeight"); Raise("NoteVisible"); Raise("EchoVisible"); Raise("HintVisible");
                     if (Changed != null) Changed();
                 }
             }
@@ -447,6 +447,19 @@ namespace HolyLogger
                 }
             }
 
+            // A SMALL LINE UNDER A PROPOSAL, for the one that the operator must judge himself: a callsign. Gone when
+            // he types his own value.
+            private string hint;
+            public string Hint
+            {
+                get { return hint; }
+                set { if (hint == value) return; hint = value; Raise("Hint"); Raise("HintVisible"); }
+            }
+            public Visibility HintVisible
+            {
+                get { return !string.IsNullOrEmpty(hint) && proposed.Length > 0 && !UserEdited ? Visibility.Visible : Visibility.Collapsed; }
+            }
+
             // THE LOWER HALF REPEATS WHAT IS NOT CHANGING. With only the mended cells filled in, the
             // second line was a row of blanks with one green word in it, and the operator had to look up
             // to the line above to see WHICH QSO it belonged to. Now every other cell shows its own value
@@ -468,7 +481,7 @@ namespace HolyLogger
             public void Suggest(string value)
             {
                 proposed = value ?? "";
-                Raise("Proposed"); Raise("ThenBg"); Raise("ThenWeight"); Raise("EchoVisible");
+                Raise("Proposed"); Raise("ThenBg"); Raise("ThenWeight"); Raise("EchoVisible"); Raise("HintVisible");
             }
 
             private void Raise(string name)
@@ -1093,6 +1106,70 @@ namespace HolyLogger
             return all.Contains("POTA") || all.Contains("PARK") ? program : null;
         }
 
+        internal const string OddCallsign = "Callsign holds odd characters";
+
+        // "DF1P I" -> "DF1PI" (4Z1TL, 2026-12-31). Only a space and signs that never mean anything in a callsign, and
+        // only when a callsign is left. A hyphen is a listener's number (DL-1213867), brackets are a note
+        // (N1WON/P(KP2)): those stay for the operator. Null: nothing to offer.
+        internal static string WithoutOddSigns(string call)
+        {
+            string left = new string((call ?? string.Empty).ToUpperInvariant()
+                                     .Where(c => !char.IsWhiteSpace(c) && ".,;:?!*'\"`=+".IndexOf(c) < 0).ToArray());
+            return CallsignIdentity.HasOnlyCallsignCharacters(left) && left.Split('/').Any(p => CallShape.IsMatch(p)) ? left : null;
+        }
+
+        // Not more than two letters before the first number, so "SWL F11DMH" does not become one callsign.
+        private static readonly Regex CallShape = new Regex("^([A-Z]{1,2}|[0-9][A-Z]{1,2}|[A-Z][0-9])[0-9]{1,4}[A-Z]{1,5}$");
+
+        // Is it a known callsign? True, false, or null when nobody answered. A test puts its own here.
+        internal static Func<string, Task<bool?>> AskCall = MainWindow.IsCallKnown;
+        private readonly Dictionary<string, bool> _callKnown = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+
+        // HE MAY TAKE IT, AND IT IS HIS DECISION (his words, 2026-12-31): HolyLogger cannot know which callsign was
+        // really in the QSO. So the row says what is known about the one it offers, and that he decides.
+        internal static string CallHint(bool? known)
+        {
+            return (known == true ? "Found on the internet." : known == false ? "NOT found on the internet." : "Not checked on the internet.")
+                   + " You decide if it is right";
+        }
+
+        private bool? Known(string call)
+        {
+            bool known;
+            return _callKnown.TryGetValue(call, out known) ? known : (bool?)null;
+        }
+
+        private async Task LookUpOddCallsigns()
+        {
+            var odd = _findings.Where(f => f.Problem == OddCallsign && f.Fixable).ToList();
+            var toAsk = odd.Select(f => f.NewValue).Where(c => !_callKnown.ContainsKey(c)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            if (toAsk.Count > 0 && toAsk.Count <= LookUpWithoutAsking)
+            {
+                ShowFixOverlay(toAsk.Count, "Looking up the callsigns…", "callsigns");
+                try
+                {
+                    int done = 0;
+                    foreach (string call in toAsk)
+                    {
+                        bool? known = await AskCall(call);
+                        if (known == null) break;      // no internet, or no login: the rest would wait for nothing
+                        _callKnown[call] = known.Value;
+                        UpdateFixOverlay(++done, toAsk.Count);
+                    }
+                    Log.Warn("Log Fixer: looked up " + done + " of " + toAsk.Count + " callsign(s) without their odd sign, "
+                             + toAsk.Count(c => Known(c) == true) + " known");
+                }
+                catch (Exception swallowed) { Log.Swallow(swallowed); }
+                finally { HideFixOverlay(); }
+            }
+            foreach (Finding f in odd) f.Evidence = CallHint(Known(f.NewValue));
+            foreach (FixRow row in _rows)
+            {
+                Finding f = row.Findings.FirstOrDefault(x => x.Problem == OddCallsign && x.Fixable);
+                if (f != null) CellFor(row, "Callsign").Hint = f.Evidence;
+            }
+        }
+
         private static bool IsCallChar(char c)
         {
             return (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '/';
@@ -1359,6 +1436,11 @@ namespace HolyLogger
                     string mhz = HolyLogParser.NormalizeFreqToMhz(Text(f.Qso.Freq));
                     return head + "The log says " + Text(f.Qso.Band) + ", but " + mhz + " MHz is in the " + f.NewValue + " band. One of the two is wrong."
                          + nl + nl + "Fix changes the band to " + f.NewValue + ". If the band is right and the frequency is wrong, press Edit and type the right frequency.";
+                case OddCallsign:
+                    if (!f.Fixable) return head + "The callsign has a sign that does not belong in it. HolyLogger has nothing to offer: press Edit to correct it.";
+                    return head + "A callsign has only letters, numbers and /." + nl + nl + "In the log: " + now + nl + "After Fix: " + then
+                         + " (" + (Text(f.Evidence).StartsWith("Found") ? "found on the internet" : Text(f.Evidence).StartsWith("NOT") ? "NOT found on the internet" : "not checked on the internet") + ")"
+                         + nl + nl + "**HolyLogger cannot know which callsign was really in the QSO. The decision and the responsibility are yours.**";
                 case DuplicateKind:
                     return head + "This QSO is in the log twice: " + then;
                 case EntityNotYet:
@@ -1711,6 +1793,7 @@ namespace HolyLogger
             // THE WRONG LOCATORS ARE LOOKED UP BY THEMSELVES, so each row shows its proposal before he
             // touches it (his decision, 2026-12-31). After the table is on screen, and before the report
             // below, which writes the proposals too.
+            await LookUpOddCallsigns();
             if (IsLoaded) await LookUpWrongLocators(false);
 
             // THE WHOLE LIST, IN A FILE. The window answers one row at a time; a log with hundreds of
@@ -2172,8 +2255,17 @@ namespace HolyLogger
                     }
                     else
                     {
-                        findings.Add(Fyi(q, "Callsign holds odd characters", call,
-                                         "check what was really worked", "the log", "Callsign"));
+                        string without = WithoutOddSigns(trimmed);
+                        if (without == null)
+                            findings.Add(Fyi(q, OddCallsign, call, "check what was really worked", "the log", "Callsign"));
+                        else
+                        {
+                            Finding f = New(q, OddCallsign, call, without, string.Empty);
+                            f.Field = "DXCall";
+                            f.NewValue = without;
+                            f.Fixable = true;
+                            findings.Add(f);
+                        }
                     }
                 }
 
@@ -3459,7 +3551,11 @@ namespace HolyLogger
                     // answer gets settled without leaving this window.
                     // The note sits BEHIND the box, so it reads as a hint in an empty cell and is gone
                     // as soon as anything is typed - the cell never stops being the operator's.
-                    + "<Grid><TextBlock Text='{Binding Cells[" + safe + "].Note}' TextWrapping='Wrap' "
+                    + "<Grid><Grid.RowDefinitions><RowDefinition Height='Auto'/><RowDefinition Height='Auto'/></Grid.RowDefinitions>"
+                    + "<TextBlock Grid.Row='1' Text='{Binding Cells[" + safe + "].Hint}' TextWrapping='Wrap' "
+                    + "Visibility='{Binding Cells[" + safe + "].HintVisible}' Margin='3,0,3,2' "
+                    + "FontStyle='Italic' FontSize='16' Foreground='#8A0000' IsHitTestVisible='False'/>"
+                    + "<TextBlock Text='{Binding Cells[" + safe + "].Note}' TextWrapping='Wrap' "
                     + "Visibility='{Binding Cells[" + safe + "].NoteVisible}' Margin='3,2,3,2' "
                     + "FontStyle='Italic' FontSize='14' Foreground='#8A0000' IsHitTestVisible='False'/>"
                     // AND THE REST OF THE QSO, repeated in grey behind the box wherever nothing is being
@@ -5882,6 +5978,10 @@ namespace HolyLogger
                 if (what.Length > 0) what += ".\n\n";
                 what += cleared.ToString("N0") + " wrong DX locator" + (cleared == 1 ? " will be fixed by DELETING it.\nThe QSO stays" : "s will be fixed by DELETING them.\nThe QSOs stay") + " in the log";
             }
+            int calls = chosen.Count(f => f.Problem == OddCallsign);
+            if (calls > 0)
+                what += ".\n\n" + calls.ToString("N0") + " callsign" + (calls == 1 ? "" : "s") + " will change. HolyLogger cannot know which callsign was really in the QSO, "
+                        + "so the responsibility is yours";
             if (what.Length == 0) what = "Nothing will be written yet";
             if (pending.Count > 0)
                 what += ".\n\nThen you will be asked about " + pending.Count.ToString("N0") + " group"

@@ -161,6 +161,24 @@ namespace HolyLogger.Tests
             Check.True(!f.SameOnInternet && f.ClearsLocator, "shown, and only deleting is left");
         }
 
+        // 4Z1TL, 2026-12-31: a space inside a callsign. The user: also other signs, and say that he decides.
+        [Test] public static void A_callsign_is_offered_without_its_odd_sign()
+        {
+            foreach (string c in new[] { "DF1P I", "df1p.i", "DF1P?I", "DF1 P I", "DF1P\u00A0I", "DF1P*I" }) Check.Equal("DF1PI", LogVerifierWindow.WithoutOddSigns(c));
+            Check.Equal("EA6/DK5ON", LogVerifierWindow.WithoutOddSigns("EA6/ DK5ON"));
+            Check.Equal("LZ1771SDG", LogVerifierWindow.WithoutOddSigns("LZ1771 SDG"));
+            foreach (string c in new[] { "DL-1213867", "N1WON/P(KP2)", "SWL F11DMH", "IW1QEA_TORR", "R4H-20", "OK 1", "", null })
+                Check.True(LogVerifierWindow.WithoutOddSigns(c) == null, "nothing to offer: " + c);
+            var f = new LogVerifierWindow.Finding { Problem = LogVerifierWindow.OddCallsign, Current = "DF1P I", Suggested = "DF1PI", NewValue = "DF1PI", Fixable = true };
+            foreach (bool? known in new bool?[] { true, false, null })
+            {
+                f.Evidence = LogVerifierWindow.CallHint(known);
+                string why = LogVerifierWindow.WhyText(f);
+                Check.True(f.Evidence.EndsWith("You decide if it is right") && why.Contains("responsibility are yours"), why);
+                Check.Equal(known == false, why.Contains("NOT found"), "not found is said");
+            }
+        }
+
         [Test] public static void The_chosen_kind_stays_while_it_has_QSOs()
         {
             Check.Equal("DX Locator is wrong", LogVerifierWindow.KindToKeep("DX Locator is wrong", new[] { "Duplicate contact", "DX Locator is wrong" }));

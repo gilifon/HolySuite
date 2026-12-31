@@ -946,6 +946,10 @@ The Log Fixer checks your QSOs for errors and offers corrections. Nothing is cha
 - When the station gives the same place as your log on its own page, the locator is good, and the QSO is not shown. Example: KL7YK is a callsign of Alaska, but the station is in Texas.
 - **Check locators** looks the locators up on QRZ.com, and on HamQTH.com when QRZ gives none. It stops when QRZ.com refuses more questions and HamQTH is not set, and it tells you why.
 
+## An odd sign in a callsign
+
+When a callsign has a space or an odd sign inside, like "DF1P I", the Log Fixer offers it without the sign: DF1PI. It also tells you if this callsign was found on QRZ.com or HamQTH.com. HolyLogger cannot know which callsign was really in the QSO, so the decision is yours. A hyphen, as in DL-1213867, and brackets are not touched.
+
 ## A WWFF park in a comment
 
 When a comment holds a WWFF park number, the Log Fixer shows the name of the park. This works also with a small mistake, like WWFF-0041 for 4XFF-0041. Tick **Fix** to put the park in the WWFF field. The comment stays as it is.

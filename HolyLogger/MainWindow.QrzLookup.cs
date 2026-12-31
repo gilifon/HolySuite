@@ -537,6 +537,18 @@ namespace HolyLogger
         //
         // Never null and never throws. The answer says WHY there is no grid: the Log Fixer used to tell a
         // logged-in operator with a free account that he was not logged in (4X1ZQ, 2026-12-29).
+        /// <summary>Is there a page of this callsign on QRZ or HamQTH? Null when nobody answered: no internet, no login.</summary>
+        internal static async Task<bool?> IsCallKnown(string callsign)
+        {
+            MainWindow mw = Application.Current == null ? null : Application.Current.Windows.OfType<MainWindow>().FirstOrDefault();
+            if (mw == null || string.IsNullOrWhiteSpace(callsign)) return null;
+            QrzAnswer a = await mw.AskQrzForCall(callsign);
+            if (a.Found) return true;
+            HamQthAnswer ham = await HamQthService.LookUpAsync(Services.getBareCallsign(callsign));
+            if (ham.Answered) return ham.Found;
+            return a.Failed || a.NoLogin || a.TooMany ? (bool?)null : false;
+        }
+
         internal static async Task<QrzAnswer> QrzGridFor(string callsign, bool asWritten)
         {
             if (string.IsNullOrWhiteSpace(callsign)) return new QrzAnswer();
