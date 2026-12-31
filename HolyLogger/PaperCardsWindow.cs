@@ -10,6 +10,8 @@ namespace HolyLogger
     public sealed class PaperCardRow
     {
         public string Place { get; set; }     // the country, or the state for WAS
+        // The entity's number, beside its name (4X1ZQ, 2026-12-31); "" where the place is not a country.
+        public string EntityCode { get; set; }
         public string Band { get; set; }
         public string Mode { get; set; }
         public string Date { get; set; }      // yyyy-MM-dd
@@ -17,6 +19,7 @@ namespace HolyLogger
         public string Call { get; set; }
         public int DxccCode { get; set; }     // for the deleted-country mark; 0 on a "not worked" line
         public string Country { get; set; }
+        public int EntityNumber => int.TryParse(EntityCode, out int n) ? n : 0;   // sorts 5 before 100
     }
 
     // THE PAPER CARDS TO SEND, AS A TABLE (his wish, 2026-12-06: "a nice table with the QSLs he is
@@ -118,6 +121,9 @@ namespace HolyLogger
             }
             // The place is marked only when it IS the country (not a state, continent or zone).
             Col(placeHeader, "Place", 0, markDeleted: placeHeader == "Country" || placeHeader == "Entity");   // Country, State, Continent or CQ zone
+            // Two lines and the words of the other entity tables: "Entity" over "Code".
+            Col(placeHeader + "\nCode", "EntityCode", 85);
+            if (grid.Columns.Count > 1) grid.Columns[1].SortMemberPath = "EntityNumber";
             Col("Band", "Band", 80);
             Col("Mode", "Mode", 90);
             Col("Date", "Date", 120);
@@ -131,7 +137,7 @@ namespace HolyLogger
             // at 560 wide). A list with no calls (countries only) keeps its own size, so making it narrow
             // does not make the QSO lists narrow too.
             Width = Math.Max(MinWidth, fixedColumns + 330);
-            bool qsos = grid.Columns.Count > 2;
+            bool qsos = rows.Exists(x => !string.IsNullOrEmpty(x.Call));
             WindowBounds.Attach(this, qsos ? "PaperCardsToSend" : "CertCountryList");
         }
     }

@@ -966,7 +966,7 @@ Every word of a country name should start with a capital letter. When a name is 
 
 Open **Tools > Statistics & Confirmations** and click **Potential Certificates**. You see the certificates of ARRL, eQSL and QRZ.com, and how close you are to each one.
 
-- Click a certificate to see its report. **What to do next** tells you what is missing.
+- Click a certificate to see its report. **What to do next** tells you what is missing. In lists of entities, the entity number is beside the name.
 - A table shows how many are confirmed on each band and in each mode. Click a number in it, and its QSOs open in the Log Workshop.
 - Click **Alert me in the cluster**, and the spots you still need for this certificate get a green frame.
 

@@ -356,6 +356,7 @@ namespace HolyLogger
             public string GapsText => Gaps > 0 ? Gaps.ToString() : "";
             public int Crosses { get; set; }
             public int Code { get; set; }
+            public string CodeText => Code > 0 ? Code.ToString() : "";
         }
 
         private void ShowCertReport(CertResult r)
@@ -932,6 +933,13 @@ namespace HolyLogger
                 CertTable.Columns.Add(nameCol = new DataGridTextColumn { Header = r.UnitHeader, Binding = new System.Windows.Data.Binding("Country"),
                                                                          SortMemberPath = nameSort, Width = 150, ElementStyle = nameStyle });
             }
+            // THE ENTITY'S NUMBER BESIDE ITS NAME, as in the Worked and Missing tables (4X1ZQ, 2026-12-31).
+            if (r.Unit == CertUnit.Country)
+                CertTable.Columns.Add(new DataGridTextColumn
+                {
+                    Header = new TextBlock { Text = r.UnitHeader + "\nCode", TextAlignment = TextAlignment.Center },
+                    Binding = new System.Windows.Data.Binding("CodeText"), SortMemberPath = "Code", Width = 76, ElementStyle = CentredCell(),
+                });
             DataGridColumn firstSort;
             if (single)
             {
@@ -1430,6 +1438,12 @@ namespace HolyLogger
             }
         }
 
+        // The entity's number for a list, or "" when the certificate does not count countries.
+        private static string EntityCodeText(CertResult r, int unit)
+        {
+            return r.Unit == CertUnit.Country && r.UnitNames == null && unit > 0 ? unit.ToString() : "";
+        }
+
         private string UnitName(CertResult r, int unit)
         {
             if (r.UnitNames != null) return r.UnitNames.TryGetValue(unit, out string own) ? own : "";
@@ -1537,7 +1551,7 @@ namespace HolyLogger
                         if (toWork <= 0) continue;
                         perPart.Add(toWork + " on " + p.Label);
                         foreach (int unit in all.Where(u => !p.Qsos.ContainsKey(u)))
-                            notWorked.Add(new PaperCardRow { Place = Place(unit), Band = single ? "" : p.Label });
+                            notWorked.Add(new PaperCardRow { Place = Place(unit), EntityCode = EntityCodeText(r, unit), Band = single ? "" : p.Label });
                     }
                     if (perPart.Count > 0)
                     {
@@ -1681,6 +1695,7 @@ namespace HolyLogger
             return cards.Select(c => new PaperCardRow
             {
                 Place = Place(c) ?? "",
+                EntityCode = EntityCodeText(r, r.UnitOf(c)),
                 Band = BandText(c.Band),
                 Mode = (c.Mode ?? "").Trim(),
                 Date = DateText(c.Date),
@@ -1728,7 +1743,7 @@ namespace HolyLogger
         {
             var cols = new List<(string head, Func<PaperCardRow, string> get)>
             {
-                (r.UnitHeader, x => x.Place), ("Band", x => x.Band), ("Mode", x => x.Mode),
+                (r.UnitHeader, x => x.Place), ("Code", x => x.EntityCode), ("Band", x => x.Band), ("Mode", x => x.Mode),
                 ("Date", x => x.Date), ("UTC", x => x.Time), ("Call", x => x.Call),
             };
             cols = cols.Where((c, i) => i == 0 || rows.Any(x => !string.IsNullOrEmpty(c.get(x)))).ToList();
