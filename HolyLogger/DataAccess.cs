@@ -5749,6 +5749,51 @@ Environment.NewLine +
             "my_pota_ref"
         };
 
+        private static readonly string[] ConfirmationServices = { "lotw", "eqsl", "qrz", "clublog" };
+
+        // TWO COPIES BECOME ONE: "keep" takes the comment chosen for the group and every detail it does not
+        // have from the copies that are about to be deleted. The caller deletes them after this, and must NOT
+        // delete them when this throws: they still hold what was not moved.
+        public void JoinDuplicates(DupGroup group, IEnumerable<QSO> leaving)
+        {
+            QSO keep = group.Keep;
+            var copies = leaving.Where(q => q != null && !ReferenceEquals(q, keep)).ToList();
+
+            string comment = (group.ChosenComment ?? string.Empty).Trim();
+            if (comment.Length > 0) keep.Comment = comment;
+            foreach (QSO copy in copies) DuplicateJoin.Fill(keep, copy);
+
+            // Row to row, for the columns Update does not write - the carried ADIF is not even in memory.
+            string from = "(SELECT c.{0} FROM qso c WHERE c.Id = @from)";
+            var set = MergeFillColumns.Concat(ConfirmationServices.Select(s => s + "_qsl_rdate")).Concat(new[] { "qrz_logid" })
+                .Select(c => c + " = CASE WHEN " + (c == "extra_adif" ? NoCarriedAdifSql : "(" + c + " IS NULL OR " + c + " = '')")
+                             + " THEN " + string.Format(from, c) + " ELSE " + c + " END").ToList();
+            foreach (string s in ConfirmationServices)
+            {
+                string confirmed = string.Format(from, s + "_qsl_rcvd") + " = 1", sent = string.Format(from, s + "_status") + " = 1";
+                set.Add(s + "_deleted_entity = CASE WHEN " + s + "_qsl_rcvd <> 1 AND " + confirmed + " THEN "
+                        + string.Format(from, s + "_deleted_entity") + " ELSE " + s + "_deleted_entity END");
+                set.Add(s + "_qsl_rcvd = CASE WHEN " + confirmed + " THEN 1 ELSE " + s + "_qsl_rcvd END");
+                set.Add(s + "_status = CASE WHEN " + sent + " THEN 1 ELSE " + s + "_status END");
+            }
+            set.Add("paper_qsl_rcvd = CASE WHEN " + string.Format(from, "paper_qsl_rcvd") + " = 1 THEN 1 ELSE paper_qsl_rcvd END");
+
+            lock (_dbLock)
+            {
+                if (con == null || con.State != System.Data.ConnectionState.Open)
+                    throw new InvalidOperationException("The database is closed.");
+                Update(keep);
+                using (var cmd = new SQLiteCommand("UPDATE qso SET " + string.Join(", ", set) + " WHERE Id = @keep", con))
+                    foreach (QSO copy in copies)
+                    {
+                        cmd.Parameters.Clear();
+                        cmd.Parameters.Add(new SQLiteParameter("@from", (long)copy.id));
+                        cmd.Parameters.Add(new SQLiteParameter("@keep", (long)keep.id));
+                        cmd.ExecuteNonQuery();
+                    }
+            }
+        }
+
         // THE KM SCORE OF A CONTEST LOG (Sukkot): the sum of every QSO's distance, each station counted
         // once per band. A duplicate is still logged, it just adds nothing - the first contact with
         // that station on that band is the one that counts. The callsign is compared WHOLE, stroke

@@ -10,8 +10,8 @@ using HolyParser;
 
 namespace HolyLogger
 {
-    // ONE DUPLICATE GROUP: the same contact, logged more than once. Members are ordered as they were
-    // worked, so the first is the one that stays and every other is a copy.
+    // ONE DUPLICATE GROUP: the same contact, logged more than once. The first member is the one that
+    // stays and every other is a copy.
     public sealed class DupGroup
     {
         public List<QSO> Members = new List<QSO>();
@@ -23,10 +23,20 @@ namespace HolyLogger
         // and never count as a difference: a copy with nothing to say disagrees with nobody.
         public List<string> Comments = new List<string>();
 
+        // The other details they do not agree on (RST, submode ...). Filled by DuplicateScan only: an import
+        // adds nothing and deletes nothing, so there it is only about the comments.
+        internal List<DuplicateJoin.Field> Differ = new List<DuplicateJoin.Field>();
+
         // Two or more different things written on the same contact. Nobody but the operator can say
         // which is right, so a group like this is never removed without asking - it goes to the second
-        // step, where the comments are shown side by side.
-        public bool NeedsChoice { get { return Comments.Count > 1; } }
+        // step, where the QSOs are shown one above the other.
+        public bool NeedsChoice { get { return Comments.Count > 1 || Differ.Count > 0; } }
+
+        // The operator's own choice of the QSO that stays.
+        public void KeepThis(QSO q)
+        {
+            if (Members.Remove(q)) Members.Insert(0, q);
+        }
 
         // The comment to give the contact that stays. Filled by the second step from what the operator
         // ticked; for a group that needs no choice it is simply the one comment the group had, which
@@ -131,14 +141,17 @@ namespace HolyLogger
             {
                 if (g.Members.Count < 2) continue;
 
-                // Earliest first. Every member already shares the minute, so this is the seconds and
-                // then the order they were written - enough to be the same answer every time it runs.
+                // The one that holds the most stays (4Z1TL, 2026-12-31). Then the earliest: every member
+                // already shares the minute, so this is the seconds and then the order they were written -
+                // enough to be the same answer every time it runs.
                 g.Members = g.Members
-                    .OrderBy(q => (q.Time ?? string.Empty).Trim())
+                    .OrderByDescending(DuplicateJoin.Holds)
+                    .ThenBy(q => (q.Time ?? string.Empty).Trim())
                     .ThenBy(q => q.id)
                     .ToList();
 
                 g.CollectComments();
+                g.Differ = DuplicateJoin.Differ(g.Members);
                 groups.Add(g);
             }
 
@@ -227,10 +240,10 @@ namespace HolyLogger
             Btn_Delete.Content = $"Delete {extras:N0} Duplicate(s)";
         }
 
-        // ── STEP TWO: the copies whose comments disagree ────────────────────────────────────────
+        // ── STEP TWO: the copies that disagree ──────────────────────────────────────────────────
         //
-        // One row per contact in each group, so the operator sees WHOSE comment each one is before
-        // choosing. Keep is the only thing he can change; everything else is the contact itself.
+        // One row per contact in each group, one above the other, so the operator sees WHOSE comment each
+        // one is before choosing. Stays and Keep are all he can change; everything else is the contact itself.
         public class CommentRow : INotifyPropertyChanged
         {
             public DupGroup Group;
@@ -250,6 +263,26 @@ namespace HolyLogger
             public string Band { get; set; }
             public string Mode { get; set; }
             public string Comment { get; set; }
+
+            // The details of this QSO by name, and which of them are not the same in the group.
+            public Dictionary<string, string> Values { get; } = new Dictionary<string, string>();
+            public Dictionary<string, bool> Differs { get; } = new Dictionary<string, bool>();
+
+            // This is the QSO that stays. Always exactly one in a group.
+            private bool stays;
+            public bool Stays
+            {
+                get { return stays; }
+                set
+                {
+                    if (stays == value || (!value && Siblings != null)) return;
+                    if (Siblings != null)
+                        foreach (CommentRow r in Siblings)
+                            if (r.stays) { r.stays = false; r.Raise("Stays"); }
+                    stays = value;
+                    Raise("Stays");
+                }
+            }
 
             private bool keep;
             public bool Keep
@@ -311,7 +344,7 @@ namespace HolyLogger
             DateTimeSort.Attach(DupsGrid, "Date", "Time");   // date + time sort together
             DateTimeSort.Attach(CommentsGrid, "Date", "Time");
             MaxWidth = SystemParameters.WorkArea.Width;
-            Title = fromImport ? "Import — which comment to keep" : "Remove Duplicates — which comment to keep";
+            Title = fromImport ? "Import — which comment to keep" : "Duplicate QSOs — which one to keep";
             if (fromImport)
                 TB_Explain2.Text = "The file holds contacts you already have, or holds one contact twice, "
                                  + "with a different comment. Tick the comment to keep, or tick several to "
@@ -322,6 +355,11 @@ namespace HolyLogger
             CommentsGrid.ColumnHeaderStyle = MainWindow.BuildLogTableHeaderStyle();
 
             _commentGroups = conflicts ?? new List<DupGroup>();
+            List<DuplicateJoin.Field> shown = DuplicateJoin.Fields
+                .Where(f => f.Ask && !fromImport && _commentGroups.Any(g => g.Members
+                    .Select(q => DuplicateJoin.Value(f, q)).Distinct(StringComparer.OrdinalIgnoreCase).Count() > 1)).ToList();
+            bool askComments = _commentGroups.Any(g => g.Comments.Count > 1);
+            if (!fromImport) AddDetailColumns(shown, askComments);
 
             bool dark = ThemeManager.IsDark;
             Brush bgEven = Frozen(dark ? "#0C0E12" : "#FFFFFF");
@@ -341,7 +379,7 @@ namespace HolyLogger
                     if (i > 0) extras++;
 
                     string comment = (q.Comment ?? string.Empty).Trim();
-                    inThisGroup.Add(new CommentRow
+                    var row = new CommentRow
                     {
                         Group = group,
                         Qso = q,
@@ -353,8 +391,16 @@ namespace HolyLogger
                         Band = q.Band,
                         Mode = q.Mode,
                         Comment = comment,
-                        BoxVisibility = comment.Length > 0 ? Visibility.Visible : Visibility.Collapsed
-                    });
+                        BoxVisibility = comment.Length > 0 ? Visibility.Visible : Visibility.Collapsed,
+                        Stays = i == 0
+                    };
+                    foreach (DuplicateJoin.Field f in shown)
+                    {
+                        row.Values[f.Name] = DuplicateJoin.Value(f, q);
+                        row.Differs[f.Name] = group.Differ.Contains(f);
+                    }
+                    row.Values["Confirmed"] = DuplicateJoin.Confirmed(q);
+                    inThisGroup.Add(row);
                 }
 
                 // THE FIRST COMMENT IS TICKED, so pressing OK without touching anything keeps the
@@ -371,9 +417,62 @@ namespace HolyLogger
             DeletedCountryMark.Apply(Col_CommentCall);
             CommentsGrid.ItemsSource = _commentRows;
 
-            TB_Header2.Text = string.Format("{0:N0} duplicate{1} in {2:N0} group{3} where the comments differ",
-                extras, extras == 1 ? "" : "s", _commentGroups.Count, _commentGroups.Count == 1 ? "" : "s");
-            TB_Summary2.Text = "One comment in each group must stay ticked.";
+            TB_Header2.Text = string.Format("{0:N0} duplicate{1} in {2:N0} group{3} where {4}",
+                extras, extras == 1 ? "" : "s", _commentGroups.Count, _commentGroups.Count == 1 ? "" : "s",
+                fromImport ? "the comments differ" : "the QSOs are not the same");
+            TB_Summary2.Text = askComments ? "One comment in each group must stay ticked." : "";
+        }
+
+        // The Keep mark at the left, and a column for every detail that is not the same somewhere, also when
+        // only one of them has it. Where they contradict each other it is yellow, so it is seen at once.
+        private void AddDetailColumns(List<DuplicateJoin.Field> shown, bool askComments)
+        {
+            TB_Explain2.Text = "Each group is one QSO that is in the log twice. The yellow details say different things. "
+                             + "Choose in Keep which QSO stays. It gets every detail that only the other one has, and "
+                             + "then the other one is deleted."
+                             + (askComments ? " Comments: tick the one to keep, or tick several to join them." : "")
+                             + " Cancel leaves all these QSOs in the log.";
+
+            var mark = new FrameworkElementFactory(typeof(RadioButton));
+            mark.SetBinding(System.Windows.Controls.Primitives.ToggleButton.IsCheckedProperty,
+                new System.Windows.Data.Binding("Stays") { Mode = System.Windows.Data.BindingMode.TwoWay,
+                                                           UpdateSourceTrigger = System.Windows.Data.UpdateSourceTrigger.PropertyChanged });
+            mark.SetValue(HorizontalAlignmentProperty, HorizontalAlignment.Center);
+            mark.SetValue(VerticalAlignmentProperty, VerticalAlignment.Center);
+            CommentsGrid.Columns.Insert(1, new DataGridTemplateColumn
+            {
+                Header = "Keep", Width = 62, MinWidth = 62, CellTemplate = new DataTemplate { VisualTree = mark }
+            });
+
+            CommentsGrid.Columns[0].MinWidth = 72;
+            Col_KeepComment.MinWidth = 140;
+
+            int at = CommentsGrid.Columns.IndexOf(Col_KeepComment);
+            foreach (DuplicateJoin.Field f in shown)
+            {
+                var yellow = new Style(typeof(DataGridCell));
+                var when = new DataTrigger { Binding = new System.Windows.Data.Binding("Differs[" + f.Name + "]"), Value = true };
+                when.Setters.Add(new Setter(BackgroundProperty, Frozen("#FFF176")));
+                when.Setters.Add(new Setter(ForegroundProperty, Brushes.Black));
+                yellow.Triggers.Add(when);
+                CommentsGrid.Columns.Insert(at++, new DataGridTextColumn
+                {
+                    Header = f.Name, IsReadOnly = true, CellStyle = yellow, MaxWidth = 260,
+                    Binding = new System.Windows.Data.Binding("Values[" + f.Name + "]") { Mode = System.Windows.Data.BindingMode.OneWay }
+                });
+            }
+
+            if (_commentGroups.Any(g => g.Members.Any(q => DuplicateJoin.Confirmed(q).Length > 0)))
+                CommentsGrid.Columns.Insert(at, new DataGridTextColumn
+                {
+                    Header = "Confirmed", IsReadOnly = true,
+                    Binding = new System.Windows.Data.Binding("Values[Confirmed]") { Mode = System.Windows.Data.BindingMode.OneWay }
+                });
+            CommentsGrid.Columns[CommentsGrid.Columns.Count - 1].MinWidth = 220;
+
+            if (askComments) return;
+            Col_KeepComment.Visibility = Visibility.Collapsed;
+            Btn_MergeAll.Visibility = Visibility.Collapsed;
         }
 
         // What the operator ticked, written back onto the groups. A group with no tick is marked
@@ -389,6 +488,10 @@ namespace HolyLogger
                     .Select(r => r.Comment)
                     .ToList();
 
+                CommentRow stays = _commentRows.FirstOrDefault(r => r.Group == g && r.Stays);
+                if (stays != null) g.KeepThis(stays.Qso);
+
+                if (ticked.Count == 0 && g.Comments.Count == 0) { willRemove += g.Members.Count - 1; continue; }
                 if (ticked.Count == 0)
                 {
                     g.Skipped = true;
@@ -446,7 +549,12 @@ namespace HolyLogger
                 // the ninth, rather than a total guessed at.
                 double before = 0;
                 for (int i = 0; i < CommentsGrid.Columns.Count - 1; i++)
-                    before += CommentsGrid.Columns[i].ActualWidth;
+                    if (CommentsGrid.Columns[i].Visibility == Visibility.Visible)
+                    {
+                        // What the column wants, not what it got: in a narrow window it was squeezed.
+                        double wants = CommentsGrid.Columns[i].Width.DesiredValue;
+                        before += Math.Max(CommentsGrid.Columns[i].ActualWidth, double.IsNaN(wants) ? 0 : wants);
+                    }
 
                 double table = before
                                + 420         // room for a comment worth reading

@@ -18,7 +18,7 @@
                        Foreground="{DynamicResource AccentBrush}"/>
             <TextBlock FontSize="16" TextWrapping="Wrap" Margin="0,4,0,0"
                        Foreground="{DynamicResource MutedTextBrush}"
-                       Text="Two QSOs are the same contact when the DX callsign, the date, the band, the mode and the time (to the minute) all match. Rows with the same background color belong to the same group. The first QSO of each group is KEPT; the others are deleted."/>
+                       Text="Two QSOs are the same contact when the DX callsign, the date, the band, the mode and the time (to the minute) all match. Rows with the same background color belong to the same group. The first QSO of each group, the one with the most details, is KEPT, and gets every detail that only the others have. The others are deleted."/>
         </StackPanel>
 
         <DataGrid x:Name="DupsGrid" Grid.Row="1" AutoGenerateColumns="False" IsReadOnly="True"
@@ -84,8 +84,7 @@
             <TextBlock x:Name="TB_Header2" FontSize="16" FontWeight="Bold"
                        Foreground="{DynamicResource AccentBrush}"/>
             <TextBlock x:Name="TB_Explain2" FontSize="16" TextWrapping="Wrap" Margin="0,4,0,0"
-                       Foreground="{DynamicResource MutedTextBrush}"
-                       Text="These contacts are in the log twice, and the copies carry different comments. Everything else about them is identical, so the only thing to decide is which comment the log keeps. The first one is ticked for you — tick a different one, or tick several and they are joined together. Merge all joins every comment. One comment in each group must stay ticked; the copies are removed either way."/>
+                       Foreground="{DynamicResource MutedTextBrush}"/>
         </StackPanel>
 
         <DataGrid x:Name="CommentsGrid" Grid.Row="1" AutoGenerateColumns="False" IsReadOnly="False"
@@ -101,10 +100,7 @@
                 </Style>
             </DataGrid.RowStyle>
             <DataGrid.Columns>
-                <!-- NO COLUMN SAYING WHICH RECORD GOES. Every field shown here is identical across the
-                     group - that is what made them the same contact - so naming one row "removed" told
-                     the operator nothing he could act on and fought with the Keep box beside it. The
-                     only decision on this screen is which comment the log ends up with. -->
+                <!-- The Keep mark and the details that are not the same are added in code (AddDetailColumns). -->
                 <DataGridTextColumn Header="Group" Binding="{Binding GroupNo}" Width="62" IsReadOnly="True"/>
                 <DataGridTextColumn Header="Date" Binding="{Binding Date}" Width="Auto" IsReadOnly="True"/>
                 <DataGridTextColumn Header="Time" Binding="{Binding Time}" Width="Auto" IsReadOnly="True"/>
@@ -114,7 +110,7 @@
 
                 <!-- The Keep box sits against the comment it belongs to, and appears only on the rows
                      that have one: there is nothing to keep on a copy that says nothing. -->
-                <DataGridTemplateColumn Header="Keep comment" Width="130">
+                <DataGridTemplateColumn x:Name="Col_KeepComment" Header="Keep comment" Width="130">
                     <DataGridTemplateColumn.CellTemplate>
                         <DataTemplate>
                             <CheckBox IsChecked="{Binding Keep, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"

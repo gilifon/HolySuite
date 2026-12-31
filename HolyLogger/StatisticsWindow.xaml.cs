@@ -4110,7 +4110,7 @@ namespace HolyLogger
         }
 
         // Adds the award names of one credit to what a QSO already holds, without repeats.
-        private static string MergeCredit(string existing, string add)
+        internal static string MergeCredit(string existing, string add)
         {
             var list = new List<string>();
             foreach (string part in ((existing ?? string.Empty) + "," + (add ?? string.Empty)).Split(','))

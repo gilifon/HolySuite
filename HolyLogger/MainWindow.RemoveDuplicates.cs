@@ -72,8 +72,8 @@ namespace HolyLogger
             // TWO STEPS, BECAUSE TWO DIFFERENT QUESTIONS ARE BEING ASKED. Nearly every duplicate is a
             // plain copy: the same contact twice, nothing written on either that the other does not
             // say. Those are reviewed and removed in one go. The rare group where the copies carry
-            // DIFFERENT comments is not a thing the program can settle - somebody wrote two different
-            // notes about one contact - so it is held back and asked about on its own screen.
+            // DIFFERENT comments or details is not a thing the program can settle, so it is held back and
+            // asked about on its own screen.
             var simple = groups.Where(g => !g.NeedsChoice).ToList();
             var conflicts = groups.Where(g => g.NeedsChoice).ToList();
 
@@ -111,22 +111,23 @@ namespace HolyLogger
             {
                 await Task.Run(() =>
                 {
-                    // THE COMMENT MOVES ACROSS BEFORE THE COPY GOES. Whether the operator chose it on
-                    // the second screen or the group simply had one comment on the copy and none on
-                    // the contact that stays, it is written first - so a note somebody wrote can never
-                    // be deleted along with the row that happened to be carrying it.
-                    foreach (DupGroup g in approved)
+                    // EVERYTHING ONLY THE COPY HAS MOVES ACROSS BEFORE THE COPY GOES - the comment, the
+                    // details, the confirmations. In blocks, as the deleting below. A group that could not
+                    // be joined keeps its copies: they still hold what was not moved.
+                    for (int from = 0; from < approved.Count && !token.IsCancellationRequested; from += 500)
                     {
-                        string chosen = (g.ChosenComment ?? string.Empty).Trim();
-                        if (chosen.Length == 0) continue;
-                        if (string.Equals(chosen, (g.Keep.Comment ?? string.Empty).Trim(),
-                                          StringComparison.Ordinal)) continue;
+                        List<DupGroup> block = approved.Skip(from).Take(500).ToList();
                         try
                         {
-                            g.Keep.Comment = chosen;
-                            lock (_syncLock) { dal.Update(g.Keep); }
+                            lock (_syncLock)
+                                dal.RunInTransaction(() => { foreach (DupGroup g in block) dal.JoinDuplicates(g, g.Extras); });
                         }
-                        catch (Exception swallowed) { Log.Swallow(swallowed); }
+                        catch (Exception ex)
+                        {
+                            Log.Swallow(ex);
+                            var stay = new HashSet<QSO>(block.SelectMany(g => g.Extras));
+                            couldNotRemove += toDelete.RemoveAll(stay.Contains);
+                        }
                     }
 
                     // IN BLOCKS OF 500, EACH BLOCK ONE WRITE TO THE DISK. Every delete used to be a write

@@ -21,6 +21,7 @@ Changed
 - Log Fixer: finds modes and submodes that are not official ADIF names. PSK31 becomes mode PSK, submode PSK31, and a submode that only repeats the mode, like SSB / SSB, is taken out.
 - Log Fixer: every kind of problem is answered by itself. Fixing one problem of a QSO no longer hides its other problems. A QSO that was fixed before and still has a problem is shown again.
 - Log Fixer: shows how many QSOs are in the table.
+- Log Fixer and Tools > Remove Duplicates: when a QSO is in the log twice, the one with more details stays. Before the other one is deleted, every detail that only it has is moved to the QSO that stays: RST, name, confirmations and more. When the two say different things, you see both, one above the other, and choose which one to keep.
 
 Fixed
 - Log Fixer: a good locator in Tasmania, in the north of Serbia, on Bornholm, on Lampedusa and in some other places is no longer called wrong.

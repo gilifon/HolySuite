@@ -963,13 +963,22 @@ When a callsign has a space or an odd sign inside, like "DF1P I", the Log Fixer 
 
 When a comment holds a WWFF park number, the Log Fixer shows the name of the park. This works also with a small mistake, like WWFF-0041 for 4XFF-0041. Tick **Fix** to put the park in the WWFF field. The comment stays as it is.
 
-## Capital letters in country names
+## A QSO that is in the log twice
+
+Two QSOs are the same contact when the callsign, date, band, mode and minute are the same. The Log Fixer shows them under **Duplicate contact**, and **Tools > Remove Duplicates** finds them too.
+
+- The QSO with more details stays. Every detail that only the other one has, like the RST, the name or a confirmation, is moved to it. Then the other one is deleted.
+- When the two say different things, you see both QSOs, one above the other, with the differences in yellow. Choose in **Keep** which one stays.
+
+## Mode names
 
 The official ADIF rules have a list of mode names, and other programs may refuse a name that is not in it. The Log Fixer shows these QSOs:
 
 - **Mode is not an official name:** for example PSK31. It becomes mode PSK, submode PSK31. For a name like DIGI, you type the right mode.
 - **Submode repeats the mode:** for example mode SSB, submode SSB. Fix by deleting only the submode. The QSO stays.
 - **Submode is not an official name:** type the right one, or tick **Do not change**.
+
+## Capital letters in country names
 
 Every word of a country name should start with a capital letter. When a name is written another way, the Log Fixer shows it under **Country name: capital letters**.
 

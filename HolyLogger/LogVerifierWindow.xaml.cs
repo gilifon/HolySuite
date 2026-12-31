@@ -2728,7 +2728,7 @@ namespace HolyLogger
             // the one rule the import's merge and Tools > Remove Duplicates both answer to. A second
             // definition living in this window is how the two halves of a program start to disagree.
             //
-            // THE FIRST OF EACH GROUP IS NEVER TOUCHED. Only the copies after it are offered up, so
+            // THE FIRST OF EACH GROUP, the one that holds the most, IS NEVER DELETED. Only the copies after it are offered up, so
             // ticking every row of this kind can never empty a contact out of the log altogether -
             // the same guarantee Tools > Remove Duplicates gives.
             var copies = new HashSet<QSO>();
@@ -2738,8 +2738,8 @@ namespace HolyLogger
                 string where = "the same contact is already in this log at "
                                + FormatDate(first.Date) + " " + FormatTime(first.Time) + ". ";
 
-                // A GROUP WHOSE COMMENTS DISAGREE IS NOT REMOVED HERE. Somebody wrote two different
-                // things about one contact and only the operator knows which is worth keeping, so the
+                // A GROUP THAT DISAGREES IS NOT REMOVED HERE. Two different comments, two different RSTs:
+                // only the operator knows which is worth keeping, so the
                 // tick means "take me to that question", not "delete this". The screen that asks it is
                 // the same one Tools > Remove Duplicates uses, so the answer is given in one place.
                 string what = where + DuplicateAdvice(g.NeedsChoice);
@@ -4969,12 +4969,12 @@ namespace HolyLogger
         // (4X1BQ, 2026-12-28). It names the button that brings the boxes.
         internal const string DuplicateKind = "Duplicate contact";
 
-        internal static string DuplicateAdvice(bool commentsDiffer)
+        internal static string DuplicateAdvice(bool different)
         {
             string how = "To fix by deleting this copy, click \"" + DuplicateKind + "\" above, then tick Fix on this row";
-            return commentsDiffer
-                ? "The two copies have different comments. " + how + ". You will be asked which comment to keep"
-                : how;
+            return different
+                ? "Some details of the two QSOs are not the same. " + how + ". You will see both QSOs and choose which one to keep"
+                : how + ". Details that only this copy has are first moved to the other QSO";
         }
 
         // A CELL STILL OPEN FOR TYPING STOPS THE TABLE FROM CHANGING. A second click on a cell, or a double
@@ -6107,9 +6107,9 @@ namespace HolyLogger
             // never bothers updating fields on a QSO it is about to take out.
             var removals = new HashSet<FixRow>(rows.Where(r => r.Findings.Any(f => f.Fixable && f.Deletes)));
 
-            // AND THE COPIES THAT CANNOT GO YET. A group whose comments disagree is held back from this
-            // whole run: the plain copies are removed first, then the operator is shown the comments
-            // side by side and asked which to keep. Nothing about these rows is written or deleted
+            // AND THE COPIES THAT CANNOT GO YET. A group that disagrees is held back from this whole run:
+            // the plain copies are removed first, then the operator is shown the QSOs one above the
+            // other and asked which to keep. Nothing about these rows is written or deleted
             // until he has answered.
             var pending = new List<DupGroup>();
             foreach (FixRow r in rows)
@@ -6157,7 +6157,8 @@ namespace HolyLogger
             string what = "";
             if (removals.Count > 0)
                 what += removals.Count.ToString("N0") + " duplicate contact"
-                        + (removals.Count == 1 ? " will be" : "s will be") + " fixed by DELETING " + (removals.Count == 1 ? "it" : "them") + " from the log";
+                        + (removals.Count == 1 ? " will be" : "s will be") + " fixed by DELETING " + (removals.Count == 1 ? "it" : "them") + " from the log.\nDetails that only "
+                        + (removals.Count == 1 ? "it has" : "they have") + " are first moved to the QSO that stays";
             if (fixes > 0)
             {
                 if (what.Length > 0) what += ", and ";
@@ -6180,7 +6181,7 @@ namespace HolyLogger
             if (pending.Count > 0)
                 what += ".\n\nThen you will be asked about " + pending.Count.ToString("N0") + " group"
                         + (pending.Count == 1 ? "" : "s")
-                        + " where the copies carry different comments — nothing in "
+                        + " where the QSOs are not the same — nothing in "
                         + (pending.Count == 1 ? "it is" : "those is") + " deleted until you have chosen";
 
             // AND THE OTHER HALF OF THE SAME PRESS: the rows ticked in Do not change. That is an answer
@@ -6276,19 +6277,9 @@ namespace HolyLogger
                         // that is about to be deleted is work nobody will ever see.
                         if (removals.Contains(r))
                         {
-                            // The one comment the group had moves to the contact that stays, so a note
-                            // is never deleted along with the row that happened to carry it.
+                            // What only this copy has moves to the contact that stays before it goes.
                             Finding d = r.Findings.First(f => f.Fixable && f.Deletes);
-                            if (d.Group != null)
-                            {
-                                string carry = (d.Group.ChosenComment ?? string.Empty).Trim();
-                                if (carry.Length > 0 && !string.Equals(carry,
-                                        (d.Group.Keep.Comment ?? string.Empty).Trim(), StringComparison.Ordinal))
-                                {
-                                    d.Group.Keep.Comment = carry;
-                                    dal.Update(d.Group.Keep);
-                                }
-                            }
+                            if (d.Group != null) dal.JoinDuplicates(d.Group, new[] { qso });
 
                             dal.Delete(qso.id);
                             gone.Add(qso);
@@ -6350,12 +6341,11 @@ namespace HolyLogger
             // whole press, and they used to happen with the spinner already gone.
             HideFixOverlay();
 
-            // ── STEP TWO: the groups whose comments disagree ─────────────────────────────────────
+            // ── STEP TWO: the groups that disagree ───────────────────────────────────────────────
             //
             // The plain copies are gone by now. What is left is the handful the program refuses to
             // decide: one contact, two different things written about it. The same screen Tools >
-            // Remove Duplicates uses puts them side by side with a Keep box against each comment.
-            // A group he ticks nothing in is left whole - both contacts stay in the log.
+            // Remove Duplicates uses puts them one above the other and asks which one stays.
             if (pending.Count > 0)
             {
                 var choose = new DuplicatesWindow(pending) { Owner = this };
@@ -6366,19 +6356,13 @@ namespace HolyLogger
                         if (g.Skipped) continue;
                         try
                         {
-                            string keepText = (g.ChosenComment ?? string.Empty).Trim();
-                            if (keepText.Length > 0 && !string.Equals(keepText,
-                                    (g.Keep.Comment ?? string.Empty).Trim(), StringComparison.Ordinal))
+                            dal.RunInTransaction(() =>
                             {
-                                g.Keep.Comment = keepText;
-                                dal.Update(g.Keep);
-                            }
-                            foreach (QSO extra in g.Extras)
-                            {
-                                dal.Delete(extra.id);
-                                gone.Add(extra);
-                                written++;
-                            }
+                                dal.JoinDuplicates(g, g.Extras);
+                                foreach (QSO extra in g.Extras) dal.Delete(extra.id);
+                            });
+                            gone.AddRange(g.Extras);
+                            written += g.Extras.Count();
                         }
                         catch (Exception swallowed) { Log.Swallow(swallowed); }
                     }

@@ -12,7 +12,7 @@ namespace HolyLogger.Tests
                 int kind = s.IndexOf("click \"" + LogVerifierWindow.DuplicateKind + "\"");
                 Check.True(kind >= 0 && s.IndexOf("tick Fix") > kind, s);
             }
-            Check.True(LogVerifierWindow.DuplicateAdvice(true).Contains("which comment to keep"), "comments");
+            Check.True(LogVerifierWindow.DuplicateAdvice(true).Contains("which one to keep"), "different details");
         }
     }
 }
