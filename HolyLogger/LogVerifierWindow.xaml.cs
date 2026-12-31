@@ -3654,6 +3654,11 @@ namespace HolyLogger
         // The kinds frame, built from the findings themselves rather than from a list of kinds kept
         // somewhere - a check added to Scan appears here without anyone remembering to register it.
         // Ordered the way the table is ordered, so the frame and the rows read in the same sequence.
+        internal static string KindToKeep(string chosen, IEnumerable<string> left)
+        {
+            return chosen != null && left.Contains(chosen, StringComparer.Ordinal) ? chosen : null;
+        }
+
         private void BuildKinds(List<Finding> found)
         {
             _kinds.Clear();
@@ -3684,8 +3689,10 @@ namespace HolyLogger
             IC_Kinds.ItemsSource = _kinds;
             WidenForKindNotes();
 
-            // A rebuilt list has no filter, and the summary line says what to do with it.
-            ApplyKindFilter(null);
+            // THE KIND HE IS WORKING ON STAYS CHOSEN after a Fix, a delete or an edit, as long as it has QSOs left
+            // (4Z1TL, 2026-12-31: with 88 of one kind he had to choose it again after every one). When it is
+            // empty, all the kinds are shown.
+            ApplyKindFilter(KindToKeep(_filterKind, _kinds.Select(k => k.Name)));
             if (_kinds.Count == 0) TB_KindsSummary.Text = "";
         }
 

@@ -161,6 +161,13 @@ namespace HolyLogger.Tests
             Check.True(!f.SameOnInternet && f.ClearsLocator, "shown, and only deleting is left");
         }
 
+        [Test] public static void The_chosen_kind_stays_while_it_has_QSOs()
+        {
+            Check.Equal("DX Locator is wrong", LogVerifierWindow.KindToKeep("DX Locator is wrong", new[] { "Duplicate contact", "DX Locator is wrong" }));
+            Check.True(LogVerifierWindow.KindToKeep("DX Locator is wrong", new[] { "Duplicate contact" }) == null, "none left: all kinds");
+            Check.True(LogVerifierWindow.KindToKeep(null, new[] { "Duplicate contact" }) == null, "none was chosen");
+        }
+
         [Test] public static void One_sign_too_many_is_cut()
         {
             var f = Wrong(Q("OH3GD", "Finland", "KP10W", "20261218"));

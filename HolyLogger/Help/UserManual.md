@@ -931,7 +931,7 @@ The Log Fixer checks your QSOs for errors and offers corrections. Nothing is cha
 - Click the name of a kind to see only its QSOs. The **Fix** and **Do not change** boxes appear then.
 - Tick **Fix** to take the correction, or **Do not change** to keep the QSO as it is.
 - When there is no correction to offer, type the right value in the lower half of the row. For a frequency outside its band, the row shows the range of the band.
-- Press **Fix selected** to write the corrections you ticked.
+- Press **Fix selected** to write the corrections you ticked. The kind of problem you chose stays on show as long as it has QSOs left.
 - The **?** on a row explains the problem of that row.
 - When a QSO is wrong entirely, press **Edit** and then **Delete QSO…**. HolyLogger asks you first. **Undo** in the main window brings the QSO back, if it was in the log that is open there.
 - **Send email…** writes to the developers while the Log Fixer is open.
