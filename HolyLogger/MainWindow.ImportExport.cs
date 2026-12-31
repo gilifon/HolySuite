@@ -1552,7 +1552,7 @@ namespace HolyLogger
             return path;
         }
 
-        private static string SafeName(string logName)
+        internal static string SafeName(string logName)
         {
             string name = string.IsNullOrWhiteSpace(logName) ? "log" : logName.Trim();
             foreach (char bad in Path.GetInvalidFileNameChars()) name = name.Replace(bad, '_');

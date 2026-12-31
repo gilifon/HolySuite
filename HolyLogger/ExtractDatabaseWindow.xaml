@@ -1,0 +1,73 @@
+﻿<Window x:Class="HolyLogger.ExtractDatabaseWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Extract Database to ADIF" Width="700" Height="600" MinWidth="600" MinHeight="490"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False" FontSize="16"
+        Background="{DynamicResource WindowBg}">
+    <DockPanel Margin="16">
+        <TextBlock DockPanel.Dock="Top" TextWrapping="Wrap" Margin="0,0,0,10" Foreground="{DynamicResource TextBrush}"
+                   Text="Choose a database. Every log in it is saved as its own ADIF file."/>
+
+        <!-- Where the backups are: this computer, his extra backup folders, or any folder he points at. -->
+        <DockPanel x:Name="PlaceRow" DockPanel.Dock="Top" Margin="0,0,0,10">
+            <TextBlock Text="Backups from:" VerticalAlignment="Center" Margin="0,0,8,0" Foreground="{DynamicResource TextBrush}"/>
+            <Button x:Name="Btn_OtherFolder" DockPanel.Dock="Right" Content="Other Folder…" Height="34" Padding="12,0"
+                    Margin="8,0,0,0" Click="Btn_OtherFolder_Click"
+                    ToolTip="Show the backups in another folder, for example on Dropbox or on a memory stick"/>
+            <ComboBox x:Name="CB_Place" Height="34" VerticalContentAlignment="Center" DisplayMemberPath="Name"
+                      SelectionChanged="CB_Place_SelectionChanged"/>
+        </DockPanel>
+
+        <DockPanel DockPanel.Dock="Bottom" Margin="0,14,0,0" LastChildFill="True">
+            <Button x:Name="Btn_Close" DockPanel.Dock="Right" Content="Close" MinWidth="90" Height="36" Padding="12,0"
+                    IsCancel="True" Click="Btn_Close_Click"/>
+            <Button x:Name="Btn_Extract" DockPanel.Dock="Right" Content="Extract" MinWidth="110" Height="36" Padding="12,0"
+                    Margin="0,0,8,0" Style="{StaticResource GoActionButtonStyle}" Click="Btn_Extract_Click"/>
+            <TextBlock x:Name="TB_Progress" VerticalAlignment="Center" Margin="0,0,12,0" TextTrimming="CharacterEllipsis"
+                       Foreground="{DynamicResource TextBrush}"/>
+        </DockPanel>
+
+        <DockPanel x:Name="FolderRow" DockPanel.Dock="Bottom" Margin="0,12,0,0">
+            <TextBlock Text="Save in:" VerticalAlignment="Center" Margin="0,0,8,0" Foreground="{DynamicResource TextBrush}"/>
+            <Button x:Name="Btn_Folder" DockPanel.Dock="Right" Content="Choose Folder…" Height="34" Padding="12,0"
+                    Margin="8,0,0,0" Click="Btn_Folder_Click"/>
+            <TextBox x:Name="TB_Folder" IsReadOnly="True" Height="34" VerticalContentAlignment="Center"
+                     ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+        </DockPanel>
+
+        <ListBox x:Name="LB_Databases" HorizontalContentAlignment="Stretch"
+                 ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                 Background="{DynamicResource PanelBg}" SelectionChanged="LB_Databases_SelectionChanged">
+            <ListBox.ItemContainerStyle>
+                <!-- A template of its own, as in the Backups window: the system paints a selected row in
+                     a list without the focus in a grey that can hardly be seen. -->
+                <Style TargetType="ListBoxItem">
+                    <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+                    <Setter Property="Template">
+                        <Setter.Value>
+                            <ControlTemplate TargetType="ListBoxItem">
+                                <Border x:Name="Bd" Background="Transparent" Padding="8,5">
+                                    <ContentPresenter/>
+                                </Border>
+                                <ControlTemplate.Triggers>
+                                    <Trigger Property="IsSelected" Value="True">
+                                        <Setter TargetName="Bd" Property="Background" Value="#1565C0"/>
+                                        <Setter Property="Foreground" Value="White"/>
+                                    </Trigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate>
+                        </Setter.Value>
+                    </Setter>
+                </Style>
+            </ListBox.ItemContainerStyle>
+            <ListBox.ItemTemplate>
+                <DataTemplate>
+                    <StackPanel>
+                        <TextBlock Text="{Binding DisplayLabel}" FontWeight="Bold" TextWrapping="Wrap"/>
+                        <TextBlock Text="{Binding Contents}" Opacity="0.75" TextWrapping="Wrap"/>
+                    </StackPanel>
+                </DataTemplate>
+            </ListBox.ItemTemplate>
+        </ListBox>
+    </DockPanel>
+</Window>

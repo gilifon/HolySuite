@@ -19,7 +19,7 @@ namespace HolyLogger
         private readonly string _backupsFolder;
 
         // One row in the backup picker.
-        private class BackupItem : System.ComponentModel.INotifyPropertyChanged
+        internal class BackupItem : System.ComponentModel.INotifyPropertyChanged
         {
             // The second line of each entry: what this backup holds, filled in by the background read
             // that runs when the window opens. "reading…" until then, so a slow disk looks like work in
@@ -110,10 +110,26 @@ namespace HolyLogger
 
         private void LoadBackupList()
         {
+            List<BackupItem> ordered = ListBackups(_backupsFolder, DataAccess.GetInstance()?.DbPath, _otherFolder);
+            LB_Backups.ItemsSource = ordered;
+
+            // The newest backup chosen for you. It is the one an operator wants nine times in ten, and
+            // an empty right-hand panel saying "pick a backup" is a step that need not exist. Selecting
+            // it also fires the read that fills that panel in.
+            if (ordered.Count > 0) LB_Backups.SelectedIndex = 0;
+
+            ReadAllContents(ordered);
+            ShowFolders();
+        }
+
+        // Every backup and safety copy, newest first. otherFolder null = this computer's own.
+        // Extract Database to ADIF (ExtractDatabaseWindow) shows the same list.
+        internal static List<BackupItem> ListBackups(string backupsFolder, string dbPath, string otherFolder)
+        {
             var items = new List<BackupItem>();
-            var places = new List<KeyValuePair<string, string>> { new KeyValuePair<string, string>(_otherFolder ?? _backupsFolder, null) };
-            if (_otherFolder != null)
-                try { places.AddRange(Directory.GetDirectories(_otherFolder).Select(d => new KeyValuePair<string, string>(d, Path.GetFileName(d)))); }
+            var places = new List<KeyValuePair<string, string>> { new KeyValuePair<string, string>(otherFolder ?? backupsFolder, null) };
+            if (otherFolder != null)
+                try { places.AddRange(Directory.GetDirectories(otherFolder).Select(d => new KeyValuePair<string, string>(d, Path.GetFileName(d)))); }
                 catch (Exception ex) { Log.Swallow(ex); }
 
             foreach (var place in places)
@@ -162,20 +178,18 @@ namespace HolyLogger
             // under a different name, so this window never showed them. An operator told "a copy was
             // saved first" came here to find it and found nothing, which made the promise look empty.
             // They are full databases like any other backup, so Restore handles them unchanged.
-            if (_otherFolder == null)
+            if (otherFolder == null)
             try
             {
                 // BOTH FOLDERS. New safety copies are written into the Backups folder with the daily
                 // ones; the ones taken before that change are still sitting beside the database, and
                 // an operator's old copies must not vanish from this list because the program moved
                 // where it puts new ones.
-                var dal = DataAccess.GetInstance();
-                string dbDir = dal == null || string.IsNullOrEmpty(dal.DbPath)
-                    ? null : Path.GetDirectoryName(dal.DbPath);
+                string dbDir = string.IsNullOrEmpty(dbPath) ? null : Path.GetDirectoryName(dbPath);
 
-                var folders = new List<string> { _backupsFolder };
+                var folders = new List<string> { backupsFolder };
                 if (!string.IsNullOrEmpty(dbDir) &&
-                    !string.Equals(dbDir, _backupsFolder, StringComparison.OrdinalIgnoreCase))
+                    !string.Equals(dbDir, backupsFolder, StringComparison.OrdinalIgnoreCase))
                     folders.Add(dbDir);
 
                 foreach (string folder in folders)
@@ -217,19 +231,10 @@ namespace HolyLogger
 
             // Newest first by the moment the copy was taken, so a safety copy made this afternoon sits
             // above this morning's daily one rather than being sorted by a filename it does not share.
-            var ordered = items
+            return items
                 .OrderByDescending(b => b.Date ?? DateTime.MinValue)
                 .ThenByDescending(b => b.FileName, StringComparer.OrdinalIgnoreCase)
                 .ToList();
-            LB_Backups.ItemsSource = ordered;
-
-            // The newest backup chosen for you. It is the one an operator wants nine times in ten, and
-            // an empty right-hand panel saying "pick a backup" is a step that need not exist. Selecting
-            // it also fires the read that fills that panel in.
-            if (ordered.Count > 0) LB_Backups.SelectedIndex = 0;
-
-            ReadAllContents(ordered);
-            ShowFolders();
         }
 
         // The two places backups live, named and clickable. They are two because they are made by two
@@ -292,19 +297,22 @@ namespace HolyLogger
             foreach (BackupItem item in items)
             {
                 string path = item.Path;
-                BackupSummary summary;
-                try { summary = await Task.Run(() => ReadBackupSummary(path)); }
-                catch (Exception ex) { Log.Swallow(ex); item.Contents = "could not be read"; continue; }
-
-                if (!summary.Ok) { item.Contents = "damaged — cannot be read"; continue; }
-
-                string logs = summary.Logs == null || summary.Logs.Count == 0
-                    ? ""
-                    : "  ·  " + summary.Logs.Count.ToString("N0")
-                      + (summary.Logs.Count == 1 ? " log" : " logs");
-
-                item.Contents = summary.TotalCount.ToString("N0") + " QSOs" + logs;
+                try { item.Contents = await Task.Run(() => ContentsLine(path)); }
+                catch (Exception ex) { Log.Swallow(ex); item.Contents = "could not be read"; }
             }
+        }
+
+        // "12,345 QSOs  ·  4 logs". Reads the whole file: not on the window's thread.
+        internal static string ContentsLine(string path)
+        {
+            BackupSummary summary = ReadBackupSummary(path);
+            if (!summary.Ok) return "damaged — cannot be read";
+
+            string logs = summary.Logs == null || summary.Logs.Count == 0
+                ? ""
+                : "  ·  " + summary.Logs.Count.ToString("N0")
+                  + (summary.Logs.Count == 1 ? " log" : " logs");
+            return summary.TotalCount.ToString("N0") + " QSOs" + logs;
         }
 
         // THE WHEEL MOVES THE SELECTION, not just the view. Rolling the wheel used to slide the list

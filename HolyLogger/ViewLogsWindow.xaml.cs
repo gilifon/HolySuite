@@ -779,6 +779,11 @@ namespace HolyLogger
             _main.ExportQsosToAdif(_dal.GetQSOsForLog(Selected.Id), this);
         }
 
+        private void Btn_ExtractDb_Click(object sender, RoutedEventArgs e)
+        {
+            new ExtractDatabaseWindow(_dal) { Owner = this }.ShowDialog();
+        }
+
         private void Btn_Cabrillo_Click(object sender, RoutedEventArgs e)
         {
             if (!RequireSelection()) return;

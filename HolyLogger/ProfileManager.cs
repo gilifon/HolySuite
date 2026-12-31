@@ -85,7 +85,7 @@ namespace HolyLogger
             // the same reason Frequency is out. Comment: bound to the Comment box, so it holds whatever
             // happened to be typed when he closed. LastMyCastleRef: the castle he last typed, like
             // LastActivityProgram. LastExportFolder: where the last export went.
-            "Mode", "Comment", "LastMyCastleRef", "LastExportFolder",
+            "Mode", "Comment", "LastMyCastleRef", "LastExportFolder", "LastDatabaseAdifFolder",
 
             // Layout and window state, the same class as window positions: the RTTY waterfall's height
             // (dragging the divider) and whether the cluster and radio panel were minimized.
@@ -733,7 +733,7 @@ namespace HolyLogger
             "ContestSettingsStore", "ContestSendValues", "ContestMyZoneOverride", "ContestName", "ActiveContestId", "ContestMode",
             "selectedEvent", "selectedMode", "selectedBand", "selectedOperator", "selectedPower", "selectedOverlay",
             // where he was last
-            "LastMyPotaRef", "LastMyWwffRef", "LastMyCastleRef", "LastActivityProgram", "BandStacks", "LastExportFolder",
+            "LastMyPotaRef", "LastMyWwffRef", "LastMyCastleRef", "LastActivityProgram", "BandStacks", "LastExportFolder", "LastDatabaseAdifFolder",
             // his equipment and his network
             "UdpBroadcastJson", "RotatorEnabled", "RotatorStartsHamlib", "RotatorModel", "RotatorSpeed", "RotatorLimit", "RotatorAskSeconds",
         };
@@ -826,7 +826,7 @@ namespace HolyLogger
         private static readonly HashSet<string> CarriedOnMove = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
             "CwKeyerWpm", "ClusterLastMinutesFilter", "LastActivityProgram", "LastMyCastleRef",
-            "BandStacks", "LastMyWwffRef", "LastMyPotaRef", "LastExportFolder", "RttyWaterfallHeight", "ClusterWindowMinimized", "RadioPanelMinimized",
+            "BandStacks", "LastMyWwffRef", "LastMyPotaRef", "LastExportFolder", "LastDatabaseAdifFolder", "RttyWaterfallHeight", "ClusterWindowMinimized", "RadioPanelMinimized",
         };
 
         private sealed class MoveKit
@@ -973,7 +973,8 @@ namespace HolyLogger
             var kit = BuildMoveKit(profile, accounts);
             foreach (string k in kit.Settings.Keys.ToList())
                 if (IsWindowLayoutSetting(k) && !IsColumnLayoutSetting(k) || ComputerOnly.Contains(k)
-                    || string.Equals(k, "LastExportFolder", StringComparison.OrdinalIgnoreCase))
+                    || string.Equals(k, "LastExportFolder", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(k, "LastDatabaseAdifFolder", StringComparison.OrdinalIgnoreCase))
                     kit.Settings.Remove(k);
             return JsonConvert.SerializeObject(kit);
         }

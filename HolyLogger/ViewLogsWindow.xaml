@@ -107,6 +107,10 @@
                  Export Cabrillo lines up with the right edge of "Activate & Open Log" above. -->
             <DockPanel LastChildFill="False">
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                    <!-- The whole database, not the selected log: every log in it, or in a backup. -->
+                    <Button x:Name="Btn_ExtractDb" Content="Extract Database to ADIF" Height="32" Padding="9,0" FontSize="16"
+                            Margin="8,0,8,0" Click="Btn_ExtractDb_Click"
+                            ToolTip="Save every log of this database, or of a backup, as ADIF files"/>
                     <Button x:Name="Btn_Adif" Content="Export ADIF" Height="32" Padding="9,0" FontSize="16"
                             Margin="0,0,8,0" Click="Btn_Adif_Click"/>
                     <Button x:Name="Btn_Cabrillo" Content="Export Cabrillo" Height="32" Padding="9,0" FontSize="16"

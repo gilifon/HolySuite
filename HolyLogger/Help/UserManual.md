@@ -274,6 +274,8 @@ An ADIF file holds QSOs from another program, from another computer or from a lo
 
 Open **File > Export ADIF (Active Log)** to save the log in a file that other programs and web sites can read.
 
+To save all your logs at once, open **File > Log Manager** and press **Extract Database to ADIF**. Choose the open database or a backup, choose a folder, and press **Extract**. For backups kept in another place, like Dropbox, choose the place under **Backups from**, or press **Other Folder**. Every log that has QSOs is saved as its own ADIF file, in a new folder. The database and the backup are not changed.
+
 - Your park, and the park of the other station, are also written where WWFF and POTA look for them.
 - A contact with both a WWFF and a POTA park has the WWFF park there. The POTA site may then ask you for the park.
 - The contest serial number is also written as a number.

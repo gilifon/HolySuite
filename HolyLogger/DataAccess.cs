@@ -149,6 +149,43 @@ namespace HolyLogger
             throw last ?? new Exception("the database could not be opened");
         }
 
+        // -- A TEMPORARY COPY OF A DATABASE (DatabaseToAdif) --------------------------------------
+        // A second database beside the open one: no daily backup, and never the shared instance.
+        // The file is brought up to date by the program's own steps, so it must be a copy.
+        internal static DataAccess OpenTemporaryCopy(string file) => new DataAccess(file);
+
+        private DataAccess(string temporaryCopy)
+        {
+            dbPath = temporaryCopy;
+            try
+            {
+                OpenWithRetry();
+                UpdateSchema();
+            }
+            catch { CloseTemporaryCopy(); throw; }
+        }
+
+        // NOT Close(): that one also lets go of the program's own open database.
+        internal void CloseTemporaryCopy()
+        {
+            lock (_dbLock) { con?.Dispose(); con = null; }
+        }
+
+        // QSOs from before the logs existed, or whose log is gone, get a log so that they are not
+        // left out. For a temporary copy only.
+        internal void PutStrayQsosInALog(string name)
+        {
+            const string Stray = " WHERE log_id IS NULL OR log_id NOT IN (SELECT Id FROM logs)";
+            lock (_dbLock)
+            {
+                using (var count = new SQLiteCommand("SELECT count(*) FROM qso" + Stray, con))
+                    if (Convert.ToInt32(count.ExecuteScalar()) == 0) return;
+                long id = CreateLog(name, "");
+                using (var move = new SQLiteCommand("UPDATE qso SET log_id = " + id + Stray, con))
+                    move.ExecuteNonQuery();
+            }
+        }
+
         private DataAccess()
         {
             try

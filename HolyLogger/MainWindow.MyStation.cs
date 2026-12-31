@@ -2431,6 +2431,9 @@ namespace HolyLogger
                                         win.Btn_DeletedLogs, win.Btn_CopySettings, win.Btn_Search, win.Btn_Verify),
                                     new WizardSpotlight.Part("Export the selected log to an ADIF or a Cabrillo file.",
                                         win.Btn_Adif, win.Btn_Cabrillo),
+                                    new WizardSpotlight.Part("Extract Database to ADIF saves every log as its own ADIF file.\n"
+                                        + "You choose the open database or a backup.",
+                                        win.Btn_ExtractDb),
                                     // Begins with the button's own words (his request, 2026-12-10): "Database
                                     // synced" or "Database not synced".
                                     new WizardSpotlight.Part("\"" + win.SyncText.Text + "\" lets you sync the database "

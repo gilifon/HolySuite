@@ -3042,6 +3042,18 @@ namespace HolyLogger.Properties {
         [global::System.Configuration.UserScopedSettingAttribute()]
         [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
         [global::System.Configuration.DefaultSettingValueAttribute("")]
+        public string LastDatabaseAdifFolder {
+            get {
+                return ((string)(this["LastDatabaseAdifFolder"]));
+            }
+            set {
+                this["LastDatabaseAdifFolder"] = value;
+            }
+        }
+
+        [global::System.Configuration.UserScopedSettingAttribute()]
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
+        [global::System.Configuration.DefaultSettingValueAttribute("")]
         public string ExtraBackupFolder {
             get {
                 return ((string)(this["ExtraBackupFolder"]));
