@@ -38,12 +38,16 @@ namespace HolyLogger.Tests
             Check.Equal(3, line.Count(s => s.Visibility == System.Windows.Visibility.Visible), "all modes");
         }
 
-        [Test] public static void Any_confirmation_turns_the_band_yellow()
+        [Test] public static void A_ticked_service_turns_the_band_yellow()
         {
-            Check.False(MainWindow.IsConfirmed(new QSO()), "worked, not confirmed");
-            foreach (var q in new[] { new QSO { LotwQslRcvd = 1 }, new QSO { QrzQslRcvd = 1 }, new QSO { EqslQslRcvd = 1 },
-                                      new QSO { ClublogQslRcvd = 1 }, new QSO { PaperQslRcvd = 1 } })
-                Check.True(MainWindow.IsConfirmed(q), "confirmed");
+            Check.False(MainWindow.IsConfirmed(new QSO(), true, true, true, true), "worked, not confirmed");
+            Check.False(MainWindow.IsConfirmed(new QSO { PaperQslRcvd = 1 }, true, true, true, true), "a paper card is not one of the four");
+            var by = new[] { new QSO { LotwQslRcvd = 1 }, new QSO { EqslQslRcvd = 1 }, new QSO { QrzQslRcvd = 1 }, new QSO { ClublogQslRcvd = 1 } };
+            for (int i = 0; i < 4; i++)
+            {
+                Check.True(MainWindow.IsConfirmed(by[i], i == 0, i == 1, i == 2, i == 3), "only this one ticked, " + i);
+                Check.False(MainWindow.IsConfirmed(by[i], i != 0, i != 1, i != 2, i != 3), "all but this one ticked, " + i);
+            }
 
             var line = MatrixControl.NewSections();
             MatrixControl.Tick(line, Mode.CW, "40M", true);

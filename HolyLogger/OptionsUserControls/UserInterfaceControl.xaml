@@ -108,20 +108,49 @@
                 </StackPanel>
                 <!-- Shown, not told (his design, 2026-12-30): a band just as it looks in the matrix. -->
                 <StackPanel x:Name="SP_MatrixSamples" Orientation="Horizontal" Margin="0,10,0,0">
-                    <Border CornerRadius="3" Padding="3,0,3,2" Margin="0">
+                    <Border CornerRadius="3" Padding="3,0,3,2" Margin="0,5,0,0" VerticalAlignment="Top">
                         <StackPanel>
                             <TextBlock Text="20" FontSize="20" FontWeight="Bold" HorizontalAlignment="Center" Margin="0,-3,0,-1"/>
                             <Image Source="/HolyLogger;component/Images/v.png" Width="25" Height="18" Stretch="Fill" RenderOptions.BitmapScalingMode="HighQuality"/>
                         </StackPanel>
                     </Border>
-                    <TextBlock Text="Worked" FontSize="16" VerticalAlignment="Center" Margin="6,0,0,0"/>
-                    <Border CornerRadius="3" Padding="3,0,3,2" Margin="22,0,0,0" Background="{DynamicResource RowLotwBg}">
-                        <StackPanel>
-                            <TextBlock Text="20" FontSize="20" FontWeight="Bold" HorizontalAlignment="Center" Margin="0,-3,0,-1"/>
-                            <Image Source="/HolyLogger;component/Images/v.png" Width="25" Height="18" Stretch="Fill" RenderOptions.BitmapScalingMode="HighQuality"/>
-                        </StackPanel>
+                    <TextBlock Text="Worked" FontSize="16" VerticalAlignment="Top" Margin="6,16,0,0"/>
+                    <!-- Which services count as confirmed (his design, 2026-12-31): the four ticks belong to the
+                         yellow sample, so one thin frame holds them together. One tick always stays. -->
+                    <Border x:Name="BR_MatrixConfirmed" BorderBrush="#AAAAAA" BorderThickness="1" CornerRadius="3" Padding="5,4" Margin="8,0,0,0">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+                            <Border CornerRadius="3" Padding="3,0,3,2" Background="{DynamicResource RowLotwBg}">
+                                <StackPanel>
+                                    <TextBlock Text="20" FontSize="20" FontWeight="Bold" HorizontalAlignment="Center" Margin="0,-3,0,-1"/>
+                                    <Image Source="/HolyLogger;component/Images/v.png" Width="25" Height="18" Stretch="Fill" RenderOptions.BitmapScalingMode="HighQuality"/>
+                                </StackPanel>
+                            </Border>
+                            <TextBlock Text="Worked and confirmed" Grid.Column="1" FontSize="16" VerticalAlignment="Center" Margin="6,0,0,0"/>
+                            <Grid Grid.Row="1" Grid.Column="1" HorizontalAlignment="Left" Margin="6,4,0,0" Background="Transparent"
+                                  ToolTip="Tick who must confirm the QSO to make the band yellow. One is enough. At least one stays ticked.">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                </Grid.RowDefinitions>
+                                <CheckBox x:Name="CBX_MatrixLotw" Content="LoTW" Grid.Row="0" Grid.Column="0" FontSize="16" Margin="0,2,16,2" Click="MatrixSource_Click"/>
+                                <CheckBox x:Name="CBX_MatrixEqsl" Content="eQSL" Grid.Row="0" Grid.Column="1" FontSize="16" Margin="0,2,0,2" Click="MatrixSource_Click"/>
+                                <CheckBox x:Name="CBX_MatrixQrz" Content="QRZ" Grid.Row="1" Grid.Column="0" FontSize="16" Margin="0,2,16,2" Click="MatrixSource_Click"/>
+                                <CheckBox x:Name="CBX_MatrixClublog" Content="Club Log" Grid.Row="1" Grid.Column="1" FontSize="16" Margin="0,2,0,2" Click="MatrixSource_Click"/>
+                            </Grid>
+                        </Grid>
                     </Border>
-                    <TextBlock Text="Worked and confirmed" FontSize="16" VerticalAlignment="Center" Margin="6,0,0,0"/>
                 </StackPanel>
             </StackPanel>
         </GroupBox>

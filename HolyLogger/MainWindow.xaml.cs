@@ -1772,6 +1772,14 @@ namespace HolyLogger
                 Dispatcher.BeginInvoke(new Action(ApplyMatrixModes), DispatcherPriority.Background);
             }
 
+            if (e.PropertyName == nameof(Properties.Settings.Default.MatrixConfirmLotw)
+                || e.PropertyName == nameof(Properties.Settings.Default.MatrixConfirmEqsl)
+                || e.PropertyName == nameof(Properties.Settings.Default.MatrixConfirmQrz)
+                || e.PropertyName == nameof(Properties.Settings.Default.MatrixConfirmClublog))
+            {
+                Dispatcher.BeginInvoke(new Action(UpdateMatrix), DispatcherPriority.Background);
+            }
+
             if (e.PropertyName == nameof(Properties.Settings.Default.MarkLotwUsersInLog))
             {
                 Dispatcher.BeginInvoke(new Action(RefreshDxCallsignLotwMark), DispatcherPriority.Background);

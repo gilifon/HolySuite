@@ -4124,7 +4124,7 @@ namespace HolyLogger
                             new WizardSpotlight.Part("Choose if the matrix shows all modes, or only the mode you are using now.",
                                 u.SP_MatrixModes),
                             new WizardSpotlight.Part("A green tick means you worked the station on this band. Yellow behind it means the QSO is "
-                                + "also confirmed.",
+                                + "also confirmed. Tick who may confirm it: LoTW, eQSL, QRZ.com or Club Log. One of them is enough.",
                                 u.SP_MatrixSamples),
                             new WizardSpotlight.Part("Choose what the picture box shows when the map is not pinned there: nothing, a compass, the "
                                 + "QRZ.com photo, or your own picture (Browse...).",

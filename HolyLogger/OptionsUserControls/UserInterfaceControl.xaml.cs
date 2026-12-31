@@ -54,6 +54,10 @@ namespace HolyLogger.OptionsUserControls
             _loadingMatrixSettings = true;
             RB_MatrixAllModes.IsChecked = !s.MatrixCurrentModeOnly;
             RB_MatrixCurrentMode.IsChecked = s.MatrixCurrentModeOnly;
+            CBX_MatrixLotw.IsChecked = s.MatrixConfirmLotw;
+            CBX_MatrixEqsl.IsChecked = s.MatrixConfirmEqsl;
+            CBX_MatrixQrz.IsChecked = s.MatrixConfirmQrz;
+            CBX_MatrixClublog.IsChecked = s.MatrixConfirmClublog;
             _loadingMatrixSettings = false;
         }
 
@@ -63,6 +67,24 @@ namespace HolyLogger.OptionsUserControls
             if (_loadingMatrixSettings) return;
             Properties.Settings.Default.MatrixCurrentModeOnly = RB_MatrixCurrentMode.IsChecked == true;
             Properties.Settings.Default.Save();
+        }
+
+        // Which services make a band yellow. With none ticked nothing could ever be yellow, so the last
+        // tick comes straight back (his rule, 2026-12-31).
+        private void MatrixSource_Click(object sender, RoutedEventArgs e)
+        {
+            if (CBX_MatrixLotw.IsChecked != true && CBX_MatrixEqsl.IsChecked != true
+                && CBX_MatrixQrz.IsChecked != true && CBX_MatrixClublog.IsChecked != true)
+            {
+                ((CheckBox)sender).IsChecked = true;
+                return;
+            }
+            var s = Properties.Settings.Default;
+            s.MatrixConfirmLotw = CBX_MatrixLotw.IsChecked == true;
+            s.MatrixConfirmEqsl = CBX_MatrixEqsl.IsChecked == true;
+            s.MatrixConfirmQrz = CBX_MatrixQrz.IsChecked == true;
+            s.MatrixConfirmClublog = CBX_MatrixClublog.IsChecked == true;
+            s.Save();
         }
 
         private void ShowRadioControlPanel_Changed(object sender, RoutedEventArgs e)

@@ -846,7 +846,7 @@ To see where each band starts and ends, open **Tools > Options > Radio Control P
 When you type a callsign, the matrix shows on which bands you worked the station, in SSB, CW and DIGI. The dish is for satellite.
 
 - **A green tick:** you worked the station on this band.
-- **A green tick with yellow behind it:** you worked it, and the QSO is also confirmed, by LoTW, QRZ.com, eQSL, Club Log or a paper card.
+- **A green tick with yellow behind it:** you worked it, and the QSO is also confirmed by one of the services you ticked in the Options (see below).
 
 The matrix is in two places: a line in the main window, and a window of its own, **View > Matrix**.
 
@@ -854,6 +854,7 @@ In **Tools > Options > User Interface**, under **Matrix**, you choose:
 
 - **Show matrix in main window:** tick it to see the line in the main window.
 - **All modes** or **Current mode only:** see all the modes, or only the mode you are using now. This is for the line and for the window.
+- **LoTW**, **eQSL**, **QRZ** and **Club Log**, under **Worked and confirmed:** tick who may confirm a QSO. One of the ticked services is enough to make the band yellow. At least one stays ticked. A paper card does not count here.
 
 # The View menu
 

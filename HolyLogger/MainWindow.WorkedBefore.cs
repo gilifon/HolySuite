@@ -50,12 +50,19 @@ namespace HolyLogger
             matrix?.ShowOnly(only);
         }
 
-        // Worked is a green tick; confirmed as well puts yellow behind it (his design, 2026-12-30). Any
-        // confirmation will do, on paper or from any of the four services.
+        // Worked is a green tick; confirmed as well puts yellow behind it (his design, 2026-12-30). Only
+        // the services ticked in Options > User Interface > Matrix count; one of them is enough. A paper card
+        // is not one of the four, so it does not count (he agreed, 2026-12-31).
         internal static bool IsConfirmed(QSO qso)
         {
-            return qso.LotwQslRcvd == 1 || qso.QrzQslRcvd == 1 || qso.EqslQslRcvd == 1
-                   || qso.ClublogQslRcvd == 1 || qso.PaperQslRcvd == 1;
+            var s = Properties.Settings.Default;
+            return IsConfirmed(qso, s.MatrixConfirmLotw, s.MatrixConfirmEqsl, s.MatrixConfirmQrz, s.MatrixConfirmClublog);
+        }
+
+        internal static bool IsConfirmed(QSO qso, bool lotw, bool eqsl, bool qrz, bool clublog)
+        {
+            return (lotw && qso.LotwQslRcvd == 1) || (eqsl && qso.EqslQslRcvd == 1)
+                   || (qrz && qso.QrzQslRcvd == 1) || (clublog && qso.ClublogQslRcvd == 1);
         }
 
         private void UpdateMatrix()

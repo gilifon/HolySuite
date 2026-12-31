@@ -5033,6 +5033,54 @@ namespace HolyLogger.Properties {
         [global::System.Configuration.UserScopedSettingAttribute()]
         [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
         [global::System.Configuration.DefaultSettingValueAttribute("True")]
+        public bool MatrixConfirmLotw {
+            get {
+                return ((bool)(this["MatrixConfirmLotw"]));
+            }
+            set {
+                this["MatrixConfirmLotw"] = value;
+            }
+        }
+        
+        [global::System.Configuration.UserScopedSettingAttribute()]
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
+        [global::System.Configuration.DefaultSettingValueAttribute("True")]
+        public bool MatrixConfirmEqsl {
+            get {
+                return ((bool)(this["MatrixConfirmEqsl"]));
+            }
+            set {
+                this["MatrixConfirmEqsl"] = value;
+            }
+        }
+        
+        [global::System.Configuration.UserScopedSettingAttribute()]
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
+        [global::System.Configuration.DefaultSettingValueAttribute("True")]
+        public bool MatrixConfirmQrz {
+            get {
+                return ((bool)(this["MatrixConfirmQrz"]));
+            }
+            set {
+                this["MatrixConfirmQrz"] = value;
+            }
+        }
+        
+        [global::System.Configuration.UserScopedSettingAttribute()]
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
+        [global::System.Configuration.DefaultSettingValueAttribute("True")]
+        public bool MatrixConfirmClublog {
+            get {
+                return ((bool)(this["MatrixConfirmClublog"]));
+            }
+            set {
+                this["MatrixConfirmClublog"] = value;
+            }
+        }
+        
+        [global::System.Configuration.UserScopedSettingAttribute()]
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
+        [global::System.Configuration.DefaultSettingValueAttribute("True")]
         public bool AutoSaveProfile {
             get {
                 return ((bool)(this["AutoSaveProfile"]));
