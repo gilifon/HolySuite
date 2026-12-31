@@ -553,7 +553,7 @@
                                             <Button.ToolTip>
                                                 <ToolTip>
                                                     <TextBlock FontSize="16" TextWrapping="Wrap" MaxWidth="340"
-                                                               Text="Rebuild from scratch: downloads your ENTIRE LoTW history and re-marks every log. Slower, and needed only once — to fill in past years.&#10;&#10;For routine updates use “Check LoTW Updates” above."/>
+                                                               Text="Rebuild from scratch: downloads your ENTIRE LoTW history and re-marks every log. It also marks the QSOs the ARRL has granted for DXCC. Slower, and needed only once — to fill in past years.&#10;&#10;For routine updates use “Check LoTW Updates” above."/>
                                                 </ToolTip>
                                             </Button.ToolTip>
                                         </Button>
@@ -649,7 +649,12 @@
                                                  Every width here is the SORTED header, which is the wide
                                                  case: "Code ▼" measures wider than "Code", "Conf. ▼" 47
                                                  against "Conf." 32. Sizing to the bare word is what made
-                                                 "Conf. ▼" clip as soon as that column was sorted. -->
+                                                 "Conf. ▼" clip as soon as that column was sorted.
+
+                                                 QSOs, Confirmed and Granted carry their arrow on the SECOND
+                                                 line, so they are only as wide as the word: with the arrow
+                                                 beside it, the Granted column pushed the zone lists out of
+                                                 the window (2026-12-31). -->
                                             <StackPanel Orientation="Horizontal" Margin="4,3">
                                                 <!-- Both words start at the same left edge: "Code" reads as
                                                      the second half of "Country Code" only when it lines
@@ -665,14 +670,20 @@
                                                            Width="{DynamicResource WorkedNameWidth}" FontSize="16" FontWeight="Bold"
                                                            VerticalAlignment="Center"
                                                            Cursor="Hand" Foreground="{DynamicResource TextBrush}"/>
-                                                <TextBlock x:Name="TB_SortWorkedCount" Text="QSOs ▼"
-                                                           Width="66" FontSize="16" FontWeight="Bold"
+                                                <TextBlock x:Name="TB_SortWorkedCount" Text="QSOs&#10;▼"
+                                                           Width="52" FontSize="16" FontWeight="Bold"
                                                            VerticalAlignment="Center"
                                                            Cursor="Hand" TextAlignment="Left" Foreground="{DynamicResource TextBrush}"/>
                                                 <TextBlock x:Name="TB_SortWorkedConfirmed" Text="Confirmed"
                                                            Width="{DynamicResource ConfColWidth}" FontSize="16" FontWeight="Bold" Margin="8,0,0,0"
                                                            VerticalAlignment="Center"
                                                            Cursor="Hand" TextAlignment="Center" Foreground="{DynamicResource TextBrush}"/>
+                                                <!-- LoTW folder only; no width on the others (UpdateWorkedSortHeaders). -->
+                                                <TextBlock x:Name="TB_SortWorkedGranted" Text=""
+                                                           Width="{DynamicResource GrantedColWidth}" FontSize="16" FontWeight="Bold"
+                                                           VerticalAlignment="Center"
+                                                           Cursor="Hand" TextAlignment="Center" Foreground="{DynamicResource TextBrush}"
+                                                           ToolTip="G = the ARRL has granted this entity for DXCC — click to sort"/>
                                             </StackPanel>
                                         </Border>
                                         <!-- THE SCROLLER IS THE ITEMSCONTROL'S OWN, not a ScrollViewer
@@ -727,7 +738,7 @@
                                                                 <TextBlock Text="{Binding CountStr}" FontSize="16"
                                                                            FontWeight="Bold"
                                                                            VerticalAlignment="Center"
-                                                                           TextAlignment="Left" Width="66"
+                                                                           TextAlignment="Left" Width="52"
                                                                            Foreground="{DynamicResource AccentBrush}"/>
                                                                 <TextBlock Text="{Binding ConfirmedMark}" FontSize="16"
                                                                            FontWeight="Bold" Margin="8,0,0,0"
@@ -736,6 +747,12 @@
                                                                            Foreground="{Binding ConfirmedBrush}"
                                                                            ToolTip="{Binding ConfirmedTip}"
                                                                            MouseLeftButtonUp="ConfirmedCount_Click"/>
+                                                                <TextBlock Text="{Binding GrantedMark}" FontSize="16"
+                                                                           FontWeight="Bold"
+                                                                           VerticalAlignment="Center"
+                                                                           TextAlignment="Center" Width="{DynamicResource GrantedColWidth}"
+                                                                           Foreground="{Binding GrantedBrush}"
+                                                                           ToolTip="{Binding GrantedTip}"/>
                                                             </StackPanel>
                                                         </Border>
                                                     </DataTemplate>

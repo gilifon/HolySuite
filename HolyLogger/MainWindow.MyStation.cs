@@ -2607,7 +2607,7 @@ namespace HolyLogger
                             win.TilesRow) { Enter = () => pick("Worked", true) },
                         new WizardSpotlight.Part("The LoTW folder shows your LoTW confirmations, and which of them are new.\n"
                             + "Check LoTW Updates downloads what is new. QRZ and eQSL have the same button.\n"
-                            + "Get All LoTW Confirmations downloads your whole LoTW history. It is needed only once, for past "
+                            + "Get All LoTW Confirmations downloads your whole LoTW history, and what the ARRL has granted. It is needed only once, for past "
                             + "years.",
                             win.ConfirmSummaryPanel, win.BTN_CheckLotw) { Enter = () => pick("Lotw", false) },
                         new WizardSpotlight.Part("Potential Certificates shows the certificates of ARRL, eQSL and QRZ.com, and how close you are to "

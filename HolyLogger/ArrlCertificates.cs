@@ -170,6 +170,8 @@ namespace HolyLogger
         // does not mean he has a confirmation in this table"). A paper card shows in its own Paper column.
         public Dictionary<int, int> LotwQsos = new Dictionary<int, int>();
         public List<CertQso> LotwList = new List<CertQso>();
+        // The entities whose QSO here the ARRL has credited toward DXCC - the Granted column.
+        public HashSet<int> GrantedUnits = new HashSet<int>();
         public int LotwQsosOf(int entity) => LotwQsos.TryGetValue(entity, out int n) ? n : 0;
         public bool Done => Confirmed.Count >= Needed;
 
@@ -188,6 +190,12 @@ namespace HolyLogger
         public int PointsNeeded;            // the Challenge counts band-points, not parts
         public string PointsWord = "points";   // QRZ calls them "credits"
         public string CardsTo = "the ARRL";   // where paper cards go to be checked (VUCC: an awards manager)
+        public string FirstDay;               // ARRL: QSOs from this day count; empty = any date
+        // The days the award's QSOs must be on are over: a new QSO cannot help any more.
+        public bool WindowOver(DateTime utc) => !string.IsNullOrEmpty(WindowEnd)
+            && string.CompareOrdinal(utc.ToString("yyyyMMdd", System.Globalization.CultureInfo.InvariantCulture), WindowEnd) >= 0;
+        // ...and even every QSO made in them would not be enough: the award is out of reach.
+        public bool OutOfReach(DateTime utc) => !Qualifies && WindowOver(utc) && Parts.Any(p => p.Qsos.Count < p.Needed);
         public string WindowStart, WindowEnd;  // yyyyMMdd, End not included: the days the award's QSOs must be on (QRZ)
         // ROWS OF THEIR OWN (the QRZ awards' counties, stations, grid squares, QSOs, days): each counted
         // QSO's row number, and each row's name. Null for countries, states, continents and zones.
@@ -215,6 +223,8 @@ namespace HolyLogger
         public bool LotwOnly;               // paper cards do not count here at all
         // The paper-card column: the ARRL's awards that take cards.
         public bool ShowsPaper => Provider == "ARRL" && !LotwOnly;
+        // The Granted column: the ARRL's DXCC certificates (his request, 2026-12-31).
+        public bool ShowsGranted => Provider == "ARRL" && Unit == CertUnit.Country;
         public bool Satellite;              // through satellites only (no cluster alert for these)
         // DELETED COUNTRIES (his rule, 2026-12-06): where the award takes them, the report says how many
         // of the confirmed countries are deleted ones; where it does not, it says none was counted.
@@ -683,6 +693,7 @@ namespace HolyLogger
                                      States = s.States, LotwOnly = s.LotwOnly, Family = s.Family ?? (s.States ? "WAS" : "DXCC") };
             var parts = new Dictionary<string, CertPart>();
             r.Satellite = s.Kind == Kind.Satellite;
+            r.FirstDay = s.Start;
             if (s.Bands != null)
                 foreach (string b in s.Bands) parts[b] = new CertPart { Label = BandLabel(b), Needed = needed, Band = b };
             else if (s.Modes != null)
@@ -768,6 +779,7 @@ namespace HolyLogger
                 // card the ARRL has not seen yet is not a confirmation: it shows in the Paper column, and the
                 // report says which cards to send.
                 bool confirmed = q.Lotw || granted;
+                if (q.Granted && !s.States && (!s.NoCards || q.Lotw)) part.GrantedUnits.Add(unit);
                 part.Qsos[unit] = part.QsosOf(unit) + 1;
                 part.CountedList.Add(q);
                 if (confirmed) part.ConfirmedQsos[unit] = part.ConfirmedQsosOf(unit) + 1;

@@ -19,6 +19,7 @@ namespace HolyLogger
     public partial class StatisticsWindow
     {
         private List<CertResult> _certResults;     // null = count again (see InvalidateSourceStats)
+        private List<CertQso> _certQsoList;        // the QSOs the certificates were counted from
         private int _certUsaNoState;               // LoTW-confirmed USA QSOs with no state, of the same count
         private CertResult _certShown;
         private bool _certProvidersBuilt;
@@ -93,6 +94,7 @@ namespace HolyLogger
             if (_certResults == null)
             {
                 List<CertQso> qsos = CertQsos(out string home);
+                _certQsoList = qsos;
                 // The Honor Roll needs the current DXCC list less 9 - counted from the same list as every "/ 340" here.
                 _certResults = ArrlCertificates.Evaluate(qsos, home, ActiveEntityCount());
                 // VUCC, in the ARRL's list after WAS (his request, 2026-12-08).
@@ -336,6 +338,12 @@ namespace HolyLogger
             public Brush PaperFg { get; set; }
             public Brush PaperBg { get; set; }
             public string PaperTip { get; set; }
+            // The band's Granted part: G or a minus.
+            public bool Granted { get; set; }
+            public string GrantedMark => Granted ? "G" : "−";
+            public Brush GrantedFg => Granted ? CountryItem.GrantedGold : ThemeManager.Brush("MutedTextBrush");
+            public string GrantedTip => Granted ? "Granted by the ARRL for DXCC" : "Not granted by the ARRL";
+            public int GrantedRank => Granted ? 0 : 1;
         }
 
         public sealed class CertRow
@@ -538,6 +546,7 @@ namespace HolyLogger
             legend.Children.Add(LegendItem("Number", WordFont, CertGreen, "Confirmed by " + r.Confirmer));
             legend.Children.Add(LegendItem(MarkWorked, WordFont, CertAmber, "Worked, waiting for a QSL"));
             legend.Children.Add(LegendItem(GlyphCross, IconFont, CertRed, "Not worked"));
+            if (r.ShowsGranted) legend.Children.Add(LegendItem("G", WordFont, CountryItem.GrantedGold, "Granted by the ARRL"));
             if (r.Parts.Any(x => x.CardsToSend.Count > 0))
                 legend.Children.Add(LegendItem("Number", WordFont, accent, "Paper card to send", CertCyan));
             // No "Show complete countries too" box any more (his decision, 2026-12-06: "list all
@@ -869,6 +878,10 @@ namespace HolyLogger
             var toSend = single ? new HashSet<int>(r.Parts[0].CardsToSend.Select(r.UnitOf)) : new HashSet<int>();
             Brush accent = (Brush)FindResource("AccentBrush");
             var sendByPart = r.Parts.Select(x => new HashSet<int>(x.CardsToSend.Select(r.UnitOf))).ToList();
+            // The Mixed ones take any QSO, so an entity granted on a QSO that is not in this log is granted
+            // there too, as in the LoTW and ARRL folders. For one mode or band only the QSOs can tell.
+            var grantedAnyhow = r.ShowsGranted && single && (r.Id ?? "").EndsWith("-MIXED", StringComparison.Ordinal)
+                ? GrantedEntityCodes() : new HashSet<int>();
             foreach (int code in codes)
             {
                 var cells = new CertCell[r.Parts.Count];
@@ -900,6 +913,7 @@ namespace HolyLogger
                     }
                     int pp = p.PaperQsosOf(code);
                     bool sendHere = sendByPart[i].Contains(code);
+                    cells[i].Granted = p.GrantedUnits.Contains(code) || grantedAnyhow.Contains(code);
                     cells[i].Paper = pp;
                     cells[i].PaperFg = sendHere ? accent : CertGreen;
                     cells[i].PaperBg = sendHere ? CertCyan : null;
@@ -977,6 +991,12 @@ namespace HolyLogger
                     Header = new TextBlock { Text = "Paper\nQSL", TextAlignment = TextAlignment.Center },
                     CellTemplate = PaperTemplate(), SortMemberPath = "Paper", Width = 70,
                 });
+                if (r.ShowsGranted)
+                    CertTable.Columns.Add(new DataGridTemplateColumn
+                    {
+                        Header = "Granted", CellTemplate = new DataTemplate { VisualTree = GrantedMarkOf(0) },
+                        SortMemberPath = "Cells[0].GrantedRank", Width = 80,
+                    });
             }
             else
             {
@@ -1025,7 +1045,7 @@ namespace HolyLogger
                     hdr.Children.Add(count);
                     // Wide enough for the largest confirmed number of this band.
                     double conW = Math.Max(80, 18 + 10 * p.LotwQsos.Values.DefaultIfEmpty(0).Max().ToString().Length);
-                    if (!r.ShowsPaper)
+                    if (!r.ShowsPaper && !r.ShowsGranted)
                     {
                         // Paper cards do not count for this award: no paper half.
                         CertTable.Columns.Add(new DataGridTemplateColumn
@@ -1038,19 +1058,24 @@ namespace HolyLogger
                     // QSOs with a paper card - one table column cut in two, so the band's name sits over both.
                     // "LoTW" over "Conf" (his wish, 2026-12-06): two short lines, a narrow column.
                     conW = Math.Max(54, 14 + 10 * p.LotwQsos.Values.DefaultIfEmpty(0).Max().ToString().Length);
-                    const double papW = 56;
+                    double papW = r.ShowsPaper ? 56 : 0, graW = r.ShowsGranted ? 64 : 0;
                     var sub = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(-6, 2, -6, 0) };
                     sub.Children.Add(new TextBlock { Text = "LoTW\nConf", Width = conW, TextAlignment = TextAlignment.Center, ToolTip = "QSOs confirmed by LoTW" });
-                    sub.Children.Add(new Border
+                    if (papW > 0) sub.Children.Add(new Border
                     {
                         Width = papW, BorderThickness = new Thickness(1, 0, 0, 0), BorderBrush = (Brush)FindResource("ThemeBorderBrush"),
                         Child = new TextBlock { Text = "Paper\nQSL", TextAlignment = TextAlignment.Center, VerticalAlignment = VerticalAlignment.Center, ToolTip = "QSOs with a paper card" },
                     });
+                    if (graW > 0) sub.Children.Add(new Border
+                    {
+                        Width = graW, BorderThickness = new Thickness(1, 0, 0, 0), BorderBrush = (Brush)FindResource("ThemeBorderBrush"),
+                        Child = new TextBlock { Text = "Granted", TextAlignment = TextAlignment.Center, VerticalAlignment = VerticalAlignment.Center, ToolTip = "G = granted by the ARRL for DXCC" },
+                    });
                     hdr.Children.Add(sub);
                     CertTable.Columns.Add(new DataGridTemplateColumn
                     {
-                        Header = hdr, CellTemplate = CellTemplate(i, conW, papW), SortMemberPath = "Cells[" + i + "].Rank",
-                        Width = conW + papW + 2,
+                        Header = hdr, CellTemplate = CellTemplate(i, conW, papW, graW), SortMemberPath = "Cells[" + i + "].Rank",
+                        Width = conW + papW + graW + 2,
                     });
                 }
             }
@@ -1166,8 +1191,9 @@ namespace HolyLogger
         }
 
         // The mark of part i, centred: the number of confirmed QSOs (a link), a W or a cross. Given the
-        // widths, the band's Paper half beside it: the QSOs with a card (a link) or a cross.
-        private DataTemplate CellTemplate(int i, double conW = 0, double papW = 0)
+        // widths, the band's Paper part beside it: the QSOs with a card (a link) or a cross. Then its
+        // Granted part.
+        private DataTemplate CellTemplate(int i, double conW = 0, double papW = 0, double graW = 0)
         {
             string at = "Cells[" + i + "].";
             var sp = new FrameworkElementFactory(typeof(StackPanel));
@@ -1205,12 +1231,44 @@ namespace HolyLogger
                 e.Handled = true;
             }));
             sp.AppendChild(num);
-            if (papW <= 0) return new DataTemplate { VisualTree = sp };
+            if (papW <= 0 && graW <= 0) return new DataTemplate { VisualTree = sp };
 
             var conBox = new FrameworkElementFactory(typeof(Border));
             conBox.SetValue(FrameworkElement.WidthProperty, conW);
             conBox.AppendChild(sp);
+            var both = new FrameworkElementFactory(typeof(StackPanel));
+            both.SetValue(StackPanel.OrientationProperty, Orientation.Horizontal);
+            both.AppendChild(conBox);
+            if (papW > 0) both.AppendChild(PaperPartOf(i, papW));
+            if (graW > 0)
+            {
+                var graBox = new FrameworkElementFactory(typeof(Border));
+                graBox.SetValue(FrameworkElement.WidthProperty, graW);
+                graBox.SetValue(Border.BorderThicknessProperty, new Thickness(1, 0, 0, 0));
+                graBox.SetResourceReference(Border.BorderBrushProperty, "GridLine");
+                graBox.AppendChild(GrantedMarkOf(i));
+                both.AppendChild(graBox);
+            }
+            return new DataTemplate { VisualTree = both };
+        }
 
+        // The gold G, or a minus, of part i.
+        private static FrameworkElementFactory GrantedMarkOf(int i)
+        {
+            string at = "Cells[" + i + "].";
+            var g = new FrameworkElementFactory(typeof(TextBlock));
+            g.SetBinding(TextBlock.TextProperty, new System.Windows.Data.Binding(at + "GrantedMark"));
+            g.SetBinding(TextBlock.ForegroundProperty, new System.Windows.Data.Binding(at + "GrantedFg"));
+            g.SetBinding(FrameworkElement.ToolTipProperty, new System.Windows.Data.Binding(at + "GrantedTip"));
+            g.SetValue(TextBlock.FontWeightProperty, FontWeights.Bold);
+            g.SetValue(FrameworkElement.HorizontalAlignmentProperty, HorizontalAlignment.Center);
+            g.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+            return g;
+        }
+
+        private FrameworkElementFactory PaperPartOf(int i, double papW)
+        {
+            string at = "Cells[" + i + "].";
             var pnum = new FrameworkElementFactory(typeof(TextBlock));
             pnum.SetBinding(TextBlock.TextProperty, new System.Windows.Data.Binding(at + "PaperNum"));
             pnum.SetBinding(TextBlock.ForegroundProperty, new System.Windows.Data.Binding(at + "PaperFg"));
@@ -1249,12 +1307,7 @@ namespace HolyLogger
             papBox.SetValue(Border.BorderThicknessProperty, new Thickness(1, 0, 0, 0));
             papBox.SetResourceReference(Border.BorderBrushProperty, "GridLine");
             papBox.AppendChild(pgrid);
-
-            var both = new FrameworkElementFactory(typeof(StackPanel));
-            both.SetValue(StackPanel.OrientationProperty, Orientation.Horizontal);
-            both.AppendChild(conBox);
-            both.AppendChild(papBox);
-            return new DataTemplate { VisualTree = both };
+            return papBox;
         }
 
         // ---- the cluster watch ----
@@ -1476,7 +1529,52 @@ namespace HolyLogger
         {
             public string Text;
             public string Button;
+            public string Tip;      // the button's; null = it opens a table
             public Action Click;
+        }
+
+        // Enough is confirmed - but what has the ARRL already granted? "Apply for this award" is wrong advice
+        // to a station that has it (2026-12-31: DXCC Mixed, 102 granted). Null = nothing granted here, so the
+        // plain advice to apply.
+        private string GrantedAdvice(CertResult r, bool single)
+        {
+            if (!single)
+            {
+                bool all = r.IsPoints ? r.Parts.Sum(p => p.GrantedUnits.Count) >= r.PointsNeeded
+                                      : r.Parts.All(p => p.GrantedUnits.Count >= p.Needed);
+                return all ? "The ARRL has already granted you enough for this award." : null;
+            }
+            var part = r.Parts[0];
+            int have = part.Confirmed.Count(part.GrantedUnits.Contains), wait = part.Confirmed.Count - have;
+            if (have == 0) return null;
+            string Of(int n) => n + " " + (n == 1 ? r.UnitOne : r.Units);
+            if (have < part.Needed)
+                return "You have all you need. Apply to the ARRL for this award: " + Of(have) + (have == 1 ? " is" : " are")
+                       + " already granted, and " + wait + " more " + (wait == 1 ? "is" : "are") + " confirmed.";
+            return "The ARRL has already granted you " + Of(have) + ", enough for this award."
+                   + (wait == 0 ? "" : " " + wait + " more " + (wait == 1 ? "is" : "are") + " confirmed but not granted yet: apply to the ARRL to add "
+                                       + (wait == 1 ? "it." : "them."));
+        }
+
+        // Asking a station to confirm is no use while the QSO itself was not sent there.
+        private static string NotSentYet(CertResult r, List<CertQso> waiting)
+        {
+            int n = waiting.Count(c => c.Source is QSO q && (r.IsEqsl ? q.EqslStatus : r.IsQrz ? q.QrzStatus : q.LotwStatus) == 0);
+            return n == 0 ? "" : " " + (n == 1 ? "1 QSO was" : n + " QSOs were") + " not sent to " + r.Confirmer + " yet: upload " + (n == 1 ? "it" : "them") + " first.";
+        }
+
+        // The QSOs with the USA that this certificate could count, if the log had their state (or county).
+        private List<CertQso> UsaWithoutPlace(CertResult r, List<CertPart> open)
+        {
+            bool county = r.Unit == CertUnit.County;
+            if (!county && !r.States || _certQsoList == null) return new List<CertQso>();
+            return _certQsoList.Where(q =>
+                (q.UsEntity == ArrlCertificates.UsaEntity || q.UsEntity == 0 && q.Entity == ArrlCertificates.UsaEntity)
+                && string.IsNullOrWhiteSpace(county ? q.County : q.State)
+                && q.FromHome && !q.Internet && !q.Repeater && !(q.ShipOrAir && !r.IsEqsl)
+                && (r.IsEqsl || q.Satellite == r.Satellite)
+                && (string.IsNullOrEmpty(r.FirstDay) || string.CompareOrdinal(q.Date ?? "", r.FirstDay) >= 0)
+                && (r.Satellite || open.Any(p => p.Takes(q.Band, q.Mode)))).ToList();
         }
 
         // WHAT TO DO NEXT (his idea, 2026-12-08: "give a summary of recommendation what he shall do").
@@ -1484,7 +1582,9 @@ namespace HolyLogger
         //   - qualified: apply to the ARRL;
         //   - paper cards that are a must: send them to the ARRL (the old paper-card sentence);
         //   - worked but not confirmed on LoTW: ask those stations to confirm;
-        //   - not worked yet: work them.
+        //   - how many confirmed ones are still needed, and the list of those not worked yet. The whole
+        //     number, the needed less the confirmed (his decision, 2026-12-31): it used to take off the ones
+        //     waiting for a confirmation too, and "1 on 40 m" beside 81 of 100 looked like a mistake.
         // Each step counts in the same numbers as the bar above it, and only on the bands (or modes)
         // still short - a band that is done needs nothing more.
         private FrameworkElement WhatToDo(CertResult r, bool single)
@@ -1495,7 +1595,13 @@ namespace HolyLogger
             string conf = r.Confirmer;
             // eQSL counts a card only from a station with Authenticity Guaranteed.
             string countsHere = r.IsEqsl ? " that counts" : "";
-            if (r.Qualifies)
+            bool over = !r.Qualifies && r.WindowOver(DateTime.UtcNow);
+            string granted = r.Qualifies && r.ShowsGranted ? GrantedAdvice(r, single) : null;
+            if (granted != null)
+                steps.Add(new CertStep { Text = granted });
+            else if (r.OutOfReach(DateTime.UtcNow))
+                steps.Add(new CertStep { Text = "Nothing: the days of this award are over, and you do not have enough QSOs from those days." });
+            else if (r.Qualifies)
                 steps.Add(new CertStep { Text = r.IsEqsl ? "You have all you need. Apply for this award on eQSL, under My Awards."
                                               : r.IsQrz ? "You have all you need. Apply for this award in your QRZ Logbook, under Awards."
                                                          : "You have all you need. Apply to the ARRL for this award." });
@@ -1519,18 +1625,25 @@ namespace HolyLogger
                 // 2. Worked, but no confirmation yet - and no paper card to send for it.
                 var waitQsos = new List<CertQso>();
                 int waitUnits = 0;
+                var waitPer = new List<string>();
                 foreach (var p in open)
                 {
                     var carded = new HashSet<int>(p.CardsToSend.Select(r.UnitOf));
                     var units = new HashSet<int>(p.WorkedNotConfirmed.Where(u => !carded.Contains(u)));
                     waitUnits += units.Count;
+                    if (units.Count > 0) waitPer.Add(units.Count + (waitPer.Count == 0 ? " " + (units.Count == 1 ? unitOne : r.Units) : "") + " on " + p.Label);
                     waitQsos.AddRange(p.CountedList.Where(q => units.Contains(r.UnitOf(q))));
                 }
                 if (waitUnits > 0)
                     steps.Add(new CertStep
                     {
-                        Text = "You worked " + (waitUnits == 1 ? "1 " + unitOne : waitUnits + " " + r.Units)
-                               + (single ? "" : " on these bands") + " with no " + conf + " confirmation" + countsHere + " yet. Ask "
+                        // Band by band, or mode by mode: the same entity can wait on several, and one number
+                        // for all of them was not a number of entities (2026-12-31).
+                        Text = (single ? "You worked " + (waitUnits == 1 ? "1 " + unitOne : waitUnits + " " + r.Units)
+                                             + " with no " + conf + " confirmation" + countsHere + " yet."
+                                : r.IsPoints ? waitUnits + " more " + (waitUnits == 1 ? r.PointsWord.TrimEnd('s') : r.PointsWord) + " can come from QSOs with no " + conf + " confirmation yet."
+                                : "You worked, with no " + conf + " confirmation yet: " + string.Join(", ", waitPer) + ".")
+                               + NotSentYet(r, waitQsos) + " Ask "
                                + (waitQsos.Count == 1 ? "that station" : "those stations") + " to confirm on " + conf + "."
                                + (r.IsEqsl && r.NotAgUnits > 0
                                   ? " " + (r.NotAgUnits == 1 ? "1 " + unitOne + " has" : r.NotAgUnits + " " + r.Units + " have")
@@ -1544,39 +1657,60 @@ namespace HolyLogger
                                                    waitQsos),
                     });
 
-                // 3. Not worked yet.
+                // A QSO with the USA counts for its state only when the log has the state (the county, for the counties).
+                var noPlaceQsos = UsaWithoutPlace(r, open);
+                if (noPlaceQsos.Count > 0)
+                {
+                    string missing = r.Unit == CertUnit.County ? "county" : "state";
+                    int n = noPlaceQsos.Count;
+                    steps.Add(new CertStep
+                    {
+                        Text = (n == 1 ? "1 QSO with the USA has no " + missing + " in your log, so it is"
+                                       : n.ToString("N0") + " QSOs with the USA have no " + missing + " in your log, so they are")
+                               + " not counted. Fill in the " + missing + ": it may be one you need.",
+                        Button = n == 1 ? "Show this QSO" : "Show these " + n + " QSOs",
+                        Tip = "Opens them in Log Workshop",
+                        Click = () => OpenConfirmedInWorkshop(noPlaceQsos, r.Name + ", no " + missing),
+                    });
+                }
+
+                // 3. How many are still needed.
                 var notWorked = new List<PaperCardRow>();
                 IEnumerable<int> all = AllUnits(r);
                 string Place(int unit) => UnitName(r, unit) ?? "";
                 if (r.IsPoints)
                 {
-                    int toWork = r.PointsNeeded - r.Points - r.Parts.Sum(p => p.WorkedNotConfirmed.Count);
-                    if (toWork > 0)
-                        steps.Add(new CertStep { Text = "Work " + toWork + " more " + (toWork == 1 ? unitOne : r.Units)
-                                                        + " on bands where you do not have them yet." });
+                    int needed = r.PointsNeeded - r.Points;
+                    if (needed > 0) steps.Add(new CertStep { Text = "You still need " + needed + " more confirmed " + (needed == 1 ? r.PointsWord.TrimEnd('s') : r.PointsWord) + "." });
                 }
                 else
                 {
                     var perPart = new List<string>();
                     foreach (var p in open)
                     {
-                        int toWork = p.Needed - p.Confirmed.Count - p.WorkedNotConfirmed.Count;
-                        if (toWork <= 0) continue;
-                        perPart.Add(toWork + " on " + p.Label);
+                        int needed = p.Needed - p.Confirmed.Count;
+                        if (needed <= 0) continue;
+                        perPart.Add(needed + " on " + p.Label);
                         foreach (int unit in all.Where(u => !p.Qsos.ContainsKey(u)))
                             notWorked.Add(new PaperCardRow { Place = Place(unit), EntityCode = EntityCodeText(r, unit), Band = single ? "" : p.Label });
                     }
-                    if (perPart.Count > 0)
+                    if (perPart.Count > 0 && over)
                     {
-                        int total = open.Sum(p => Math.Max(0, p.Needed - p.Confirmed.Count - p.WorkedNotConfirmed.Count));
+                        int left = open.Sum(p => Math.Max(0, p.Needed - p.Confirmed.Count));
+                        steps.Add(new CertStep { Text = "You still need " + left + " more confirmed " + (left == 1 ? unitOne : r.Units)
+                                                        + ". The days of this award are over, so only confirmations can help, not new QSOs." });
+                    }
+                    else if (perPart.Count > 0)
+                    {
+                        int total = open.Sum(p => Math.Max(0, p.Needed - p.Confirmed.Count));
                         if (r.Unit != CertUnit.Zone)   // zones stay in number order
                             notWorked = notWorked.OrderBy(x => x.Place).ToList();   // stable: the bands stay in order
                         string listOf = single ? (notWorked.Count == 1 ? "1 " + unitOne : notWorked.Count + " " + r.Units)
                                                : notWorked.Count + " " + r.Units + " and bands";
                         steps.Add(new CertStep
                         {
-                            Text = single ? "Work " + total + " more " + (total == 1 ? unitOne : r.Units) + "."
-                                          : "Work more " + r.Units + ": " + string.Join(", ", perPart) + ".",
+                            Text = single ? "You still need " + total + " more confirmed " + (total == 1 ? unitOne : r.Units) + "."
+                                          : "You still need: " + string.Join(", ", perPart) + ".",
                             // Grid squares, counties, QSOs ... have no list of the ones not worked.
                             Button = notWorked.Count == 0 ? null : "Show the " + notWorked.Count + " not worked",
                             Click = () => ShowCertList(r, "Not worked yet", notWorked, listOf + " not worked yet",
@@ -1597,7 +1731,7 @@ namespace HolyLogger
             box.Children.Add(title);
             // THE CLUSTER TICK (his idea, 2026-12-08): the countries this certificate still needs get a
             // green frame in the cluster. Not for WAS (a spot has no state) or Satellite.
-            if (CertificateWatch.CanWatch(r) && !r.Qualifies)
+            if (CertificateWatch.CanWatch(r) && !r.Qualifies && !over)
             {
                 // A green box that catches the eye (his wish, 2026-12-08), not a small tick: green
                 // frame and green words while off, white on green while on.
@@ -1627,7 +1761,7 @@ namespace HolyLogger
                 Grid.SetColumn(watch, 2);
                 box.Children.Add(watch);
             }
-            else if (!r.Qualifies)
+            else if (!r.Qualifies && !over)
             {
                 // EVERY CERTIFICATE SAYS IT (his rule, 2026-12-08): where a spot cannot tell, why there is
                 // no alert, in the button's place.
@@ -1652,7 +1786,7 @@ namespace HolyLogger
                     {
                         Content = steps[i].Button, FontSize = 16, Height = 36, Padding = new Thickness(14, 0, 14, 0),
                         Margin = new Thickness(0, 6, 0, 0), VerticalAlignment = VerticalAlignment.Center,
-                        ToolTip = "A table you can save to a file",
+                        ToolTip = steps[i].Tip ?? "A table you can save to a file",
                     };
                     Action click = steps[i].Click;
                     b.Click += (s, e) => click();

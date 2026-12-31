@@ -107,7 +107,7 @@ namespace HolyLogger
             TB_LotwLoadingSub.Text = "Stopping…";
         }
 
-        private enum WorkedSort { CountDesc, CountAsc, NameAsc, NameDesc, ConfirmedDesc, ConfirmedAsc, CodeAsc, CodeDesc }
+        private enum WorkedSort { CountDesc, CountAsc, NameAsc, NameDesc, ConfirmedDesc, ConfirmedAsc, CodeAsc, CodeDesc, GrantedDesc, GrantedAsc }
         private enum MissingSort { NameAsc, NameDesc, CodeAsc, CodeDesc }
         private WorkedSort  _workedSort  = WorkedSort.CountDesc;
         private MissingSort _missingSort = MissingSort.NameAsc;
@@ -177,7 +177,8 @@ namespace HolyLogger
             _isFiltered = filteredWhat != null;
             _filteredWhat = filteredWhat;
             // Width of the last worked-table column, header and rows alike (see UpdateWorkedSortHeaders).
-            Resources["ConfColWidth"] = 102.0;
+            Resources["ConfColWidth"] = 84.0;
+            Resources["GrantedColWidth"] = 0.0;     // only the LoTW folder shows the Granted column
             Resources["WorkedNameWidth"] = 190.0;   // set to the longest name each time a table fills
             Resources["MissingNameWidth"] = 190.0;
             InitializeComponent();
@@ -1389,6 +1390,8 @@ namespace HolyLogger
             TB_SortWorkedCount.MouseLeftButtonUp += SortWorkedByCount;
             TB_SortWorkedConfirmed.MouseLeftButtonUp -= SortWorkedByConfirmed;
             TB_SortWorkedConfirmed.MouseLeftButtonUp += SortWorkedByConfirmed;
+            TB_SortWorkedGranted.MouseLeftButtonUp -= SortWorkedByGranted;
+            TB_SortWorkedGranted.MouseLeftButtonUp += SortWorkedByGranted;
             TB_SortWorkedCode.MouseLeftButtonUp  -= SortWorkedByCode;
             TB_SortWorkedCode.MouseLeftButtonUp  += SortWorkedByCode;
             TB_SortMissingName.MouseLeftButtonUp -= SortMissingByName;
@@ -2194,7 +2197,7 @@ namespace HolyLogger
                 _folderDragging = true;
                 _selectedBeforeDrag = LB_Source.SelectedItem as ListBoxItem;
                 LB_Source.CaptureMouse();
-                LB_Source.Cursor = Cursors.SizeWE;
+                LB_Source.Cursor = Cursors.Hand;
             }
             e.Handled = true;   // no drag-selecting of the tabs passed over
 
@@ -2255,9 +2258,9 @@ namespace HolyLogger
         // the vertical padding cut to match, so two small lines occupy what one normal line did.
         private void AddSourceFolder(ConfSource src, string label, double fontSize = 0)
         {
-            // The sideways-arrows pointer over a tab says it can be dragged to another place (his
-            // request, 2026-12-05: the tabs gave no hint they could be moved).
-            var item = new ListBoxItem { Tag = src, Background = SourceBackground(src), Cursor = Cursors.SizeWE };
+            // A hand over a tab, and while it is dragged to another place. It was the sideways arrows, as a
+            // hint that the tabs can be moved; he did not like them (2026-12-31).
+            var item = new ListBoxItem { Tag = src, Background = SourceBackground(src), Cursor = Cursors.Hand };
             if (fontSize > 0) item.FontSize = fontSize;
 
             if (label.IndexOf('\n') >= 0)
@@ -2683,9 +2686,29 @@ namespace HolyLogger
             _source == ConfSource.Paper   ? "Paper QSL" :
             _source == ConfSource.Award   ? "ARRL DXCC Award" : "Worked";
 
+        // The entities the ARRL has granted for DXCC: those of the QSOs marked as granted, and those of
+        // the last download, whose QSO may not be in this log. The ARRL folder counts the same two.
+        private HashSet<int> GrantedEntityCodes()
+        {
+            var codes = new HashSet<int>();
+            if (_allQsos != null)
+                foreach (var q in _allQsos)
+                    if (q != null && HasDxccCredit(q.CreditGranted))
+                    {
+                        int code = EntityCodeOf(q);
+                        if (code != 0) codes.Add(code);
+                    }
+            var stored = ReadArrlGranted();
+            if (stored?.Codes != null) codes.UnionWith(stored.Codes.Where(c => c > 0));
+            return codes;
+        }
+
         private void ApplyConfirmedHighlight()
         {
             if (_workedList == null) return;
+            // The Granted column (his request, 2026-12-31): on the LoTW folder, where both answers come
+            // from the same download. The ARRL folder is already all about granted.
+            HashSet<int> grantedCodes = _source == ConfSource.Lotw ? GrantedEntityCodes() : null;
             // The Worked folder has no confirmation source, so its Conf. column is blank (not all-crosses).
             bool showConf = _source != ConfSource.Worked;
             // The same achieved set the Missing list is built from - so "worked, not confirmed" is exactly
@@ -2696,6 +2719,7 @@ namespace HolyLogger
             foreach (var item in _workedList)
             {
                 item.ShowConfirmation = showConf;
+                item.IsGranted = grantedCodes == null ? (bool?)null : item.Code != 0 && grantedCodes.Contains(item.Code);
                 item.IsConfirmed = item.Code != 0 && achieved.Contains(item.Code);
                 // LoTW, QRZ, eQSL, Club Log and Paper QSL print how many QSOs are confirmed instead of a
                 // check mark (Paper QSL too since 2026-12-06, his wish: the same green number in every
@@ -2983,7 +3007,7 @@ namespace HolyLogger
                     TB_SumTotalQsls.Inlines.Clear();
                     TB_SumTotalQsls.Inlines.Add(new System.Windows.Documents.Run(granted.Credits.ToString("N0", inv)));
                     TB_SumTotalQsls.Inlines.Add(new System.Windows.Documents.Run(
-                        $" ({granted.Codes.Count.ToString("N0", inv)} {(granted.Codes.Count == 1 ? "country" : "countries")})")
+                        $" ({granted.Codes.Count.ToString("N0", inv)} {(granted.Codes.Count == 1 ? "entity" : "entities")})")
                         { FontWeight = FontWeights.Normal });
                 }
                 TB_SumMatchedInLog.Text = creditedHere.ToString("N0", inv);
@@ -3988,7 +4012,8 @@ namespace HolyLogger
             catch (Exception swallowed) { Log.Swallow(swallowed); }
 
             if (!HolyMessageBox.ShowConfirm(
-                    "Download your COMPLETE LoTW confirmation history and mark every confirmed QSO?\n\n" +
+                    "Download your COMPLETE LoTW confirmation history and mark every confirmed QSO?\n" +
+                    "The QSOs the ARRL has granted for DXCC are marked too.\n\n" +
                     $"Marked so far: {already:N0} QSO(s).\n\n" +
                     "This takes longer than the normal check - it asks for every confirmation you have " +
                     "ever received, not just the new ones. It is only needed once; after that the normal " +
@@ -4211,6 +4236,326 @@ namespace HolyLogger
             catch (Exception swallowed) { Log.Swallow(swallowed); return 0; }
         }
 
+        // What a download of the granted credits brought and stored.
+        private class ArrlDownload
+        {
+            public List<ArrlCredit> List;
+            public int Entities, Changed;
+            public string Failed;   // why the LoTW report did not come, null when it did
+            public bool Part;       // the DXCC record did not come
+        }
+
+        // Downloads the granted credits, marks their QSOs and stores the list. Two callers: the ARRL
+        // folder's own button (readyReports null: it downloads the LoTW report itself), and "Get All LoTW
+        // Confirmations" (his request, 2026-12-31: one press brings both), which hands over the reports it
+        // has just read - the same report, so the long download is not done twice. The caller re-reads the
+        // log when Changed > 0. Null: there is nothing to show, and the user was told why.
+        private async Task<ArrlDownload> DownloadArrlCredits(string user, string pass, System.Threading.CancellationToken ct,
+                                                             List<string> readyReports)
+        {
+            string url = "https://lotw.arrl.org/lotwuser/logbook/qslcards.php"
+                       + "?login=" + Uri.EscapeDataString(user)
+                       + "&password=" + Uri.EscapeDataString(pass);
+
+            _uiPhase = "asking LoTW for the DXCC credits";
+            // Off the UI thread, request and all - see BTN_CheckLotw_Click for why on .NET 4.8.
+            // No limit on the total time, only on silence (FetchLotw).
+            Func<string, Action<string>, Task<string>> fetch = (u, onChunk) => Task.Run(async () =>
+            {
+                using (var handler = new System.Net.Http.HttpClientHandler
+                {
+                    AutomaticDecompression = System.Net.DecompressionMethods.GZip | System.Net.DecompressionMethods.Deflate
+                })
+                using (var http = new System.Net.Http.HttpClient(handler) { Timeout = System.Threading.Timeout.InfiniteTimeSpan })
+                    return await FetchLotw(http, u, ct, onChunk).ConfigureAwait(false);
+            }, ct);
+            bool part = false;   // only part of the answer came: it may add to the stored list, never replace it
+            string body;
+            try { body = await fetch(url, null); }
+            catch (Exception ex) when (readyReports != null && !(ex is OperationCanceledException))
+            {
+                Log.Warn("ARRL DXCC credits: the DXCC record was not read: " + ex.Message);
+                part = true;
+                body = string.Empty;
+            }
+
+            // ONE LOGIN, SEVERAL DXCC AWARD ACCOUNTS (2026-11-21, his: 4Z5SL, 4X2XMAS, 4Z73SL - all
+            // Israel, so the 'entity' parameter cannot tell them apart). LoTW then answers with a list
+            // and no credits:
+            //     Account ID    Entity
+            //         1           336 (4Z5SL - ISRAEL)
+            // and wants 'ac_acct'. The account whose callsign is the open log's is asked for.
+            var accounts = System.Text.RegularExpressions.Regex.Matches(body,
+                @"^\s*(\d+)\s+(\d+)\s+\(([^\s)]+)\s*-", System.Text.RegularExpressions.RegexOptions.Multiline);
+            if (accounts.Count > 0 && body.IndexOf("ac_acct", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                string station = ArrlStationCall();
+                var mine = accounts.Cast<System.Text.RegularExpressions.Match>()
+                                   .FirstOrDefault(m => CallsignIdentity.Same(m.Groups[3].Value, station));
+                if (mine == null && readyReports != null)
+                {
+                    body = "<eoh>";   // no DXCC account for this call: the confirmations still answer
+                }
+                else if (mine == null)
+                {
+                    ShowLotwSpinner(false);
+                    string list = string.Join(", ", accounts.Cast<System.Text.RegularExpressions.Match>().Select(m => m.Groups[3].Value));
+                    Log.Warn("ARRL DXCC credits: several DXCC accounts (" + list + "), none for '" + station + "'.");
+                    HolyMessageBox.Show(
+                        $"Your LoTW login has DXCC award accounts for {list}.\n\n" +
+                        $"None of them is for {(station.Length > 0 ? station : "this log's callsign")}, so there is nothing to bring for this log.",
+                        "ARRL Granted DXCC", HolyMsgType.Info, this);
+                    return null;
+                }
+                else
+                {
+                Log.Warn("ARRL DXCC credits: several DXCC accounts; asking for account " + mine.Groups[1].Value
+                         + " (" + mine.Groups[3].Value + ").");
+                try { body = await fetch(url + "&ac_acct=" + Uri.EscapeDataString(mine.Groups[1].Value), null); }
+                catch (Exception ex) when (readyReports != null && !(ex is OperationCanceledException))
+                {
+                    Log.Warn("ARRL DXCC credits: the DXCC record was not read: " + ex.Message);
+                    part = true;
+                    body = string.Empty;
+                }
+                }
+            }
+
+            // A failed query comes back as a web page; the ADIF end-of-header is what proves it is
+            // data. No longer the end: the LoTW confirmations below carry credits too.
+            int eoh = body.IndexOf("<eoh>", StringComparison.OrdinalIgnoreCase);
+            if (eoh < 0)
+            {
+                Log.Warn("ARRL DXCC credits: no ADIF in the reply (" + body.Length + " chars).");
+                body = "<eoh>";
+                eoh = 0;
+                if (readyReports != null) part = true;
+            }
+
+            // THE REPLY IS KEPT, so a surprising answer can be looked at instead of guessed about
+            // (2026-11-21: his account, with a DXCC award, came back with 0 credits). It holds the
+            // DXCC record and the credits only - the login is in the request, never in the reply.
+            try
+            {
+                if (!string.IsNullOrEmpty(Log.FilePath))
+                    System.IO.File.WriteAllText(System.IO.Path.Combine(
+                        System.IO.Path.GetDirectoryName(Log.FilePath), "arrl-dxcc-credits-last.adi"), body);
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+            string head = body.Substring(0, eoh);
+            Log.Warn("ARRL DXCC credits: reply " + body.Length + " chars; record call '"
+                     + (ExtractAdifField(head, "APP_LoTW_DXCCRecord_Call") ?? "") + "', entity '"
+                     + (ExtractAdifField(head, "APP_LoTW_DXCCRecord_Entity") ?? "") + "', NUMREC '"
+                     + (ExtractAdifField(head, "APP_LoTW_NUMREC") ?? "") + "'.");
+
+            var credits = new List<ArrlCredit>();
+            foreach (string rec in body.Substring(eoh + 5).Split(new[] { "<eor>", "<EOR>", "<Eor>" }, StringSplitOptions.None))
+            {
+                string date = ExtractAdifField(rec, "QSO_DATE");
+                int dxcc;
+                if (string.IsNullOrWhiteSpace(date) || !int.TryParse(ExtractAdifField(rec, "DXCC"), out dxcc) || dxcc <= 0)
+                    continue;
+                string group = ExtractAdifField(rec, "APP_LoTW_MODEGROUP");
+                if (string.IsNullOrWhiteSpace(group)) group = ModeGroupOf(ExtractAdifField(rec, "MODE"));
+                string credit = ExtractAdifField(rec, "CREDIT_GRANTED");
+                credits.Add(new ArrlCredit
+                {
+                    Date = date.Trim(),
+                    Time = (ExtractAdifField(rec, "TIME_ON") ?? string.Empty).Trim(),
+                    Dxcc = dxcc,
+                    Band = (ExtractAdifField(rec, "BAND") ?? string.Empty).Trim(),
+                    Mode = (ExtractAdifField(rec, "MODE") ?? string.Empty).Trim(),
+                    ModeGroup = (group ?? string.Empty).Trim().ToUpperInvariant(),
+                    Call = (ExtractAdifField(rec, "CALL") ?? string.Empty).Trim(),
+                    // every record IS a granted DXCC credit, even if the award list is missing
+                    Credit = string.IsNullOrWhiteSpace(credit) ? "DXCC" : credit.Trim(),
+                });
+            }
+            int fromRecord = credits.Count;
+
+            // AND THE CREDITS ON THE LoTW CONFIRMATIONS (2026-11-21). The download above answers only
+            // for an award account linked to a DXCC record; his is not linked (the record fields came
+            // back empty, NUMREC 0) while LoTW shows 102 credits awarded. The ordinary confirmations
+            // report (lotwreport.adi) carries CREDIT_GRANTED on each LoTW QSL - "award credits granted
+            // based upon this QSL" - so it is asked too, for each station callsign of the open log, as
+            // the LoTW check asks. It never reports credits granted for paper cards; only the linked
+            // record does. A credit both downloads report is kept once.
+            var seen = new HashSet<string>(credits.Select(c => c.Date + "|" + c.Dxcc + "|" + c.Band.ToUpperInvariant() + "|" + c.ModeGroup),
+                                           StringComparer.OrdinalIgnoreCase);
+            int lotwQsls = 0;
+            // When LoTW stops answering here, the credits the ARRL record already gave are still
+            // kept and saved (2026-11-23: a friend's press lost 433 of them this way).
+            string reportFailed = null;
+            Action<string, string> readReport = (rep, own) =>
+            {
+                int e2 = rep.IndexOf("<eoh>", StringComparison.OrdinalIgnoreCase);
+                if (e2 < 0) { Log.Warn("ARRL DXCC credits: the LoTW report for '" + own + "' had no ADIF (" + rep.Length + " chars)."); return; }
+                foreach (string rec in rep.Substring(e2 + 5).Split(new[] { "<eor>", "<EOR>", "<Eor>" }, StringSplitOptions.None))
+                {
+                    string date = ExtractAdifField(rec, "QSO_DATE");
+                    if (string.IsNullOrWhiteSpace(date)) continue;
+                    lotwQsls++;
+                    string cg = ExtractAdifField(rec, "CREDIT_GRANTED");
+                    string appCg = ExtractAdifField(rec, "APP_LoTW_CREDIT_GRANTED");
+                    if (!HasDxccCredit(cg) && !HasDxccCredit(appCg)) continue;
+                    int dxcc;
+                    if (!int.TryParse(ExtractAdifField(rec, "DXCC"), out dxcc) || dxcc <= 0) continue;
+                    var c = new ArrlCredit
+                    {
+                        Date = date.Trim(),
+                        Time = (ExtractAdifField(rec, "TIME_ON") ?? string.Empty).Trim(),
+                        Dxcc = dxcc,
+                        Band = (ExtractAdifField(rec, "BAND") ?? string.Empty).Trim(),
+                        Mode = (ExtractAdifField(rec, "MODE") ?? string.Empty).Trim(),
+                        ModeGroup = ModeGroupOf(ExtractAdifField(rec, "MODE")),
+                        Call = (ExtractAdifField(rec, "CALL") ?? string.Empty).Trim(),
+                        Credit = HasDxccCredit(cg) ? cg.Trim() : "DXCC",
+                    };
+                    if (seen.Add(c.Date + "|" + c.Dxcc + "|" + c.Band.ToUpperInvariant() + "|" + c.ModeGroup)) credits.Add(c);
+                }
+            };
+            try
+            {
+            // "Get All LoTW Confirmations" has this very report in hand already.
+            if (readyReports != null)
+                foreach (string rep in readyReports)
+                    await Task.Run(() => readReport(rep, "this log"), ct);
+            else
+            foreach (string own in OwnCallsForActiveLog())
+            {
+                ct.ThrowIfCancellationRequested();
+                string waitText = "Reading the credits on your LoTW confirmations"
+                                + (string.IsNullOrEmpty(own) ? "…" : " (" + own + ")…");
+                TB_LotwLoadingText.Text = waitText;
+                TB_LotwLoadingSub.Text = "LoTW builds this report before sending it, so it can take a while.";
+                // How much has arrived, so a long download is seen to be moving.
+                var progress = (IProgress<int>)new Progress<int>(n =>
+                    TB_LotwLoadingSub.Text = $"Received {n:N0} confirmations so far.");
+                int eorCount = 0;
+                string carry = string.Empty;
+                var lastShown = System.Diagnostics.Stopwatch.StartNew();
+                string rep = await fetch("https://lotw.arrl.org/lotwuser/lotwreport.adi"
+                                         + "?login=" + Uri.EscapeDataString(user)
+                                         + "&password=" + Uri.EscapeDataString(pass)
+                                         + (string.IsNullOrEmpty(own) ? "" : "&qso_owncall=" + Uri.EscapeDataString(own))
+                                         + "&qso_query=1&qso_qsl=yes&qso_qsldetail=yes&qso_qslsince=1970-01-01",
+                                         chunk =>
+                                         {
+                                             string hay = carry + chunk;
+                                             for (int i = hay.IndexOf("<eor>", StringComparison.OrdinalIgnoreCase); i >= 0;
+                                                  i = hay.IndexOf("<eor>", i + 5, StringComparison.OrdinalIgnoreCase))
+                                                 eorCount++;
+                                             carry = hay.Length >= 4 ? hay.Substring(hay.Length - 4) : hay;
+                                             if (lastShown.ElapsedMilliseconds >= 300) { lastShown.Restart(); progress.Report(eorCount); }
+                                         });
+                await Task.Run(() => readReport(rep, own), ct);
+            }
+            }
+            catch (Exception ex) when (!(ex is OperationCanceledException))
+            {
+                reportFailed = ex is TimeoutException ? "LoTW stopped answering for 5 minutes" : "LoTW did not send the report (" + ex.Message + ")";
+                Log.Warn("ARRL DXCC credits: the LoTW confirmations report failed after " + lotwQsls + " QSL(s): " + ex.Message
+                         + " Keeping the " + credits.Count + " credit(s) already read.");
+            }
+            Log.Warn($"ARRL DXCC credits: {fromRecord} from the DXCC record, {credits.Count - fromRecord} more from {lotwQsls} LoTW confirmation(s).");
+
+            // Nothing read and the report failed: that is not "no credits", so nothing is saved -
+            // a stored list must not be replaced by an empty one.
+            if (reportFailed != null && credits.Count == 0)
+            {
+                ShowLotwSpinner(false);
+                HolyMessageBox.Show($"{reportFailed}, so nothing was read.\n\nNothing was changed. Please try again later.",
+                    "ARRL Granted DXCC", HolyMsgType.Warning, this);
+                return null;
+            }
+            if (readyReports != null && credits.Count == 0)
+                return new ArrlDownload { List = credits, Part = part };   // nothing to add, and what is stored stays
+
+            // NOT ONLY THE OPEN LOG. A credit belongs to the station, not to a log, so every log
+            // signed with the same station callsign is searched - the open one, and its siblings.
+            var dal = DataAccess.GetInstance();
+            long activeId = dal?.ActiveLogId ?? 0;
+            string myCall = ActiveLogCallsign();
+            var otherLogs = new List<long>();
+            try
+            {
+                if (dal != null && !string.IsNullOrWhiteSpace(myCall))
+                    foreach (var l in dal.GetLogs())
+                        if (l.Id != activeId && CallsignIdentity.Same(l.Callsign, myCall)) otherLogs.Add(l.Id);
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+
+            _uiPhase = "matching the credits to the logs";
+            TB_LotwLoadingText.Text = $"Matching {credits.Count:N0} credits to your logs…";
+            TB_LotwLoadingSub.Text = "Marking each credited QSO.";
+            var openQsos = (_allQsos ?? new System.Collections.ObjectModel.ObservableCollection<QSO>())
+                           .Where(q => q != null).ToList();
+
+            var updates = new Dictionary<long, string>();
+            int matched = 0;
+            await Task.Run(() =>
+            {
+                var qsos = new List<QSO>(openQsos);
+                foreach (long logId in otherLogs)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    qsos.AddRange(dal.GetQSOsForLog(logId).Where(q => q != null));
+                }
+                // The country of each QSO, straight from the resolver (read-only, safe off the UI
+                // thread - the LoTW matching relies on the same).
+                var codes = qsos.Select(q => BackgroundEntityCode(q)).ToList();
+
+                int[] picks = MatchArrlCredits(credits, qsos, codes, ct);
+                for (int n = 0; n < credits.Count; n++)
+                {
+                    int pick = picks[n];
+                    if (pick < 0) continue;
+                    var c = credits[n];
+                    matched++;
+                    long id = qsos[pick].id;
+                    string before;
+                    if (!updates.TryGetValue(id, out before)) before = qsos[pick].CreditGranted;
+                    string after = MergeCredit(before, c.Credit);
+                    if (!string.Equals(after, qsos[pick].CreditGranted ?? string.Empty, StringComparison.OrdinalIgnoreCase))
+                        updates[id] = after;
+                }
+            }, ct);
+
+            int changed = 0;
+            if (updates.Count > 0)
+            {
+                _uiPhase = "storing the credits";
+                changed = await Task.Run(() => DataAccess.GetInstance()?.SetCreditGranted(updates) ?? 0);
+            }
+
+            // THE GRANTED COUNTRIES THEMSELVES ARE KEPT TOO, so a country counts in the ARRL folder
+            // even when its QSO is not in HolyLogger at all (logged before HolyLogger was used).
+            var grantedCodes = credits.Select(c => c.Dxcc).Distinct().ToList();
+            var listToStore = new List<ArrlCredit>(credits);
+            int creditsToStore = credits.Count;
+            if (reportFailed != null || part)
+            {
+                // Only part of the answer came: it may only ADD to what an earlier, whole press stored.
+                var before = ReadArrlGranted();
+                if (before != null)
+                {
+                    grantedCodes = grantedCodes.Union(before.Codes).ToList();
+                    var have = new HashSet<string>(listToStore.Select(ArrlCreditKey), StringComparer.OrdinalIgnoreCase);
+                    foreach (var old in ReadArrlCreditList(before))
+                        if (have.Add(ArrlCreditKey(old))) listToStore.Add(old);
+                    creditsToStore = Math.Max(listToStore.Count, before.Credits);
+                }
+            }
+            dal?.SetArrlGranted(ArrlStationCall(), creditsToStore, grantedCodes, JsonConvert.SerializeObject(listToStore));
+            Log.Warn($"ARRL DXCC credits: {credits.Count} received ({grantedCodes.Count} countries), {matched} matched in "
+                     + $"{1 + otherLogs.Count} log(s), {changed} QSO(s) changed.");
+
+            return new ArrlDownload
+            {
+                List = listToStore, Entities = grantedCodes.Count, Changed = changed, Failed = reportFailed, Part = part
+            };
+        }
+
         private async void BTN_GetArrlCredits_Click(object sender, RoutedEventArgs e)
         {
             if (BlockedAsAnotherStationsLog("LoTW")) return;
@@ -4246,272 +4591,14 @@ namespace HolyLogger
             ShowLotwSpinner(true);
             try
             {
-                string url = "https://lotw.arrl.org/lotwuser/logbook/qslcards.php"
-                           + "?login=" + Uri.EscapeDataString(user)
-                           + "&password=" + Uri.EscapeDataString(pass);
+                var got = await DownloadArrlCredits(user, pass, ct, null);
+                if (got == null) return;   // no DXCC account for this callsign: already said
 
-                _uiPhase = "asking LoTW for the DXCC credits";
-                // Off the UI thread, request and all - see BTN_CheckLotw_Click for why on .NET 4.8.
-                // No limit on the total time, only on silence (FetchLotw).
-                Func<string, Action<string>, Task<string>> fetch = (u, onChunk) => Task.Run(async () =>
-                {
-                    using (var handler = new System.Net.Http.HttpClientHandler
-                    {
-                        AutomaticDecompression = System.Net.DecompressionMethods.GZip | System.Net.DecompressionMethods.Deflate
-                    })
-                    using (var http = new System.Net.Http.HttpClient(handler) { Timeout = System.Threading.Timeout.InfiniteTimeSpan })
-                        return await FetchLotw(http, u, ct, onChunk).ConfigureAwait(false);
-                }, ct);
-                string body = await fetch(url, null);
-
-                // ONE LOGIN, SEVERAL DXCC AWARD ACCOUNTS (2026-11-21, his: 4Z5SL, 4X2XMAS, 4Z73SL - all
-                // Israel, so the 'entity' parameter cannot tell them apart). LoTW then answers with a list
-                // and no credits:
-                //     Account ID    Entity
-                //         1           336 (4Z5SL - ISRAEL)
-                // and wants 'ac_acct'. The account whose callsign is the open log's is asked for.
-                var accounts = System.Text.RegularExpressions.Regex.Matches(body,
-                    @"^\s*(\d+)\s+(\d+)\s+\(([^\s)]+)\s*-", System.Text.RegularExpressions.RegexOptions.Multiline);
-                if (accounts.Count > 0 && body.IndexOf("ac_acct", StringComparison.OrdinalIgnoreCase) >= 0)
-                {
-                    string station = ArrlStationCall();
-                    var mine = accounts.Cast<System.Text.RegularExpressions.Match>()
-                                       .FirstOrDefault(m => CallsignIdentity.Same(m.Groups[3].Value, station));
-                    if (mine == null)
-                    {
-                        ShowLotwSpinner(false);
-                        string list = string.Join(", ", accounts.Cast<System.Text.RegularExpressions.Match>().Select(m => m.Groups[3].Value));
-                        Log.Warn("ARRL DXCC credits: several DXCC accounts (" + list + "), none for '" + station + "'.");
-                        HolyMessageBox.Show(
-                            $"Your LoTW login has DXCC award accounts for {list}.\n\n" +
-                            $"None of them is for {(station.Length > 0 ? station : "this log's callsign")}, so there is nothing to bring for this log.",
-                            "ARRL Granted DXCC", HolyMsgType.Info, this);
-                        return;
-                    }
-                    Log.Warn("ARRL DXCC credits: several DXCC accounts; asking for account " + mine.Groups[1].Value
-                             + " (" + mine.Groups[3].Value + ").");
-                    body = await fetch(url + "&ac_acct=" + Uri.EscapeDataString(mine.Groups[1].Value), null);
-                }
-
-                // A failed query comes back as a web page; the ADIF end-of-header is what proves it is
-                // data. No longer the end: the LoTW confirmations below carry credits too.
-                int eoh = body.IndexOf("<eoh>", StringComparison.OrdinalIgnoreCase);
-                if (eoh < 0)
-                {
-                    Log.Warn("ARRL DXCC credits: no ADIF in the reply (" + body.Length + " chars).");
-                    body = "<eoh>";
-                    eoh = 0;
-                }
-
-                // THE REPLY IS KEPT, so a surprising answer can be looked at instead of guessed about
-                // (2026-11-21: his account, with a DXCC award, came back with 0 credits). It holds the
-                // DXCC record and the credits only - the login is in the request, never in the reply.
-                try
-                {
-                    if (!string.IsNullOrEmpty(Log.FilePath))
-                        System.IO.File.WriteAllText(System.IO.Path.Combine(
-                            System.IO.Path.GetDirectoryName(Log.FilePath), "arrl-dxcc-credits-last.adi"), body);
-                }
-                catch (Exception swallowed) { Log.Swallow(swallowed); }
-                string head = body.Substring(0, eoh);
-                Log.Warn("ARRL DXCC credits: reply " + body.Length + " chars; record call '"
-                         + (ExtractAdifField(head, "APP_LoTW_DXCCRecord_Call") ?? "") + "', entity '"
-                         + (ExtractAdifField(head, "APP_LoTW_DXCCRecord_Entity") ?? "") + "', NUMREC '"
-                         + (ExtractAdifField(head, "APP_LoTW_NUMREC") ?? "") + "'.");
-
-                var credits = new List<ArrlCredit>();
-                foreach (string rec in body.Substring(eoh + 5).Split(new[] { "<eor>", "<EOR>", "<Eor>" }, StringSplitOptions.None))
-                {
-                    string date = ExtractAdifField(rec, "QSO_DATE");
-                    int dxcc;
-                    if (string.IsNullOrWhiteSpace(date) || !int.TryParse(ExtractAdifField(rec, "DXCC"), out dxcc) || dxcc <= 0)
-                        continue;
-                    string group = ExtractAdifField(rec, "APP_LoTW_MODEGROUP");
-                    if (string.IsNullOrWhiteSpace(group)) group = ModeGroupOf(ExtractAdifField(rec, "MODE"));
-                    string credit = ExtractAdifField(rec, "CREDIT_GRANTED");
-                    credits.Add(new ArrlCredit
-                    {
-                        Date = date.Trim(),
-                        Time = (ExtractAdifField(rec, "TIME_ON") ?? string.Empty).Trim(),
-                        Dxcc = dxcc,
-                        Band = (ExtractAdifField(rec, "BAND") ?? string.Empty).Trim(),
-                        Mode = (ExtractAdifField(rec, "MODE") ?? string.Empty).Trim(),
-                        ModeGroup = (group ?? string.Empty).Trim().ToUpperInvariant(),
-                        Call = (ExtractAdifField(rec, "CALL") ?? string.Empty).Trim(),
-                        // every record IS a granted DXCC credit, even if the award list is missing
-                        Credit = string.IsNullOrWhiteSpace(credit) ? "DXCC" : credit.Trim(),
-                    });
-                }
-                int fromRecord = credits.Count;
-
-                // AND THE CREDITS ON THE LoTW CONFIRMATIONS (2026-11-21). The download above answers only
-                // for an award account linked to a DXCC record; his is not linked (the record fields came
-                // back empty, NUMREC 0) while LoTW shows 102 credits awarded. The ordinary confirmations
-                // report (lotwreport.adi) carries CREDIT_GRANTED on each LoTW QSL - "award credits granted
-                // based upon this QSL" - so it is asked too, for each station callsign of the open log, as
-                // the LoTW check asks. It never reports credits granted for paper cards; only the linked
-                // record does. A credit both downloads report is kept once.
-                var seen = new HashSet<string>(credits.Select(c => c.Date + "|" + c.Dxcc + "|" + c.Band.ToUpperInvariant() + "|" + c.ModeGroup),
-                                               StringComparer.OrdinalIgnoreCase);
-                int lotwQsls = 0;
-                // When LoTW stops answering here, the credits the ARRL record already gave are still
-                // kept and saved (2026-11-23: a friend's press lost 433 of them this way).
-                string reportFailed = null;
-                try
-                {
-                foreach (string own in OwnCallsForActiveLog())
-                {
-                    ct.ThrowIfCancellationRequested();
-                    string waitText = "Reading the credits on your LoTW confirmations"
-                                    + (string.IsNullOrEmpty(own) ? "…" : " (" + own + ")…");
-                    TB_LotwLoadingText.Text = waitText;
-                    TB_LotwLoadingSub.Text = "LoTW builds this report before sending it, so it can take a while.";
-                    // How much has arrived, so a long download is seen to be moving.
-                    var progress = (IProgress<int>)new Progress<int>(n =>
-                        TB_LotwLoadingSub.Text = $"Received {n:N0} confirmations so far.");
-                    int eorCount = 0;
-                    string carry = string.Empty;
-                    var lastShown = System.Diagnostics.Stopwatch.StartNew();
-                    string rep = await fetch("https://lotw.arrl.org/lotwuser/lotwreport.adi"
-                                             + "?login=" + Uri.EscapeDataString(user)
-                                             + "&password=" + Uri.EscapeDataString(pass)
-                                             + (string.IsNullOrEmpty(own) ? "" : "&qso_owncall=" + Uri.EscapeDataString(own))
-                                             + "&qso_query=1&qso_qsl=yes&qso_qsldetail=yes&qso_qslsince=1970-01-01",
-                                             chunk =>
-                                             {
-                                                 string hay = carry + chunk;
-                                                 for (int i = hay.IndexOf("<eor>", StringComparison.OrdinalIgnoreCase); i >= 0;
-                                                      i = hay.IndexOf("<eor>", i + 5, StringComparison.OrdinalIgnoreCase))
-                                                     eorCount++;
-                                                 carry = hay.Length >= 4 ? hay.Substring(hay.Length - 4) : hay;
-                                                 if (lastShown.ElapsedMilliseconds >= 300) { lastShown.Restart(); progress.Report(eorCount); }
-                                             });
-                    int e2 = rep.IndexOf("<eoh>", StringComparison.OrdinalIgnoreCase);
-                    if (e2 < 0) { Log.Warn("ARRL DXCC credits: the LoTW report for '" + own + "' had no ADIF (" + rep.Length + " chars)."); continue; }
-                    foreach (string rec in rep.Substring(e2 + 5).Split(new[] { "<eor>", "<EOR>", "<Eor>" }, StringSplitOptions.None))
-                    {
-                        string date = ExtractAdifField(rec, "QSO_DATE");
-                        if (string.IsNullOrWhiteSpace(date)) continue;
-                        lotwQsls++;
-                        string cg = ExtractAdifField(rec, "CREDIT_GRANTED");
-                        string appCg = ExtractAdifField(rec, "APP_LoTW_CREDIT_GRANTED");
-                        if (!HasDxccCredit(cg) && !HasDxccCredit(appCg)) continue;
-                        int dxcc;
-                        if (!int.TryParse(ExtractAdifField(rec, "DXCC"), out dxcc) || dxcc <= 0) continue;
-                        var c = new ArrlCredit
-                        {
-                            Date = date.Trim(),
-                            Time = (ExtractAdifField(rec, "TIME_ON") ?? string.Empty).Trim(),
-                            Dxcc = dxcc,
-                            Band = (ExtractAdifField(rec, "BAND") ?? string.Empty).Trim(),
-                            Mode = (ExtractAdifField(rec, "MODE") ?? string.Empty).Trim(),
-                            ModeGroup = ModeGroupOf(ExtractAdifField(rec, "MODE")),
-                            Call = (ExtractAdifField(rec, "CALL") ?? string.Empty).Trim(),
-                            Credit = HasDxccCredit(cg) ? cg.Trim() : "DXCC",
-                        };
-                        if (seen.Add(c.Date + "|" + c.Dxcc + "|" + c.Band.ToUpperInvariant() + "|" + c.ModeGroup)) credits.Add(c);
-                    }
-                }
-                }
-                catch (Exception ex) when (!(ex is OperationCanceledException))
-                {
-                    reportFailed = ex is TimeoutException ? "LoTW stopped answering for 5 minutes" : "LoTW did not send the report (" + ex.Message + ")";
-                    Log.Warn("ARRL DXCC credits: the LoTW confirmations report failed after " + lotwQsls + " QSL(s): " + ex.Message
-                             + " Keeping the " + credits.Count + " credit(s) already read.");
-                }
-                Log.Warn($"ARRL DXCC credits: {fromRecord} from the DXCC record, {credits.Count - fromRecord} more from {lotwQsls} LoTW confirmation(s).");
-
-                // Nothing read and the report failed: that is not "no credits", so nothing is saved -
-                // a stored list must not be replaced by an empty one.
-                if (reportFailed != null && credits.Count == 0)
-                {
-                    ShowLotwSpinner(false);
-                    HolyMessageBox.Show($"{reportFailed}, so nothing was read.\n\nNothing was changed. Please try again later.",
-                        "ARRL Granted DXCC", HolyMsgType.Warning, this);
-                    return;
-                }
-
-                // NOT ONLY THE OPEN LOG. A credit belongs to the station, not to a log, so every log
-                // signed with the same station callsign is searched - the open one, and its siblings.
-                var dal = DataAccess.GetInstance();
-                long activeId = dal?.ActiveLogId ?? 0;
-                string myCall = ActiveLogCallsign();
-                var otherLogs = new List<long>();
-                try
-                {
-                    if (dal != null && !string.IsNullOrWhiteSpace(myCall))
-                        foreach (var l in dal.GetLogs())
-                            if (l.Id != activeId && CallsignIdentity.Same(l.Callsign, myCall)) otherLogs.Add(l.Id);
-                }
-                catch (Exception swallowed) { Log.Swallow(swallowed); }
-
-                _uiPhase = "matching the credits to the logs";
-                TB_LotwLoadingText.Text = $"Matching {credits.Count:N0} credits to your logs…";
-                TB_LotwLoadingSub.Text = "Marking each credited QSO.";
-                var openQsos = (_allQsos ?? new System.Collections.ObjectModel.ObservableCollection<QSO>())
-                               .Where(q => q != null).ToList();
-
-                var updates = new Dictionary<long, string>();
-                int matched = 0;
-                await Task.Run(() =>
-                {
-                    var qsos = new List<QSO>(openQsos);
-                    foreach (long logId in otherLogs)
-                    {
-                        ct.ThrowIfCancellationRequested();
-                        qsos.AddRange(dal.GetQSOsForLog(logId).Where(q => q != null));
-                    }
-                    // The country of each QSO, straight from the resolver (read-only, safe off the UI
-                    // thread - the LoTW matching relies on the same).
-                    var codes = qsos.Select(q => BackgroundEntityCode(q)).ToList();
-
-                    int[] picks = MatchArrlCredits(credits, qsos, codes, ct);
-                    for (int n = 0; n < credits.Count; n++)
-                    {
-                        int pick = picks[n];
-                        if (pick < 0) continue;
-                        var c = credits[n];
-                        matched++;
-                        long id = qsos[pick].id;
-                        string before;
-                        if (!updates.TryGetValue(id, out before)) before = qsos[pick].CreditGranted;
-                        string after = MergeCredit(before, c.Credit);
-                        if (!string.Equals(after, qsos[pick].CreditGranted ?? string.Empty, StringComparison.OrdinalIgnoreCase))
-                            updates[id] = after;
-                    }
-                }, ct);
-
-                int changed = 0;
-                if (updates.Count > 0)
-                {
-                    _uiPhase = "storing the credits";
-                    changed = await Task.Run(() => DataAccess.GetInstance()?.SetCreditGranted(updates) ?? 0);
-                    ReloadLogInMainWindow();
-                }
-
-                // THE GRANTED COUNTRIES THEMSELVES ARE KEPT TOO, so a country counts in the ARRL folder
-                // even when its QSO is not in HolyLogger at all (logged before HolyLogger was used).
-                var grantedCodes = credits.Select(c => c.Dxcc).Distinct().ToList();
-                var listToStore = new List<ArrlCredit>(credits);
-                int creditsToStore = credits.Count;
-                if (reportFailed != null)
-                {
-                    // Only part of the answer came: it may only ADD to what an earlier, whole press stored.
-                    var before = ReadArrlGranted();
-                    if (before != null)
-                    {
-                        grantedCodes = grantedCodes.Union(before.Codes).ToList();
-                        var have = new HashSet<string>(listToStore.Select(ArrlCreditKey), StringComparer.OrdinalIgnoreCase);
-                        foreach (var old in ReadArrlCreditList(before))
-                            if (have.Add(ArrlCreditKey(old))) listToStore.Add(old);
-                        creditsToStore = Math.Max(listToStore.Count, before.Credits);
-                    }
-                }
-                dal?.SetArrlGranted(ArrlStationCall(), creditsToStore, grantedCodes, JsonConvert.SerializeObject(listToStore));
-                Log.Warn($"ARRL DXCC credits: {credits.Count} received ({grantedCodes.Count} countries), {matched} matched in "
-                         + $"{1 + otherLogs.Count} log(s), {changed} QSO(s) changed.");
-
-                await ReloadQsosAfterCheck(changed > 0);
+                var listToStore = got.List;
+                int grantedCount = got.Entities;
+                string reportFailed = got.Failed;
+                if (got.Changed > 0) ReloadLogInMainWindow();
+                await ReloadQsosAfterCheck(got.Changed > 0);
 
                 // THE ANSWER IN PLAIN COUNTS OF QSOs (user, 2026-11-24): "194 DXCC credits" read as 194
                 // countries. The ARRL's QSOs and this log's marked QSOs, then each side's leftovers, worked
@@ -4526,7 +4613,7 @@ namespace HolyLogger
                 string msg = listToStore.Count == 0
                     ? "The ARRL has not granted any of your QSOs yet.\n\n" +
                       "QSOs are granted only after you apply to the ARRL for the DXCC award."
-                    : $"The ARRL granted {listToStore.Count:N0} QSO{(listToStore.Count == 1 ? "" : "s")} ({grantedCodes.Count:N0} countr{(grantedCodes.Count == 1 ? "y" : "ies")}).\n" +
+                    : $"The ARRL granted {listToStore.Count:N0} QSO{(listToStore.Count == 1 ? "" : "s")} ({grantedCount:N0} entit{(grantedCount == 1 ? "y" : "ies")}).\n" +
                       $"This log has {markedHere:N0} QSO{(markedHere == 1 ? "" : "s")} marked as granted." +
                       (missingHere == 0 && notGrantedHere == 0 ? "" : "\n") +
                       (missingHere == 1 ? "\n1 QSO that the ARRL granted is missing from this log."
@@ -4662,6 +4749,7 @@ namespace HolyLogger
                 // means we ask for exactly what this log could hold and nothing else.
                 List<string> ownCalls = OwnCallsForActiveLog();
                 string adifAll = string.Empty;
+                var reports = new List<string>();   // one per callsign, for the granted credits
                 int eorSoFar = 0;
                 int callIndex = 0;
 
@@ -4802,6 +4890,7 @@ namespace HolyLogger
                 }
 
                 adifAll += adifOne;
+                reports.Add(adifOne);
                 }   // next station callsign of this log
                 }   // the one HttpClient serving every callsign
 
@@ -4860,9 +4949,39 @@ namespace HolyLogger
                 var newSeenKeys = result.NewSeenKeys;
                 int markedConfirmed = result.MarkedConfirmed;
 
+                // WHAT THE ARRL HAS GRANTED COMES WITH THE FULL DOWNLOAD (his request, 2026-12-31). The
+                // confirmations are already in the log here, so a failure or Stop in this step only leaves
+                // the granted part out, and the summary says so.
+                string grantedLine = null;
+                int grantedChanged = 0;
+                if (!incremental && qslCount > 0)
+                {
+                    try
+                    {
+                        TB_LotwLoadingText.Text = "Asking the ARRL for your granted DXCC credits…";
+                        TB_LotwLoadingSub.Text = "Waiting for LoTW to answer.";
+                        var granted = await DownloadArrlCredits(user, pass, ct, reports);
+                        grantedChanged = granted.Changed;
+                        grantedLine = granted.List.Count > 0
+                            ? $"The ARRL granted {granted.List.Count:N0} QSO{(granted.List.Count == 1 ? "" : "s")} ({granted.Entities:N0} entit{(granted.Entities == 1 ? "y" : "ies")})."
+                            : granted.Part ? "No granted QSOs were found."
+                            : "The ARRL has not granted any of your QSOs yet.";
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        grantedLine = "You pressed Stop, so the granted entities were not read.";
+                    }
+                    catch (Exception ex)
+                    {
+                        Log.Warn("ARRL DXCC credits: failed after the LoTW check: " + ex.Message);
+                        grantedLine = "The granted entities could not be read. Most likely LoTW is busy: try again later.";
+                    }
+                    _uiPhase = "storing the result";
+                }
+
                 // The marking went into the database; the log grid is showing QSO objects read when the
                 // log was opened. Re-read them so the ticks appear now rather than after a restart.
-                if (markedConfirmed > 0)
+                if (markedConfirmed > 0 || grantedChanged > 0)
                 {
                     ReloadLogInMainWindow();
                 }
@@ -4932,7 +5051,7 @@ namespace HolyLogger
                 // repaint the folder - RefreshForSource rebuilds the Missing lists, sets the tiles/status,
                 // colors the rows, and fills the 3-row summary. No manual reopen needed. Only worth
                 // re-reading when a flag actually changed.
-                await ReloadQsosAfterCheck(markedConfirmed > 0);
+                await ReloadQsosAfterCheck(markedConfirmed > 0 || grantedChanged > 0);
 
                 // THE PROGRESS PANEL COMES DOWN BEFORE ANYTHING IS SAID. The work is over by this line;
                 // leaving it to the finally at the foot of the method meant the summary opened ON TOP of
@@ -4952,7 +5071,7 @@ namespace HolyLogger
                 // arrived each time. What matters is how many were new, which is 0.
                 Log.Warn("LoTW check: finished, " + qslCount + " QSL(s) read, " + newCount + " new");
                 ShowCheckSummary(ConfSource.Lotw, incremental ? newCount : qslCount, incremental,
-                                 anythingChanged: !incremental || newCount > 0);
+                                 anythingChanged: !incremental || newCount > 0, extraLine: grantedLine);
 
                 // AND THEN: LoTW may be holding contacts this log does not have at all. Offered after the
                 // summary, never instead of it, and only when there is something to offer - the operator
@@ -5253,7 +5372,7 @@ namespace HolyLogger
         // that were actually NEW, not what the service re-sent; on a full download everything fetched.
         // Only the caller can tell those apart, so only the caller decides it.
         private void ShowCheckSummary(ConfSource src, int newOrDownloaded, bool quickCheck,
-                                      bool anythingChanged, List<string> failed = null)
+                                      bool anythingChanged, List<string> failed = null, string extraLine = null)
         {
             string name = SourceTitle(src);
 
@@ -5307,6 +5426,12 @@ namespace HolyLogger
             text.AppendLine(marked == 0
                 ? "None of them matched a QSO in this log."
                 : $"{marked:N0} QSO(s) in your log are {(anythingChanged ? "now" : "already")} marked confirmed on {name}.");
+
+            if (!string.IsNullOrEmpty(extraLine))
+            {
+                text.AppendLine();
+                text.AppendLine(extraLine);
+            }
 
             if (failed != null && failed.Count > 0)
             {
@@ -6302,6 +6427,12 @@ namespace HolyLogger
             ApplyWorkedSort();
         }
 
+        private void SortWorkedByGranted(object sender, MouseButtonEventArgs e)
+        {
+            _workedSort = _workedSort == WorkedSort.GrantedDesc ? WorkedSort.GrantedAsc : WorkedSort.GrantedDesc;
+            ApplyWorkedSort();
+        }
+
         // By ENTITY NUMBER. Countries with no number sort last whichever way the arrow points: they are
         // not "0", they are unknown, and burying them under the top of an ascending list would put the
         // rows nothing recognises where the eye lands first.
@@ -6346,6 +6477,12 @@ namespace HolyLogger
                     ? confirmed.Concat(unconfirmed).ToList()    // confirmed first, unconfirmed (A–Z) below
                     : unconfirmed.Concat(confirmed).ToList();   // unconfirmed (A–Z) first
             }
+            // Granted sorts only where its column shows; on the other folders this order falls to the
+            // QSO count, the last line below.
+            else if (_source == ConfSource.Lotw && _workedSort == WorkedSort.GrantedDesc)
+                sorted = shown.OrderByDescending(c => c.IsGranted == true).ThenBy(c => c.Name).ToList();
+            else if (_source == ConfSource.Lotw && _workedSort == WorkedSort.GrantedAsc)
+                sorted = shown.OrderBy(c => c.IsGranted == true).ThenBy(c => c.Name).ToList();
             // By entity NUMBER. A country whose wording no database knows has no number (0) and is put
             // LAST either way - it is unknown, not "before number 1", and an ascending sort would
             // otherwise open with the rows that say least.
@@ -6409,9 +6546,9 @@ namespace HolyLogger
             TB_SortWorkedName.Text  = _workedSort == WorkedSort.NameAsc  ? workedName + " ▲"
                                     : _workedSort == WorkedSort.NameDesc ? workedName + " ▼"
                                     :                                       workedName;
-            TB_SortWorkedCount.Text = _workedSort == WorkedSort.CountDesc ? "QSOs ▼"
-                                    : _workedSort == WorkedSort.CountAsc  ? "QSOs ▲"
-                                    :                                        "QSOs";
+            TB_SortWorkedCount.Text = _workedSort == WorkedSort.CountDesc ? "QSOs\n▼"
+                                    : _workedSort == WorkedSort.CountAsc  ? "QSOs\n▲"
+                                    :                                        "QSOs\n ";
             // Two lines: "Country" over "Code", the sort arrow beside the second. \n in a TextBlock's Text
             // is a line break, so the header can still be assigned as one string from here.
             TB_SortWorkedCode.Text  = _workedSort == WorkedSort.CodeAsc  ? "Entity\nCode ▲"
@@ -6420,14 +6557,20 @@ namespace HolyLogger
             // Blank on the Worked folder (no confirmation source), so there is no "Conf." header over an
             // empty column.
             // "Granted" on the ARRL folder: what it marks there is a GRANTED credit, not a confirmation.
-            // The word is written out in full, so that column is wider there ("Granted ▼" measures 79
-            // in bold 16, "Confirmed ▼" 98); the header and the rows share the ConfColWidth resource so they stay lined up.
+            // The arrow stands under the word, so the column is as wide as the word alone ("Granted"
+            // measures 61 in bold 16, "Confirmed" 80); an empty second line keeps the word in place. The header and the rows share the ConfColWidth resource so they stay lined up.
             string confWord = _source == ConfSource.Award ? "Granted" : "Confirmed";
-            Resources["ConfColWidth"] = _source == ConfSource.Award ? 84.0 : _source == ConfSource.Worked ? 48.0 : 102.0;
+            Resources["ConfColWidth"] = _source == ConfSource.Award ? 70.0 : _source == ConfSource.Worked ? 48.0 : 84.0;
             TB_SortWorkedConfirmed.Text = _source == ConfSource.Worked ? ""
-                                        : _workedSort == WorkedSort.ConfirmedDesc ? confWord + " ▼"
-                                        : _workedSort == WorkedSort.ConfirmedAsc  ? confWord + " ▲"
-                                        :                                            confWord;
+                                        : _workedSort == WorkedSort.ConfirmedDesc ? confWord + "\n▼"
+                                        : _workedSort == WorkedSort.ConfirmedAsc  ? confWord + "\n▲"
+                                        :                                            confWord + "\n ";
+            bool showGranted = _source == ConfSource.Lotw;
+            Resources["GrantedColWidth"] = showGranted ? 76.0 : 0.0;
+            TB_SortWorkedGranted.Text = !showGranted ? ""
+                                      : _workedSort == WorkedSort.GrantedDesc ? "Granted\n▼"
+                                      : _workedSort == WorkedSort.GrantedAsc  ? "Granted\n▲"
+                                      :                                          "Granted\n ";
         }
 
         private void UpdateMissingSortHeaders()
@@ -6671,12 +6814,27 @@ namespace HolyLogger
         public Brush ConfirmedBrush => !ShowConfirmation
             ? System.Windows.Media.Brushes.Transparent
             : (IsConfirmed
-                ? System.Windows.Media.Brushes.ForestGreen
+                ? (CountWord == "granted" ? GrantedGold : System.Windows.Media.Brushes.ForestGreen)
                 : (Brush)new SolidColorBrush(Color.FromRgb(0xD3, 0x2F, 0x2F)));   // vivid red, far more visible
         public string ConfirmedTip => !ShowConfirmation ? null : (IsConfirmed
             ? (ConfirmedQsoCount > 0 ? ConfirmedQsoCount + " " + CountWord + " QSO" + (ConfirmedQsoCount == 1 ? "" : "s") + " - click to see them"
                                      : (CountWord == "granted" ? "Granted" : "Confirmed"))
             : "Not confirmed");
+
+        // The Granted column of the LoTW folder: G or a minus. Null on the folders without that column.
+        public bool? IsGranted { get; set; }
+        public string GrantedMark => IsGranted == null ? "" : IsGranted == true ? "G" : "−";
+        // GRANTED IS GOLD, in every table that shows it (his wish, 2026-12-31): green is a confirmation.
+        public static readonly Brush GrantedGold = MakeGold();
+        private static Brush MakeGold()
+        {
+            var b = new SolidColorBrush(Color.FromRgb(0xD4, 0xA0, 0x00));
+            b.Freeze();
+            return b;
+        }
+        public Brush GrantedBrush => IsGranted == true ? GrantedGold : ThemeManager.Brush("MutedTextBrush");
+        public string GrantedTip => IsGranted == null ? null
+            : IsGranted == true ? "Granted by the ARRL for DXCC" : "Not granted by the ARRL";
     }
 
     // One newly-confirmed QSO, captured from the last incremental LoTW check for the "see the new

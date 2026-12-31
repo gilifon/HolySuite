@@ -7,6 +7,9 @@ New
 - Log Manager: a new button, Extract Database to ADIF. Choose the open database or a backup, and every log in it is saved as its own ADIF file, in the folder you choose. HolyLogger remembers the folder.
 
 Changed
+- Get All LoTW Confirmations: it now also brings the entities the ARRL has granted you, in the same press.
+- Statistics: a new Granted column in the LoTW folder and in the DXCC certificates. A gold G means that the ARRL has granted the entity.
+- Potential Certificates: What to do next is clearer. It says how many confirmed ones you still need on each band, what the ARRL has already granted you, which QSOs you did not upload yet, which QSOs with the USA have no state, and when the days of an award are over.
 - Import ADIF: HolyLogger no longer asks about uploading the new QSOs. It keeps what the file says. When the file does not say if a QSO was sent, the QSO is "Not sent". To upload these QSOs later, right-click the upload queue of the service in the Tools menu, choose View Queue and press Re-queue All.
 - Locators: HolyLogger now knows the area of every ham radio entity, islands included (before: 250 of the 340). A locator on a border is good for both countries.
 - Log Fixer: for every wrong DX locator, HolyLogger now looks for the right one by itself: first in your own log, then on QRZ.com and HamQTH.com. A station like SM6/DL1HTW is looked up with its full callsign first. When it finds none, you can fix by deleting only the wrong locator. The QSO stays.

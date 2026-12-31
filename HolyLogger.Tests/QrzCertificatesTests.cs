@@ -58,6 +58,20 @@ namespace HolyLogger.Tests
             Check.Equal("4", (string)normalize.Invoke(null, new object[] { "4M" }), "as the log writes it");
         }
 
+        // "What to do next" must not send anybody to work QSOs for an award whose days are over.
+        [Test] public static void An_award_whose_days_are_over_is_known()
+        {
+            var after = new System.DateTime(2026, 12, 31, 0, 0, 0, System.DateTimeKind.Utc);
+            var last = new System.DateTime(2026, 12, 30, 23, 59, 0, System.DateTimeKind.Utc);
+            var five = Enumerable.Range(1, 5).Select(i => Q(291, qrz: false, date: "20260601", call: "K" + i + "ABC")).ToList();
+            var r = Get(five, "QRZ-USA250");
+            Check.False(r.WindowOver(last), "30 December is the last day");
+            Check.True(r.OutOfReach(after), "5 stations of 250, and the days are over");
+            var days = Enumerable.Range(1, 12).Select(d => Q(291, qrz: false, date: "202212" + d.ToString("00"))).ToList();
+            Check.False(Get(days, "QRZ-12DQ22").OutOfReach(after), "12 days worked: confirmations can still do it");
+            Check.False(Get(five, "QRZ-DXWA").WindowOver(after), "no last day");
+        }
+
         [Test] public static void Only_QRZ_Logbook_confirmations_count()
         {
             Check.True(Get(Countries(100), "QRZ-DXWA").Qualifies, "100 countries");

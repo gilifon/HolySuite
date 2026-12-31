@@ -53,6 +53,18 @@ namespace HolyLogger.Tests
                 Check.False(ArrlCertificates.HasStatesByBand(Get(qsos, id)), id + " does not need it");
         }
 
+        // The Granted column: only the QSO's own band and mode, and never for states.
+        [Test] public static void Granted_entities_are_known_for_each_band_and_mode()
+        {
+            var g = Q(1, "20", "SSB"); g.Granted = true;
+            var qsos = new List<CertQso> { g, Q(1, "40", "CW"), Q(2) };
+            Check.Equal("1", string.Join(",", Get(qsos, "DXCC-MIXED").Parts[0].GrantedUnits), "Mixed");
+            Check.Equal(0, Get(qsos, "DXCC-CW").Parts[0].GrantedUnits.Count, "not on CW");
+            Check.Equal("20 m", string.Join(",", Get(qsos, "DXCC-5B").Parts.Where(p => p.GrantedUnits.Count > 0).Select(p => p.Label)), "20 m only");
+            Check.True(Get(qsos, "DXCC-MIXED").ShowsGranted, "the column is there");
+            Check.False(Get(qsos, "WAS-MIXED").ShowsGranted, "a DXCC grant says nothing about states");
+        }
+
         [Test] public static void One_hundred_confirmed_countries_make_DXCC_Mixed()
         {
             Check.True(Get(Countries(100), "DXCC-MIXED").Qualifies, "100 countries");
