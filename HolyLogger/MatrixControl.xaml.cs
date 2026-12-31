@@ -15,7 +15,7 @@ namespace HolyLogger
         /// <summary>One band of one mode.</summary>
         public sealed class Cell : INotifyPropertyChanged
         {
-            private bool _worked, _confirmed;
+            private bool _worked, _confirmed, _paper;
 
             public string Band { get; set; }
             public bool IsSatellite { get { return Band == Satellite; } }
@@ -46,6 +46,18 @@ namespace HolyLogger
                     if (_confirmed == value) return;
                     _confirmed = value;
                     PropertyChanged?.Invoke(this, new PropertyChangedEventArgs("Confirmed"));
+                }
+            }
+
+            /// <summary>Worked, and there is a paper card: white with a black frame, like a card (his design, 2026-12-31).</summary>
+            public bool Paper
+            {
+                get { return _paper; }
+                set
+                {
+                    if (_paper == value) return;
+                    _paper = value;
+                    PropertyChanged?.Invoke(this, new PropertyChangedEventArgs("Paper"));
                 }
             }
 
@@ -122,7 +134,7 @@ namespace HolyLogger
         public void ClearMatrix()
         {
             foreach (var section in _sections)
-                foreach (var cell in section.Cells) cell.Worked = cell.Confirmed = false;
+                foreach (var cell in section.Cells) cell.Worked = cell.Confirmed = cell.Paper = false;
         }
 
         /// <summary>Shows one mode only, or all of them with null. The ticks of a hidden mode are kept.</summary>
@@ -138,13 +150,13 @@ namespace HolyLogger
                     ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed;
         }
 
-        public void SetMatrix(Mode mode, string band, bool confirmed)
+        public void SetMatrix(Mode mode, string band, bool confirmed, bool paper = false)
         {
-            Tick(_sections, mode, band, confirmed);
+            Tick(_sections, mode, band, confirmed, paper);
         }
 
         // A band that is not on the line (23 cm, 630 m) has no cell to tick, and is passed over.
-        internal static void Tick(List<ModeSection> sections, Mode mode, string band, bool confirmed = false)
+        internal static void Tick(List<ModeSection> sections, Mode mode, string band, bool confirmed = false, bool paper = false)
         {
             string b = (band ?? "").Trim();
             var cell = sections.First(s => s.Mode == mode).Cells
@@ -152,6 +164,7 @@ namespace HolyLogger
             if (cell == null) return;
             cell.Worked = true;
             if (confirmed) cell.Confirmed = true;   // never taken back by an unconfirmed QSO after it
+            if (paper) cell.Paper = true;
         }
     }
 }

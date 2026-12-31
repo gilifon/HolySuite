@@ -57,6 +57,17 @@ namespace HolyLogger.Tests
             Check.Equal("20 40", string.Join(" ", line[1].Cells.Where(x => x.Worked).Select(x => x.Label)), "green");
         }
 
+        [Test] public static void A_paper_card_has_its_own_mark()
+        {
+            Check.False(MainWindow.HasPaperCard(new QSO { PaperQslRcvd = 1 }), "not shown until it is ticked");
+            var line = MatrixControl.NewSections();
+            MatrixControl.Tick(line, Mode.CW, "40M", false, true);
+            MatrixControl.Tick(line, Mode.CW, "40M", true, false);
+            MatrixControl.Tick(line, Mode.CW, "20M", false, true);
+            Check.Equal("20 40", string.Join(" ", line[1].Cells.Where(x => x.Paper).Select(x => x.Label)), "paper");
+            Check.Equal("40", string.Join(" ", line[1].Cells.Where(x => x.Confirmed).Select(x => x.Label)), "yellow too");
+        }
+
         [Test] public static void A_satellite_QSO_ticks_the_dish()
         {
             Check.Equal("SAT", MatrixControl.PlaceOf("70CM", "SAT", "RS-44"), "satellite on 70 cm");

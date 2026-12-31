@@ -2,6 +2,7 @@
 
 New
 - Options > HamQTH Service: HamQTH.com is a free callsign site. When QRZ gives no name or no locator, HolyLogger now asks HamQTH, while you log a QSO and in the Log Fixer (Check locators). You need a free HamQTH account: type its user name and password in the new page.
+- Options > User Interface, Matrix: a new tick, Paper card. A band with a paper card is white with a black frame. With a card and also LoTW, eQSL, QRZ or Club Log, it is half yellow and half white.
 - Log Manager: a new button, Extract Database to ADIF. Choose the open database or a backup, and every log in it is saved as its own ADIF file, in the folder you choose. HolyLogger remembers the folder.
 
 Changed

@@ -126,6 +126,7 @@
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto"/>
                                 <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
                             </Grid.RowDefinitions>
                             <Border CornerRadius="3" Padding="3,0,3,2" Background="{DynamicResource RowLotwBg}">
                                 <StackPanel>
@@ -149,6 +150,16 @@
                                 <CheckBox x:Name="CBX_MatrixQrz" Content="QRZ" Grid.Row="1" Grid.Column="0" FontSize="16" Margin="0,2,16,2" Click="MatrixSource_Click"/>
                                 <CheckBox x:Name="CBX_MatrixClublog" Content="Club Log" Grid.Row="1" Grid.Column="1" FontSize="16" Margin="0,2,0,2" Click="MatrixSource_Click"/>
                             </Grid>
+                            <!-- A paper card has its own look: white with a black frame (his design, 2026-12-31). -->
+                            <Border Grid.Row="2" Margin="0,6,0,0" Padding="2,1,2,1" Background="White" BorderBrush="Black" BorderThickness="1">
+                                <StackPanel>
+                                    <TextBlock Text="20" FontSize="20" FontWeight="Bold" Foreground="Black" HorizontalAlignment="Center" Margin="0,-3,0,-1"/>
+                                    <Image Source="/HolyLogger;component/Images/v.png" Width="25" Height="18" Stretch="Fill" RenderOptions.BitmapScalingMode="HighQuality"/>
+                                </StackPanel>
+                            </Border>
+                            <CheckBox x:Name="CBX_MatrixPaper" Content="Paper card" Grid.Row="2" Grid.Column="1" FontSize="16" VerticalAlignment="Center" HorizontalAlignment="Left"
+                                      Margin="6,6,0,0" Click="MatrixSource_Click"
+                                      ToolTip="Tick to see the bands with a paper card: white with a black frame. With a card and a ticked service, the band is half yellow and half white."/>
                         </Grid>
                     </Border>
                 </StackPanel>

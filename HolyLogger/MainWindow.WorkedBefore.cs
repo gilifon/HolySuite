@@ -52,7 +52,7 @@ namespace HolyLogger
 
         // Worked is a green tick; confirmed as well puts yellow behind it (his design, 2026-12-30). Only
         // the services ticked in Options > User Interface > Matrix count; one of them is enough. A paper card
-        // is not one of the four, so it does not count (he agreed, 2026-12-31).
+        // is not one of the four: it has its own tick and its own look, white with a black frame.
         internal static bool IsConfirmed(QSO qso)
         {
             var s = Properties.Settings.Default;
@@ -63,6 +63,11 @@ namespace HolyLogger
         {
             return (lotw && qso.LotwQslRcvd == 1) || (eqsl && qso.EqslQslRcvd == 1)
                    || (qrz && qso.QrzQslRcvd == 1) || (clublog && qso.ClublogQslRcvd == 1);
+        }
+
+        internal static bool HasPaperCard(QSO qso)
+        {
+            return Properties.Settings.Default.MatrixConfirmPaper && qso.PaperQslRcvd == 1;
         }
 
         private void UpdateMatrix()
@@ -83,10 +88,10 @@ namespace HolyLogger
                 try
                 {
                     qsoMode = MatrixModeOf(item.Mode);
-                    MatrixC.SetMatrix(qsoMode, MatrixControl.PlaceOf(item.Band, item.PROP_MODE, item.SAT_NAME), IsConfirmed(item));
+                    MatrixC.SetMatrix(qsoMode, MatrixControl.PlaceOf(item.Band, item.PROP_MODE, item.SAT_NAME), IsConfirmed(item), HasPaperCard(item));
                     if (matrix != null)
                     {
-                        matrix.SetMatrix(qsoMode, item.Band, IsConfirmed(item));
+                        matrix.SetMatrix(qsoMode, item.Band, IsConfirmed(item), HasPaperCard(item));
                     }
                 }
                 catch (Exception)
@@ -114,10 +119,10 @@ namespace HolyLogger
                 try
                 {
                     qsoMode = MatrixModeOf(item.Mode);
-                    MatrixC.SetMatrix(qsoMode, MatrixControl.PlaceOf(item.Band, item.PROP_MODE, item.SAT_NAME), IsConfirmed(item));
+                    MatrixC.SetMatrix(qsoMode, MatrixControl.PlaceOf(item.Band, item.PROP_MODE, item.SAT_NAME), IsConfirmed(item), HasPaperCard(item));
                     if (matrix != null)
                     {
-                        matrix.SetMatrix(qsoMode, item.Band, IsConfirmed(item));
+                        matrix.SetMatrix(qsoMode, item.Band, IsConfirmed(item), HasPaperCard(item));
                     }
                 }
                 catch (Exception)

@@ -13,6 +13,12 @@
         <BitmapImage x:Key="Cross" UriSource="Images/x.png"/>
         <BitmapImage x:Key="DishWorked" UriSource="Images/satV.png"/>
         <BitmapImage x:Key="DishNotWorked" UriSource="Images/satX.png"/>
+        <!-- Confirmed by a ticked service AND by a paper card. The light yellow in every colour scheme:
+             a card is white, and the number on it is black. -->
+        <LinearGradientBrush x:Key="YellowAndPaper" StartPoint="0,0" EndPoint="1,0">
+            <GradientStop Color="#FFF176" Offset="0.5"/>
+            <GradientStop Color="White" Offset="0.5"/>
+        </LinearGradientBrush>
     </UserControl.Resources>
     <Grid Width="670" Height="47" Background="{DynamicResource FormBg}">
         <!-- Squeezed sideways only, to the width there is: the letters keep their height and nothing is
@@ -61,10 +67,28 @@
                                             <DataTrigger Binding="{Binding IsSatellite}" Value="True">
                                                 <Setter TargetName="band" Property="Visibility" Value="Collapsed"/>
                                                 <Setter TargetName="dish" Property="Visibility" Value="Visible"/>
+                                                <!-- The dish reaches over the mode's name; the colour behind it must not hide the last letter. -->
+                                                <Setter TargetName="confirmed" Property="Margin" Value="5,0,-2,0"/>
                                             </DataTrigger>
                                             <DataTrigger Binding="{Binding Confirmed}" Value="True">
                                                 <Setter TargetName="confirmed" Property="Visibility" Value="Visible"/>
                                             </DataTrigger>
+                                            <!-- The sides are thicker because the line is squeezed sideways. -->
+                                            <DataTrigger Binding="{Binding Paper}" Value="True">
+                                                <Setter TargetName="confirmed" Property="Visibility" Value="Visible"/>
+                                                <Setter TargetName="confirmed" Property="Background" Value="White"/>
+                                                <Setter TargetName="confirmed" Property="BorderBrush" Value="Black"/>
+                                                <Setter TargetName="confirmed" Property="BorderThickness" Value="1.7,1,1.7,1"/>
+                                                <Setter TargetName="confirmed" Property="CornerRadius" Value="0"/>
+                                                <Setter TargetName="band" Property="Foreground" Value="Black"/>
+                                            </DataTrigger>
+                                            <MultiDataTrigger>
+                                                <MultiDataTrigger.Conditions>
+                                                    <Condition Binding="{Binding Confirmed}" Value="True"/>
+                                                    <Condition Binding="{Binding Paper}" Value="True"/>
+                                                </MultiDataTrigger.Conditions>
+                                                <Setter TargetName="confirmed" Property="Background" Value="{StaticResource YellowAndPaper}"/>
+                                            </MultiDataTrigger>
                                             <!-- A worked band stands out (his wish, 2026-12-28): bigger, and its number bold. -->
                                             <DataTrigger Binding="{Binding Worked}" Value="True">
                                                 <Setter TargetName="band" Property="FontSize" Value="20"/>

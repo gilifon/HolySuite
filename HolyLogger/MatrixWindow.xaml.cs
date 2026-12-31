@@ -118,9 +118,23 @@ namespace HolyLogger
         // tick: hidden and moved together with it when only one mode is shown.
         private readonly List<Border> _yellow = new List<Border>();
 
-        private void PutYellowBehind(Image mark)
+        // A paper card is white with a black frame; with both, half yellow and half white (his design, 2026-12-31).
+        private static readonly Brush YellowAndPaper = new LinearGradientBrush(new GradientStopCollection
         {
-            if (_yellow.Any(y => ReferenceEquals(y.Tag, mark))) return;
+            new GradientStop(Color.FromRgb(0xFF, 0xF1, 0x76), 0.5), new GradientStop(Colors.White, 0.5),
+        }, 0);
+
+        private void PutBehind(Image mark, bool confirmed, bool paper)
+        {
+            Border before = _yellow.FirstOrDefault(y => ReferenceEquals(y.Tag, mark));
+            if (before != null)
+            {
+                bool hadPaper = before.BorderThickness.Left > 0;
+                confirmed |= !hadPaper || ReferenceEquals(before.Background, YellowAndPaper);
+                paper |= hadPaper;
+                _yellow.Remove(before);
+                ((Panel)Content).Children.Remove(before);
+            }
             const double rim = 5;
             var yellow = new Border
             {
@@ -128,19 +142,26 @@ namespace HolyLogger
                 Margin = new Thickness(mark.Margin.Left - rim, mark.Margin.Top - rim, 0, 0),
                 HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top,
             };
-            yellow.SetResourceReference(Border.BackgroundProperty, "RowLotwBg");
+            if (paper)
+            {
+                yellow.Background = confirmed ? YellowAndPaper : Brushes.White;
+                yellow.BorderBrush = Brushes.Black;
+                yellow.BorderThickness = new Thickness(1.5);
+                yellow.CornerRadius = new CornerRadius(0);
+            }
+            else yellow.SetResourceReference(Border.BackgroundProperty, "RowLotwBg");
             yellow.SetBinding(VisibilityProperty, new System.Windows.Data.Binding("Visibility") { Source = mark });
             yellow.SetBinding(RenderTransformProperty, new System.Windows.Data.Binding("RenderTransform") { Source = mark });
             _yellow.Add(yellow);
             ((Panel)Content).Children.Insert(0, yellow);
         }
 
-        public void SetMatrix(Mode mode, string band, bool confirmed)
+        public void SetMatrix(Mode mode, string band, bool confirmed, bool paper = false)
         {
             SetMatrix(mode, band);
-            if (!confirmed) return;
+            if (!confirmed && !paper) return;
             var mark = FindName(mode + (band == "13CM" ? "SAT" : (band ?? "").TrimEnd('M'))) as Image;
-            if (mark != null) PutYellowBehind(mark);
+            if (mark != null) PutBehind(mark, confirmed, paper);
         }
 
         private void SetMatrix(Mode mode, string band)

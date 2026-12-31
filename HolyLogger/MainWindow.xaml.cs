@@ -1775,7 +1775,8 @@ namespace HolyLogger
             if (e.PropertyName == nameof(Properties.Settings.Default.MatrixConfirmLotw)
                 || e.PropertyName == nameof(Properties.Settings.Default.MatrixConfirmEqsl)
                 || e.PropertyName == nameof(Properties.Settings.Default.MatrixConfirmQrz)
-                || e.PropertyName == nameof(Properties.Settings.Default.MatrixConfirmClublog))
+                || e.PropertyName == nameof(Properties.Settings.Default.MatrixConfirmClublog)
+                || e.PropertyName == nameof(Properties.Settings.Default.MatrixConfirmPaper))
             {
                 Dispatcher.BeginInvoke(new Action(UpdateMatrix), DispatcherPriority.Background);
             }

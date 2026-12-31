@@ -58,6 +58,7 @@ namespace HolyLogger.OptionsUserControls
             CBX_MatrixEqsl.IsChecked = s.MatrixConfirmEqsl;
             CBX_MatrixQrz.IsChecked = s.MatrixConfirmQrz;
             CBX_MatrixClublog.IsChecked = s.MatrixConfirmClublog;
+            CBX_MatrixPaper.IsChecked = s.MatrixConfirmPaper;
             _loadingMatrixSettings = false;
         }
 
@@ -69,12 +70,13 @@ namespace HolyLogger.OptionsUserControls
             Properties.Settings.Default.Save();
         }
 
-        // Which services make a band yellow. With none ticked nothing could ever be yellow, so the last
+        // Who may confirm. With none ticked no band could ever be shown as confirmed, so the last
         // tick comes straight back (his rule, 2026-12-31).
         private void MatrixSource_Click(object sender, RoutedEventArgs e)
         {
             if (CBX_MatrixLotw.IsChecked != true && CBX_MatrixEqsl.IsChecked != true
-                && CBX_MatrixQrz.IsChecked != true && CBX_MatrixClublog.IsChecked != true)
+                && CBX_MatrixQrz.IsChecked != true && CBX_MatrixClublog.IsChecked != true
+                && CBX_MatrixPaper.IsChecked != true)
             {
                 ((CheckBox)sender).IsChecked = true;
                 return;
@@ -84,6 +86,7 @@ namespace HolyLogger.OptionsUserControls
             s.MatrixConfirmEqsl = CBX_MatrixEqsl.IsChecked == true;
             s.MatrixConfirmQrz = CBX_MatrixQrz.IsChecked == true;
             s.MatrixConfirmClublog = CBX_MatrixClublog.IsChecked == true;
+            s.MatrixConfirmPaper = CBX_MatrixPaper.IsChecked == true;
             s.Save();
         }
 
