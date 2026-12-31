@@ -27,6 +27,7 @@ Changed
 - Log Fixer: click a column title to sort the table by it, and click again to turn the order around. A triangle shows which column sorts, and in which direction.
 - Log Fixer and Tools > Remove Duplicates: when a QSO is in the log twice, the one with more details stays. Before the other one is deleted, every detail that only it has is moved to the QSO that stays: RST, name, confirmations and more. When the two say different things, you see both, one above the other, and choose which one to keep.
 - User Manual: the Log Fixer part now explains all 40 kinds of problems, each with its number, and has a picture of the window.
+- Setup Wizard: a new step for HamQTH, and the cards tell you about the new things in the Log Fixer, the certificates and the matrix.
 - User Manual: easier to read. The letters are sharper, there is a line between the subjects, and every subject has a number, the same in the list and on the page.
 
 Fixed

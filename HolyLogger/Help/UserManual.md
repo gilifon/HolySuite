@@ -1078,9 +1078,13 @@ The time is not compared, because the clocks of two stations often differ by a m
 Open **Tools > Statistics & Confirmations** and click **Potential Certificates**. You see the certificates of ARRL, eQSL and QRZ.com, and how close you are to each one.
 
 - Click a certificate to see its report. **What to do next** tells you what is missing. In lists of entities, the entity number is beside the name.
+- **What to do next** says how many confirmed ones you still need on each band, which QSOs you did not upload yet, and which QSOs with the USA have no state. It also tells you what the ARRL has already granted you, and when the days of an award are over.
 - A table shows how many are confirmed on each band and in each mode. Click a number in it, and its QSOs open in the Log Workshop.
+- In the DXCC certificates, a gold **G** under **Granted** means that the ARRL has granted the entity.
 - For **WAS**, click **Show the 50 states by band**. You see every state on every band: a green ✔ is confirmed, an orange **W** is worked and waits for a QSL, a red ✖ is not worked. Click ✔ or **W** to see the QSOs.
 - Click **Alert me in the cluster**, and the spots you still need for this certificate get a green frame.
+
+To see what the ARRL has granted you, click the **LoTW** folder and press **Get All LoTW Confirmations**. It downloads your whole LoTW history and what the ARRL has granted, in one press. The **Granted** column in the LoTW folder then shows a gold **G** too.
 
 # HolyLogger On The Air
 

@@ -2251,12 +2251,14 @@ namespace HolyLogger
                 {
                     { "File", "The File menu is for your logs. It has the Log Manager, Import ADIF, export to ADIF, Cabrillo or CSV, Send Log to IARC, "
                         + "backups and restore, Google Drive Sync, Compact the Database, the reports folder, Profile Manager and Exit.\n"
-                        + "Import ADIF takes the QSOs from an ADIF file. It asks you if they go into a new log or into the log that is open now." },
+                        + "Import ADIF takes the QSOs from an ADIF file. It asks you if they go into a new log or into the log that is open now.\n"
+                        + "Before an export to ADIF, HolyLogger tells you if the log has mode names that are not official." },
                     { "View", "The View menu has the colors, the window layout and the other windows: Map, Cluster, Radio Control Panel, CW Keyer, "
                         + "CW and RTTY Decoders, Signboard, Timer, Matrix and Who Spotted Me.\n"
                         + "A green light at the end of a line means that this window is open now." },
                     { "Tools", "The Tools menu has Check My Settings (what is set and what is missing), this Setup Wizard, " + (Hamlib.InUse ? "Open Hamlib" : "Open OmniRig") + " (your radio and its COM port), Radio Setup (your radio's settings on one page), Audio Messages, "
                         + "Reset QSO Counter, Full-Log QRZ Service, Remove Duplicates, the upload queues, Log Workshop, Statistics and Options.\n"
+                        + "Remove Duplicates finds the QSOs that are in the log twice. The one with more details stays, and it gets what only the other one has.\n"
                         + "Right-click an upload queue to view or clear it." },
                     { "Links", "The Links menu opens pages in your browser: your LoTW, eQSL, QRZ.com and Club Log pages, the HolyLogger and Omni-Rig pages, "
                         + "Grid / Square Map, HF Propagation Map (which bands are open now), HolyLogger On The Air and Sukkot uploaded logs." },
@@ -2552,14 +2554,17 @@ namespace HolyLogger
                             win.DP_From, win.DP_To, win.Btn_Undo, win.Btn_Search, win.Btn_Clear),
                         new WizardSpotlight.Part("Statistics shows the numbers of the QSOs listed.\n"
                             + "Log Fixer checks the QSOs listed for errors. Nothing is changed until you approve it. Its Check "
-                            + "locators button looks the locators up on QRZ.com.\n"
+                            + "locators button looks the locators up on QRZ.com and HamQTH.com.\n"
                             + "First click a kind of error at the top. Then, on each row, tick Fix to take the correction, or Do not change to keep the QSO as it is. "
-                            + "Edit opens the QSO, and a QSO you edit there is not raised again.\n"
+                            + "Fix by deleting takes out only the wrong value, and the QSO stays. Every kind of error is answered by itself.\n"
+                            + "Edit opens the QSO, and you can correct it there.\n"
                             + "It also finds country names with wrong capital letters, like israel, and offers Israel.",
                             win.Btn_Statistics, win.Btn_Verify),
                         new WizardSpotlight.Part("The Log Fixer also says which sign of a locator is wrong, and it finds a WWFF park that is written in a comment.\n"
                             + "When it has no correction to offer, type the right value in the lower half of the row.\n"
+                            + "Click a column title to sort the table by it. Click again to turn the order around.\n"
                             + "The ? on a row explains its problem. If a QSO is wrong entirely, press Edit and then Delete QSO.\n"
+                            + "The User Manual explains all the 40 kinds of errors.\n"
                             + "Send email writes to the developers while the Log Fixer is open.",
                             win.Btn_Verify),
                         new WizardSpotlight.Part("These are the QSOs found. Right-click a QSO to edit it, delete it, export it, copy it to another "
@@ -2608,7 +2613,8 @@ namespace HolyLogger
                         new WizardSpotlight.Part("The LoTW folder shows your LoTW confirmations, and which of them are new.\n"
                             + "Check LoTW Updates downloads what is new. QRZ and eQSL have the same button.\n"
                             + "Get All LoTW Confirmations downloads your whole LoTW history, and what the ARRL has granted. It is needed only once, for past "
-                            + "years.",
+                            + "years.\n"
+                            + "In the list of entities, a gold G under Granted means that the ARRL has granted this entity.",
                             win.ConfirmSummaryPanel, win.BTN_CheckLotw) { Enter = () => pick("Lotw", false) },
                         new WizardSpotlight.Part("Potential Certificates shows the certificates of ARRL, eQSL and QRZ.com, and how close you are to "
                             + "each one.\n"
@@ -2616,7 +2622,8 @@ namespace HolyLogger
                             + "it get a green frame.",
                             win.PotentialPanel) { Enter = () => pick("Potential", false) },
                         new WizardSpotlight.Part("Click a certificate to see its report. A table there shows how many are confirmed on each band and in each mode.\n"
-                            + "Click a number in the table, and its QSOs open in the Log Workshop.",
+                            + "Click a number in the table, and its QSOs open in the Log Workshop.\n"
+                            + "In a WAS certificate, Show the 50 states by band opens a table of all the states.",
                             win.PotentialPanel) { Enter = () => pick("Potential", false) },
                         new WizardSpotlight.Part("Achievements Summary shows on one page what you have worked and confirmed, the certificates you "
                             + "earned and the nearest ones.",
@@ -4298,6 +4305,28 @@ namespace HolyLogger
                                 q.DG_MoreKeys, q.RemoveKeyBtn),
                             new WizardSpotlight.Part("Choose what to do with QSOs not yet uploaded when you close HolyLogger.",
                                 q.CB_OnExit.Parent as FrameworkElement),
+                        };
+                    }, Done())) }
+                },
+                // THE FREE SECOND SOURCE (2026-12-31), after QRZ because it is asked after QRZ.
+                new Step
+                {
+                    Title = "HamQTH",
+                    Subs = new[] { "Use HamQTH", "Login", "Open a free account" },
+                    Text = "HamQTH.com is a free callsign site. HolyLogger asks it when QRZ.com gives no name or no locator.\n\n"
+                         + "You do not want to use HamQTH? Click the next step in the list.",
+                    Buttons = new (string, Action)[] { ("Open HamQTH Settings", () => _main.OpenOptionsTour(o => o.HamQthItem, o =>
+                    {
+                        var h = o.HamQthServiceControlInstance;
+                        return new[]
+                        {
+                            new WizardSpotlight.Part("Leave this ticked, and HolyLogger asks HamQTH when QRZ.com gives no name or no locator.\n"
+                                + "It fills in only the boxes that are still empty.",
+                                h.CBX_UseHamQth.Parent as FrameworkElement),
+                            new WizardSpotlight.Part("Type your HamQTH user name and password.\nThen press Test Connection.",
+                                h.TB_UserName, h.PB_Password, h.TG_ShowPassword, h.TestBtn),
+                            new WizardSpotlight.Part("You have no HamQTH account? Press this button and register. It is free.",
+                                h.RegisterBtn),
                         };
                     }, Done())) }
                 },

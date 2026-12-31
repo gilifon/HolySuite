@@ -9,6 +9,7 @@ namespace HolyLogger.Tests
         {
             Said("your Q S O's with that station.", "your QSOs with that station.");
             Said("Q R Z dot com confirms it.", "QRZ.com confirms it.");
+            Said("Ham Q T H dot com is free. Ham Q T H was asked for the W A S certificate.", "HamQTH.com is free. HamQTH was asked for the WAS certificate.");
             Said("Your E Q S L dot C C login.", "Your eQSL.cc login.");
             Said("if your radio goes to C W R.", "if your radio goes to CW-R.");
             Said("300 to 1000 hertz.", "300 to 1000 Hz.");
