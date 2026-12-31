@@ -356,7 +356,7 @@ namespace HolyLogger
             public string GapsText => Gaps > 0 ? Gaps.ToString() : "";
             public int Crosses { get; set; }
             public int Code { get; set; }
-            public string CodeText => Code > 0 ? Code.ToString() : "";
+            public string CodeText { get; set; }
         }
 
         private void ShowCertReport(CertResult r)
@@ -521,6 +521,17 @@ namespace HolyLogger
 
             FrameworkElement bandsAndModes = BandModeTable(r);
             if (bandsAndModes != null) head.Children.Add(bandsAndModes);
+            if (ArrlCertificates.HasStatesByBand(r))
+            {
+                var states = new Button { Content = "Show the 50 states by band", FontSize = 16, Height = 36, Padding = new Thickness(14, 0, 14, 0),
+                                          Margin = new Thickness(0, 10, 0, 0), HorizontalAlignment = HorizontalAlignment.Left };
+                states.Click += (s, e) =>
+                {
+                    try { new StatesByBandWindow(r, (qsos, what) => OpenConfirmedInWorkshop(qsos, what)) { Owner = this }.Show(); }
+                    catch (Exception swallowed) { Log.Swallow(swallowed); }
+                };
+                head.Children.Add(states);
+            }
 
             // What the marks mean, and for a many-column table the switch for complete rows.
             var legend = new WrapPanel { Margin = new Thickness(0, 8, 0, 0) };
@@ -900,7 +911,7 @@ namespace HolyLogger
                 string name = UnitName(r, code);
                 bool send = toSend.Contains(code);
                 rows.Add(new CertRow { Country = name, Qsos = qsos, Paper = paper, Cells = cells, Gaps = gaps, Flag = r.Unit == CertUnit.Country ? FlagOrNull(name) : null,
-                                       Crosses = cells.Count(c => c.Rank == 2), Code = code,
+                                       Crosses = cells.Count(c => c.Rank == 2), Code = code, CodeText = EntityCodeText(r, code),
                                        // Green like the other confirmation folders (his wish); blue where the card must be sent.
                                        PaperFg = send ? accent : CertGreen,
                                        PaperBg = send ? CertCyan : null,
@@ -933,12 +944,13 @@ namespace HolyLogger
                 CertTable.Columns.Add(nameCol = new DataGridTextColumn { Header = r.UnitHeader, Binding = new System.Windows.Data.Binding("Country"),
                                                                          SortMemberPath = nameSort, Width = 150, ElementStyle = nameStyle });
             }
-            // THE ENTITY'S NUMBER BESIDE ITS NAME, as in the Worked and Missing tables (4X1ZQ, 2026-12-31).
-            if (r.Unit == CertUnit.Country)
+            // THE ENTITY'S NUMBER BESIDE ITS NAME, as in the Worked and Missing tables, and a state's two letters
+            // (4X1ZQ, 2026-12-31).
+            if (r.Unit == CertUnit.Country || r.States)
                 CertTable.Columns.Add(new DataGridTextColumn
                 {
                     Header = new TextBlock { Text = r.UnitHeader + "\nCode", TextAlignment = TextAlignment.Center },
-                    Binding = new System.Windows.Data.Binding("CodeText"), SortMemberPath = "Code", Width = 76, ElementStyle = CentredCell(),
+                    Binding = new System.Windows.Data.Binding("CodeText"), SortMemberPath = r.States ? "CodeText" : "Code", Width = 76, ElementStyle = CentredCell(),
                 });
             DataGridColumn firstSort;
             if (single)
@@ -1438,9 +1450,10 @@ namespace HolyLogger
             }
         }
 
-        // The entity's number for a list, or "" when the certificate does not count countries.
+        // The entity's number or the state's two letters for a list, "" when the certificate counts other things.
         private static string EntityCodeText(CertResult r, int unit)
         {
+            if (r.States && r.UnitNames == null) return ArrlCertificates.StateCode(unit);
             return r.Unit == CertUnit.Country && r.UnitNames == null && unit > 0 ? unit.ToString() : "";
         }
 

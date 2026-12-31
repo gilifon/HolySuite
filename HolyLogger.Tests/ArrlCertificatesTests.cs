@@ -33,6 +33,26 @@ namespace HolyLogger.Tests
             Check.Equal(0, ArrlCertificates.BandModeGrid(Get(new List<CertQso>(), "DXCC-MIXED")).Bands.Count, "an empty log");
         }
 
+        // 4X1ZQ's second table: which states, on which band.
+        [Test] public static void The_states_are_shown_by_band()
+        {
+            CertQso S(string state, string band, bool lotw) => new CertQso { Entity = 291, State = state, Band = band, Mode = "SSB", Date = "20200101", Lotw = lotw, FromHome = true };
+            var qsos = new List<CertQso> { S("FL", "20", true), S("FL", "40", false), S("TX", "6", false), S("TX", "6", true) };
+            CertResult r = Get(qsos, "WAS-MIXED");
+            StateBands t = ArrlCertificates.StatesByBand(r);
+            Check.Equal("80,40,30,20,17,15,12,10,6", string.Join(",", t.Bands), "80 to 10 m, and 6 m that was worked");
+            Check.Equal(1, t.ConfirmedOn(3), "20 m");
+            Check.Equal(0, t.ConfirmedOn(1), "40 m is only worked");
+            Check.Equal(2, t.ConfirmedOn(9), "all bands");
+            var rows = StatesByBandWindow.Rows(r, t);
+            Check.Equal(50, rows.Count, "states");
+            Check.Equal("✖W✖✔✖✖✖✖✖✔", string.Concat(rows.Single(x => x.Code == "FL").Marks.Select(m => m.Sign)), "Florida");
+            Check.Equal(1, rows.Single(x => x.Name == "Texas").Marks[8].Qsos.Count, "the confirmed QSO opens, not the other");
+            Check.True(ArrlCertificates.HasStatesByBand(r), "WAS Mixed has the table");
+            foreach (string id in new[] { "WAS-6", "WAS-5B", "WAS-TRIPLE", "DXCC-MIXED" })
+                Check.False(ArrlCertificates.HasStatesByBand(Get(qsos, id)), id + " does not need it");
+        }
+
         [Test] public static void One_hundred_confirmed_countries_make_DXCC_Mixed()
         {
             Check.True(Get(Countries(100), "DXCC-MIXED").Qualifies, "100 countries");

@@ -116,6 +116,14 @@ namespace HolyLogger
         public List<CertQso>[,] Qsos;
     }
 
+    /// <summary>WAS: the QSOs of each state (1-50) on each band; the last column is "All".</summary>
+    public sealed class StateBands
+    {
+        public List<string> Bands;
+        public List<CertQso>[,] Worked, Confirmed;
+        public int ConfirmedOn(int band) => Enumerable.Range(1, ArrlCertificates.StateCount).Count(s => Confirmed[s, band].Count > 0);
+    }
+
     // What a certificate counts: countries, US states, continents or CQ zones. The QRZ awards also
     // count US counties, US stations (once per band), grid squares, QSOs and days.
     public enum CertUnit { Country, State, Continent, Zone, County, Station, Grid, Qso, Day }
@@ -324,6 +332,39 @@ namespace HolyLogger
                 }
             return g;
         }
+
+        // THE STATES BY BAND (4X1ZQ, 2026-12-31). A certificate of one band, or 5-Band WAS and Triple Play whose
+        // report has a column for each part already, needs no such table.
+        public static bool HasStatesByBand(CertResult r)
+        {
+            return r.States && r.Parts.Count == 1 && r.Parts[0].Band == null && StatesByBand(r).Bands.Count > 0;
+        }
+
+        public static StateBands StatesByBand(CertResult r)
+        {
+            List<CertQso> all = r.Parts.SelectMany(p => p.CountedList).Where(q => !string.IsNullOrEmpty(q.Band)).ToList();
+            var confirmed = new HashSet<CertQso>(r.Parts.SelectMany(p => p.ConfirmedList));
+            // 80 to 10 m always, so a band with no state yet shows its 50 crosses; the others when worked.
+            // Not for Satellite, which has no such bands.
+            var bands = all.Select(q => q.Band).Concat(r.Satellite ? new string[0] : MainBands).Distinct().OrderByDescending(Metres).ToList();
+            var t = new StateBands { Bands = bands, Worked = new List<CertQso>[StateCount + 1, bands.Count + 1],
+                                     Confirmed = new List<CertQso>[StateCount + 1, bands.Count + 1] };
+            for (int s = 0; s <= StateCount; s++)
+                for (int b = 0; b <= bands.Count; b++) { t.Worked[s, b] = new List<CertQso>(); t.Confirmed[s, b] = new List<CertQso>(); }
+            foreach (CertQso q in all)
+            {
+                int s = r.UnitOf(q);
+                if (s < 1 || s > StateCount) continue;
+                foreach (int b in new[] { bands.IndexOf(q.Band), bands.Count })
+                {
+                    t.Worked[s, b].Add(q);
+                    if (confirmed.Contains(q)) t.Confirmed[s, b].Add(q);
+                }
+            }
+            return t;
+        }
+
+        private static readonly string[] MainBands = { "80", "40", "30", "20", "17", "15", "12", "10" };
 
         // "20" is 20 m, "70cm" is 0.7 m: the longest wave first.
         private static double Metres(string band)

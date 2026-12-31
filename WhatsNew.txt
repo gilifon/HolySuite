@@ -13,6 +13,7 @@ Changed
 - Log Fixer: a callsign with a space or an odd sign inside, like "DF1P I", now gets a proposal without it: DF1PI. HolyLogger tells you if this callsign was found on QRZ.com or HamQTH.com. You decide if it is right.
 - Log Fixer, the ? button: when a QSO has more than one problem, the problem you chose is shown first, and the others are below, under their own title.
 - Statistics, Potential Certificates: every list of entities now shows the entity number beside the name. This is also in the lists "waiting for a confirmation" and "not worked", and in the file you save. The list of contacts that LoTW or eQSL has and your log does not also shows it.
+- WAS certificates: "Show the 50 states by band" opens a table with a line for every state and a column for every band: confirmed, worked or not worked. The two letters of the state are now beside its name.
 
 Fixed
 - Log Fixer: a good locator in Tasmania, in the north of Serbia, on Bornholm, on Lampedusa and in some other places is no longer called wrong.

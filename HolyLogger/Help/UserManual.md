@@ -968,6 +968,7 @@ Open **Tools > Statistics & Confirmations** and click **Potential Certificates**
 
 - Click a certificate to see its report. **What to do next** tells you what is missing. In lists of entities, the entity number is beside the name.
 - A table shows how many are confirmed on each band and in each mode. Click a number in it, and its QSOs open in the Log Workshop.
+- For **WAS**, click **Show the 50 states by band**. You see every state on every band: a green ✔ is confirmed, an orange **W** is worked and waits for a QSL, a red ✖ is not worked. Click ✔ or **W** to see the QSOs.
 - Click **Alert me in the cluster**, and the spots you still need for this certificate get a green frame.
 
 # HolyLogger On The Air

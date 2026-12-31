@@ -10,7 +10,7 @@ namespace HolyLogger
     public sealed class PaperCardRow
     {
         public string Place { get; set; }     // the country, or the state for WAS
-        // The entity's number, beside its name (4X1ZQ, 2026-12-31); "" where the place is not a country.
+        // The entity's number, beside its name (4X1ZQ, 2026-12-31), or a state's two letters; "" for any other place.
         public string EntityCode { get; set; }
         public string Band { get; set; }
         public string Mode { get; set; }
@@ -123,7 +123,7 @@ namespace HolyLogger
             Col(placeHeader, "Place", 0, markDeleted: placeHeader == "Country" || placeHeader == "Entity");   // Country, State, Continent or CQ zone
             // Two lines and the words of the other entity tables: "Entity" over "Code".
             Col(placeHeader + "\nCode", "EntityCode", 85);
-            if (grid.Columns.Count > 1) grid.Columns[1].SortMemberPath = "EntityNumber";
+            if (grid.Columns.Count > 1) grid.Columns[1].SortMemberPath = placeHeader == "State" ? "EntityCode" : "EntityNumber";
             Col("Band", "Band", 80);
             Col("Mode", "Mode", 90);
             Col("Date", "Date", 120);
