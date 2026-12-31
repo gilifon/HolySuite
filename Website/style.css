@@ -81,11 +81,10 @@ details{border-bottom:1px solid #c8d3ee}
 summary{cursor:pointer;font-weight:700;font-size:20px;padding:18px 0}details p{margin:0 0 22px}
 
 #contact{background:var(--sky)}
-#contact .wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:clamp(28px,5vw,80px)}
+#contact p{max-width:65ch}#contact .address{font-size:clamp(22px,3vw,32px);font-weight:700}
 form{background:#fff;border-radius:12px;padding:clamp(20px,3vw,36px);display:grid;gap:18px;justify-items:start}
-form label,.two{width:100%}label{font-weight:600}.two{display:grid;grid-template-columns:2fr 1fr;gap:18px}
-input,textarea{display:block;width:100%;margin-top:6px;font:inherit;font-weight:400;color:inherit;background:#fff;border:1px solid #7f8bb5;border-radius:6px;padding:10px 12px}textarea{resize:vertical}
-form p{margin:0;font-size:16px}.must{color:#d5122b;font-weight:700}
+form label{width:100%;font-weight:600}
+input{display:block;width:100%;margin-top:6px;font:inherit;font-weight:400;color:inherit;background:#fff;border:1px solid #7f8bb5;border-radius:6px;padding:10px 12px}
 
 footer{background:var(--deep);color:#fff}footer a{color:#fff}
 footer .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:20px 48px;padding-block:40px}footer p{margin:0}
@@ -101,11 +100,11 @@ header a{white-space:nowrap}
   .open #links{display:grid}
   #links a{font-size:20px;padding:12px}
 
-  .row,.flip,.head,#contact .wrap{grid-template-columns:minmax(0,1fr)}.flip>div{order:0}
+  .row,.flip,.head{grid-template-columns:minmax(0,1fr)}.flip>div{order:0}
   .colours{grid-template-columns:repeat(2,minmax(0,1fr))}
   #download .wrap{grid-template-columns:minmax(0,1fr)}#download img{width:150px}
 }
-@media(max-width:520px){dl,ol,.two,.colours{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:520px){dl,ol,.colours{grid-template-columns:minmax(0,1fr)}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
 @media(max-width:960px){.facts{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:520px){.facts{grid-template-columns:minmax(0,1fr)}}
