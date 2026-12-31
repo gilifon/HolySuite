@@ -43,7 +43,7 @@
                     Text="Fix" FontWeight="Bold" Foreground="{DynamicResource Danger}"/><Run
                     Text=" to take the correction, or tick "/><Run
                     Text="Do not change" FontWeight="Bold" Foreground="{DynamicResource Danger}"/><Run
-                    Text=" to keep the QSO as it is — that one is approved, and the Log Fixer stops raising it. A row with neither ticked is left for another day."/>
+                    Text=" to keep the QSO as it is — the Log Fixer will not show this problem of it again. A row with neither ticked is left for another day."/>
             </TextBlock>
         </StackPanel>
 

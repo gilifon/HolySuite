@@ -2730,7 +2730,7 @@ Environment.NewLine +
                             cClublogRcvd = Ordinal(rdr, "clublog_qsl_rcvd"), cClublogRDate = Ordinal(rdr, "clublog_qsl_rdate"),
                             cClublogDeleted = Ordinal(rdr, "clublog_deleted_entity"),
                             cPaperRcvd = Ordinal(rdr, "paper_qsl_rcvd"),
-                            cReviewState = Ordinal(rdr, "review_state");
+                            cReviewState = Ordinal(rdr, "review_state"), cFixerMarks = Ordinal(rdr, "fixer_marks");
 
                         while (rdr.Read())
                         {
@@ -2779,6 +2779,7 @@ Environment.NewLine +
                             if (cClublogDeleted >= 0 && !rdr.IsDBNull(cClublogDeleted)) q.ClublogDeletedEntity = Convert.ToInt32(rdr.GetValue(cClublogDeleted));
                             if (cPaperRcvd >= 0 && !rdr.IsDBNull(cPaperRcvd)) q.PaperQslRcvd = Convert.ToInt32(rdr.GetValue(cPaperRcvd));
                             if (cReviewState >= 0 && !rdr.IsDBNull(cReviewState)) q.ReviewState = Convert.ToInt32(rdr.GetValue(cReviewState));
+                            if (cFixerMarks >= 0) q.FixerMarks = rdr.GetValue(cFixerMarks) as string;
                             if (cClublogStatus >= 0 && !rdr.IsDBNull(cClublogStatus)) q.ClublogStatus = Convert.ToInt32(rdr.GetValue(cClublogStatus));
                             q.StandartizeQSO();
                             qso_list.Add(q);
@@ -2921,6 +2922,7 @@ Environment.NewLine +
                         if (rdr["clublog_deleted_entity"] != null && rdr["clublog_deleted_entity"] != DBNull.Value) q.ClublogDeletedEntity = Convert.ToInt32(rdr["clublog_deleted_entity"]);
                         if (rdr["paper_qsl_rcvd"] != null && rdr["paper_qsl_rcvd"] != DBNull.Value) q.PaperQslRcvd = Convert.ToInt32(rdr["paper_qsl_rcvd"]);
                         if (rdr["review_state"] != null && rdr["review_state"] != DBNull.Value) q.ReviewState = Convert.ToInt32(rdr["review_state"]);
+                        q.FixerMarks = rdr["fixer_marks"] as string;
                         if (rdr["clublog_status"] != null && rdr["clublog_status"] != DBNull.Value) q.ClublogStatus = Convert.ToInt32(rdr["clublog_status"]);
                         q.StandartizeQSO();
                         qso_list.Add(q);
@@ -4840,6 +4842,7 @@ Environment.NewLine +
         internal static readonly Dictionary<string, int> NewerFields = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
         {
             { "my_pota_ref", 1 },
+            { "fixer_marks", 2 },
         };
         internal static readonly int FieldsVersion = NewerFields.Values.Max();
 
@@ -6366,6 +6369,35 @@ Environment.NewLine +
                             cmd.Parameters.Add(new SQLiteParameter("@s", state));
                             cmd.ExecuteNonQuery();
                         }
+                    }
+                    work.Commit();
+                }
+            }
+        }
+
+        // The answers for each kind of problem (FixerMarks). QSOs with the same text are written together, in
+        // batches and in one transaction, like SetReviewState above. The caller changes its own QSO objects.
+        public void SetFixerMarks(IEnumerable<KeyValuePair<int, string>> marks)
+        {
+            if (marks == null) return;
+            var groups = marks.Where(m => m.Key > 0).GroupBy(m => m.Value ?? "", m => m.Key).ToList();
+            if (groups.Count == 0) return;
+
+            lock (_dbLock)
+            {
+                if (con == null || con.State != System.Data.ConnectionState.Open) return;
+                using (var work = con.BeginTransaction())
+                {
+                    foreach (var g in groups)
+                    {
+                        var ids = g.Distinct().ToList();
+                        for (int at = 0; at < ids.Count; at += 900)
+                            using (var cmd = new SQLiteCommand("UPDATE qso SET fixer_marks = @m WHERE Id IN ("
+                                                               + string.Join(",", ids.Skip(at).Take(900)) + ")", con, work))
+                            {
+                                cmd.Parameters.Add(new SQLiteParameter("@m", g.Key.Length == 0 ? null : g.Key));
+                                cmd.ExecuteNonQuery();
+                            }
                     }
                     work.Commit();
                 }
@@ -8351,6 +8383,8 @@ Environment.NewLine +
             // size of the log. Every existing QSO starts at 0, which is right - nothing in an old
             // database has been through the Fixer's question yet.
             AddColToTable("qso", "review_state", "INTEGER NOT NULL DEFAULT 0");
+            // The answer for each kind of problem by itself (FixerMarks, 2026-12-31).
+            AddColToTable("qso", "fixer_marks", "TEXT NULL");
             AddColToTable("qso", "log_id", "INTEGER NULL");  // each QSO belongs to a named Log
             EnsureLogsTable();
             EnsureLogStateTable();

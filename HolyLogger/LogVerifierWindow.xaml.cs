@@ -131,6 +131,9 @@ namespace HolyLogger
             // counting as another - which is exactly the fault Verify exists to find.
             public int NewCode;
 
+            // The submode that travels with an official mode: PSK31 becomes PSK, submode PSK31 (null = leave alone).
+            public string NewSubmode;
+
             // THE ONE FINDING THAT TAKES A QSO OUT INSTEAD OF PUTTING A FIELD RIGHT. A contact held
             // twice is not a wrong value anywhere - both copies are correct - so there is nothing to
             // write; the second copy simply should not be there. Ticking it removes it.
@@ -173,6 +176,8 @@ namespace HolyLogger
                     {
                         case "DXCall": return "Callsign";
                         case "Band": return "Band";
+                        case "Mode": return "Mode";
+                        case "Submode": return "Submode";
                         case "Continent": return "Continent";
                         case "Activity": case "WwffPark": return Program;
                         case "CountryName": return "Country";
@@ -273,6 +278,12 @@ namespace HolyLogger
                         return "The two disagree, and the frequency is the one the radio measured";
                     case "No mode":
                         return "No mode was logged";
+                    case ModeNotOfficial:
+                        return "The ADIF rules write PSK31 as mode **PSK**, submode **PSK31**. Other programs may refuse the name in the log";
+                    case SubmodeRepeats:
+                        return "The submode only repeats the mode, like SSB and SSB. **Fix by deleting only the submode**";
+                    case SubmodeNotOfficial:
+                        return "The submode is not an official name for this mode. Type the right one, or tick Do not change";
 
                     // the worked station's grid
                     case "DX Locator is wrong":
@@ -908,7 +919,7 @@ namespace HolyLogger
         private const string WasNowColumn = "History";
         private static readonly string[] IssueColumns =
         {
-            "Frequency", "Band", "Mode", "Country", "Country Code", "Continent", "DX Locator", "Comment",
+            "Frequency", "Band", "Mode", "Submode", "Country", "Country Code", "Continent", "DX Locator", "Comment",
             "IOTA", "SOTA", "POTA", "WWFF"
         };
 
@@ -1108,6 +1119,46 @@ namespace HolyLogger
 
         internal const string OddCallsign = "Callsign holds odd characters";
 
+        // The official ADIF names (his word, 2026-12-31: put it right in the log, not in the export).
+        internal const string ModeNotOfficial = "Mode is not an official name";
+        internal const string SubmodeRepeats = "Submode repeats the mode";
+        internal const string SubmodeNotOfficial = "Submode is not an official name";
+
+        private static bool IsModeKind(string problem)
+        {
+            return problem == ModeNotOfficial || problem == SubmodeRepeats || problem == SubmodeNotOfficial;
+        }
+
+        internal static Finding CheckMode(QSO q)
+        {
+            string mode, submode, m = Text(q.Mode), s = Text(q.SUBMode);
+            Finding f;
+            switch (AdifModes.Check(m, s, out mode, out submode))
+            {
+                case AdifModes.Answer.Fix:
+                    if (string.Equals(mode, m, StringComparison.OrdinalIgnoreCase))
+                    {
+                        f = New(q, SubmodeRepeats, m + ", submode " + s, m + ", no submode", "ADIF rules");
+                        f.Field = "Submode";
+                        f.NewValue = string.Empty;
+                    }
+                    else
+                    {
+                        f = New(q, ModeNotOfficial, m + (s.Length > 0 ? ", submode " + s : ""), mode + ", submode " + submode, "ADIF rules");
+                        f.Field = "Mode";
+                        f.NewValue = mode;
+                        f.NewSubmode = submode;
+                    }
+                    f.Fixable = true;
+                    return f;
+                case AdifModes.Answer.AskMode:
+                    return Fyi(q, ModeNotOfficial, m + (s.Length > 0 ? ", submode " + s : ""), "type the right mode", "ADIF rules", "Mode");
+                case AdifModes.Answer.AskSubmode:
+                    return Fyi(q, SubmodeNotOfficial, m + ", submode " + s, "type the right submode of " + m, "ADIF rules", "Submode");
+            }
+            return null;
+        }
+
         // "DF1P I" -> "DF1PI" (4Z1TL, 2026-12-31). Only a space and signs that never mean anything in a callsign, and
         // only when a callsign is left. A hyphen is a listener's number (DL-1213867), brackets are a note
         // (N1WON/P(KP2)): those stay for the operator. Null: nothing to offer.
@@ -1163,7 +1214,7 @@ namespace HolyLogger
                 finally { HideFixOverlay(); }
             }
             foreach (Finding f in odd) f.Evidence = CallHint(Known(f.NewValue));
-            foreach (FixRow row in _rows)
+            foreach (FixRow row in AllRows())
             {
                 Finding f = row.Findings.FirstOrDefault(x => x.Problem == OddCallsign && x.Fixable);
                 if (f != null) CellFor(row, "Callsign").Hint = f.Evidence;
@@ -1443,6 +1494,18 @@ namespace HolyLogger
                          + nl + nl + "**HolyLogger cannot know which callsign was really in the QSO. The decision and the responsibility are yours.**";
                 case DuplicateKind:
                     return head + "This QSO is in the log twice: " + then;
+                case ModeNotOfficial:
+                    if (!f.Fixable) return head + "In the log: " + now + nl + nl + "This is not a mode name of the ADIF rules, and HolyLogger cannot know which mode it was. "
+                         + "Type the right mode in the lower half of the row.";
+                    return head + Text(f.NewSubmode) + " is a real mode. But the ADIF rules write it in two parts: the mode " + f.NewValue + ", and the submode " + f.NewSubmode + "."
+                         + nl + nl + "In the log: " + now + nl + "After Fix: " + then;
+                case SubmodeRepeats:
+                    return head + "The submode is there to say more than the mode, like USB for SSB. Here it says the same word again, and that is not an official submode."
+                         + nl + nl + "In the log: " + now + nl + nl + "**Fix by deleting only the submode.** The QSO stays in the log, and its mode stays " + Text(f.Qso.Mode) + "."
+                         + nl + nl + "If you know the submode, type it in the lower half of the row.";
+                case SubmodeNotOfficial:
+                    return head + "In the log: " + now + nl + nl + "This submode is not in the ADIF rules for this mode, and HolyLogger cannot know what it was. "
+                         + "Type the right submode in the lower half of the row, or tick Do not change.";
                 case EntityNotYet:
                     return head + now + nl + Text(f.Evidence);
             }
@@ -1493,9 +1556,12 @@ namespace HolyLogger
 
             // The row's own problems first. The report of the two country databases below says it better for a
             // "different entity", so those are left to it; a row with no country problem ends here.
-            string own = WhyParts(row.Findings, _filterKind, null);
+            // ALL the problems of the QSO: a row of one kind holds that kind only.
+            List<Finding> ofQso = _findings.Where(f => f.Qso == row.Qso).ToList();
+            if (ofQso.Count == 0) ofQso = row.Findings;
+            string own = WhyParts(ofQso, _filterKind, null);
             string call = Text(row.Qso.DXCall);
-            if (call.Length == 0 || row.Findings.Count > 0 && !row.Findings.Any(f => IsAboutCountry(f.Problem)))
+            if (call.Length == 0 || ofQso.Count > 0 && !ofQso.Any(f => IsAboutCountry(f.Problem)))
             {
                 if (own.Length > 0) HolyMessageBox.Show(own, WhyTitle, HolyMsgType.Info, this, 640);
                 return;
@@ -1528,7 +1594,7 @@ namespace HolyLogger
             // disagree with the AI on grounds of his own.
             string said = AiParagraph(row);
             if (said.Length > 0) text = text.TrimEnd() + Environment.NewLine + Environment.NewLine + said;
-            text = WhyParts(row.Findings, _filterKind, text);
+            text = WhyParts(ofQso, _filterKind, text);
 
             HolyMessageBox.Show(text, own.Length > 0 ? WhyTitle : "Why this entity?", HolyMsgType.Info, this, 640);
         }
@@ -1717,29 +1783,54 @@ namespace HolyLogger
         // Called by the places he edits a QSO himself; the Fixer's own writes set their state after.
         internal static void ForgetFixerAnswer(QSO q)
         {
-            if (q == null || q.id <= 0 || q.ReviewState == 0) return;
+            if (q == null || q.id <= 0 || q.ReviewState == 0 && string.IsNullOrEmpty(q.FixerMarks)) return;
             try
             {
                 DataAccess.GetInstance()?.SetReviewState(new[] { q.id }, 0);
                 q.ReviewState = 0;
+                DataAccess.GetInstance()?.SetFixerMarks(new[] { new KeyValuePair<int, string>(q.id, null) });
+                q.FixerMarks = null;
             }
             catch (Exception ex) { Log.Swallow(ex); }
-        }
-
-        // Has he answered for this contact himself? 0 is never checked, 3 is "the scan found nothing".
-        internal static bool AnsweredByOperator(QSO q)
-        {
-            return q != null && q.ReviewState != 0 && q.ReviewState != 3;
         }
 
         // Is this problem of this contact left off the list, because it was dealt with before?
         internal static bool IsSettled(QSO q, string problem)
         {
-            if (q == null || q.ReviewState == 0) return false;
-            if (AnsweredByOperator(q)) return true;
-            // The capital letters are asked here too: the check is newer (2026-12-27) than the runs that
-            // marked these QSOs clean, so nobody has ever been told about them.
-            return !IsCountryKind(problem) && problem != WrongCountryCode && problem != CountryCapitals;
+            if (q == null) return false;
+            // ONLY "DO NOT CHANGE" HIDES A PROBLEM, AND ONLY THAT ONE (his rule, 2026-12-31). A problem that was
+            // fixed well is not found again; one that is found again was not, and he decides. So the old mark
+            // "fixed" or "edited", which was for the whole QSO, hides nothing any more, in any log.
+            int mark = FixerMarks.Of(q.FixerMarks, problem);
+            if (mark == FixerMarks.Approved || mark == FixerMarks.ApprovedWithAi) return true;
+            // "Found clean" (3) hides nothing either: that was the program's word, under the checks of that day.
+            return ApprovedAsAWhole(q) && !IsModeKind(problem);     // approved before the mode check was there
+        }
+
+        // An approval from before 2026-12-31 does not say which problem it was about.
+        private static bool ApprovedAsAWhole(QSO q)
+        {
+            return FixerMarks.Of(q.FixerMarks, FixerMarks.WholeQso) != 0
+                || (q.ReviewState == 2 || q.ReviewState == 4) && string.IsNullOrEmpty(q.FixerMarks);
+        }
+
+        // The mark of a QSO after an answer about one kind. The other problems it has on the list stay open.
+        internal static string MarksAfter(QSO q, string kind, int state, bool othersOpen)
+        {
+            string marks = q.FixerMarks;
+            if (ApprovedAsAWhole(q)) marks = FixerMarks.With(marks, FixerMarks.WholeQso, FixerMarks.Approved, false);
+            return FixerMarks.With(marks, kind, state, othersOpen);
+        }
+
+        // Writes the answer: the mark of the whole QSO (the last answer) and the mark of the kind on show.
+        private void Answer(DataAccess dal, List<QSO> qsos, int state)
+        {
+            if (qsos.Count == 0 || _filterKind == null) return;
+            var open = new HashSet<QSO>(_findings.Where(f => f.Qso != null && f.Problem != _filterKind).Select(f => f.Qso));
+            foreach (QSO q in qsos) q.FixerMarks = MarksAfter(q, _filterKind, state, open.Contains(q));
+            dal.SetFixerMarks(qsos.Select(q => new KeyValuePair<int, string>(q.id, q.FixerMarks)));
+            dal.SetReviewState(qsos.Select(q => q.id), state);
+            foreach (QSO q in qsos) q.ReviewState = state;
         }
 
         private async Task RunCheck()
@@ -1761,11 +1852,7 @@ namespace HolyLogger
             // each other, so a log with a corrected QSO taken out of the scan would stop seeing the pair
             // it belongs to - and report the survivor as fine. Everything is scanned; what has already
             // been dealt with is simply not shown.
-            // AN ANSWER HE GAVE HIDES A ROW: 1 he corrected, 2 he approved as it stood, 4 he approved
-            // with an AI backing him. 3 - the scan found nothing wrong with it - was the program's answer,
-            // under the rules of that day, so it does not hide a WRONG ENTITY found by today's rules
-            // (UI2A, 2026-12-14): that one changes what the QSO counts for, and he has never seen it.
-            // Everything else stays hidden - 678 old locator remarks came back with it otherwise. None of that used to be true of 2 -
+            // ONLY AN APPROVAL HIDES A ROW, for the kind it was given for: see IsSettled. None of that used to be true of 2 -
             // an old build wrote it from a question on the way out of the window - so the 2s from that
             // build are cleared out of the file once, and every one read here is his own decision.
             //
@@ -2350,6 +2437,8 @@ namespace HolyLogger
                 }
                 if (string.IsNullOrWhiteSpace(q.Mode))
                     findings.Add(Fyi(q, "No mode", "(empty)", "a mode", "the log", "Mode"));
+                Finding wrongMode = CheckMode(q);
+                if (wrongMode != null) findings.Add(wrongMode);
 
                 // --- the worked station's grid ------------------------------------------------------
                 string grid = (q.DXLocator ?? string.Empty).Trim();
@@ -2845,6 +2934,7 @@ namespace HolyLogger
                 case "DXCall": return "Callsign";
                 case "Band": return "Band";
                 case "Mode": return "Mode";
+                case "Submode": return "Submode";
                 case "Date": return "Date";
                 case "Time": return "Time";
                 case "Continent": return "Continent";
@@ -2895,7 +2985,7 @@ namespace HolyLogger
         {
             _findings.Clear();
             _rows.Clear();
-            _rowByQso.Clear();
+            _rowsOfKind.Clear();
             _kinds.Clear();
 
             // ── WHAT WAS DONE TO EACH OF THEM ───────────────────────────────────────────────
@@ -2986,7 +3076,6 @@ namespace HolyLogger
                 foreach (var kv in row.Cells) kv.Value.ReadOnly = true;
 
                 _rows.Add(row);
-                _rowByQso[q] = row;
             }
 
             BuildColumns(columns);
@@ -3027,11 +3116,62 @@ namespace HolyLogger
             UpdateRevertButton();
         }
 
+        // ── A QSO HAS A ROW OF ITS OWN IN EVERY KIND IT BELONGS TO (his design, 2026-12-31) ──────────
+        //
+        // One row carried all the problems of a QSO, so a tick under one kind also wrote the others. Now the
+        // rows of a kind hold that kind only: what is red and green on the screen is exactly what Fix writes.
+        // They are made when the kind is first shown and kept, so ticks and typed values are still there when
+        // he comes back to it. The key "" is the list of all the kinds.
+        private readonly Dictionary<string, List<FixRow>> _rowsOfKind = new Dictionary<string, List<FixRow>>(StringComparer.Ordinal);
+        private List<string> _columnsOnShow;
+
+        private IEnumerable<FixRow> AllRows()
+        {
+            return _rowsOfKind.Count == 0 ? _rows.ToList() : _rowsOfKind.Values.SelectMany(r => r).ToList();
+        }
+
+        private List<FixRow> RowsOfKind(string kind)
+        {
+            List<FixRow> rows;
+            return _rowsOfKind.TryGetValue(kind ?? "", out rows) ? rows : new List<FixRow>();
+        }
+
+        private void ShowRowsOf(string kind)
+        {
+            if (_rowsOfKind.Count == 0) return;      // a plain list, with no kinds
+            bool was = _syncingApply;
+            _syncingApply = true;                    // rows leaving the screen keep their ticks
+            try { ShowRowsNow(kind); }
+            finally { _syncingApply = was; }
+        }
+
+        private void ShowRowsNow(string kind)
+        {
+            List<FixRow> rows;
+            if (!_rowsOfKind.TryGetValue(kind ?? "", out rows))
+            {
+                MakeRows(_findings.Where(f => string.Equals(f.Problem, kind, StringComparison.Ordinal)).ToList());
+                _rowsOfKind[kind ?? ""] = _rows.ToList();
+                return;
+            }
+            if (rows.Count == _rows.Count && rows.SequenceEqual(_rows)) return;
+            _rows.Clear();
+            foreach (FixRow r in rows) _rows.Add(r);
+        }
+
         private List<string> BuildRows(List<Finding> found)
         {
+            _rowsOfKind.Clear();
+            _columnsOnShow = null;
+            _columnsOnShow = MakeRows(found);
+            _rowsOfKind[""] = _rows.ToList();
+            return _columnsOnShow;
+        }
+
+        private List<string> MakeRows(List<Finding> found)
+        {
             _rows.Clear();
-            _rowByQso.Clear();
-            var used = new HashSet<string>();
+            var used = new HashSet<string>(_columnsOnShow ?? new List<string>());     // the same columns in every kind
 
             foreach (var g in found.Where(f => f.Qso != null).GroupBy(f => f.Qso))
             {
@@ -3081,6 +3221,23 @@ namespace HolyLogger
                         said.Note = f.NewValue + " is " + f.Evidence;
                     }
 
+                    if (f.Field == "Submode") cell.Note = "Fix by deleting only the submode";
+                    if (key == "Submode") used.Add("Mode");
+                    if (key == "Mode" && f.Problem == ModeNotOfficial)
+                    {
+                        used.Add("Submode");
+                        if (f.NewSubmode != null)
+                        {
+                            Cell sub = CellFor(row, "Submode");
+                            if (sub.Current.Length == 0) sub.Current = CurrentOf(q, "Submode");
+                            if (!string.Equals(sub.Current, f.NewSubmode, StringComparison.OrdinalIgnoreCase))
+                            {
+                                sub.Wrong = true;
+                                sub.Suggest(f.NewSubmode);
+                            }
+                        }
+                    }
+
                     if (key == "Frequency") used.Add("Band");   // shown beside it: the two are read together
 
                     // The entity number travels with the country name, and is the half that decides
@@ -3118,7 +3275,11 @@ namespace HolyLogger
                 FixRow captured = row;
                 foreach (var kv in row.Cells)
                     kv.Value.Changed = () => { captured.Recompute(); UpdateFixButton(); };
-                Cell freqCell, bandCell;
+                Cell freqCell, bandCell, modeCell, submodeCell;
+                if (row.Cells.TryGetValue("Mode", out modeCell))
+                    modeCell.Accepts = v => AdifModes.IsMode(v) || AdifModes.ModeOfSubmode(v) != null;
+                if (row.Cells.TryGetValue("Submode", out submodeCell))
+                    submodeCell.Accepts = v => AdifModes.ModeOfSubmode(v) != null;
                 if (row.Cells.TryGetValue("Frequency", out freqCell))
                 {
                     freqCell.Accepts = v => { string b; return TypedFrequency(v, out b) != null; };
@@ -3140,7 +3301,6 @@ namespace HolyLogger
                 }
                 row.Recompute();
 
-                _rowByQso[q] = row;
                 _rows.Add(row);
             }
 
@@ -3165,9 +3325,6 @@ namespace HolyLogger
             return columns;
         }
 
-        // Which row belongs to which QSO, for the fix to find what was typed into it.
-        private readonly Dictionary<QSO, FixRow> _rowByQso = new Dictionary<QSO, FixRow>();
-
         // A value the operator typed, written to the one field its column stands for. Date and time go
         // back through the display format they were shown in; a country code that is not a number is
         // ignored rather than stored as rubbish.
@@ -3181,7 +3338,15 @@ namespace HolyLogger
                 case "Time": { string t = UnformatTime(v); if (t != null) q.Time = t; break; }
                 case "Frequency": { string b, f = TypedFrequency(v, out b); if (f != null) q.Freq = f; break; }
                 case "Band": q.Band = v.ToUpperInvariant(); break;
-                case "Mode": q.Mode = v.ToUpperInvariant(); break;
+                // A typed PSK31 is written the official way too: PSK, submode PSK31.
+                case "Mode":
+                {
+                    string of = AdifModes.IsMode(v) ? null : AdifModes.ModeOfSubmode(v);
+                    q.Mode = (of ?? v).ToUpperInvariant();
+                    if (of != null) q.SUBMode = v.ToUpperInvariant();
+                    break;
+                }
+                case "Submode": q.SUBMode = v.ToUpperInvariant(); break;
                 case "Country": q.Country = v; break;
                 case "Country Code": { int c; if (int.TryParse(v, out c) && c > 0) q.DxccCode = c; break; }
                 case "Continent": q.Continent = v.ToUpperInvariant(); break;
@@ -3229,6 +3394,7 @@ namespace HolyLogger
                 case "Frequency": return Text(q.Freq);
                 case "Band": return Text(q.Band);
                 case "Mode": return Text(q.Mode);
+                case "Submode": return Text(q.SUBMode);
                 case "Country": return Text(q.Country);
                 case "Country Code": return q.DxccCodeText;
                 case "Continent": return Text(q.Continent);
@@ -3250,7 +3416,7 @@ namespace HolyLogger
         // his CQ zone moved with it has been told half of it.
         private static readonly string[] FieldsAFixCanTouch =
         {
-            "Callsign", "Date", "Time", "Frequency", "Band", "Mode", "Country", "Country Code", "DXCC",
+            "Callsign", "Date", "Time", "Frequency", "Band", "Mode", "Submode", "Country", "Country Code", "DXCC",
             "Continent", "CQ Zone", "ITU Zone", "DX Locator", "Comment", "IOTA", "SOTA", "POTA", "WWFF"
         };
 
@@ -3422,8 +3588,7 @@ namespace HolyLogger
             //
             // Fix takes the program's proposal and Do not change keeps the log; neither fits a row
             // where the right value is something only he knows. Edit opens the full QSO window, and a
-            // save there marks the QSO "edited by me" (review state 5), so the Fixer stops raising it
-            // and it can be listed again from the Log Fixer chooser. Shown on every row, whatever
+            // save there marks the QSO "edited by me" (review state 5), so it can be listed again from the Log Fixer chooser. Shown on every row, whatever
             // kind is on show: opening one QSO to edit is never a sweep over many.
             var edit = new DataGridTemplateColumn { Header = "Edit", Width = 70, CanUserSort = false };
             var editButton = new FrameworkElementFactory(typeof(Button));
@@ -3829,16 +3994,14 @@ namespace HolyLogger
             if (kind.Checked && !string.Equals(_filterKind, kind.Name, StringComparison.Ordinal))
                 ApplyKindFilter(kind.Name);
 
-            PushTickUndo(_rows.Where(r => r.Has(kind.Name)));
+            List<FixRow> ofKind = RowsOfKind(kind.Name);
+            PushTickUndo(ofKind);
 
             _syncingKind = true;
             try
             {
-                // A row is ticked when it HAS a problem of this kind. Ticking it puts every red cell on
-                // that row right, which is what the two coloured halves promise - so a QSO that also has
-                // a bad locator gets that mended too. Untick it and settle it by hand if that is wrong.
-                foreach (FixRow r in _rows)
-                    if (r.Has(kind.Name)) r.Apply = kind.Checked;
+                // The rows of a kind hold that kind only: the other problems of the QSO are not touched.
+                foreach (FixRow r in ofKind) r.Apply = kind.Checked;
             }
             finally { _syncingKind = false; }
 
@@ -4134,9 +4297,9 @@ namespace HolyLogger
                 {
                     if (!k.Fixable) continue;
                     bool any = false, all = true;
-                    foreach (FixRow r in _rows)
+                    foreach (FixRow r in RowsOfKind(k.Name))
                     {
-                        if (!r.Has(k.Name) || !r.Fixable) continue;
+                        if (!r.Fixable) continue;
                         any = true;
                         if (!r.Apply) { all = false; break; }
                     }
@@ -4208,7 +4371,7 @@ namespace HolyLogger
         {
             var names = new List<string>();
 
-            foreach (FixRow r in _rows)
+            foreach (FixRow r in AllRows())
             {
                 if (r == null || !r.AiAsked) continue;
                 if (r.AiWho.Length == 0) continue;
@@ -4268,7 +4431,7 @@ namespace HolyLogger
         {
             var said = new Dictionary<QSO, string>();
 
-            foreach (FixRow r in _rows)
+            foreach (FixRow r in AllRows())
             {
                 if (r == null || r.Qso == null || !r.AiAsked) continue;
 
@@ -4832,21 +4995,14 @@ namespace HolyLogger
             if (!string.Equals(_filterKind, kindName, StringComparison.Ordinal))
                 Log.Warn("Log Fixer: " + (kindName == null
                     ? "all kinds on show - no Fix boxes"
-                    : "kind chosen: \"" + kindName + "\", " + _rows.Count(r => r.Has(kindName)) + " QSOs, Fix boxes on show"));
+                    : "kind chosen: \"" + kindName + "\", " + _findings.Count(f => f.Problem == kindName) + " QSOs, Fix boxes on show"));
 
             _filterKind = kindName;
 
             foreach (ProblemKind k in _kinds)
                 k.Selected = kindName != null && string.Equals(k.Name, kindName, StringComparison.Ordinal);
 
-            var view = System.Windows.Data.CollectionViewSource.GetDefaultView(_rows);
-            if (view != null)
-            {
-                view.Filter = kindName == null
-                    ? (Predicate<object>)null
-                    : o => { var r = o as FixRow; return r != null && r.Has(kindName); };
-                view.Refresh();
-            }
+            ShowRowsOf(kindName);
 
             if (Btn_ShowAll != null)
                 Btn_ShowAll.Visibility = kindName == null ? Visibility.Collapsed : Visibility.Visible;
@@ -4880,20 +5036,29 @@ namespace HolyLogger
         {
             if (TB_KindsSummary == null) return;
 
+            // HOW MANY QSOs THE TABLE HOLDS, first and in bold: the same number as beside the chosen kind, so he
+            // sees that the table is that kind and all of it (he asked for it, 2026-12-31).
+            TB_KindsSummary.Inlines.Clear();
+            TB_KindsSummary.Inlines.Add(new Run(_rows.Count.ToString("N0") + (_rows.Count == 1 ? " QSO" : " QSOs") + " in the table.")
+            {
+                FontWeight = FontWeights.Bold,
+                Foreground = ThemeManager.Brush("TextBrush")
+            });
+
             // ONLY AFTER THE AI HAS ANSWERED. These two lines explain a result, and put on screen
             // before there is one they describe colours the operator has not seen the meaning of yet.
             // Until then the line says what to press, which is what he needs at that moment.
             if (_aiAnswered)
             {
-                TB_KindsSummary.Text =
-                      "AI suggests to correct the QSOs in the blue lines only." + Environment.NewLine
-                    + "QSOs in the grey lines remain unchanged.";
+                TB_KindsSummary.Inlines.Add(
+                      " AI suggests to correct the QSOs in the blue lines only." + Environment.NewLine
+                    + "QSOs in the grey lines remain unchanged.");
                 return;
             }
 
-            TB_KindsSummary.Text = _filterKind == null
-                ? "First click a kind above. Then tick Fix on its QSOs."
-                : "Showing one kind only. Press Show all kinds to see the rest.";
+            TB_KindsSummary.Inlines.Add(_filterKind == null
+                ? " First click a kind above. Then tick Fix on its QSOs."
+                : " Press Show all kinds to see the rest.");
         }
 
         private string _lastAiButtonLabel;
@@ -4917,7 +5082,7 @@ namespace HolyLogger
             // at all while no kind is chosen, so the label fell back to "Check with AI" every time he
             // pressed Show all kinds and came back - after an AI had plainly answered.
             int withAnswer = 0;
-            foreach (FixRow r in _rows) if (r != null && r.AiCount > 0) withAnswer++;
+            foreach (FixRow r in AllRows()) if (r != null && r.AiCount > 0) withAnswer++;
 
             // OR SIMPLY: AN AI HAS ANSWERED IN THIS WINDOW. The count above is the honest measure and
             // it is kept, but the label must not depend on finding those rows again - it went on saying
@@ -4994,8 +5159,8 @@ namespace HolyLogger
                     + (byAi == 0            ? "APPROVED BY YOU"
                      : byAi == approving.Count ? "APPROVED, WITH THE AI BACKING YOU"
                      : "APPROVED — " + byAi.ToString("N0") + " of them with the AI backing you")
-                    + ", which means the Log Fixer stops raising "
-                    + (approving.Count == 1 ? "it" : "them") + ".\n\nApprove "
+                    + ".\nThe Log Fixer will not show this problem of "
+                    + (approving.Count == 1 ? "it" : "them") + " again.\n\nApprove "
                     + (approving.Count == 1 ? "it" : "them") + " now?",
                     "Log Fixer", HolyMsgType.Info, this))
                 return;
@@ -5006,9 +5171,7 @@ namespace HolyLogger
                 {
                     int state = whoApproved.Key ? 4 : 2;
                     List<QSO> qsos = whoApproved.Select(r => r.Qso).Distinct().ToList();
-                    if (qsos.Count == 0) continue;
-                    dal.SetReviewState(qsos.Select(q => q.id), state);
-                    foreach (QSO q in qsos) q.ReviewState = state;
+                    Answer(dal, qsos, state);
                 }
                 MarkCleanAsChecked(dal, null);
             }
@@ -5089,7 +5252,7 @@ namespace HolyLogger
 
         private static bool CanApprove(FixRow r)
         {
-            return r != null && r.Keep && r.Qso != null && !AnsweredByOperator(r.Qso);
+            return r != null && r.Keep && r.Qso != null;
         }
 
         // THE BUTTON SAYS BOTH HALVES OF WHAT IT DOES. It wrote corrections and, in the same press,
@@ -5774,7 +5937,7 @@ namespace HolyLogger
                       + " found in " + _qsos.Count.ToString("N0") + " QSOs"
                     : _settled > 0
                         ? "Nothing left to fix. " + _settled.ToString("N0") + " QSO"
-                          + (_settled == 1 ? " was" : "s were") + " put right already."
+                          + (_settled == 1 ? " was" : "s were") + " answered before."
                         : "No problems found in " + _qsos.Count.ToString("N0") + " QSOs.";
 
             // ONE INSTRUCTION, AND NOTHING ELSE. This line used to carry the tally as well - so many can
@@ -5790,17 +5953,24 @@ namespace HolyLogger
         private void ShowLocatorAnswers()
         {
             Dictionary<string, List<QSO>> good = GoodLocators(_qsos, _findings.Where(f => IsWrongLocator(f) && f.Qso != null));
-            foreach (FixRow row in _rows.ToList())
+            foreach (Finding f in _findings.Where(f => IsWrongLocator(f) && f.Qso != null))
+                SettleLocator(f, FromOwnLog(f.Qso, good), AnswerFor(f.Qso), CachedGrid(f.Qso), FoundAs(f.Qso));
+            foreach (FixRow row in AllRows())
             {
                 Finding f = row.Findings.FirstOrDefault(IsWrongLocator);
                 if (f == null) continue;
-                SettleLocator(f, FromOwnLog(f.Qso, good), AnswerFor(f.Qso), CachedGrid(f.Qso), FoundAs(f.Qso));
                 Cell cell = CellFor(row, "DX Locator");
                 if (f.SameOnInternet)
                 {
                     _findings.Remove(f);
                     row.Findings.Remove(f);
-                    if (row.Findings.Count == 0) { _rows.Remove(row); _withFindings.Remove(row.Qso); continue; }
+                    if (row.Findings.Count == 0)
+                    {
+                        _rows.Remove(row);
+                        foreach (List<FixRow> kept in _rowsOfKind.Values) kept.Remove(row);
+                        if (!_findings.Any(o => o.Qso == row.Qso)) _withFindings.Remove(row.Qso);
+                        continue;
+                    }
                     cell.Wrong = false;
                     cell.Note = null;
                     row.Recompute();
@@ -5818,6 +5988,7 @@ namespace HolyLogger
                 _kinds.Remove(k);
                 if (_filterKind == k.Name) ApplyKindFilter(null);
             }
+            UpdateKindsSummary();     // rows may have left the table
             if (_kinds.Count == 0) TB_KindsSummary.Text = "";
             ShowHeader();
             UpdateKindBoxes();
@@ -5995,6 +6166,9 @@ namespace HolyLogger
                 if (what.Length > 0) what += ".\n\n";
                 what += cleared.ToString("N0") + " wrong DX locator" + (cleared == 1 ? " will be fixed by DELETING it.\nThe QSO stays" : "s will be fixed by DELETING them.\nThe QSOs stay") + " in the log";
             }
+            int submodes = chosen.Count(f => f.Problem == SubmodeRepeats);
+            if (submodes > 0)
+                what += ".\n\n" + submodes.ToString("N0") + " submode" + (submodes == 1 ? " that only repeats the mode is fixed by DELETING it.\nThe QSO stays" : "s that only repeat the mode are fixed by DELETING them.\nThe QSOs stay") + " in the log";
             int calls = chosen.Count(f => f.Problem == OddCallsign);
             if (calls > 0)
                 what += ".\n\n" + calls.ToString("N0") + " callsign" + (calls == 1 ? "" : "s") + " will change. HolyLogger cannot know which callsign was really in the QSO, "
@@ -6026,7 +6200,7 @@ namespace HolyLogger
                 what += byAi == 0        ? "APPROVED BY YOU"
                       : byAi == approving ? "APPROVED, WITH THE AI BACKING YOU"
                       : "APPROVED — " + byAi.ToString("N0") + " of them with the AI backing you";
-                what += ", so the Log Fixer stops raising " + (approving == 1 ? "it" : "them");
+                what += ", and the Log Fixer will not show this problem of " + (approving == 1 ? "it" : "them") + " again";
             }
 
             if (!HolyMessageBox.ShowConfirm(
@@ -6244,11 +6418,7 @@ namespace HolyLogger
                 List<QSO> settledRows = rows.Where(r => r.Qso != null && !goneNow.Contains(r.Qso)
                                                       && !held.Contains(r))
                                           .Select(r => r.Qso).Distinct().ToList();
-                if (settledRows.Count > 0)
-                {
-                    dal.SetReviewState(settledRows.Select(q => q.id), 1);
-                    foreach (QSO q in settledRows) q.ReviewState = 1;
-                }
+                Answer(dal, settledRows, 1);
 
                 var putRight = new HashSet<QSO>(settledRows);
                 List<FixRow> approvedRows = approvable
@@ -6269,9 +6439,7 @@ namespace HolyLogger
                 {
                     int state = whoApproved.Key ? 4 : 2;
                     List<QSO> qsos = whoApproved.Select(r => r.Qso).Distinct().ToList();
-                    if (qsos.Count == 0) continue;
-                    dal.SetReviewState(qsos.Select(q => q.id), state);
-                    foreach (QSO q in qsos) q.ReviewState = state;
+                    Answer(dal, qsos, state);
                 }
 
                 MarkCleanAsChecked(dal, goneNow);
@@ -6391,6 +6559,10 @@ namespace HolyLogger
                 // and a hand-typed value can never be stored in different formats.
                 case "Mode":
                     qso.Mode = f.NewValue;
+                    if (f.NewSubmode != null) qso.SUBMode = f.NewSubmode;
+                    break;
+                case "Submode":
+                    qso.SUBMode = f.NewValue;
                     break;
                 case "Date":
                     { string d = UnformatDate(f.NewValue); if (d != null) qso.Date = d; }
@@ -6460,6 +6632,7 @@ namespace HolyLogger
                 case "Frequency": q.Freq = v; break;
                 case "Band": q.Band = v; break;
                 case "Mode": q.Mode = v; break;
+                case "Submode": q.SUBMode = v; break;
                 case "Country": q.Country = v; break;
                 // An empty one goes back to 0, which is what "no entity" is in this column. Guarding
                 // on "only if it parses" would leave the new number standing in a contact that never
@@ -6598,6 +6771,8 @@ namespace HolyLogger
             {
                 dal.SetReviewState(back.Select(q => q.id), 0);
                 foreach (QSO q in back) q.ReviewState = 0;
+                dal.SetFixerMarks(back.Select(q => new KeyValuePair<int, string>(q.id, null)));
+                foreach (QSO q in back) q.FixerMarks = null;
             }
             catch (Exception swallowed) { Log.Swallow(swallowed); }
 
@@ -6835,11 +7010,7 @@ namespace HolyLogger
                 _summaryFlash.Tick += (s, e) =>
                 {
                     _summaryFlash.Stop();
-                    if (TB_KindsSummary == null) return;
-                    TB_KindsSummary.Text = _filterKind == null
-                        ? "One kind at a time: click a kind above to work through its QSOs."
-                        : "Showing only: " + _filterKind + ".  Click it again, or Show all kinds, to "
-                          + "see the rest.";
+                    UpdateKindsSummary();
                 };
             }
             _summaryFlash.Stop();
@@ -7234,11 +7405,12 @@ namespace HolyLogger
             if (q == null) return false;
             switch (scope)
             {
-                case FixerScope.NeverChecked:   return q.ReviewState == 0;
-                case FixerScope.Fixed:          return q.ReviewState == 1;
-                case FixerScope.Approved:       return q.ReviewState == 2 || q.ReviewState == 4;
-                case FixerScope.ApprovedByUser: return q.ReviewState == 2;
-                case FixerScope.ApprovedByAi:   return q.ReviewState == 4;
+                // A QSO with one problem answered and another still open is not checked yet.
+                case FixerScope.NeverChecked:   return q.ReviewState == 0 || FixerMarks.HasOpen(q.FixerMarks);
+                case FixerScope.Fixed:          return q.ReviewState == 1 || FixerMarks.Any(q.FixerMarks, 1);
+                case FixerScope.Approved:       return q.ReviewState == 2 || q.ReviewState == 4 || FixerMarks.Any(q.FixerMarks, 2, 4);
+                case FixerScope.ApprovedByUser: return q.ReviewState == 2 || FixerMarks.Any(q.FixerMarks, 2);
+                case FixerScope.ApprovedByAi:   return q.ReviewState == 4 || FixerMarks.Any(q.FixerMarks, 4);
                 case FixerScope.EditedByUser:   return q.ReviewState == LogVerifierWindow.EditedByUserState;
                 default:                        return true;
             }

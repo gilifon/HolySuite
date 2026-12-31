@@ -60,6 +60,8 @@
       <Link>VersionInfo.cs</Link>
     </Compile>
     <Compile Include="GenericItem.cs" />
+    <Compile Include="AdifModes.cs" />
+    <Compile Include="FixerMarks.cs" />
     <Compile Include="HolyLogParser.cs" />
     <Compile Include="MaidenheadLocator.cs" />
     <Compile Include="Contester.cs" />

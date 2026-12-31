@@ -932,6 +932,7 @@ The Log Fixer checks your QSOs for errors and offers corrections. Nothing is cha
 - On each row, red is what your log says now, and green is what it would become.
 - Click the name of a kind to see only its QSOs. The **Fix** and **Do not change** boxes appear then.
 - Tick **Fix** to take the correction, or **Do not change** to keep the QSO as it is.
+- Every kind of problem is answered by itself. When a QSO has two problems and you fix one, it stays in the list of the other one. **Do not change** hides only the problem you chose.
 - When there is no correction to offer, type the right value in the lower half of the row. For a frequency outside its band, the row shows the range of the band.
 - Press **Fix selected** to write the corrections you ticked. The kind of problem you chose stays on show as long as it has QSOs left.
 - The **?** on a row explains the problem of that row. When the QSO has more than one problem, the kind you chose is shown first, and the others are below it.
@@ -957,6 +958,12 @@ When a callsign has a space or an odd sign inside, like "DF1P I", the Log Fixer 
 When a comment holds a WWFF park number, the Log Fixer shows the name of the park. This works also with a small mistake, like WWFF-0041 for 4XFF-0041. Tick **Fix** to put the park in the WWFF field. The comment stays as it is.
 
 ## Capital letters in country names
+
+The official ADIF rules have a list of mode names, and other programs may refuse a name that is not in it. The Log Fixer shows these QSOs:
+
+- **Mode is not an official name:** for example PSK31. It becomes mode PSK, submode PSK31. For a name like DIGI, you type the right mode.
+- **Submode repeats the mode:** for example mode SSB, submode SSB. Fix by deleting only the submode. The QSO stays.
+- **Submode is not an official name:** type the right one, or tick **Do not change**.
 
 Every word of a country name should start with a capital letter. When a name is written another way, the Log Fixer shows it under **Country name: capital letters**.
 

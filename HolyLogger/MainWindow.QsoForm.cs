@@ -421,6 +421,7 @@ namespace HolyLogger
                     q.Date = QsoToUpdate.Date;
                     q.Time = QsoToUpdate.Time;
                     q.ReviewState = QsoToUpdate.ReviewState;   // cleared above: the Fixer checks it again
+                    q.FixerMarks = QsoToUpdate.FixerMarks;
                     q.PROP_MODE = QsoToUpdate.PROP_MODE;
                     q.SAT_NAME = QsoToUpdate.SAT_NAME;
                     q.DXLocator = QsoToUpdate.DXLocator;

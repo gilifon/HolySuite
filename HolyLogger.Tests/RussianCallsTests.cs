@@ -166,19 +166,21 @@ namespace HolyLogger.Tests
 
         [Test] public static void Log_Fixer_hides_only_what_the_operator_answered()
         {
-            Check.True(!LogVerifierWindow.AnsweredByOperator(new HolyParser.QSO { ReviewState = 0 }), "never checked");
-            Check.True(!LogVerifierWindow.AnsweredByOperator(new HolyParser.QSO { ReviewState = 3 }), "found clean");
-            Check.True(LogVerifierWindow.AnsweredByOperator(new HolyParser.QSO { ReviewState = 1 }), "fixed");
-            Check.True(LogVerifierWindow.AnsweredByOperator(new HolyParser.QSO { ReviewState = 2 }), "approved");
-            Check.True(LogVerifierWindow.AnsweredByOperator(new HolyParser.QSO { ReviewState = 4 }), "approved with AI");
+            const string p = "Wrong continent";
+            Check.True(!LogVerifierWindow.IsSettled(new HolyParser.QSO { ReviewState = 0 }, p), "never checked");
+            // a problem that is found again was not fixed well: he decides (his rule, 2026-12-31)
+            Check.True(!LogVerifierWindow.IsSettled(new HolyParser.QSO { ReviewState = 1 }, p), "fixed");
+            Check.True(!LogVerifierWindow.IsSettled(new HolyParser.QSO { ReviewState = LogVerifierWindow.EditedByUserState }, p), "edited by him");
+            Check.True(LogVerifierWindow.IsSettled(new HolyParser.QSO { ReviewState = 2 }, p), "approved");
+            Check.True(LogVerifierWindow.IsSettled(new HolyParser.QSO { ReviewState = 4 }, p), "approved with AI");
         }
 
-        [Test] public static void A_contact_found_clean_comes_back_only_for_a_wrong_entity()
+        [Test] public static void A_contact_found_clean_comes_back_when_a_problem_is_found()
         {
             var clean = new HolyParser.QSO { ReviewState = 3 };
             Check.True(!LogVerifierWindow.IsSettled(clean, LogVerifierWindow.CountryNeedsDecision), "needs a decision");
             Check.True(!LogVerifierWindow.IsSettled(clean, LogVerifierWindow.CountryBothAgree), "both agree");
-            Check.True(LogVerifierWindow.IsSettled(clean, "DX Locator does not match the entity"), "locator");
+            Check.True(!LogVerifierWindow.IsSettled(clean, "DX Locator does not match the entity"), "locator");
             Check.True(LogVerifierWindow.IsSettled(new HolyParser.QSO { ReviewState = 2 },
                                                    LogVerifierWindow.CountryNeedsDecision), "approved by him");
             Check.True(!LogVerifierWindow.IsSettled(new HolyParser.QSO(), "anything"), "never checked");
