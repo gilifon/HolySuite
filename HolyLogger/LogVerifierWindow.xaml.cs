@@ -136,6 +136,12 @@ namespace HolyLogger
             // write; the second copy simply should not be there. Ticking it removes it.
             public bool Deletes;
 
+            // THE FIX TAKES THE DX LOCATOR AWAY and leaves the QSO (NewValue is empty): a wrong locator that
+            // nobody has a better one for (4X1ZQ and 4Z1TL, 2026-12-31).
+            public bool ClearsLocator;
+            public bool SameOnInternet;    // the page of the station gives the locator of the log: not a problem
+            public string Advice;          // Suggested as the scan wrote it, before a lookup added to it
+
             // The duplicate group this copy belongs to: which contact stays, and whether the copies
             // carry different comments - in which case nothing is removed until the operator has been
             // shown them and said which to keep.
@@ -200,8 +206,14 @@ namespace HolyLogger
         public class ProblemKind : INotifyPropertyChanged
         {
             public string Name { get; set; }
-            public int Count { get; set; }
-            public bool Fixable { get; set; }      // false = nothing to propose, so nothing to tick
+            private int count;
+            public int Count { get { return count; } set { count = value; Raise("CountText"); } }
+            private bool fixable;
+            public bool Fixable      // false = nothing to propose, so nothing to tick
+            {
+                get { return fixable; }
+                set { if (fixable == value) return; fixable = value; Raise("Fixable"); }
+            }
 
             public string CountText { get { return Count.ToString("N0"); } }
 
@@ -264,13 +276,15 @@ namespace HolyLogger
 
                     // the worked station's grid
                     case "DX Locator is wrong":
-                        return "The grid is not a grid: " + MaidenheadLocator.ShortFormatHint;
+                        return "HolyLogger looks for the right one. If there is none: **fix by deleting only the locator**";
+                    case LocatorMismatch:
+                        return "HolyLogger looks for the right one. If there is none: **fix by deleting only the locator**";
                     case LocatorMixedUp:
                         return "O was typed for 0, or I for 1, or the other way round. The fix puts the right sign";
                     case LocatorDiffers:
-                        return "The callsign lookup gives another locator. It says where the station is today";
+                        return "Another locator was found on the internet. It says where the station is today";
                     case LocatorEmpty:
-                        return "The QSO has no locator, and the callsign lookup has one";
+                        return "The QSO has no locator, and one was found on the internet";
 
                     // the comment
                     case WwffInComment:
@@ -418,7 +432,12 @@ namespace HolyLogger
             // something is the matter - "Club Log lists this as never valid" is not something anyone
             // can read out of a red callsign. It sits in the lower half as a grey note and vanishes the
             // moment the operator types there, so the cell is still theirs to fill.
-            public string Note { get; set; }
+            private string note;
+            public string Note
+            {
+                get { return note; }
+                set { if (note == value) return; note = value; Raise("Note"); Raise("NoteVisible"); Raise("EchoVisible"); }
+            }
             public Visibility NoteVisible
             {
                 get
@@ -1346,14 +1365,21 @@ namespace HolyLogger
                     return head + now + nl + Text(f.Evidence);
             }
 
-            string text = head + PlainKindNote(f.Problem).TrimEnd('.');
+            string text = head + (f.Problem == LocatorMismatch ? "The locator is not in the country of the QSO"
+                                : f.Problem == LocatorProblem ? "This is not written like a locator"
+                                : PlainKindNote(f.Problem).TrimEnd('.'));
             if (text == head)
-                text += f.Problem == LocatorMismatch ? "The locator is not in the country of the QSO"
-                      : Text(f.Evidence) == "LoTW" ? "The other station logged this QSO in LoTW with another value"
+                text += Text(f.Evidence) == "LoTW" ? "The other station logged this QSO in LoTW with another value"
                       : "This value looks wrong";
             text += "." + nl + nl + "In the log: " + now;
+            if (f.ClearsLocator)
+                return text + nl + "Why: " + Text(f.Evidence) + "." + nl + nl
+                     + "**Fix by deleting only the locator.** The QSO stays in the log." + nl + nl
+                     + "This is often a station that worked from another country, so its home is not where it was. "
+                     + "If you know the right locator, type it in the lower half of the row.";
             if (f.Fixable) return text + nl + "After Fix: " + then
-                                + (f.Problem == LocatorMixedUp ? nl + "Why: " + Text(f.Evidence) : f.Problem == WwffInComment ? " (" + Text(f.Evidence) + ")" : "");
+                                + (f.Problem == LocatorMixedUp ? nl + "Why: " + Text(f.Evidence) : f.Problem == WwffInComment ? " (" + Text(f.Evidence) + ")"
+                                 : f.Problem == LocatorMismatch || f.Problem == LocatorProblem ? nl + "Why: " + Text(f.Evidence) + "." : "");
             if (check.Length == 0) return text;
             bool wanted = f.Problem == "No mode" || f.Problem == "Unreadable date" || f.Problem == "Date in the future" || f.Problem == "Impossible time";
             return text + nl + (wanted ? "It should be: " + check : "Note: " + char.ToUpperInvariant(check[0]) + check.Substring(1));
@@ -1678,38 +1704,22 @@ namespace HolyLogger
 
             int suggested = found.Count(f => f.Fixable);
 
-            // AN EMPTY TABLE MUST SAY WHY IT IS EMPTY.
-            //
-            // "No problems found in 28,580 QSOs" over an empty table is the right sentence only when the
-            // scan really found nothing. When the problems were found and then held back because the
-            // Fixer has already corrected those contacts, that sentence is untrue in the way that
-            // matters most: it tells a man his log is clean when what happened is that it was tidied.
-            TB_Header.Text =
-                found.Count > 0
-                    ? found.Count.ToString("N0") + " problem" + (found.Count == 1 ? "" : "s")
-                      + " found in " + _qsos.Count.ToString("N0") + " QSOs"
-                    : settled > 0
-                        ? "Nothing left to fix. " + settled.ToString("N0") + " QSO"
-                          + (settled == 1 ? " was" : "s were") + " put right already."
-                        : "No problems found in " + _qsos.Count.ToString("N0") + " QSOs.";
-
-            // ONE INSTRUCTION, AND NOTHING ELSE. This line used to carry the tally as well - so many can
-            // be put right, so many are for you to judge - and every one of those numbers is already on
-            // the screen, counted by kind, in the panel above. Saying them twice made a line nobody
-            // finished reading, and the one thing on it that is NOT written anywhere else is how to open
-            // a QSO. So that is all it says.
-            TB_Summary.Text = found.Count == 0
-                ? "Nothing to fix."
-                : "Double-click a row to open the QSO.";
+            _settled = settled;
+            ShowHeader();
             UpdateFixButton();
+
+            // THE WRONG LOCATORS ARE LOOKED UP BY THEMSELVES, so each row shows its proposal before he
+            // touches it (his decision, 2026-12-31). After the table is on screen, and before the report
+            // below, which writes the proposals too.
+            if (IsLoaded) await LookUpWrongLocators(false);
 
             // THE WHOLE LIST, IN A FILE. The window answers one row at a time; a log with hundreds of
             // findings needs the set somewhere it can be read away from the screen, printed, or worked
             // through on paper. Off the UI thread because the country explanations are two database
             // lookups each, and awaited so a check that is still writing cannot be overtaken by the next.
-            if (found.Count > 0)
+            if (_findings.Count > 0)
             {
-                List<Finding> forReport = found;
+                List<Finding> forReport = _findings.ToList();
                 await Task.Run(() => WriteFixerReport(forReport, null, null));   // the path is not needed here
             }
         }
@@ -2950,6 +2960,7 @@ namespace HolyLogger
                     // A removal has no value to propose - the green half would be empty - so it says in
                     // words what ticking it does, exactly as a report-only finding does.
                     if (f.Deletes) cell.Note = NoteFor(f);
+                    else if (f.ClearsLocator) cell.Note = ClearNote(f);
                     else if (f.Fixable && !string.IsNullOrEmpty(f.NewValue)) cell.Suggest(f.NewValue);
                     else if (!f.Fixable) cell.Note = NoteFor(f);
 
@@ -4041,13 +4052,14 @@ namespace HolyLogger
         // reach is not an instruction. Clicking again shows everything.
         private string _filterKind;
 
-        private void Kind_Click(object sender, System.Windows.Input.MouseButtonEventArgs e)
+        private async void Kind_Click(object sender, System.Windows.Input.MouseButtonEventArgs e)
         {
             var el = sender as FrameworkElement;
             var kind = el == null ? null : el.DataContext as ProblemKind;
             if (kind == null) return;
 
             ApplyKindFilter(string.Equals(_filterKind, kind.Name, StringComparison.Ordinal) ? null : kind.Name);
+            if (_filterKind == LocatorProblem || _filterKind == LocatorMismatch) await LookUpWrongLocators(true);
         }
 
         private void Btn_ShowAll_Click(object sender, RoutedEventArgs e)
@@ -4673,7 +4685,7 @@ namespace HolyLogger
 
         internal static string DuplicateAdvice(bool commentsDiffer)
         {
-            string how = "To remove this copy, click \"" + DuplicateKind + "\" above, then tick Fix on this row";
+            string how = "To fix by deleting this copy, click \"" + DuplicateKind + "\" above, then tick Fix on this row";
             return commentsDiffer
                 ? "The two copies have different comments. " + how + ". You will be asked which comment to keep"
                 : how;
@@ -5046,7 +5058,7 @@ namespace HolyLogger
         // a QSO made twenty years ago. That is precisely why the answer becomes an ordinary suggestion,
         // to be ticked or ignored, rather than being written.
         //
-        // NOTHING ON SCREEN NAMES QRZ. The evidence column says "callsign lookup" and the overlay says
+        // NOTHING ON SCREEN NAMES QRZ. The evidence says "found on the internet" and the overlay says
         // "Looking up the locators" - the operator still learns that the grid was fetched rather than
         // worked out, and still sees which rows rest on it, without the window advertising which service
         // this station has an account with. Asked for by the operator.
@@ -5210,7 +5222,7 @@ namespace HolyLogger
 
         // The two kinds only the full check finds: the log's locator looks fine, but the lookup
         // disagrees with it, or the log has none at all.
-        internal const string LocatorDiffers = "DX Locator differs from the callsign lookup";
+        internal const string LocatorDiffers = "Another DX Locator found on the internet";
         internal const string LocatorEmpty = "No DX Locator";
 
         // Measured 2026-12-17 from his PC: 41 ms a callsign with 8 asked at once.
@@ -5233,6 +5245,22 @@ namespace HolyLogger
                         .ToList();
         }
 
+        internal static bool IsOwnPage(string asked, string page)
+        {
+            return string.Equals((asked ?? string.Empty).Trim(), (page ?? string.Empty).Trim(), StringComparison.OrdinalIgnoreCase);
+        }
+
+        // SM6/DL1HTW and DK5ON/EA6, but not DK5ON/P, /M, /QRP or /4: those are at home, or anywhere.
+        internal static bool MayHaveOwnPage(string call)
+        {
+            string whole = (call ?? string.Empty).Trim(), bare = Services.getBareCallsign(whole).Trim();
+            return whole.Split('/').Any(p => p.Length > 0 && !p.Equals(bare, StringComparison.OrdinalIgnoreCase)
+                                             && !p.All(char.IsDigit) && !OnTheRoad.Contains(p));
+        }
+
+        private static readonly HashSet<string> OnTheRoad = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+            { "P", "M", "MM", "AM", "PM", "A", "B", "QRP", "QRPP", "LH", "LGT" };
+
         private static int BareCount(List<string> calls)
         {
             return calls.Select(c => Services.getBareCallsign(c).Trim())
@@ -5241,7 +5269,7 @@ namespace HolyLogger
 
         private List<string> BrokenLocatorCalls()
         {
-            return CallsToAsk(_findings.Where(f => f.Problem == LocatorProblem && f.Qso != null)
+            return CallsToAsk(_findings.Where(f => IsWrongLocator(f) && f.Qso != null && (!f.Fixable || f.ClearsLocator))
                                        .Select(f => f.Qso.DXCall));
         }
 
@@ -5259,9 +5287,9 @@ namespace HolyLogger
             int answer = HolyMessageBox.ShowChoice(
                 "This looks up each callsign on the internet and offers its locator. You then tick the ones to fix.\n\n"
                 + "Every QSO: " + nEvery.ToString("N0") + " callsigns, " + HowLong(nEvery) + ".\n"
-                + "Only broken locators: " + nBroken.ToString("N0") + " callsigns, " + HowLong(nBroken) + ".",
+                + "Only wrong locators: " + nBroken.ToString("N0") + " callsigns, " + HowLong(nBroken) + ".",
                 "Check locators", HolyMsgType.Info, this,
-                "Every QSO", "Only broken locators", "Cancel", width: 560);
+                "Every QSO", "Only wrong locators", "Cancel", width: 560);
             if (answer == 0) return;
 
             LocatorCheck mode = answer == 1 ? LocatorCheck.Full : LocatorCheck.Broken;
@@ -5274,14 +5302,19 @@ namespace HolyLogger
 
                 // NOTHING CAME BACK AT ALL: the lookup is not working, not "no grid for any of them". The
                 // message gives the reason QRZ gave.
-                if (toAsk.Count > 0 && hits == 0)
+                _locatorStop = watch.Stop;
+                _freeQrzOnly = watch.FreeOnly;
+                // For the wrong ones "none" is an answer too: Fix can then delete them.
+                if (toAsk.Count > 0 && hits == 0 && mode == LocatorCheck.Broken)
+                    HolyMessageBox.ShowWarning(watch.Message(0), "Check locators", this);
+                else if (toAsk.Count > 0 && hits == 0)
                 {
                     foreach (string c in toAsk) _qrzGrid.Remove(c);   // ask again next time
                     HolyMessageBox.ShowWarning(
                         watch.Message(0), "Check locators", this);
                     return;
                 }
-                if (watch.Stop != LocatorStop.None)
+                else if (watch.Stop != LocatorStop.None)
                     HolyMessageBox.ShowWarning(watch.Message(hits), "Check locators", this);
 
                 if (_locatorCheck != LocatorCheck.Full) _locatorCheck = mode;
@@ -5306,6 +5339,7 @@ namespace HolyLogger
             private int _found, _grids;
             private bool _free;
             public LocatorStop Stop { get; private set; }
+            public bool FreeOnly { get { return _free && _grids == 0; } }
 
             public void Add(MainWindow.QrzAnswer a)
             {
@@ -5342,14 +5376,14 @@ namespace HolyLogger
         }
 
         // The question itself; a test puts its own answers here.
-        internal static Func<string, Task<MainWindow.QrzAnswer>> AskGrid = MainWindow.QrzGridFor;
+        internal static Func<string, bool, Task<MainWindow.QrzAnswer>> AskGrid = MainWindow.QrzGridFor;
 
         private async Task<int> LookUpLocators(List<string> toAsk, LocatorWatch watch)
         {
             if (toAsk.Count == 0) return 0;
 
-            // ONE QUESTION PER BARE CALLSIGN. The lookup sends only the bare call (EA6/DK5ON and
-            // DK5ON/P both go out as DK5ON), so every variant of one call gets the same answer.
+            // ONE QUESTION PER BARE CALLSIGN: DK5ON/P and DK5ON both go out as DK5ON. A call with another
+            // country in it is asked as it is written first, see AskOne.
             var byBare = toAsk.GroupBy(c => Services.getBareCallsign(c).Trim(), StringComparer.OrdinalIgnoreCase)
                               .ToList();
 
@@ -5357,15 +5391,43 @@ namespace HolyLogger
             var clock = System.Diagnostics.Stopwatch.StartNew();
             int done = 0, hits = 0, asked = 0;
 
-            async Task AskOne(IGrouping<string, string> g)
+            async Task AskOne(IGrouping<string, string> all)
             {
                 if (watch.Stop != LocatorStop.None) return;   // not asked, so not remembered: next time it is
                 MainWindow.QrzAnswer a;
-                try { a = await AskGrid(g.First()); }
+
+                // A STATION IN ANOTHER COUNTRY MAY HAVE A PAGE OF ITS OWN: SM6/DL1HTW, with its place in Sweden
+                // (his question, 2026-12-31). So that one is asked first, and its home call only when it has none.
+                var g = new List<string>();
+                foreach (string call in all)
+                {
+                    if (!MayHaveOwnPage(call)) { g.Add(call); continue; }
+                    try { a = await AskGrid(call, true); }
+                    catch (Exception swallowed) { Log.Swallow(swallowed); a = new MainWindow.QrzAnswer(); }
+                    watch.Add(a);
+                    asked++;
+                    if (a.TooMany || a.NoLogin) return;
+                    if (a.Failed) _noAnswer.Add(call);
+                    else if (a.Grid.Length == 0 || !IsLegalLocator(a.Grid) || IsNoLocator(a.Grid)) g.Add(call);
+                    else
+                    {
+                        // ASKED FOR SM6/DL1HTW, THE WEBSITE GIVES THE PAGE OF DL1HTW when there is no other. That is
+                        // his home, not what he wrote about Sweden, so the callsign on the page decides (2026-12-31).
+                        _qrzGrid[call] = a.Grid;
+                        if (IsOwnPage(call, a.Call)) _ownPage.Add(call);
+                        Log.Warn("Log Fixer: asked for " + call + ", got the page of " + (a.Call.Length == 0 ? "(not said)" : a.Call));
+                        hits++;
+                    }
+                }
+                if (g.Count == 0) { UpdateFixOverlay(++done, byBare.Count); return; }
+                if (watch.Stop != LocatorStop.None) return;
+
+                try { a = await AskGrid(g[0], false); }
                 catch (Exception swallowed) { Log.Swallow(swallowed); a = new MainWindow.QrzAnswer(); }
                 watch.Add(a);
                 asked++;
                 if (a.TooMany || a.NoLogin) return;
+                if (a.Failed) { foreach (string call in g) _noAnswer.Add(call); return; }   // no internet: that is not "none found"
                 string grid = a.Grid.Length == 0 ? null : a.Grid;
                 if (grid != null) hits++;
                 foreach (string call in g) _qrzGrid[call] = grid;   // null is remembered too
@@ -5400,6 +5462,249 @@ namespace HolyLogger
             return hits;
         }
 
+        // ── A WRONG LOCATOR: FIND THE RIGHT ONE, OR LET IT GO ──────────────────────────────────────
+        //
+        // His request, 2026-12-31: the Fixer said a locator was wrong and offered nothing. Now it goes
+        // through these, and the first that has an answer wins:
+        //   1. another QSO with the same callsign in this log, whose locator is in the right country;
+        //   2. one sign too many: the locator without it, when that is in the right country;
+        //   3. the lookup (QRZ, then HamQTH), when its locator is in the right country;
+        //   4. nothing: Fix takes the wrong locator away. The QSO stays.
+        internal enum LookupAnswer { NotAsked, NoAnswer, Refused, NobodyToAsk, Answered }
+
+        private LocatorStop _locatorStop = LocatorStop.None;
+        private bool _freeQrzOnly;      // QRZ answered, with an account that gets no locators
+        private readonly HashSet<string> _ownPage = new HashSet<string>(StringComparer.OrdinalIgnoreCase);   // found as SM6/DL1HTW, not as DL1HTW
+        private readonly HashSet<string> _noAnswer = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        private static bool IsWrongLocator(Finding f) { return f.Problem == LocatorProblem || f.Problem == LocatorMismatch; }
+
+        private LookupAnswer AnswerFor(QSO q)
+        {
+            string call = (q.DXCall ?? string.Empty).Trim();
+            string grid;
+            if (_qrzGrid.TryGetValue(call, out grid))
+                return grid == null && _freeQrzOnly && !HamQthService.Ready ? LookupAnswer.NobodyToAsk : LookupAnswer.Answered;
+            if (_noAnswer.Contains(call)) return LookupAnswer.NoAnswer;
+            if (_locatorStop == LocatorStop.None) return LookupAnswer.NotAsked;
+            if (_locatorStop == LocatorStop.TooMany) return LookupAnswer.Refused;
+            return HamQthService.Ready ? LookupAnswer.NoAnswer : LookupAnswer.NobodyToAsk;
+        }
+
+        // The other QSOs of these stations whose locator is in their own country, by callsign.
+        internal static Dictionary<string, List<QSO>> GoodLocators(IEnumerable<QSO> qsos, IEnumerable<Finding> wrong)
+        {
+            var calls = new HashSet<string>(wrong.Select(f => (f.Qso.DXCall ?? string.Empty).Trim()), StringComparer.OrdinalIgnoreCase);
+            var good = new Dictionary<string, List<QSO>>(StringComparer.OrdinalIgnoreCase);
+            foreach (QSO q in qsos)
+            {
+                string call = q == null ? "" : (q.DXCall ?? string.Empty).Trim(), grid = q == null ? "" : (q.DXLocator ?? string.Empty).Trim();
+                if (!calls.Contains(call) || grid.Length == 0 || IsNoLocator(grid) || !IsLegalLocator(grid) || GridOutsideCountry(q, grid) != null) continue;
+                List<QSO> list;
+                if (!good.TryGetValue(call, out list)) good[call] = list = new List<QSO>();
+                list.Add(q);
+            }
+            return good;
+        }
+
+        // The locator of the same station, in the same country, from the QSO nearest in time: people move.
+        internal static string FromOwnLog(QSO q, Dictionary<string, List<QSO>> good)
+        {
+            List<QSO> list;
+            if (!good.TryGetValue((q.DXCall ?? string.Empty).Trim(), out list)) return null;
+            DateTime when = CountryLookup.QsoDate(q.Date, q.Time);
+            QSO best = list.Where(o => o != q && string.Equals((o.Country ?? "").Trim(), (q.Country ?? "").Trim(), StringComparison.OrdinalIgnoreCase))
+                           .OrderBy(o => Math.Abs((CountryLookup.QsoDate(o.Date, o.Time) - when).TotalDays)).FirstOrDefault();
+            return best == null ? null : best.DXLocator.Trim().ToUpperInvariant();
+        }
+
+        // Writes on the row what the four steps gave. May run again on the same row, with a newer answer.
+        internal static void SettleLocator(Finding f, string fromLog, LookupAnswer answer, string lookedUp, string foundAs = null)
+        {
+            f.SameOnInternet = false;
+            if (f.Advice == null) f.Advice = f.Suggested; else f.Suggested = f.Advice;
+            f.Field = "DXLocator";
+            f.NewValue = null;
+            f.ClearsLocator = false;
+            f.Fixable = false;
+
+            string logged = (f.Qso.DXLocator ?? string.Empty).Trim();
+            if (fromLog != null) { Offer(f, fromLog, "it is in another QSO with this station in your log"); return; }
+
+            string shorter = logged.Length > 4 && logged.Length % 2 == 1 ? RepairedLocator(logged.Substring(0, logged.Length - 1), f.Qso.Country) : null;
+            if (shorter != null) { Offer(f, shorter, "the locator in the log has one sign too many"); return; }
+
+            string why;
+            switch (answer)
+            {
+                case LookupAnswer.NotAsked: f.Field = null; return;
+                case LookupAnswer.NoAnswer:
+                    f.Field = null;
+                    f.Suggested += ". No answer came from the internet. Check your connection, then press Check locators";
+                    return;
+                case LookupAnswer.Refused:
+                    f.Field = null;
+                    f.Suggested += ". The website refuses more questions now. Press Check locators again later";
+                    return;
+                case LookupAnswer.NobodyToAsk:
+                    why = "HolyLogger could not look for another one. To look, set HamQTH in Options, it is free";
+                    break;
+                default:
+                    string grid = (lookedUp ?? string.Empty).Trim().ToUpperInvariant();
+                    if (grid.Length == 0 || IsNoLocator(grid) || !IsLegalLocator(grid)) { why = "no right locator was found"; break; }
+                    if (GridOutsideCountry(f.Qso, grid) == null) { Offer(f, grid, FoundText(foundAs ?? f.Qso.DXCall)); return; }
+
+                    // WHAT THE STATION ITSELF WROTE COUNTS MORE THAN THE MAP (his rule, 2026-12-31): KL7YK is an
+                    // Alaska call that lives in Texas. The same locator as the log: not a problem, and not shown.
+                    // Another one: proposed. Not for EA6/DK5ON when only the page of DK5ON was found: that is
+                    // its home, and it was not there.
+                    if (foundAs == null || string.Equals(foundAs, f.Qso.DXCall.Trim(), StringComparison.OrdinalIgnoreCase) || !MayHaveOwnPage(f.Qso.DXCall))
+                    {
+                        if (logged.Length >= 4 && string.Compare(grid, 0, logged, 0, 4, StringComparison.OrdinalIgnoreCase) == 0) f.SameOnInternet = true;
+                        else Offer(f, grid, FoundText(foundAs ?? f.Qso.DXCall));
+                        return;
+                    }
+                    why = "only the home of the station was found, " + grid;
+                    break;
+            }
+            f.NewValue = string.Empty;
+            f.ClearsLocator = true;
+            f.Suggested = "the wrong locator is deleted, and the QSO stays";
+            f.Evidence = why;
+            f.Fixable = true;
+        }
+
+        // IN WORDS A USER KNOWS: "callsign lookup" told him nothing (2026-12-31). The callsign says whether it is the
+        // page of the trip (EA6/DK5ON) or of the home.
+        internal static string FoundText(string call) { return "found on the internet, under the callsign " + (call ?? string.Empty).Trim().ToUpperInvariant(); }
+
+        private string FoundAs(QSO q)
+        {
+            string call = (q.DXCall ?? string.Empty).Trim();
+            return _ownPage.Contains(call) ? call : Services.getBareCallsign(call);
+        }
+
+        private static void Offer(Finding f, string grid, string from)
+        {
+            f.NewValue = grid;
+            f.Suggested = grid;
+            f.Evidence = from;     // the internet knows where a station is TODAY, not where it was then
+            f.Fixable = true;
+        }
+
+        internal static string ClearNote(Finding f)
+        {
+            return "Fix by deleting only the locator: " + f.Evidence;
+        }
+
+        // RIGHT AFTER THE CHECK, BY ITSELF. A long list is asked about first: 590 callsigns once kept him
+        // waiting for minutes (2026-12-17). After a No, a click on one of the two kinds asks again. The rows
+        // are changed where they stand, so ticks and typed values in other rows stay.
+        private const int LookUpWithoutAsking = 200;
+        private bool _lookingUpKind, _saidNoToLookUp;
+
+        private async Task LookUpWrongLocators(bool clicked)
+        {
+            if (_lookingUpKind || (_saidNoToLookUp && !clicked)) return;
+            List<string> toAsk = CallsToAsk(_findings.Where(f => IsWrongLocator(f) && f.Qso != null && !f.Fixable
+                                                                 && AnswerFor(f.Qso) == LookupAnswer.NotAsked)
+                                                     .Select(f => f.Qso.DXCall));
+            if (toAsk.Count == 0) return;
+            int calls = BareCount(toAsk);
+            if (calls > LookUpWithoutAsking && !HolyMessageBox.ShowConfirm(
+                    "HolyLogger can look for the right locators on the internet: " + calls.ToString("N0") + " callsigns, " + HowLong(calls)
+                    + ".\n\nNothing changes in your log until you tick Fix.\n\nLook for them now?", "Check locators", HolyMsgType.Info, this))
+            {
+                _saidNoToLookUp = true;
+                return;
+            }
+
+            _lookingUpKind = true;
+            Btn_Locators.IsEnabled = false;
+            try
+            {
+                var watch = new LocatorWatch();
+                await LookUpLocators(toAsk, watch);
+                _locatorStop = watch.Stop;
+                _freeQrzOnly = watch.FreeOnly;
+                if (_locatorCheck == LocatorCheck.None) _locatorCheck = LocatorCheck.Broken;
+                ShowLocatorAnswers();
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+            finally
+            {
+                _lookingUpKind = false;
+                Btn_Locators.IsEnabled = true;
+            }
+        }
+
+        private int _settled;      // QSOs with a problem he answered before
+
+        private void ShowHeader()
+        {
+            // AN EMPTY TABLE MUST SAY WHY IT IS EMPTY.
+            //
+            // "No problems found in 28,580 QSOs" over an empty table is the right sentence only when the
+            // scan really found nothing. When the problems were found and then held back because the
+            // Fixer has already corrected those contacts, that sentence is untrue in the way that
+            // matters most: it tells a man his log is clean when what happened is that it was tidied.
+            TB_Header.Text =
+                _findings.Count > 0
+                    ? _findings.Count.ToString("N0") + " problem" + (_findings.Count == 1 ? "" : "s")
+                      + " found in " + _qsos.Count.ToString("N0") + " QSOs"
+                    : _settled > 0
+                        ? "Nothing left to fix. " + _settled.ToString("N0") + " QSO"
+                          + (_settled == 1 ? " was" : "s were") + " put right already."
+                        : "No problems found in " + _qsos.Count.ToString("N0") + " QSOs.";
+
+            // ONE INSTRUCTION, AND NOTHING ELSE. This line used to carry the tally as well - so many can
+            // be put right, so many are for you to judge - and every one of those numbers is already on
+            // the screen, counted by kind, in the panel above. Saying them twice made a line nobody
+            // finished reading, and the one thing on it that is NOT written anywhere else is how to open
+            // a QSO. So that is all it says.
+            TB_Summary.Text = _findings.Count == 0
+                ? "Nothing to fix."
+                : "Double-click a row to open the QSO.";
+        }
+
+        private void ShowLocatorAnswers()
+        {
+            Dictionary<string, List<QSO>> good = GoodLocators(_qsos, _findings.Where(f => IsWrongLocator(f) && f.Qso != null));
+            foreach (FixRow row in _rows.ToList())
+            {
+                Finding f = row.Findings.FirstOrDefault(IsWrongLocator);
+                if (f == null) continue;
+                SettleLocator(f, FromOwnLog(f.Qso, good), AnswerFor(f.Qso), CachedGrid(f.Qso), FoundAs(f.Qso));
+                Cell cell = CellFor(row, "DX Locator");
+                if (f.SameOnInternet)
+                {
+                    _findings.Remove(f);
+                    row.Findings.Remove(f);
+                    if (row.Findings.Count == 0) { _rows.Remove(row); _withFindings.Remove(row.Qso); continue; }
+                    cell.Wrong = false;
+                    cell.Note = null;
+                    row.Recompute();
+                    continue;
+                }
+                if (!cell.UserEdited) cell.Suggest(f.NewValue);
+                cell.Note = f.ClearsLocator ? ClearNote(f) : f.Fixable ? null : NoteFor(f);
+                row.Recompute();
+            }
+            foreach (ProblemKind k in _kinds.ToList())
+            {
+                k.Count = _findings.Count(f => f.Problem == k.Name);
+                k.Fixable = _findings.Any(f => f.Problem == k.Name && f.Fixable);
+                if (k.Count > 0) continue;
+                _kinds.Remove(k);
+                if (_filterKind == k.Name) ApplyKindFilter(null);
+            }
+            if (_kinds.Count == 0) TB_KindsSummary.Text = "";
+            ShowHeader();
+            UpdateKindBoxes();
+            UpdateFixAllBox();
+            UpdateFixButton();
+        }
+
         private string CachedGrid(QSO q)
         {
             string grid;
@@ -5411,60 +5716,23 @@ namespace HolyLogger
         // Puts the answers already fetched onto the rows. Asks nothing: no answer, no change.
         private void ApplyLocatorAnswers(List<Finding> found)
         {
+            // THE TWO KINDS OF A WRONG LOCATOR ARE SETTLED BY THEMSELVES, before any button is pressed: his own
+            // log comes first, and it needs no internet.
+            List<Finding> wrong = found.Where(f => IsWrongLocator(f) && f.Qso != null && !string.IsNullOrWhiteSpace(f.Qso.DXCall)).ToList();
+            Dictionary<string, List<QSO>> good = GoodLocators(_qsos, wrong);
+            foreach (Finding f in wrong)
+            {
+                SettleLocator(f, FromOwnLog(f.Qso, good), AnswerFor(f.Qso), CachedGrid(f.Qso), FoundAs(f.Qso));
+                if (!f.SameOnInternet) continue;
+                found.Remove(f);
+                if (!found.Any(o => o.Qso == f.Qso)) _withFindings.Remove(f.Qso);
+            }
+
             if (_locatorCheck == LocatorCheck.None) return;
             bool full = _locatorCheck == LocatorCheck.Full;
 
-            List<Finding> rows = found
-                .Where(f => (f.Problem == LocatorProblem || (full && f.Problem == LocatorMismatch))
-                            && !f.Fixable && f.Qso != null && !string.IsNullOrWhiteSpace(f.Qso.DXCall))
-                .ToList();
-
             try
             {
-                foreach (Finding f in rows)
-                {
-                    if (!_qrzGrid.ContainsKey(f.Qso.DXCall.Trim())) continue;   // not asked
-                    string grid = CachedGrid(f.Qso);
-
-                    // A "does not match" row keeps its own sentence (how far, from which country) and
-                    // only gains the reason no grid is offered - that distance is what he decides on.
-                    if (f.Problem == LocatorMismatch
-                        && (string.IsNullOrWhiteSpace(grid) || !IsLegalLocator(grid) || IsNoLocator(grid)))
-                    {
-                        f.Suggested += "; no grid found for this call";
-                        continue;
-                    }
-
-                    if (string.IsNullOrWhiteSpace(grid) || !IsLegalLocator(grid))
-                    {
-                        // WHY there is nothing to offer, said on the row itself: we asked, and the
-                        // lookup had nothing.
-                        f.Evidence = "no grid found";
-                        f.Suggested += " No locator was found for this call.";
-                        continue;
-                    }
-
-                    if (f.Problem == LocatorMismatch)
-                    {
-                        string logged = (f.Qso.DXLocator ?? string.Empty).Trim();
-                        string why = string.Equals(grid, logged, StringComparison.OrdinalIgnoreCase)
-                            ? "the lookup gives the same grid as the log"
-                            : GridOutsideCountry(f.Qso, grid);
-                        if (why != null)
-                        {
-                            f.Suggested += "; " + why;
-                            continue;
-                        }
-                    }
-                    f.Field = "DXLocator";
-                    f.NewValue = grid;
-                    f.Suggested = grid;
-                    // "callsign lookup", because it knows where a station is TODAY and not
-                    // necessarily where it was during an old QSO.
-                    f.Evidence = "callsign lookup";
-                    f.Fixable = true;
-                }
-
                 if (!full) return;
 
                 // EVERY OTHER QSO: the log's locator looked fine, or there was none. A row only when
@@ -5491,7 +5759,7 @@ namespace HolyLogger
                     if (GridOutsideCountry(q, grid) != null) continue;
 
                     Finding f = New(q, logged.Length == 0 ? LocatorEmpty : LocatorDiffers,
-                                    logged.Length == 0 ? "(empty)" : logged, grid, "callsign lookup");
+                                    logged.Length == 0 ? "(empty)" : logged, grid, FoundText(FoundAs(q)));
                     f.Field = "DXLocator";
                     f.NewValue = grid;
                     f.Where = "DX Locator";
@@ -5583,7 +5851,11 @@ namespace HolyLogger
             // and "83 corrections" against "80 QSOs" would look like a discrepancy. Hand-typed values
             // are corrections too, and are counted with the rest.
             int qsoCount = rows.Count - removals.Count - held.Count;
-            int fixes = chosen.Count(f => !f.Deletes) + typedCells;
+            int cleared = rows.Count(r => ClearsLocator(r));
+            if (cleared > 0) qsoCount = rows.Count(r => !removals.Contains(r) && !held.Contains(r)
+                                                        && (!ClearsLocator(r) || r.Findings.Any(f => f.Fixable && !f.Deletes && !f.ClearsLocator)
+                                                            || r.Cells.Any(kv => kv.Value.UserEdited && kv.Value.Proposed.Trim().Length > 0)));
+            int fixes = chosen.Count(f => !f.Deletes && !f.ClearsLocator) + typedCells;
 
             // WHAT IS ABOUT TO HAPPEN, IN THE ORDER IT MATTERS. Contacts leaving the log is the graver
             // half, so it is the first thing said and it is said in plain words - "removed from the
@@ -5591,19 +5863,24 @@ namespace HolyLogger
             string what = "";
             if (removals.Count > 0)
                 what += removals.Count.ToString("N0") + " duplicate contact"
-                        + (removals.Count == 1 ? " will be" : "s will be") + " REMOVED from the log";
+                        + (removals.Count == 1 ? " will be" : "s will be") + " fixed by DELETING " + (removals.Count == 1 ? "it" : "them") + " from the log";
             if (fixes > 0)
             {
                 if (what.Length > 0) what += ", and ";
                 what += fixes.ToString("N0") + " correction" + (fixes == 1 ? "" : "s")
                         + " will be written to " + qsoCount.ToString("N0") + " QSO" + (qsoCount == 1 ? "" : "s");
             }
+            if (cleared > 0)
+            {
+                if (what.Length > 0) what += ".\n\n";
+                what += cleared.ToString("N0") + " wrong DX locator" + (cleared == 1 ? " will be fixed by DELETING it.\nThe QSO stays" : "s will be fixed by DELETING them.\nThe QSOs stay") + " in the log";
+            }
             if (what.Length == 0) what = "Nothing will be written yet";
             if (pending.Count > 0)
                 what += ".\n\nThen you will be asked about " + pending.Count.ToString("N0") + " group"
                         + (pending.Count == 1 ? "" : "s")
                         + " where the copies carry different comments — nothing in "
-                        + (pending.Count == 1 ? "it is" : "those is") + " removed until you have chosen";
+                        + (pending.Count == 1 ? "it is" : "those is") + " deleted until you have chosen";
 
             // AND THE OTHER HALF OF THE SAME PRESS: the rows ticked in Do not change. That is an answer
             // too - the log was right - and it is written down as one, so the Fixer stops asking about
@@ -5924,10 +6201,10 @@ namespace HolyLogger
             int corrected = written - removed;
             string report =
                   (removed > 0 ? removed.ToString("N0") + " duplicate contact"
-                                 + (removed == 1 ? "" : "s") + " removed from the log." : "")
+                                 + (removed == 1 ? "" : "s") + " deleted from the log." : "")
                 + (removed > 0 && corrected > 0 ? "\n" : "")
                 + (corrected > 0 ? corrected.ToString("N0") + " QSO" + (corrected == 1 ? "" : "s")
-                                   + " fixed." : "")
+                                   + " fixed" + (cleared == 0 ? "" : ", " + cleared.ToString("N0") + " of them by deleting the wrong DX locator") + "." : "")
                 // The other half of the press, said plainly afterwards as well as before it: these were
                 // not changed, they were settled, and that is why they will not appear again.
                 + (approving > 0 ? (removed > 0 || corrected > 0 ? "\n" : "")
@@ -5964,6 +6241,14 @@ namespace HolyLogger
             // _hideAlreadySettled.
             _hideAlreadySettled = true;
             await RunCheck();
+        }
+
+        // The row loses its locator: Fix deletes it, and he typed no other one.
+        private static bool ClearsLocator(FixRow r)
+        {
+            Cell c;
+            return r.Findings.Any(f => f.Fixable && f.ClearsLocator)
+                && !(r.Cells.TryGetValue("DX Locator", out c) && c.UserEdited && c.Proposed.Trim().Length > 0);
         }
 
         private static void ApplyTo(QSO qso, Finding f)

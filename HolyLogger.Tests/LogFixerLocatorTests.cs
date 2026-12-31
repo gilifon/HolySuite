@@ -79,6 +79,95 @@ namespace HolyLogger.Tests
             Check.True(Fits("Lesotho", "KG30RQ") && !Fits("South Africa", "KG40CK"), "Lesotho is not South Africa");
         }
 
+        static HolyParser.QSO Q(string call, string country, string grid, string date)
+        {
+            return new HolyParser.QSO { DXCall = call, Country = country, DXLocator = grid, Date = date, Time = "120000" };
+        }
+
+        static LogVerifierWindow.Finding Wrong(HolyParser.QSO q)
+        {
+            return new LogVerifierWindow.Finding { Qso = q, Problem = "DX Locator does not match the entity", Suggested = "Check by hand \u2014 far away" };
+        }
+
+        // He asked, 2026-12-31: why does the Log Fixer not propose what the locator shall be?
+        [Test] public static void The_right_locator_comes_from_the_log_first_nearest_in_time()
+        {
+            var bad = Q("CN3A", "Morocco", "PL08OP", "20170325");
+            var log = new[] { bad, Q("CN3A", "Morocco", "IM52", "20081027"), Q("cn3a", "MOROCCO", "IM61ap", "20180101"), Q("CN3A", "Morocco", "JO22AA", "20170326"),
+                              Q("CN3A", "Spain", "IM76", "20170325"), Q("EY7AD", "Tajikistan", "MM58CX", "20170325") };
+            var f = Wrong(bad);
+            string own = LogVerifierWindow.FromOwnLog(bad, LogVerifierWindow.GoodLocators(log, new[] { f }));
+            Check.Equal("IM61AP", own);
+            LogVerifierWindow.SettleLocator(f, own, LogVerifierWindow.LookupAnswer.Answered, "IM63");
+            Check.True(f.Fixable && !f.ClearsLocator, "offered"); Check.Equal("IM61AP", f.NewValue); Check.Equal("DXLocator", f.Field);
+        }
+
+        [Test] public static void Then_the_lookup_and_only_then_Fix_deletes()
+        {
+            var ask = LogVerifierWindow.LookupAnswer.Answered;
+            var f = Wrong(Q("OH3GD", "Finland", "JJ00XA", "20261218"));
+            LogVerifierWindow.SettleLocator(f, null, LogVerifierWindow.LookupAnswer.NotAsked, null);
+            Check.False(f.Fixable, "nobody was asked yet");
+            LogVerifierWindow.SettleLocator(f, null, ask, "kp10wd");
+            Check.True(f.Fixable && !f.ClearsLocator, "looked up"); Check.Equal("KP10WD", f.NewValue);
+
+            foreach (string home in new[] { "JO41GX", "", null, "AA00JJ" })     // its home in Germany, or nothing
+            {
+                f = Wrong(Q("EA6/DK5ON", "Balearic Islands", "JO41gx", "20180727"));
+                LogVerifierWindow.SettleLocator(f, null, ask, home, "DK5ON");
+                Check.True(f.Fixable && f.ClearsLocator && f.NewValue == "", "deleted: " + home);
+            }
+            Check.True(LogVerifierWindow.WhyText(f).Contains("Fix by deleting") && LogVerifierWindow.ClearNote(f).StartsWith("Fix by deleting only the locator: "), LogVerifierWindow.WhyText(f));
+
+// What the station itself wrote counts: KL7YK lives in Texas. The same as the log is not a problem.
+            foreach (string page in new[] { "EM11", "em11db", "EM11XX", "FN20" })
+            {
+                f = Wrong(Q("KL7YK", "Alaska", "EM11db", "20180807"));
+                LogVerifierWindow.SettleLocator(f, null, ask, page, "KL7YK");
+                if (page == "FN20") Check.True(!f.SameOnInternet && f.Fixable && f.NewValue == "FN20" && !f.ClearsLocator, "another one is proposed");
+                else Check.True(f.SameOnInternet && !f.Fixable, "the same: " + page);
+            }
+        }
+
+        [Test] public static void Nothing_is_deleted_when_the_lookup_did_not_answer()
+        {
+            foreach (var a in new[] { LogVerifierWindow.LookupAnswer.NoAnswer, LogVerifierWindow.LookupAnswer.Refused })
+            {
+                var f = Wrong(Q("OH3GD", "Finland", "JJ00XA", "20261218"));
+                LogVerifierWindow.SettleLocator(f, null, a, null); LogVerifierWindow.SettleLocator(f, null, a, null);
+                Check.True(!f.Fixable && !f.ClearsLocator && f.Field == null, a.ToString());
+                Check.Equal(2, f.Suggested.Split(new[] { "Check " }, System.StringSplitOptions.None).Length - (a == LogVerifierWindow.LookupAnswer.NoAnswer ? 2 : 1), "said once: " + f.Suggested);
+            }
+            var g = Wrong(Q("OH3GD", "Finland", "JJ00XA", "20261218"));
+            LogVerifierWindow.SettleLocator(g, null, LogVerifierWindow.LookupAnswer.NobodyToAsk, null);
+            Check.True(g.Fixable && g.ClearsLocator, "no lookup is set, so it can only be deleted");
+        }
+
+        [Test] public static void A_station_in_another_country_is_asked_as_written()
+        {
+            foreach (string c in new[] { "SM6/DL1HTW", "EA6/DK5ON", "OX/NA1SA", "DK5ON/EA6", "F/G4AAA/P" }) Check.True(LogVerifierWindow.MayHaveOwnPage(c), c);
+            foreach (string c in new[] { "DL1HTW", "DK5ON/P", "K1ABC/4", "G4AAA/QRP", "", null }) Check.False(LogVerifierWindow.MayHaveOwnPage(c), "" + c);
+            var f = Wrong(Q("SM6/DL1HTW", "Sweden", "JO51xk", "20180707"));
+            LogVerifierWindow.SettleLocator(f, null, LogVerifierWindow.LookupAnswer.Answered, "JO57XR", "SM6/DL1HTW");
+            Check.True(LogVerifierWindow.WhyText(f).EndsWith("Why: found on the internet, under the callsign SM6/DL1HTW."), LogVerifierWindow.WhyText(f));
+            Check.True(f.Fixable && f.NewValue == "JO57XR" && !f.ClearsLocator, "its own page is in Sweden");
+
+            // Asked for SM6/DL1HTW, QRZ gave the page of DL1HTW, with the locator of the log: his home, so not "the same".
+            string xml = "<QRZDatabase xmlns=\"http://xmldata.qrz.com\"><Callsign><call>DL1HTW</call><grid>JO51xk</grid></Callsign><Session><Key>k</Key></Session></QRZDatabase>";
+            string page = MainWindow.ReadQrzAnswer(200, xml).Call;
+            Check.False(LogVerifierWindow.IsOwnPage("SM6/DL1HTW", page), "the page of " + page);
+            Check.True(LogVerifierWindow.IsOwnPage("SM6/DL1HTW", "sm6/dl1htw"), "its own page");
+            LogVerifierWindow.SettleLocator(f, null, LogVerifierWindow.LookupAnswer.Answered, "JO51xk", page);
+            Check.True(!f.SameOnInternet && f.ClearsLocator, "shown, and only deleting is left");
+        }
+
+        [Test] public static void One_sign_too_many_is_cut()
+        {
+            var f = Wrong(Q("OH3GD", "Finland", "KP10W", "20261218"));
+            LogVerifierWindow.SettleLocator(f, null, LogVerifierWindow.LookupAnswer.NotAsked, null);
+            Check.Equal("KP10", f.NewValue);
+        }
+
         [Test] public static void Only_a_short_locator_counts_as_a_whole_square()
         {
             double km, allowed;

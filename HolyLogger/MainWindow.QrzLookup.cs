@@ -96,11 +96,12 @@ namespace HolyLogger
         /// <summary>One answer of QRZ about a callsign, and why it holds no locator.</summary>
         internal sealed class QrzAnswer
         {
-            public string Name = "", Grid = "", Error, Key;
+            public string Name = "", Grid = "", Call = "", Error, Key;   // Call: whose page it is, not always the one asked for
             public bool Found;         // QRZ knows the callsign
             public bool TooMany;       // QRZ refuses for a while
             public bool NoLogin;       // not logged in to QRZ
             public bool FreeAccount;   // QRZ says "non-subscriber"
+            public bool Failed;        // no answer at all: no internet. Not the same as "no locator"
         }
 
         internal static QrzAnswer ReadQrzAnswer(int httpStatus, string xml)
@@ -116,7 +117,7 @@ namespace HolyLogger
                 Found = xDoc.Root.Descendants(ns + "call").Any(),
                 FreeAccount = (of("SubExp") ?? "").IndexOf("non-subscriber", StringComparison.OrdinalIgnoreCase) >= 0
             };
-            if (a.Found) { a.Name = (of("fname") ?? "") + (last == null ? "" : " " + last); a.Grid = of("grid") ?? ""; }
+            if (a.Found) { a.Name = (of("fname") ?? "") + (last == null ? "" : " " + last); a.Grid = of("grid") ?? ""; a.Call = (of("call") ?? "").Trim(); }
             return a;
         }
 
@@ -536,7 +537,7 @@ namespace HolyLogger
         //
         // Never null and never throws. The answer says WHY there is no grid: the Log Fixer used to tell a
         // logged-in operator with a free account that he was not logged in (4X1ZQ, 2026-12-29).
-        internal static async Task<QrzAnswer> QrzGridFor(string callsign)
+        internal static async Task<QrzAnswer> QrzGridFor(string callsign, bool asWritten)
         {
             if (string.IsNullOrWhiteSpace(callsign)) return new QrzAnswer();
             MainWindow mw = null;
@@ -547,12 +548,14 @@ namespace HolyLogger
             // With HamQTH ready, a QRZ that gives no locators is not asked 17,000 times first.
             bool skipQrz = HamQthService.Ready && (mw._qrzNoGridsKey != null && mw._qrzNoGridsKey == mw.SessionKey
                                                    || DateTime.UtcNow < mw._qrzRestUntil);
-            QrzAnswer a = skipQrz ? new QrzAnswer() : await mw.AskQrzForCall(callsign);
+            QrzAnswer a = skipQrz ? new QrzAnswer() : await mw.AskQrzForCall(callsign, asWritten: asWritten);
             a.Grid = (a.Grid ?? "").Trim().ToUpperInvariant();
             if (a.Grid.Length > 0 || !HamQthService.Ready) return a;
             if (a.FreeAccount) mw._qrzNoGridsKey = mw.SessionKey;
             if (a.TooMany) mw._qrzRestUntil = DateTime.UtcNow.AddMinutes(10);
-            return WithHamQth(a, await HamQthService.LookUpAsync(Services.getBareCallsign(callsign)));
+            HamQthAnswer ham = await HamQthService.LookUpAsync(asWritten ? callsign : Services.getBareCallsign(callsign));
+            if (skipQrz && !asWritten && !ham.Answered) a.Failed = true;   // nobody was heard. Asked as written, the home call is asked next and tells it
+            return WithHamQth(a, ham);
         }
 
         private string _qrzNoGridsKey;      // the QRZ session that turned out to be a free account: no locators from it
@@ -562,7 +565,7 @@ namespace HolyLogger
         internal static QrzAnswer WithHamQth(QrzAnswer qrz, HamQthAnswer ham)
         {
             if (!ham.Answered) return qrz;
-            return new QrzAnswer { Found = qrz.Found || ham.Found, Grid = ham.Grid, Name = string.IsNullOrWhiteSpace(qrz.Name) ? ham.Name : qrz.Name };
+            return new QrzAnswer { Found = qrz.Found || ham.Found, Grid = ham.Grid, Call = ham.Call, Name = string.IsNullOrWhiteSpace(qrz.Name) ? ham.Name : qrz.Name };
         }
 
         private async Task<(string Name, string Grid)> GetQrzForCall(string callsign)
@@ -571,7 +574,7 @@ namespace HolyLogger
             return (a.Name, a.Grid);
         }
 
-        private async Task<QrzAnswer> AskQrzForCall(string callsign, bool isRetry = false)
+        private async Task<QrzAnswer> AskQrzForCall(string callsign, bool isRetry = false, bool asWritten = false)
         {
             try
             {
@@ -581,7 +584,7 @@ namespace HolyLogger
                 string baseRequest = "http://xmldata.qrz.com/xml/current/?s=";
                 // Off the UI thread, like the lookup on the typing path: the proxy is resolved where
                 // the request is started. This one runs once per QSO of a whole-log lookup.
-                var response = await Task.Run(() => _sharedHttpClient.GetAsync(baseRequest + SessionKey + ";callsign=" + Services.getBareCallsign(callsign)));
+                var response = await Task.Run(() => _sharedHttpClient.GetAsync(baseRequest + SessionKey + ";callsign=" + (asWritten ? callsign.Trim() : Services.getBareCallsign(callsign))));
                 QrzAnswer a = ReadQrzAnswer((int)response.StatusCode, await response.Content.ReadAsStringAsync());
 
                 if (a.Found)
@@ -598,13 +601,13 @@ namespace HolyLogger
                         Log.Warn("QRZ lookup for " + callsign + ": QRZ answered \"" + a.Error + "\" - logging in again");
                         _SessionKey = await Helper.LoginToQRZAsync();
                         if (!string.IsNullOrWhiteSpace(_SessionKey))
-                            return await AskQrzForCall(callsign, isRetry: true);
+                            return await AskQrzForCall(callsign, isRetry: true, asWritten: asWritten);
                     }
                     a.NoLogin = true;
                 }
                 return a;
             }
-            catch (Exception) { return new QrzAnswer(); }   // not logged: without internet it would be a line per callsign
+            catch (Exception) { return new QrzAnswer { Failed = true }; }   // not logged: without internet it would be a line per callsign
         }
     }
 }

@@ -941,6 +941,9 @@ The Log Fixer checks your QSOs for errors and offers corrections. Nothing is cha
 - When the letter O was typed for the number 0, or the letter I for the number 1, the Log Fixer offers the right locator. For example, KO8O becomes KO80. It does so only when the place is in the country of the QSO.
 - For any other wrong locator, it says which sign is wrong.
 - **DX Locator does not match the entity** means that no part of the locator square is in the country of the QSO, and that it is more than 10 km away from it. A locator on a border is good for both countries.
+- HolyLogger looks for the right locator by itself, right after the check: first in another QSO with the same station in your log, then on QRZ.com and HamQTH.com. A station like SM6/DL1HTW is looked up with its full callsign first, and then with its home callsign.
+- When it finds none, the row says so. You can **fix by deleting** the wrong locator: tick **Fix**. The QSO stays in the log. This is often so for a station that worked from another country, like EA6/DK5ON: usually only its home is known. If you know the right locator, type it in the row instead.
+- When the station gives the same place as your log on its own page, the locator is good, and the QSO is not shown. Example: KL7YK is a callsign of Alaska, but the station is in Texas.
 - **Check locators** looks the locators up on QRZ.com, and on HamQTH.com when QRZ gives none. It stops when QRZ.com refuses more questions and HamQTH is not set, and it tells you why.
 
 ## A WWFF park in a comment

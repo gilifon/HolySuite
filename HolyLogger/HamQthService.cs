@@ -15,7 +15,7 @@ namespace HolyLogger
     /// <summary>What HamQTH.com knows about a callsign. Nothing is ever null.</summary>
     internal sealed class HamQthAnswer
     {
-        public string Name = "", Grid = "", Qth = "", State = "", CqZone = "", ItuZone = "";
+        public string Name = "", Grid = "", Qth = "", State = "", Call = "", CqZone = "", ItuZone = "";
         public bool Found;       // HamQTH knows the callsign
         public bool Answered;    // it answered, with a record or with "not found". False: no login, no internet, refused
     }
@@ -145,7 +145,7 @@ namespace HolyLogger
             string name = of("name");   // hidden when the station wants that; the nickname always shows
             return new HamQthAnswer
             {
-                Answered = true, Found = true,
+                Answered = true, Found = true, Call = of("callsign"),
                 Name = name.Length > 0 ? name : of("nick"),
                 Grid = of("location.grid").ToUpperInvariant(),
                 Qth = of("qth"), State = of("region.usState"),
