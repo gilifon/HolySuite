@@ -1013,7 +1013,7 @@ namespace HolyParser
 
         // An official ADIF sent / upload-status value as an upload state: Y = 1 (uploaded), Q or R = 0
         // (waiting), I = 2 (ignore). N, M or no field = null: the file does not clearly say, so the
-        // import asks. See QSO.FileLotwSent for why N is not taken at its word.
+        // import calls it not sent. See QSO.FileLotwSent for why N is not taken at its word.
         private static int? SentStatusFromFile(string v)
         {
             if (v == null) return null;

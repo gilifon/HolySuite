@@ -266,6 +266,7 @@ An ADIF file holds QSOs from another program, from another computer or from a lo
 4. When it is finished, a report tells you what went in.
 
 - **Import Duplicates:** when it is off, a contact that is in the file more than once is stored only once.
+- HolyLogger keeps what the file says about uploads to LoTW, eQSL, QRZ.com and Club Log. When the file does not say if a QSO was sent, the QSO is **Not sent** and nothing is uploaded by itself. To upload these QSOs later, right-click the upload queue of the service in the **Tools** menu, choose **View Queue** and press **Re-queue All**.
 - You can import one file at a time. Wait until it has finished before you start the next one.
 - WWFF and POTA parks from other programs go into the park fields of the QSO.
 

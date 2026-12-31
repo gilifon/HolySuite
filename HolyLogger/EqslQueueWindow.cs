@@ -354,8 +354,8 @@ namespace HolyLogger
                 _dismissedGrid.ItemsSource = dismissed;
                 int d = dismissed.Count;
                 _dismissedCountLabel.Text = d == 0
-                    ? $"No dismissed QSOs — all cleared QSOs have been re-queued or uploaded."
-                    : $"{d} QSO{(d == 1 ? "" : "s")} dismissed — cleared without being uploaded to {_serviceName}";
+                    ? "Dismissed: none."
+                    : $"Dismissed: {d:N0} QSO{(d == 1 ? "" : "s")} not uploaded to {_serviceName}. Removed from the queue, or imported from a file.";
                 _requeueButton.Visibility = d > 0 ? Visibility.Visible : Visibility.Collapsed;
             }
         }

@@ -358,15 +358,13 @@ namespace HolyLogger
                     ambiguousQso += ambiguousThisFile;
                     count = rawQSOList.Count;   // what is left is what actually gets inserted
 
-                    // WHICH UPLOAD QUEUES THE NEW QSOs GO INTO. Asked here - after the file is read and
-                    // matched against the log, before anything is inserted - so the counts are exactly
-                    // the QSOs about to be added. Cancel abandons the import like Stop does.
+                    // Sent, waiting or not sent, as the file says; nothing is asked and nothing is guessed.
+                    ApplyImportUploadStates(rawQSOList);
                     if (count > 0)
-                    {
-                        bool[] sendTo = AskImportUploadQueues(rawQSOList, shortName, out var eqslCalls);
-                        if (sendTo == null) { stopped = true; break; }
-                        ApplyImportUploadStates(rawQSOList, sendTo, eqslCalls);
-                    }
+                        Log.Warn(string.Format(CultureInfo.InvariantCulture,
+                            "IMPORT: {0} does not say if sent, imported as not sent - LoTW {1:N0}, eQSL {2:N0}, QRZ {3:N0}, Club Log {4:N0}",
+                            shortName, rawQSOList.Count(q => q.FileLotwSent == null), rawQSOList.Count(q => q.FileEqslSent == null),
+                            rawQSOList.Count(q => q.FileQrzSent == null), rawQSOList.Count(q => q.FileClublogSent == null)));
 
                     for (int i = 0; i < count; i += importBatchSize)
                     {

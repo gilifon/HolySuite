@@ -1593,7 +1593,7 @@ Environment.NewLine +
         // and a number is not something anyone can act on.
         //
         // statusesFromQso: the ADIF import has already decided, QSO by QSO, which upload queues each one
-        // goes into (from what the file says, and from the operator's answer where it says nothing), so
+        // goes into (from what the file says; "Not sent" where it says nothing), so
         // all four upload states come from the QSO. Without it eQSL, QRZ and Club Log are written as
         // "already sent" (1) and only LoTW is taken from the QSO - what the LoTW restore has always done.
         public int InsertBatch(IEnumerable<QSO> qsos, Action<int> progressCallback = null,

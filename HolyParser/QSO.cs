@@ -236,7 +236,8 @@ namespace HolyParser
         //   N, M, absent -> null. N is "do not upload" in the ADIF spec but many programs write it to
         //   mean "not uploaded yet" - and the spec makes N the default of the two QSL_SENT fields, so a
         //   missing field reads as N too. M (modified since upload) leaves the same question open.
-        //   Where the file cannot be trusted to know, the import ASKS the operator instead.
+        //   Where the file cannot be trusted to know, the import writes 2, "Not sent": in no queue, and
+        //   not marked as sent.
         //
         // Used only by the ADIF import, between reading the file and writing the log. Never stored.
         [JsonIgnore] public int? FileLotwSent { get; set; }
