@@ -58,6 +58,7 @@ namespace HolyLogger
             public string RstRcvd { get { return C.RstRcvd ?? ""; } }
             public string Country { get { return C.Country ?? ""; } }
             public int DxccCode { get { return C.DxccCode; } }   // for the deleted-country mark
+            public string CodeText { get { return C.DxccCode > 0 ? C.DxccCode.ToString() : ""; } }
             public string Grid { get { return (C.Grid ?? "").ToUpperInvariant(); } }
             public string MyCall { get { return C.StationCallsign ?? ""; } }
 

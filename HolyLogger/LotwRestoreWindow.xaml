@@ -1,8 +1,8 @@
 <Window x:Class="HolyLogger.LotwRestoreWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Contacts a confirmation service has and this log does not" Width="1120" Height="700"
-        MinWidth="860" MinHeight="480"
+        Title="Contacts a confirmation service has and this log does not" Width="1210" Height="700"
+        MinWidth="950" MinHeight="480"
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
         Background="{DynamicResource WindowBg}">
     <!-- LoTW HOLDS THE CONTACT, THE LOG DOES NOT. Every one of these is a confirmation whose callsign
@@ -56,6 +56,17 @@
                 <DataGridTextColumn x:Name="Col_RstSent" Header="RST Sent" Binding="{Binding RstSent}" Width="86" IsReadOnly="True"/>
                 <DataGridTextColumn x:Name="Col_RstRcvd" Header="RST Rcvd" Binding="{Binding RstRcvd}" Width="86" IsReadOnly="True"/>
                 <DataGridTextColumn x:Name="Col_Country" Header="Country"  Binding="{Binding Country}"  Width="*" MinWidth="150" IsReadOnly="True"/>
+                <!-- The country's number beside its name, as in the log's own table (4X1ZQ, 2026-12-31). -->
+                <DataGridTextColumn x:Name="Col_CountryCode" Binding="{Binding CodeText}" SortMemberPath="DxccCode" Width="85" IsReadOnly="True">
+                    <DataGridTextColumn.Header>
+                        <TextBlock Text="Country&#10;Code" TextAlignment="Center"/>
+                    </DataGridTextColumn.Header>
+                    <DataGridTextColumn.ElementStyle>
+                        <Style TargetType="TextBlock">
+                            <Setter Property="HorizontalAlignment" Value="Center"/>
+                        </Style>
+                    </DataGridTextColumn.ElementStyle>
+                </DataGridTextColumn>
                 <DataGridTextColumn Header="DX Locator" Binding="{Binding Grid}"   Width="100" IsReadOnly="True"/>
                 <DataGridTextColumn Header="My Callsign" Binding="{Binding MyCall}" Width="120" IsReadOnly="True"/>
             </DataGrid.Columns>
