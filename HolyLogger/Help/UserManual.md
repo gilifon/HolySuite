@@ -956,6 +956,12 @@ HolyLogger goes by the country number saved in each QSO. So it also finds QSOs w
 
 **Deleted countries**, at the top of the list, finds the QSOs with countries that no longer count. You see it only when your log has such QSOs. In every log table they are white on black.
 
+## Searching by state
+
+The **State** list shows all the 50 states of the USA with their names, also when you never worked them. Choose **CT - Connecticut** and press **Search**, and you see your QSOs with stations in Connecticut.
+
+After the 50 states come the states and provinces of other countries that your log has, each with its country, such as **ON (Canada)**. The same letters can be used by two countries: **MA - Massachusetts** finds only stations in the USA, and **MA (European Russia)** only stations in Russia.
+
 # Log Fixer
 
 The Log Fixer checks your QSOs for errors and offers corrections. Nothing is changed until you approve it.

@@ -1816,7 +1816,7 @@ namespace HolyLogger
             SizeComboToSample(CB_Submode, LongestItem(CB_Submode), maxWidth: 92);
             SizeComboToSample(CB_CqZone,  LongestItem(CB_CqZone),  maxWidth: 62);
             SizeComboToSample(CB_ItuZone, LongestItem(CB_ItuZone), maxWidth: 62);
-            SizeComboToSample(CB_State,   LongestItem(CB_State),   maxWidth: 80);
+            SizeComboToSample(CB_State,   "NC - North Carolina",   maxWidth: 190);
             SizeComboToSample(CB_Square,  LongestItem(CB_Square),  maxWidth: 92);
 
         }
@@ -2223,6 +2223,8 @@ namespace HolyLogger
         // The value both "any" entries carry, so an unset dropdown reads as no filter at all.
         private const string AnyItem = "(any)";
 
+        private List<StateChoice> _states = new List<StateChoice>();   // what the State list offers
+
         private static string SelectedFilter(ComboBox box)
         {
             string v = box?.SelectedItem as string;
@@ -2603,7 +2605,10 @@ namespace HolyLogger
             if (continent != null && string.IsNullOrEmpty(prefix))
                 results = results.Where(q => string.Equals(q.Continent, continent, StringComparison.OrdinalIgnoreCase));
             if (state != null)
-                results = results.Where(q => string.Equals(q.State, state, StringComparison.OrdinalIgnoreCase));
+            {
+                StateChoice picked = _states.FirstOrDefault(s => s.Text == state);
+                if (picked != null) results = results.Where(picked.Has);
+            }
             if (!string.IsNullOrEmpty(propMode))
                 results = results.Where(q => q.PROP_MODE != null && q.PROP_MODE.IndexOf(propMode, StringComparison.OrdinalIgnoreCase) >= 0);
             if (!string.IsNullOrEmpty(satName))
@@ -2817,7 +2822,8 @@ namespace HolyLogger
             Fill(CB_Submode, q => q.SUBMode, disableWhenEmpty: true);
             Fill(CB_CqZone,  q => q.CQZone,  numeric: true, disableWhenEmpty: true);
             Fill(CB_ItuZone, q => q.ITUZone, numeric: true, disableWhenEmpty: true);
-            Fill(CB_State,   q => q.State,   disableWhenEmpty: true);
+            _states = StateChoice.ListFor(_allQsos);
+            SetItems(CB_State, new[] { AnyItem }.Concat(_states.Select(s => s.Text)).ToList());
             Fill(CB_Square,  q => q.SRX,     disableWhenEmpty: true);
 
             // Fixed choices, not values found in the log: "not confirmed" has to be offerable even when
@@ -3806,6 +3812,44 @@ namespace HolyLogger
 
     // Represents one country entry in the dropdown: name + flag image (same PNG assets as
     // StatisticsWindow) + the ARRL entity number, shown at the right of the row.
+    // One row of the Log Workshop's State list. First the 50 states of the USA, always, each with its name (4Z1TL,
+    // 2027-01-01): a list made from the log had no state that was never worked. After them the states of other countries
+    // that the log has, each with its country: MA is Massachusetts, and also a region of Russia.
+    public class StateChoice
+    {
+        public string Text { get; private set; }
+        private string code;
+        private int country;      // 0 = a QSO of no known country; -1 = the USA, with Alaska and Hawaii
+
+        private static int CountryOf(QSO q)
+        {
+            int n = SearchCountryItem.NumberOf(q);
+            return n == 291 || n == 6 || n == 110 ? -1 : n;
+        }
+
+        public bool Has(QSO q)
+        {
+            return string.Equals((q.State ?? "").Trim(), code, StringComparison.OrdinalIgnoreCase) && CountryOf(q) == country;
+        }
+
+        public static System.Collections.Generic.List<StateChoice> ListFor(System.Collections.Generic.IEnumerable<QSO> qsos)
+        {
+            var list = AlertStates.All()      // the same 50 as in the Cluster Alerts window
+                .Select(s => new StateChoice { code = s.Code, country = -1, Text = s.Code + " - " + s.Name })
+                .OrderBy(s => s.code, StringComparer.Ordinal).ToList();
+            var states = new System.Collections.Generic.HashSet<string>(list.Select(s => s.code));
+
+            list.AddRange(qsos.Where(q => !string.IsNullOrWhiteSpace(q.State))
+                .Select(q => new { Code = q.State.Trim().ToUpperInvariant(), Country = CountryOf(q), Name = (q.Country ?? "").Trim() })
+                .Where(s => s.Country != -1 || !states.Contains(s.Code))
+                .GroupBy(s => new { s.Code, s.Country })
+                .Select(g => new { g.Key, Name = g.Key.Country == -1 ? "United States" : g.Select(s => s.Name).FirstOrDefault(n => n.Length > 0) ?? "no country" })
+                .OrderBy(s => s.Name, StringComparer.OrdinalIgnoreCase).ThenBy(s => s.Key.Code, StringComparer.OrdinalIgnoreCase)
+                .Select(s => new StateChoice { code = s.Key.Code, country = s.Key.Country, Text = s.Key.Code + " (" + s.Name + ")" }));
+            return list;
+        }
+    }
+
     public class SearchCountryItem
     {
         private static readonly System.Collections.Generic.Dictionary<string, BitmapImage> _flagCache =

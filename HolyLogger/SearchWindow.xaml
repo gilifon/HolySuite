@@ -239,7 +239,7 @@
                       <TextBlock Text="State:" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,6,0"
                                  ToolTip="The worked station's state / province, e.g. CA"/>
                       <ComboBox x:Name="CB_State" Width="72" FontSize="16" VerticalAlignment="Center"
-                                ToolTip="The worked station's state / province — the ones this log contains"
+                                ToolTip="The 50 states of the USA. After them, the states of other countries that are in this log"
                                 SelectionChanged="Filter_Changed"/>
                     </StackPanel>
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,12,0">

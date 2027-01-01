@@ -50,6 +50,25 @@ namespace HolyLogger.Tests
             Check.True(SearchCountryItem.FullListFor(log, new DXCCManager.CountryLookup.EntityRecord[0]).Count >= 3, "no country file: the countries of the log");
         }
 
+        // 4Z1TL, 2027-01-01: all the states, also those never worked. MA is Massachusetts, and also a region of Russia.
+        [Test] public static void The_50_states_are_always_offered()
+        {
+            System.Func<string, string, int, QSO> s = (state, country, code) => new QSO { DXCall = "K1ABC", State = state, Country = country, DxccCode = code };
+            var empty = StateChoice.ListFor(new QSO[0]);
+            Check.Equal(50, empty.Count, "an empty log");
+            Check.True(empty[0].Text == "AK - Alaska" && empty[49].Text == "WY - Wyoming", empty[0].Text + " ... " + empty[49].Text);
+
+            var log = new[] { s("MA", "United States", 291), s("ma", "European Russia", 54), s("AK", "Alaska", 6), s("HI", "Hawaii", 110), s("DC", "United States", 291), s("ON", "Canada", 1), s("", "Canada", 1) };
+            var list = StateChoice.ListFor(log);
+            Check.Equal("ON (Canada)|MA (European Russia)|DC (United States)", string.Join("|", list.Skip(50).Select(x => x.Text)), "after the 50");
+            System.Func<string, string> found = text => string.Join(",", log.Where(list.Single(x => x.Text == text).Has).Select(q => q.Country));
+            Check.Equal("United States", found("MA - Massachusetts"), "not the one of Russia");
+            Check.Equal("European Russia", found("MA (European Russia)"), "and the other way round");
+            Check.Equal("Alaska", found("AK - Alaska"), "a country of its own in the DXCC list");
+            Check.Equal("Hawaii", found("HI - Hawaii"), "this one too");
+            Check.Equal("", found("WY - Wyoming"), "never worked");
+        }
+
         [Test] public static void Typing_a_name_offers_the_countries_that_begin_with_it()
         {
             var list = SearchCountryItem.FullListFor(new QSO[0], new[] { E(230, "Fed. Rep. of Germany"), E(245, "Ireland"), E(265, "Northern Ireland"), E(137, "Republic of Korea"), E(344, "DPR of Korea") });
