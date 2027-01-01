@@ -406,12 +406,10 @@ namespace HolyLogger
 
         private async void EntireLogQrzServiseMenuItem_Click(object sender, RoutedEventArgs e)
         {
-            bool anyNeedLookup = Qsos.Any(q => !_qrzNoData.Contains(q.DXCall) &&
-                                               (string.IsNullOrWhiteSpace(q.Name) ||
-                                                string.IsNullOrWhiteSpace(q.DXLocator)));
+            bool anyNeedLookup = Qsos.Any(q => !_qrzNoData.Contains(q.DXCall) && LacksNameOrLocator(q));
             if (!anyNeedLookup)
             {
-                bool someEmpty = Qsos.Any(q => string.IsNullOrWhiteSpace(q.Name) || string.IsNullOrWhiteSpace(q.DXLocator));
+                bool someEmpty = Qsos.Any(LacksNameOrLocator);
                 var dlg = new Window
                 {
                     Title = "QRZ Lookup",
@@ -466,26 +464,32 @@ namespace HolyLogger
         // One contact of the Full-Log QRZ Service. NO ANSWER, NOTHING WRITTEN (his rule, 2027-01-01): "N/A" and
         // AA00JJ, a place at the South Pole, used to go into the log, also when only the internet was away - and
         // the contact then looked complete and was never asked for again. What QRZ does not give stays empty.
+        //
+        // ONLY WHAT IS EMPTY IS FILLED (2027-01-01). QRZ knows where a station lives, not where it was: a contact that
+        // only lacked its name lost the locator the station gave, and got its home instead.
         private async Task<QrzAnswer> FillFromQrz(QSO qso)
         {
             QrzAnswer a = await AskQrzForCall(qso.DXCall);
-            bool name = !string.IsNullOrWhiteSpace(a.Name), grid = !string.IsNullOrWhiteSpace(a.Grid);
+            bool name = LogVerifierWindow.HasNoName(qso) && !string.IsNullOrWhiteSpace(a.Name);
+            bool grid = HasNoLocator(qso) && !string.IsNullOrWhiteSpace(a.Grid);
             if (name) qso.Name = a.Name.Length > 15 ? a.Name.Substring(0, 15) + "..." : a.Name;
             if (grid) qso.DXLocator = a.Grid;
             if (name || grid) dal.Update(qso);
 
             // QRZ did answer, and has no more than this: not asked again until the next start.
-            if (!a.Failed && !a.NoLogin && !a.TooMany && !(name && grid)) _qrzNoData.Add(qso.DXCall);
+            if (!a.Failed && !a.NoLogin && !a.TooMany && LacksNameOrLocator(qso)) _qrzNoData.Add(qso.DXCall);
             return a;
         }
+
+        // "N/A" and AA00JJ, which this service wrote before, are no name and no locator: they are filled too.
+        private static bool HasNoLocator(QSO q) { return string.IsNullOrWhiteSpace(q.DXLocator) || LogVerifierWindow.IsNoLocator(q.DXLocator); }
+        private static bool LacksNameOrLocator(QSO q) { return LogVerifierWindow.HasNoName(q) || HasNoLocator(q); }
 
         private async Task<bool> GetQrzForEntireLogAsync(IProgress<string> progress, CancellationToken token = default)
         {
             if (!isNetworkAvailable) return false;
 
-            var needsLookup = Qsos.Where(q => !_qrzNoData.Contains(q.DXCall) &&
-                                              (string.IsNullOrWhiteSpace(q.Name) ||
-                                               string.IsNullOrWhiteSpace(q.DXLocator))).ToList();
+            var needsLookup = Qsos.Where(q => !_qrzNoData.Contains(q.DXCall) && LacksNameOrLocator(q)).ToList();
             if (needsLookup.Count == 0) return true;
 
             // Debug: dump every QSO that will be re-queried so we can see what fields are missing

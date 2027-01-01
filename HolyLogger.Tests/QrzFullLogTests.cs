@@ -73,6 +73,16 @@ namespace HolyLogger.Tests
             Check.Equal("|FN42aa|done", After(() => Xml("<Callsign><call>K1ABC</call><grid>FN42aa</grid></Callsign>" + Session)), "a locator, no name");
         }
 
+        [Test] public static void Only_what_is_empty_is_filled()
+        {
+            Func<HttpResponseMessage> both = () => Xml("<Callsign><call>K1ABC</call><fname>Bob</fname><name>Smith</name><grid>FN42aa</grid></Callsign>" + Session);
+            Check.Equal("Bob Smith|KM72|ask again", After(both, locator: "KM72"), "the locator he logged stays");
+            Check.Equal("Robert|FN42aa|ask again", After(both, name: "Robert"), "the name he logged stays");
+            Check.Equal("Bob Smith|FN42aa|ask again", After(both, name: "N/A", locator: "AA00JJ"), "what the old version wrote is no name and no locator");
+            Check.Equal("Robert|FN42aa|ask again", After(both, name: "Robert", locator: "AA00JJ"));
+            Check.Equal("N/A|KM72|ask again", After(() => { throw new HttpRequestException(); }, name: "N/A", locator: "KM72"), "no answer, no change");
+        }
+
         [Test] public static void What_QRZ_gives_is_saved()
         {
             Check.Equal("Bob Smith|FN42aa|ask again", After(() => Xml("<Callsign><call>K1ABC</call><fname>Bob</fname><name>Smith</name><grid>FN42aa</grid></Callsign>" + Session)));
