@@ -14,6 +14,10 @@ Changed
 - Certificates, the 50 states by band: 160 m, 6 m, 2 m and 70 cm are now always shown, also before you worked a state there. The eQSL and QRZ awards show 60 m too. The ARRL does not count 60 m.
 - Log Fixer: "Check locators" is now "Full internet check". It looks up each callsign once, and compares the name, the state, the CQ zone, the ITU zone and the locator with your log. An empty one can be filled. Another state, zone or locator is yellow, "please check", because the internet says where the station is today. Nothing changes until you tick Fix.
 - Log Fixer: the message before a fix is short. After Cancel, no message about a saved copy is shown.
+- Faster start: the installer now prepares HolyLogger for your computer, once, in the background. The main window opens sooner. The first minute after the installation can still be slow.
+- CW decoder: the window opens at once. Before, HolyLogger stood still while the AI was loaded. Now the AI joins a moment later, and no sound is lost.
+- Full-Log QRZ Service: it fills only an empty name or locator, asks QRZ once for each callsign, and tells you why when it stops early.
+- A station that works from another country, such as EA6/DK5ON, never gets the locator of its home. The antenna direction is to the country it works from.
 
 Fixed
 - Log Fixer: when Club Log does not know a callsign, and only cty.dat (which has no dates) says another country, the country in your log stays as it is. Example: N4GN in 2004, United States and not Puerto Rico.
@@ -21,6 +25,18 @@ Fixed
 - Statistics, Get All ARRL Granted DXCC: it now ends as soon as the ARRL has answered. Before, it then read all your LoTW confirmations too, which could take many minutes.
 - Log Fixer: for a QSO with the mode DATA or DIGI and a submode such as FT2, it now offers the official mode: MFSK, submode FT2. A QSO with only DATA or DIGI, and no submode, is no longer listed, because nobody can know which mode it was.
 - Log Fixer, Tools > Remove Duplicates and Import ADIF: the same station worked once with your own callsign and once with another one, such as the callsign of an activity, is two contacts. HolyLogger no longer calls them duplicates.
+- Remove Duplicates: when two QSOs become one, the country name and its number always come from the same QSO. A QSO that still waits to be uploaded stays in the queue.
+- Mode FT4 and mode MFSK with submode FT4 are the same mode. An import no longer adds such a QSO twice.
+- QSOs from WSJT-X and JTDX keep the locator that the station sent.
+- Undo of a delete brings back the whole QSO.
+- Log Workshop and Log Fixer: when some of the chosen QSOs cannot be deleted or saved, all of them stay as they were, and the table shows it.
+- QRZ login: a password with a sign such as # or & now works. A wrong password is not sent again and again. When QRZ is busy, HolyLogger no longer thinks that it is logged in, and tries again at the next callsign.
+- QRZ: an answer that comes late no longer changes the next station you typed.
+- Cluster: after the connection was lost for a while, the alerts also ring for the spots of that time. One bad spot no longer hides the good spots that came with it.
+- Cluster: a country you worked on another computer no longer stays marked as needed.
+- CW decoder: after Clear, the old words no longer come back. The text stays when you choose another sound input.
+- Closing HolyLogger no longer waits for Google Drive. Choosing which profile to keep no longer stops the window.
+- Statistics: closing the window stops its download.
 
 == 10.0.47 ==
 
