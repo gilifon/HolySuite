@@ -94,6 +94,46 @@ namespace HolyLogger.Tests
             finally { if (Monitor.IsEntered(loading)) Monitor.Exit(loading); deep.Dispose(); }
         }
 
+        // CLEAR PRESSED WHILE THE AI IS READING: what it was reading is from before, and must not come into the empty text.
+        [Test] public static void What_was_heard_before_Clear_does_not_come_back()
+        {
+            const BindingFlags Own = BindingFlags.Instance | BindingFlags.NonPublic;
+            Func<string, FieldInfo> f = name => typeof(CwDeepDecoder).GetField(name, Own);
+            Fresh();
+            foreach (bool clear in new[] { true, false })
+            {
+                var deep = new CwDeepDecoder(8000) { PitchHz = 600 };
+                try
+                {
+                    for (int i = 0; i < 1200 && f("_net").GetValue(deep) == null; i++) Thread.Sleep(50);
+                    int readings = 0;
+                    deep.Reread += s => Interlocked.Increment(ref readings);
+                    object net = F("_sharedWeak").GetValue(null) ?? F("_shared").GetValue(null);
+                    object reading = typeof(CwDeepNet).GetField("_forwardGate", Own).GetValue(net);
+                    lock (reading)                                   // the AI is held in the middle of its reading
+                    {
+                        long before = (long)f("_nextRun").GetValue(deep);
+                        for (int i = 0; i < 200 && before == 0; i++) { Thread.Sleep(10); before = (long)f("_nextRun").GetValue(deep); }
+                        short[] sound = Sound("CQ DE DL1ABC K", 2, 7);
+                        deep.Process(sound, sound.Length);
+                        for (int i = 0; i < 500 && (long)f("_nextRun").GetValue(deep) == before; i++) Thread.Sleep(10);
+                        Check.True((long)f("_nextRun").GetValue(deep) != before, "it is reading");
+                        Thread.Sleep(300);
+                        if (clear) deep.Reset();
+                    }
+                    for (int i = 0; i < 600 && (clear ? (bool)f("_resetAsked").GetValue(deep) : readings == 0); i++) Thread.Sleep(50);
+                    Check.Equal(clear ? 0 : 1, Math.Min(1, readings), clear ? "nothing from before the Clear" : "without a Clear it is given out");
+
+                    if (!clear) continue;                            // and it goes on reading what comes after
+                    short[] next = Sound("TEST DE K", 1, 14);
+                    for (int at = 0; at < next.Length; at += 800) deep.Process(next.Skip(at).Take(800).ToArray(), Math.Min(800, next.Length - at));
+                    for (int i = 0; i < 600 && readings == 0; i++) Thread.Sleep(50);
+                    Check.True(readings > 0, "the new sound is read");
+                }
+                finally { deep.Dispose(); }
+            }
+        }
+
         [Test] public static void Closed_and_opened_again_while_loading_reads_the_files_once()
         {
             Fresh();

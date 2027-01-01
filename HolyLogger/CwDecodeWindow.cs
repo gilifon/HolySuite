@@ -1158,6 +1158,10 @@ namespace HolyLogger
 
         void ClearEverything()
         {
+            // First of all: from here on the AI gives out nothing it heard before (see CwDeepDecoder.Cleared).
+            var deepReader = _deep;
+            if (deepReader != null) deepReader.Reset();
+
             lock (_pendingGate) { _pendingPlain.Clear(); _pendingNetwork.Clear(); _pendingElement.Clear(); _pendingDeep.Clear(); _pendingPlainTimed.Clear(); _pendingNetTimed.Clear(); _pendingReread.Clear(); _pendingSent.Clear(); }
             _timeLine.Clear();
             _timeLine.Show();
@@ -1167,8 +1171,6 @@ namespace HolyLogger
             _bandFirstTicks = 0; // ...on the very next tick
             if (_networkText != null) _networkText.Clear();
             if (_deepText != null) _deepText.Clear();
-            var deepReader = _deep;
-            if (deepReader != null) deepReader.Reset();
 
             var decoder = _decoder;
             if (decoder != null) decoder.Reset();

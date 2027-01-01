@@ -242,6 +242,10 @@ namespace HolyLogger
 
         public void Reset() { _resetAsked = true; _wake.Set(); }
 
+        // CLEAR PRESSED WHILE A WINDOW IS BEING READ (2027-01-01): that reading takes seconds, and its letters are from before
+        // the Clear. They came into the empty text, and the last old words were back. So it is thrown away.
+        bool Cleared { get { return _resetAsked && _worker != null; } }
+
         public void Dispose() { _stopping = true; _wake.Set(); }
 
         // The research harness: what is still waiting is read as if the sound had stopped.
@@ -300,6 +304,7 @@ namespace HolyLogger
             CwDeepNet reader = _weak ?? _net;
             int steps;
             float[] lp = reader.Forward(spec, frames, out steps);
+            if (Cleared) return;
 
             lp = Join(lp, start, steps, reader.NClass);
 
@@ -336,6 +341,7 @@ namespace HolyLogger
                 string letter = ch == '=' ? "<BT>" : ch == '+' ? "<AR>" : ch.ToString();
                 GiveOut(letter, at / (double)Rate, isFinal, said, letters);       // " " too: Hybrid takes its word gaps
             }
+            if (Cleared) return;
             _printedTo = final;
             var reread = Reread;
             if (reread != null) reread(new Stretch { From = again / (double)Rate, Final = final / (double)Rate, To = to / (double)Rate, Letters = letters });
