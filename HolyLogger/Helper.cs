@@ -174,11 +174,18 @@ namespace HolyLogger
                 string responseFromServer = await ask.ConfigureAwait(false);
 
                 XElement xml = XElement.Parse(responseFromServer);
-                XElement element = xml.Elements().FirstOrDefault();
-                string key = element.Elements().FirstOrDefault().Value;
+                Func<string, string> said = name => (xml.Descendants().FirstOrDefault(x => x.Name.LocalName == name)?.Value ?? "").Trim();
+                string key = said("Key"), error = said("Error");
 
-                if (key.Contains("incorrect"))
+                // ONLY A KEY IS A LOGIN (2027-01-01). Whatever QRZ said first was taken as the key, so any error but a wrong
+                // password ("Connection refused") counted as logged in. Not logged in now, and tried again next time.
+                if (key.Length == 0)
                 {
+                    if (error.IndexOf("incorrect", StringComparison.OrdinalIgnoreCase) < 0)
+                    {
+                        Log.Warn("QRZ login: no key. QRZ said: " + (error.Length == 0 ? "nothing" : error.Length > 120 ? error.Substring(0, 120) : error));
+                        return "";
+                    }
                     _qrzRefused = login;
                     Log.Warn("QRZ login: the user name or password was refused. Not tried again until it is changed or tested.");
                     return "";

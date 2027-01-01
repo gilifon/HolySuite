@@ -83,6 +83,10 @@ namespace HolyLogger.Tests
                 for (int i = 0; i < 3; i++) Check.Equal("", login(false));
                 Check.Equal(3, asked, "no internet: tried each time");
 
+                answer = () => Session("<Error>Connection refused</Error>");
+                for (int i = 0; i < 2; i++) Check.Equal("", login(false), "busy is no login");
+                Check.Equal(5, asked, "busy: tried each time"); asked = 3;
+
                 answer = () => Session("<Error>Username/password incorrect</Error>");
                 for (int i = 0; i < 5; i++) Check.Equal("", login(false));
                 Check.Equal(4, asked, "refused: asked once, not five times");
@@ -102,6 +106,17 @@ namespace HolyLogger.Tests
                 client.SetValue(null, real);
                 set.qrz_username = user; set.qrz_password = password;
             }
+        }
+
+        // Only a key is a login: an error that is not about the password is no login, and the next one asks again.
+        [Test] public static void An_error_is_never_taken_as_the_key()
+        {
+            foreach (string said in new[] { "<Error>Connection refused</Error>", "<Error>Session Timeout</Error>", "<Error></Error>", "<Key></Key><Error>Too many logins</Error>", "<GMTime>Fri Jan 1</GMTime>", "" })
+                Check.Equal("", Login(new PretendQrz { Answer = ct => Session(said) }, "4X0TEST", "x"), said);
+            // The key is the key wherever it stands, and a message beside it does not hide it.
+            foreach (string said in new[] { "<Key>k1</Key><Count>5</Count><Error>A subscription is required</Error>", "<Count>5</Count><Message>hello</Message><Key>k1</Key>" })
+                Check.Equal("k1", Login(new PretendQrz { Answer = ct => Session(said) }, "4X0TEST", "x"), said);
+            Check.Equal("", Login(new PretendQrz { Answer = ct => Task.FromResult(new HttpResponseMessage { Content = new StringContent("<html><body>Sign in to the hotel</body></html>") }) }, "4X0TEST", "x"), "a web page, not QRZ");
         }
 
         [Test] public static void The_Test_buttons_always_ask()
