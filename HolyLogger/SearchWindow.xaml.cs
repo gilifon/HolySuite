@@ -924,7 +924,7 @@ namespace HolyLogger
                 foreach (var q in qsos)
                 {
                     long logId = dal?.GetQsoLogId(q.id) ?? -1;
-                    dal?.Delete(q.id);
+                    dal?.Delete(q.id, forUndo: true);
                     bound?.Remove(q);
                     _allQsos?.Remove(q);
                     q.IsPicked = false;
@@ -1180,7 +1180,7 @@ namespace HolyLogger
                 var dal = DataAccess.GetInstance();
                 long logId = dal?.GetQsoLogId(qso.id) ?? -1;
 
-                dal?.Delete(qso.id);
+                dal?.Delete(qso.id, forUndo: true);
                 (ResultsGrid.DataContext as ObservableCollection<QSO>)?.Remove(qso);
                 _allQsos?.Remove(qso);
                 try { ResultsGrid.Items.Refresh(); } catch (Exception swallowed) { Log.Swallow(swallowed); }
@@ -3401,8 +3401,21 @@ namespace HolyLogger
                     // Re-insert the deleted QSO into its original log, add it back to the source list, then
                     // rebuild the results so it reappears in the right (sorted) place - a plain Add to the
                     // bound collection can leave it unsorted/off-screen, which looks like "nothing came back".
-                    int newId = DataAccess.GetInstance()?.RestoreQso(step.Qso, step.LogId) ?? 0;
-                    if (newId > 0) step.Qso.id = newId;
+                    try
+                    {
+                        var dalOne = DataAccess.GetInstance();
+                        if (dalOne == null) throw new InvalidOperationException("The database is not open.");
+                        step.Qso.id = dalOne.RestoreQsos(new[] { step.Qso }, new[] { step.LogId })[0];
+                    }
+                    catch (Exception ex)
+                    {
+                        // Nothing was written: the step is kept, as for a selection above.
+                        Log.Warn("Undoing a delete failed, nothing was put back: " + ex.Message);
+                        _undo.Push(step);
+                        TB_Status.Text = "Could not undo the delete. Nothing was changed: " + ex.Message;
+                        UpdateUndoButton();
+                        return;
+                    }
                     _allQsos?.Add(step.Qso);
                     try { RunSearch(); } catch (Exception swallowed) { Log.Swallow(swallowed); }
                     try { ResultsGrid.SelectedItem = step.Qso; ResultsGrid.ScrollIntoView(step.Qso); }

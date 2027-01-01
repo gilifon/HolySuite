@@ -679,7 +679,7 @@ namespace HolyLogger
                                 {
                                     current = toDelete[i];
                                     long logId = dal != null ? dal.GetQsoLogId(current.id) : -1;
-                                    if (dal != null) dal.Delete(current.id);
+                                    if (dal != null) dal.Delete(current.id, forUndo: true);
                                     goneHere.Add(current);
                                     logIdsHere.Add(logId);
                                 }
@@ -769,7 +769,7 @@ namespace HolyLogger
         internal void DeleteFromLogFixer(QSO qso)
         {
             long logId = dal.GetQsoLogId(qso.id);
-            dal.Delete(qso.id);
+            dal.Delete(qso.id, forUndo: logId == dal.ActiveLogId);
             if (logId != dal.ActiveLogId) return;
 
             try

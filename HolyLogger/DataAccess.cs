@@ -1993,7 +1993,8 @@ Environment.NewLine +
             }
             }
         }
-        public void Delete(int Id)
+        // forUndo: the rows are kept aside first, for RestoreQsos. Every delete that offers Undo says so.
+        public void Delete(int Id, bool forUndo = false)
         {
             BumpContentVersion();   // this write can change who is in the log or what they are called
             lock (_dbLock)
@@ -2036,8 +2037,12 @@ Environment.NewLine +
                 try
                 {
                     // the QSO and its copies in other logs: all or none (2026-12-27)
-                    using (var tx = ids.Count > 1 && con.AutoCommit ? con.BeginTransaction() : null)
+                    using (var tx = (ids.Count > 1 || forUndo) && con.AutoCommit ? con.BeginTransaction() : null)
                     {
+                    // Not kept is not a reason to refuse the delete: Undo then does what it can from memory.
+                    if (forUndo)
+                        try { KeepForUndo(Id, ids); }
+                        catch (Exception ex) { Log.Warn("The deleted QSO could not be kept whole for Undo: " + ex.Message); }
                     foreach (var delId in ids)
                     {
                         using (var del = new SQLiteCommand("DELETE FROM qso WHERE Id = ?", con))
@@ -6485,6 +6490,80 @@ Environment.NewLine +
             }
         }
 
+        // ── WHAT A DELETE TOOK AWAY, KEPT FOR UNDO ────────────────────────────────────────────────────
+        //
+        // THE ROWS THEMSELVES, NOT THE QSO IN MEMORY (2027-01-01). Undo used to write the QSO back from the
+        // object on screen, and that one does not hold everything: the details HolyLogger has no column for
+        // (extra_adif) are left out when a log is read, and the QRZ number and the Log Fixer's marks were not
+        // on the list. They were lost for good. So were the QSO's linked copies in other logs, which a delete
+        // takes with it. Copied by the database from table to table, nothing can be forgotten - a column added
+        // tomorrow is kept too.
+        //
+        // In temporary tables: they belong to this connection, are never in the log's file or its backups,
+        // and are gone when HolyLogger closes, as Undo is.
+        private void KeepForUndo(long asked, List<long> ids)
+        {
+            string list = string.Join(",", ids);
+            Run("CREATE TEMP TABLE IF NOT EXISTS undo_qso AS SELECT *, 0 AS undo_of FROM main.qso WHERE 0;"
+                + "CREATE INDEX IF NOT EXISTS temp.idx_undo_qso ON undo_qso(undo_of);"
+                + "CREATE TEMP TABLE IF NOT EXISTS undo_fix AS SELECT * FROM main.qso_fix WHERE 0;"
+                + "CREATE INDEX IF NOT EXISTS temp.idx_undo_fix ON undo_fix(qso_id);"
+                + "INSERT INTO temp.undo_qso SELECT *, " + asked + " FROM main.qso WHERE Id IN (" + list + ");"
+                + "INSERT INTO temp.undo_fix SELECT * FROM main.qso_fix WHERE qso_id IN (" + list + ")");
+        }
+
+        // One deleted QSO back into the log, with its linked copies and its Log Fixer history. 0: it was not
+        // kept. back: every row put back in this step. A selection can hold a QSO and its own copy; the delete
+        // of the first took both, so the second is already here when its turn comes.
+        private int RestoreKept(QSO qso, Dictionary<long, long> back)
+        {
+            if (qso == null) return 0;
+            long asked = qso.id, now;
+            if (back.TryGetValue(asked, out now)) return (int)now;
+            using (var any = new SQLiteCommand("SELECT count(*) FROM sqlite_temp_master WHERE name = 'undo_qso'", con))
+                if (Convert.ToInt32(any.ExecuteScalar()) == 0) return 0;
+
+            // The original before its copies, so that they can point at it. A copy whose log is gone stays out.
+            var rows = new List<KeyValuePair<long, long>>();
+            using (var cmd = new SQLiteCommand("SELECT Id, IFNULL(source_qso_id, 0) FROM temp.undo_qso WHERE undo_of = " + asked
+                       + " AND (Id = " + asked + " OR log_id IN (SELECT Id FROM main.logs)) ORDER BY source_qso_id IS NOT NULL, Id", con))
+            using (var rdr = cmd.ExecuteReader())
+                while (rdr.Read()) rows.Add(new KeyValuePair<long, long>(Convert.ToInt64(rdr[0]), Convert.ToInt64(rdr[1])));
+            if (!rows.Any(r => r.Key == asked)) return 0;
+
+            BumpContentVersion();
+            // A new Id and a new sync_id: the other computers were told that the old one is deleted.
+            string columns = ColumnsBut("qso", "Id", "sync_id", "source_qso_id"), fixColumns = ColumnsBut("qso_fix", "Id", "qso_id");
+            foreach (var r in rows)
+            {
+                long source;
+                string from = back.TryGetValue(r.Value, out source) ? source.ToString(CultureInfo.InvariantCulture) : "NULL";
+                Run("INSERT INTO main.qso (" + columns + ", source_qso_id) SELECT " + columns + ", " + from
+                    + " FROM temp.undo_qso WHERE undo_of = " + asked + " AND Id = " + r.Key);
+                using (var idc = new SQLiteCommand("SELECT last_insert_rowid()", con)) now = Convert.ToInt64(idc.ExecuteScalar());
+                back[r.Key] = now;
+                Run("INSERT INTO main.qso_fix (" + fixColumns + ", qso_id) SELECT " + fixColumns + ", " + now
+                    + " FROM temp.undo_fix WHERE qso_id = " + r.Key + "; DELETE FROM temp.undo_fix WHERE qso_id = " + r.Key);
+            }
+            Run("DELETE FROM temp.undo_qso WHERE undo_of = " + asked);
+            return (int)back[asked];
+        }
+
+        private void Run(string sql)
+        {
+            using (var cmd = new SQLiteCommand(sql, con)) cmd.ExecuteNonQuery();
+        }
+
+        private string ColumnsBut(string table, params string[] not)
+        {
+            var names = new List<string>();
+            using (var cmd = new SQLiteCommand("SELECT name FROM pragma_table_info('" + table + "')", con))
+            using (var rdr = cmd.ExecuteReader())
+                while (rdr.Read())
+                    if (!not.Contains(rdr.GetString(0), StringComparer.OrdinalIgnoreCase)) names.Add("[" + rdr.GetString(0) + "]");
+            return string.Join(", ", names);
+        }
+
         // SEVERAL DELETED QSOs PUT BACK AS ONE STEP - all of them, or none.
         //
         // Undo of a delete used to call RestoreQso once for each QSO. Every call was a commit of its own,
@@ -6506,11 +6585,13 @@ Environment.NewLine +
                 if (con == null || con.State != System.Data.ConnectionState.Open)
                     throw new InvalidOperationException("The database is not open.");
 
+                var back = new Dictionary<long, long>();   // the id it had -> the id it has now
                 RunInTransaction(() =>
                 {
                     for (int i = 0; i < qsos.Count; i++)
                     {
-                        int id = RestoreQso(qsos[i], logIds[i]);
+                        int id = RestoreKept(qsos[i], back);
+                        if (id <= 0) id = RestoreQso(qsos[i], logIds[i]);   // not kept: as much as the QSO in memory holds
                         if (id <= 0)
                             throw new InvalidOperationException(
                                 "QSO " + (i + 1) + " of " + qsos.Count + " could not be put back.");
@@ -6521,9 +6602,8 @@ Environment.NewLine +
             return ids;
         }
 
-        // Re-inserts a previously-deleted QSO into the given log, restoring its data, confirmation flags and
-        // per-service upload status. Returns the new row Id (the primary key changes on re-insert). Used by
-        // the Search window's Undo-delete.
+        // Writes a QSO into the given log as a new row: its data, confirmation flags and per-service upload
+        // status. Returns the new row Id. For copying to another log; Undo goes through RestoreQsos above.
         public int RestoreQso(QSO qso, long logId)
         {
             BumpContentVersion();   // this write can change who is in the log or what they are called
