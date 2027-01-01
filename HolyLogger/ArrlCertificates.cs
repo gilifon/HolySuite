@@ -329,18 +329,25 @@ namespace HolyLogger
         {
             var seen = new HashSet<CertQso>();
             var qsos = r.Parts.SelectMany(p => p.ConfirmedList).Where(q => !string.IsNullOrEmpty(q.Band) && seen.Add(q)).ToList();
-            Func<CertQso, CertModeGroup> group = q => ModeGroupOf(q.Mode, r.States);
+            // Each QSO is looked at once (2027-01-01): every cell went over all of them, a second with 100,000 confirmed.
+            var groupOf = qsos.Select(q => q.Mode ?? "").Distinct().ToDictionary(m => m, m => ModeGroupOf(m, r.States));
             var bands = qsos.Select(q => q.Band).Distinct().OrderByDescending(Metres).ToList();
-            var modes = qsos.Select(group).Distinct().OrderBy(m => m).ToList();
+            var modes = groupOf.Values.Distinct().OrderBy(m => m).ToList();
             var g = new CertGrid { Bands = bands, Modes = modes, Qsos = new List<CertQso>[modes.Count + 1, bands.Count + 1],
                                    Units = new int[modes.Count + 1, bands.Count + 1] };
+            var units = new HashSet<int>[modes.Count + 1, bands.Count + 1];
             for (int m = 0; m <= modes.Count; m++)
-                for (int b = 0; b <= bands.Count; b++)
-                {
-                    var here = qsos.Where(q => (m == modes.Count || group(q) == modes[m]) && (b == bands.Count || q.Band == bands[b])).ToList();
-                    g.Qsos[m, b] = here;
-                    g.Units[m, b] = here.Select(r.UnitOf).Distinct().Count();
-                }
+                for (int b = 0; b <= bands.Count; b++) { g.Qsos[m, b] = new List<CertQso>(); units[m, b] = new HashSet<int>(); }
+            var modeAt = groupOf.ToDictionary(x => x.Key, x => modes.IndexOf(x.Value));
+            var bandAt = bands.Select((band, i) => new { band, i }).ToDictionary(x => x.band, x => x.i);
+            foreach (CertQso q in qsos)
+            {
+                int unit = r.UnitOf(q), inMode = modeAt[q.Mode ?? ""], onBand = bandAt[q.Band];
+                foreach (int m in new[] { inMode, modes.Count })
+                    foreach (int b in new[] { onBand, bands.Count }) { g.Qsos[m, b].Add(q); units[m, b].Add(unit); }
+            }
+            for (int m = 0; m <= modes.Count; m++)
+                for (int b = 0; b <= bands.Count; b++) g.Units[m, b] = units[m, b].Count;
             return g;
         }
 

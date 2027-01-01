@@ -33,6 +33,32 @@ namespace HolyLogger.Tests
             Check.Equal(0, ArrlCertificates.BandModeGrid(Get(new List<CertQso>(), "DXCC-MIXED")).Bands.Count, "an empty log");
         }
 
+        // Every cell against the plain question, asked of every QSO: the same QSOs, in the same order, and the same count.
+        [Test] public static void The_band_and_mode_table_of_a_large_log_is_right_in_every_cell()
+        {
+            string[] bands = { "160", "80", "40", "20", "10", "6", "70cm", "" }, modes = { "CW", "cw", "SSB", "USB", "FT8", "RTTY", "SSTV", "ATV", " CW ", "", null };
+            var rnd = new System.Random(7);
+            var qsos = Enumerable.Range(0, 30000).Select(i => new CertQso { Entity = 291, State = "CA,TX,FL,NY,OH".Split(',')[rnd.Next(5)],
+                Band = bands[rnd.Next(8)], Mode = modes[rnd.Next(11)], Date = "20200101", Lotw = rnd.Next(3) > 0 }).ToList();
+            qsos.AddRange(Enumerable.Range(0, 30000).Select(i => new CertQso { Entity = 1 + rnd.Next(290), Band = bands[rnd.Next(8)], Mode = modes[rnd.Next(11)], Date = "20200101", Lotw = true }));
+            foreach (string id in new[] { "DXCC-MIXED", "WAS-MIXED" })
+            {
+                CertResult r = Get(qsos, id);
+                var clock = System.Diagnostics.Stopwatch.StartNew();
+                CertGrid g = ArrlCertificates.BandModeGrid(r);
+                System.Console.WriteLine("      " + id + ": " + clock.ElapsedMilliseconds + " ms");
+                var all = r.Parts.SelectMany(p => p.ConfirmedList).Where(q => !string.IsNullOrEmpty(q.Band)).Distinct().ToList();
+                Check.True(all.Count > 10000 && g.Modes.Count >= 3 && g.Bands.Count == 7, id + ": there is something to compare");
+                for (int m = 0; m <= g.Modes.Count; m++)
+                    for (int b = 0; b <= g.Bands.Count; b++)
+                    {
+                        var here = all.Where(q => (m == g.Modes.Count || ArrlCertificates.ModeGroupOf(q.Mode, r.States) == g.Modes[m]) && (b == g.Bands.Count || q.Band == g.Bands[b])).ToList();
+                        Check.True(here.SequenceEqual(g.Qsos[m, b]), id + " QSOs " + m + "," + b);
+                        Check.Equal(here.Select(r.UnitOf).Distinct().Count(), g.Units[m, b], id + " count " + m + "," + b);
+                    }
+            }
+        }
+
         // 4X1ZQ's second table: which states, on which band.
         [Test] public static void The_states_are_shown_by_band()
         {
