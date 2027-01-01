@@ -5789,11 +5789,12 @@ Environment.NewLine +
                              + " THEN " + string.Format(from, c) + " ELSE " + c + " END").ToList();
             foreach (string s in ConfirmationServices)
             {
-                string confirmed = string.Format(from, s + "_qsl_rcvd") + " = 1", sent = string.Format(from, s + "_status") + " = 1";
+                string confirmed = string.Format(from, s + "_qsl_rcvd") + " = 1", status = string.Format(from, s + "_status");
                 set.Add(s + "_deleted_entity = CASE WHEN " + s + "_qsl_rcvd <> 1 AND " + confirmed + " THEN "
                         + string.Format(from, s + "_deleted_entity") + " ELSE " + s + "_deleted_entity END");
                 set.Add(s + "_qsl_rcvd = CASE WHEN " + confirmed + " THEN 1 ELSE " + s + "_qsl_rcvd END");
-                set.Add(s + "_status = CASE WHEN " + sent + " THEN 1 ELSE " + s + "_status END");
+                // as DuplicateJoin.UploadStatus: sent wins, then waiting
+                set.Add(s + "_status = CASE WHEN " + s + "_status = 1 OR " + status + " = 1 THEN 1 WHEN " + status + " = 0 THEN 0 ELSE " + s + "_status END");
             }
             set.Add("paper_qsl_rcvd = CASE WHEN " + string.Format(from, "paper_qsl_rcvd") + " = 1 THEN 1 ELSE paper_qsl_rcvd END");
 

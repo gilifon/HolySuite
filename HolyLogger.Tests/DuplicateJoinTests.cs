@@ -77,5 +77,33 @@ namespace HolyLogger.Tests
             }
             Check.True((now.ExtraAdif ?? "").Contains("K3 S"), "the carried ADIF");
         }
+
+        // The logged QSO still waits for its upload (0), the fuller imported copy is "not sent" (2). The copy stays, and
+        // the contact must still be uploaded. Every pair, for every service, in the log and in memory alike.
+        [Test] public static void A_waiting_upload_is_not_lost_with_the_copy()
+        {
+            foreach (string s in new[] { "0 0 0", "0 1 1", "0 2 0", "1 0 1", "1 1 1", "1 2 1", "2 0 0", "2 1 1", "2 2 2", "2 2 0 0", "2 0 1 1", "2 1 0 1" })
+            {
+                int[] n = s.Split(' ').Select(int.Parse).ToArray();      // the one that stays, its copies, what it must become
+                DataAccess dal = TestDb.New();
+                long log = dal.CreateLog("dup", "", "4X0TEST", null); dal.ActiveLogId = log;
+                for (int i = 0; i < n.Length - 1; i++) dal.Insert(Q("04251" + i));
+                for (int i = 0; i < n.Length - 1; i++)
+                    using (var cmd = new System.Data.SQLite.SQLiteCommand("UPDATE qso SET lotw_status = @s, eqsl_status = @s, qrz_status = @s, clublog_status = @s WHERE time = '04251" + i + "'", SyncSimulationTests.Con(dal)))
+                    {
+                        cmd.Parameters.AddWithValue("@s", n[i]);
+                        cmd.ExecuteNonQuery();
+                    }
+
+                DupGroup g = DuplicateScan.Find(dal.GetQSOsForLog(log)).Single();
+                g.KeepThis(g.Members.Single(q => q.Time == "042510"));
+                dal.JoinDuplicates(g, g.Extras.OrderBy(q => q.Time).ToList());
+                foreach (QSO q in g.Extras) dal.Delete(q.id);
+
+                int want = n[n.Length - 1];
+                foreach (QSO q in new[] { dal.GetQSOsForLog(log).Single(), g.Keep })
+                    Check.Equal(string.Join(" ", want, want, want, want), string.Join(" ", q.LotwStatus, q.EqslStatus, q.QrzStatus, q.ClublogStatus), s + (q == g.Keep ? ", memory" : ", log"));
+            }
+        }
     }
 }

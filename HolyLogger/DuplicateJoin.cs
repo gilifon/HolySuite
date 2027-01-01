@@ -164,11 +164,16 @@ namespace HolyLogger
             keep.CreditGranted = StatisticsWindow.MergeCredit(keep.CreditGranted, copy.CreditGranted);
             if (copy.PaperQslSent) keep.PaperQslSent = true;
 
-            // Sent once is sent: the service has this contact already.
-            if (copy.LotwStatus == 1) keep.LotwStatus = 1;
-            if (copy.EqslStatus == 1) keep.EqslStatus = 1;
-            if (copy.QrzStatus == 1) keep.QrzStatus = 1;
-            if (copy.ClublogStatus == 1) keep.ClublogStatus = 1;
+            keep.LotwStatus = UploadStatus(keep.LotwStatus, copy.LotwStatus);
+            keep.EqslStatus = UploadStatus(keep.EqslStatus, copy.EqslStatus);
+            keep.QrzStatus = UploadStatus(keep.QrzStatus, copy.QrzStatus);
+            keep.ClublogStatus = UploadStatus(keep.ClublogStatus, copy.ClublogStatus);
         }
+
+        // 1 sent, 0 waiting to be uploaded, 2 not to be sent. Sent once is sent: the service has this contact
+        // already. And WAITING IS NOT LOST WITH THE COPY: an imported QSO is 2, and being the fuller one it often
+        // stays, while the one he logged, still waiting, goes - the contact was then never uploaded (2027-01-01).
+        // DataAccess.JoinDuplicates says the same to the database.
+        internal static int UploadStatus(int keep, int copy) => keep == 1 || copy == 1 ? 1 : keep == 0 || copy == 0 ? 0 : keep;
     }
 }
