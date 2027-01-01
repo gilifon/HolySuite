@@ -5,6 +5,7 @@ Changed
 - Log Fixer: the message before a fix is short. After Cancel, no message about a saved copy is shown.
 
 Fixed
+- Statistics, Get All ARRL Granted DXCC: it now ends as soon as the ARRL has answered. Before, it then read all your LoTW confirmations too, which could take many minutes.
 - Log Fixer: for a QSO with the mode DATA or DIGI and a submode such as FT2, it now offers the official mode: MFSK, submode FT2.
 - Log Fixer, Tools > Remove Duplicates and Import ADIF: the same station worked once with your own callsign and once with another one, such as the callsign of an activity, is two contacts. HolyLogger no longer calls them duplicates.
 

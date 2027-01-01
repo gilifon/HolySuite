@@ -4245,8 +4245,10 @@ namespace HolyLogger
             public bool Part;       // the DXCC record did not come
         }
 
+        private static Func<string, Task<string>> ArrlAnswer = null;   // the tests answer here instead of LoTW
+
         // Downloads the granted credits, marks their QSOs and stores the list. Two callers: the ARRL
-        // folder's own button (readyReports null: it downloads the LoTW report itself), and "Get All LoTW
+        // folder's own button (readyReports null: it downloads the LoTW report itself, only when the record is empty), and "Get All LoTW
         // Confirmations" (his request, 2026-12-31: one press brings both), which hands over the reports it
         // has just read - the same report, so the long download is not done twice. The caller re-reads the
         // log when Changed > 0. Null: there is nothing to show, and the user was told why.
@@ -4260,7 +4262,7 @@ namespace HolyLogger
             _uiPhase = "asking LoTW for the DXCC credits";
             // Off the UI thread, request and all - see BTN_CheckLotw_Click for why on .NET 4.8.
             // No limit on the total time, only on silence (FetchLotw).
-            Func<string, Action<string>, Task<string>> fetch = (u, onChunk) => Task.Run(async () =>
+            Func<string, Action<string>, Task<string>> fetch = (u, onChunk) => ArrlAnswer != null ? ArrlAnswer(u) : Task.Run(async () =>
             {
                 using (var handler = new System.Net.Http.HttpClientHandler
                 {
@@ -4373,6 +4375,11 @@ namespace HolyLogger
             }
             int fromRecord = credits.Count;
 
+            // THE RECORD ANSWERED, SO THE BUTTON IS DONE (4X1ZQ, 2027-01-01): 433 credits came at once, and then
+            // 13 minutes were spent on 20,285 confirmations that added none. Like a part, it only adds to what is
+            // stored: an earlier "Get All LoTW Confirmations" may have found more.
+            bool recordOnly = readyReports == null && fromRecord > 0;
+
             // AND THE CREDITS ON THE LoTW CONFIRMATIONS (2026-11-21). The download above answers only
             // for an award account linked to a DXCC record; his is not linked (the record fields came
             // back empty, NUMREC 0) while LoTW shows 102 credits awarded. The ordinary confirmations
@@ -4420,7 +4427,7 @@ namespace HolyLogger
             if (readyReports != null)
                 foreach (string rep in readyReports)
                     await Task.Run(() => readReport(rep, "this log"), ct);
-            else
+            else if (!recordOnly)
             foreach (string own in OwnCallsForActiveLog())
             {
                 ct.ThrowIfCancellationRequested();
@@ -4457,7 +4464,8 @@ namespace HolyLogger
                 Log.Warn("ARRL DXCC credits: the LoTW confirmations report failed after " + lotwQsls + " QSL(s): " + ex.Message
                          + " Keeping the " + credits.Count + " credit(s) already read.");
             }
-            Log.Warn($"ARRL DXCC credits: {fromRecord} from the DXCC record, {credits.Count - fromRecord} more from {lotwQsls} LoTW confirmation(s).");
+            Log.Warn($"ARRL DXCC credits: {fromRecord} from the DXCC record, " + (recordOnly ? "so the LoTW confirmations were not read."
+                     : $"{credits.Count - fromRecord} more from {lotwQsls} LoTW confirmation(s)."));
 
             // Nothing read and the report failed: that is not "no credits", so nothing is saved -
             // a stored list must not be replaced by an empty one.
@@ -4533,7 +4541,7 @@ namespace HolyLogger
             var grantedCodes = credits.Select(c => c.Dxcc).Distinct().ToList();
             var listToStore = new List<ArrlCredit>(credits);
             int creditsToStore = credits.Count;
-            if (reportFailed != null || part)
+            if (reportFailed != null || part || recordOnly)
             {
                 // Only part of the answer came: it may only ADD to what an earlier, whole press stored.
                 var before = ReadArrlGranted();

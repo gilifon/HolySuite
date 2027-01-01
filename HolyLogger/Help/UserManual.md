@@ -1092,7 +1092,7 @@ Open **Tools > Statistics & Confirmations** and click **Potential Certificates**
 - For **WAS**, click **Show the 50 states by band**. You see every state on every band: a green ✔ is confirmed, an orange **W** is worked and waits for a QSL, a red ✖ is not worked. Click ✔ or **W** to see the QSOs.
 - Click **Alert me in the cluster**, and the spots you still need for this certificate get a green frame.
 
-To see what the ARRL has granted you, click the **LoTW** folder and press **Get All LoTW Confirmations**. It downloads your whole LoTW history and what the ARRL has granted, in one press. The **Granted** column in the LoTW folder then shows a gold **G** too.
+To see what the ARRL has granted you, click the **LoTW** folder and press **Get All LoTW Confirmations**. It downloads your whole LoTW history and what the ARRL has granted, in one press. The **Granted** column in the LoTW folder then shows a gold **G** too. For only what the ARRL has granted, click the **ARRL Granted DXCC Award** folder and press **Get All ARRL Granted DXCC**. It is much faster.
 
 # HolyLogger On The Air
 
