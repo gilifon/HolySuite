@@ -1088,6 +1088,8 @@ namespace HolyLogger
             decoder.WordGapTimed += OnPlainWordGap;
             _plainRate = _recorder.ActualSampleRate;
             _readerSeconds = 0;      // the new reader's clock starts here, like Plain's letter times
+            lock (_pendingGate) { _pendingPlainTimed.Clear(); _pendingNetTimed.Clear(); _pendingReread.Clear(); _pendingSent.Clear(); }   // nothing timed by the old one
+            _mix.NewListening();     // and the text on the screen is told
             _decoder = decoder;
 
             // NET IS NO LONGER RUN (2026-10-03, his decision). Verified correct, but trained only on clean

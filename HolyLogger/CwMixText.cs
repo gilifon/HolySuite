@@ -80,6 +80,7 @@ namespace HolyLogger
             public bool RowSaved;                    // on a line break: the row before it was handed to RowFinished
             public double Raw;                       // the network's letter (and a grey one) on the network's own clock - see Reread
             public bool Placed;                      // a line break already put where the new over begins
+            public bool Closed;                      // on a line break: nothing above it is read any more (NewListening)
         }
 
         // ROWS TO A TEXT FILE (his request, 2026-12-03): each row, once it is final, goes out with the moment its
@@ -190,7 +191,7 @@ namespace HolyLogger
                 return;
             }
             // our over starts a line of its own - which it already has, right under the band bar
-            if (!_inSent && _entries.Count > 0 && _entries[_entries.Count - 1].Bar == null) AddBreak();
+            if (!_inSent && _entries.Count > 0 && _entries[_entries.Count - 1].Bar == null && !_entries[_entries.Count - 1].Closed) AddBreak();
             _inSent = true;
             _breakNext = true;                                     // and whoever answers starts the next one
             _lastSentT = t;
@@ -359,6 +360,48 @@ namespace HolyLogger
             _changed = true;
         }
 
+        // ANOTHER SOUND INPUT (2027-01-01). The readers are made anew and their clock starts at zero again, but the text on
+        // the screen kept its old times. The network's first reading of the new sound then looked for its place by
+        // time, found it in the old text, and wiped what stood there. So the old text is closed here: it ends with a
+        // line break no stretch goes behind, and its times are moved to before the new clock's zero.
+        /// <summary>The readers start anew. What is on the screen stays as it is, and what comes starts a new line.</summary>
+        public void NewListening()
+        {
+            _netWaiting.Clear();
+            _netGaps.Clear();
+            _plainHeard.Clear();
+            _final = double.PositiveInfinity;
+            _breakNext = false; _handOver = false; _inSent = false; _lastSentT = double.NaN;
+            _lastLetterT = double.NaN; _lastNote = 0; _lastWpm = 0;
+            if (_entries.Count == 0) { _clockT = double.NaN; return; }
+
+            double zero = double.IsNaN(_clockT) ? 0 : _clockT + (DateTime.UtcNow - _clockUtc).TotalSeconds;
+            foreach (Entry e in _entries)
+            {
+                if (e.T >= zero) zero = e.T + 0.01;
+                if (e.GapEnd >= zero) zero = e.GapEnd + 0.01;
+            }
+            foreach (Entry e in _entries)
+            {
+                e.T -= zero;                       // NaN stays NaN
+                e.GapEnd -= zero;
+                e.Raw = e.T;
+                e.Settled = true;
+            }
+            _clockT -= zero;
+
+            Entry last = _entries[_entries.Count - 1];
+            if (last.Bar == null)                  // the band bar has ended its line itself, and is never read again
+            {
+                if (last.Break == null) AddBreak();
+                _entries[_entries.Count - 1].Closed = true;
+            }
+            _changed = true;
+            JudgeWords();                          // the line break has closed the last word
+            _seen.Clear();                         // kept by the old clock
+            if (_hide) ApplyHide();
+        }
+
         static readonly string[] ProsignHandOver = { "<KN>", "<AR>", "<SK>", "<AS>" };
         const double SilenceThatProvesOver = 2.0;
         bool _breakNext, _handOver, _newLetter;
@@ -525,7 +568,7 @@ namespace HolyLogger
             // `to`. Plain's spaces after that letter stay - the next stretch decides them.
             int first = 0;
             for (int k = _entries.Count - 1; k >= 0; k--)
-                if (!double.IsNaN(_entries[k].T) && _entries[k].Settled && (_entries[k].Sent || _entries[k].Raw < again)) { first = k + 1; break; }
+                if (_entries[k].Closed || !double.IsNaN(_entries[k].T) && _entries[k].Settled && (_entries[k].Sent || _entries[k].Raw < again)) { first = k + 1; break; }
             int last = first - 1;
             for (int k = first; k < _entries.Count; k++)
                 if (!double.IsNaN(_entries[k].T) && _entries[k].T < to) last = k;
