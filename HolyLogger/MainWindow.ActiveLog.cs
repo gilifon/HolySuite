@@ -477,6 +477,13 @@ namespace HolyLogger
 
                 ShowLogOnScreen(dal.GetQSOsForLog(dal.ActiveLogId));
 
+                // THE CLUSTER TOO (2027-01-01): a country worked on the other computer, or put right in the Log
+                // Fixer, stayed "needed" here until the program was started again. A replaced list raises
+                // no CollectionChanged, so nothing else tells it. The rows are posted, to come after the marks.
+                RebuildWorkedCountriesAndRefreshCluster();
+                if (clusterVisibleSpots != null)
+                    Dispatcher.BeginInvoke(new Action(RefreshClusterVisibleSpotsKeepingRows));
+
                 // AND THE FIGURES ALONG THE FOOT OF THE WINDOW. This method is called when the log has
                 // CHANGED underneath the grid, and the QSO / squares / countries counts are made from
                 // exactly that. Without this, restoring 147 contacts from LoTW filled the table and left
