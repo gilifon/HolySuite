@@ -5,6 +5,7 @@ New
 
 Changed
 - Log Workshop, the State list: it now always shows the 50 states of the USA with their names, also those you never worked. After them come the states of other countries that your log has, each with its country.
+- Log Fixer, Full internet check: a CQ or ITU zone that the country does not have is no longer offered. Some stations have a wrong zone on their web page.
 
 == 10.0.48 ==
 

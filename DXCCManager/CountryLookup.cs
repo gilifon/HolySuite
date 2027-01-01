@@ -153,6 +153,15 @@ namespace DXCCManager
             return d.ItuZone;
         }
 
+        // Is this zone impossible for the country of this callsign? European Russia has no CQ zone 29 (RN7A, 4X1ZQ,
+        // 2027-01-01). A callsign that Club Log lists in a zone of its own is never called impossible.
+        public bool ZoneIsImpossible(string callsign, int zone, bool itu)
+        {
+            string call = (callsign ?? string.Empty).Trim();
+            DXCC d = Resolve(call);
+            return d != null && d.IsDxccEntity && !cty.HasZone(d.Entity, zone, itu) && !HasZoneException(call);
+        }
+
         public DateTime ClubLogFileDateUtc => clubLog != null ? clubLog.FileDateUtc : DateTime.MinValue;
 
         // Entities Club Log has that we could not match to a cty.dat entity (diagnostic, for Options).

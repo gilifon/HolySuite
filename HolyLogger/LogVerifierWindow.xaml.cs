@@ -5844,9 +5844,9 @@ namespace HolyLogger
                 bool same = now.DxccCode > 0 && q.DxccCode > 0 ? now.DxccCode == q.DxccCode
                     : string.Equals(Text(now.Name), Text(q.Country), StringComparison.OrdinalIgnoreCase);   // without the Club Log file there is no number
                 if (!same) continue;
-                string cq = ZoneToOffer(q.CQZone, a.CqZone, 40, CertificateWatch.ZoneForSure(call, now));
+                string cq = ZoneToOffer(q.CQZone, ZoneOfPage(call, a.CqZone, false), 40, CertificateWatch.ZoneForSure(call, now));
                 if (cq != null) found.Add(FromInternet(q, CqEmpty, CqDiffers, "CQZone", "CQ Zone", q.CQZone, cq));
-                string itu = ZoneToOffer(q.ITUZone, a.ItuZone, 90, CountryLookup.Shared.ItuZoneForSure(call));
+                string itu = ZoneToOffer(q.ITUZone, ZoneOfPage(call, a.ItuZone, true), 90, CountryLookup.Shared.ItuZoneForSure(call));
                 if (itu != null) found.Add(FromInternet(q, ItuEmpty, ItuDiffers, "ITUZone", "ITU Zone", q.ITUZone, itu));
             }
             return found;
@@ -5860,6 +5860,13 @@ namespace HolyLogger
             string code = found.Trim().ToUpperInvariant();
             int home = code == "AK" ? ArrlCertificates.AlaskaEntity : code == "HI" ? ArrlCertificates.HawaiiEntity : ArrlCertificates.UsaEntity;
             return home == usEntity ? code : null;      // KL7YK lives in Texas: that state is not in the country of the QSO
+        }
+
+        // The zone a web page gives, or nothing when the country has no such zone: the page of RN7A has its two zones swapped.
+        private static string ZoneOfPage(string call, string zone, bool itu)
+        {
+            int z;
+            return int.TryParse((zone ?? string.Empty).Trim(), out z) && CountryLookup.Shared.ZoneIsImpossible(call, z, itu) ? string.Empty : zone;
         }
 
         // sure: the zone that the callsign alone tells, or 0. A page that says another one is wrong, not the log.

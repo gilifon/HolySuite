@@ -43,6 +43,20 @@ namespace HolyLogger.Tests
             Check.Equal("", Run(Q("K1ABC", 110, "Hawaii", "HI", "", ""), "K1ABC", "", "5", "8"), "was in another country then");
         }
 
+        // 4X1ZQ, 2027-01-01: the HamQTH page of RN7A has the two zones swapped, and they were offered.
+        [Test] public static void A_zone_that_the_country_does_not_have_is_not_offered()
+        {
+            Check.Equal("", Run(Q("RN7A", 54, "European Russia", "", "16", "29"), "RN7A", "", "29", "16"), "swapped");
+            Check.Equal("", Run(Q("RN7A", 54, "European Russia", "", "", ""), "RN7A", "", "29", "16"), "also not in an empty field");
+            Check.Equal("No CQ zone (empty)>16, No ITU zone (empty)>29", Run(Q("RN7A", 54, "European Russia", "", "", ""), "RN7A", "", "16", "29"), "the right ones");
+            Check.Equal("Another CQ zone 16>17, Another ITU zone 29>30", Run(Q("RN7A", 54, "European Russia", "", "16", "29"), "RN7A", "", "17", "30"), "other zones of Russia: please check");
+            Check.Equal("", Run(Q("K1ABC", 291, "United States", "MA", "5", "8"), "K1ABC", "", "7", "39"), "the USA has 3, 4, 5 and 6, 7, 8");
+            var all = DXCCManager.CountryLookup.Shared;
+            Check.False(all.ZoneIsImpossible("UA0ABC", 19, false) || all.ZoneIsImpossible("UA0ABC", 26, true) || all.ZoneIsImpossible("VE3ABC", 1, false), "real ones");
+            Check.True(all.ZoneIsImpossible("DL1ABC", 20, false) && all.ZoneIsImpossible("4X1AA", 28, true), "one zone only");
+            Check.False(all.ZoneIsImpossible("D1WA", 20, false), "no country known: nobody can say");
+        }
+
         [Test] public static void A_state_of_another_entity_is_not_offered()
         {
             Check.Equal(null, LogVerifierWindow.StateToOffer(6, "AK", "TX"), "an Alaska call that lives in Texas");

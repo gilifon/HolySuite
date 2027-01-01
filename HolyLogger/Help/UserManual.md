@@ -1118,8 +1118,8 @@ These kinds, and the kinds 19 and 20, are shown only after you press **Full inte
 44. **No CQ zone:** the zone is empty, and one was found. **Fix** writes it. The WAZ award needs it.
 45. **No ITU zone:** the zone is empty, and one was found. **Fix** writes it.
 46. **Another state:** the state in the log is not the one that was found.
-47. **Another CQ zone:** the CQ zone in the log is not the one that was found.
-48. **Another ITU zone:** the ITU zone in the log is not the one that was found.
+47. **Another CQ zone:** the CQ zone in the log is not the one that was found. A zone that the country does not have is never offered: European Russia has no CQ zone 29.
+48. **Another ITU zone:** the ITU zone in the log is not the one that was found. Here too, only a zone that the country has is offered.
 
 The last three, and **Another DX Locator**, are yellow: **please check**. The internet says where the station is today, and maybe it lived in another place when you made the QSO. Tick **Fix** only when you think that the internet is right. Tick **Do not change** when your log is right.
 

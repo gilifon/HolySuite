@@ -576,6 +576,33 @@ namespace DXCCManager
             return !many.Contains(primaryPrefix);
         }
 
+        // Entity -> its CQ zones [0] and its ITU zones [1]. Taken from every prefix and callsign of cty.dat, but not
+        // from ships and planes: N2NL/MM in zone 7 does not put the USA there.
+        private Dictionary<string, HashSet<int>[]> _zones;
+
+        // Can a station of this entity be in this zone? An entity that cty.dat does not have: nobody knows, so yes.
+        public bool HasZone(string primaryPrefix, int zone, bool itu)
+        {
+            var zones = _zones;
+            if (zones == null)
+            {
+                zones = new Dictionary<string, HashSet<int>[]>(StringComparer.OrdinalIgnoreCase);
+                foreach (var p in prefixMap.Concat(exactCalls))
+                {
+                    if (p.Value.Entity == null || p.Key.EndsWith("/MM", StringComparison.OrdinalIgnoreCase)
+                        || p.Key.EndsWith("/AM", StringComparison.OrdinalIgnoreCase)) continue;
+                    HashSet<int>[] of;
+                    if (!zones.TryGetValue(p.Value.Entity.PrimaryPrefix, out of))
+                        zones[p.Value.Entity.PrimaryPrefix] = of = new[] { new HashSet<int>(), new HashSet<int>() };
+                    of[0].Add(p.Value.Cq);
+                    of[1].Add(p.Value.Itu);
+                }
+                _zones = zones;
+            }
+            HashSet<int>[] has;
+            return string.IsNullOrEmpty(primaryPrefix) || !zones.TryGetValue(primaryPrefix, out has) || has[itu ? 1 : 0].Contains(zone);
+        }
+
         public DXCC GetDXCCbyEntityCode(string entityCode)
         {
             CtyEntity e = allEntities.FirstOrDefault(x =>
