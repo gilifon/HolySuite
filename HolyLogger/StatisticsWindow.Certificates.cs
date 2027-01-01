@@ -878,10 +878,7 @@ namespace HolyLogger
             var toSend = single ? new HashSet<int>(r.Parts[0].CardsToSend.Select(r.UnitOf)) : new HashSet<int>();
             Brush accent = (Brush)FindResource("AccentBrush");
             var sendByPart = r.Parts.Select(x => new HashSet<int>(x.CardsToSend.Select(r.UnitOf))).ToList();
-            // The Mixed ones take any QSO, so an entity granted on a QSO that is not in this log is granted
-            // there too, as in the LoTW and ARRL folders. For one mode or band only the QSOs can tell.
-            var grantedAnyhow = r.ShowsGranted && single && (r.Id ?? "").EndsWith("-MIXED", StringComparison.Ordinal)
-                ? GrantedEntityCodes() : new HashSet<int>();
+            var grantedAnyhow = GrantedAnyhow(r, single);
             foreach (int code in codes)
             {
                 var cells = new CertCell[r.Parts.Count];
@@ -1533,6 +1530,12 @@ namespace HolyLogger
             public Action Click;
         }
 
+        // The Mixed ones take any QSO, so an entity granted on a QSO that is not in this log is granted
+        // there too, as in the LoTW and ARRL folders. For one mode or band only the QSOs can tell.
+        private HashSet<int> GrantedAnyhow(CertResult r, bool single)
+            => r.ShowsGranted && single && (r.Id ?? "").EndsWith("-MIXED", StringComparison.Ordinal)
+                ? GrantedEntityCodes() : new HashSet<int>();
+
         // Enough is confirmed - but what has the ARRL already granted? "Apply for this award" is wrong advice
         // to a station that has it (2026-12-31: DXCC Mixed, 102 granted). Null = nothing granted here, so the
         // plain advice to apply.
@@ -1545,7 +1548,11 @@ namespace HolyLogger
                 return all ? "The ARRL has already granted you enough for this award." : null;
             }
             var part = r.Parts[0];
-            int have = part.Confirmed.Count(part.GrantedUnits.Contains), wait = part.Confirmed.Count - have;
+            // The same entities that have a G in the table above (2027-01-01): it said "not granted yet, apply"
+            // about an entity with a G, when the ARRL had granted it on a QSO that is not counted here.
+            var anyhow = GrantedAnyhow(r, single);
+            int have = part.Qsos.Keys.Count(u => part.GrantedUnits.Contains(u) || anyhow.Contains(u));
+            int wait = part.Confirmed.Count(u => !part.GrantedUnits.Contains(u) && !anyhow.Contains(u));
             if (have == 0) return null;
             string Of(int n) => n + " " + (n == 1 ? r.UnitOne : r.Units);
             if (have < part.Needed)

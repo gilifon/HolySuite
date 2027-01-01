@@ -79,6 +79,34 @@ namespace HolyLogger.Tests
             foreach (string id in new[] { "DXCC-20", "DXCC-5B", "DXCC-10B", "DXCC-CHAL", "DXCC-TRIDENT", "DXCC-SAT" }) Check.False(ArrlCertificates.HasUnitsByBand(Get(qsos, id)), id);
         }
 
+        // WHAT TO DO NEXT and the Granted column say the same. Israel is confirmed here, and granted on another QSO.
+        [Test] public static void Advice_never_says_not_granted_about_an_entity_with_a_G()
+        {
+            const System.Reflection.BindingFlags Own = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+            var other = new HolyParser.QSO { DXCall = "4X1AA", Date = "20200101", CreditGranted = "DXCC" };
+            var israel = new DXCCManager.DXCC { Name = "Israel", Entity = "4X", DxccCode = 336 };
+            var window = (StatisticsWindow)System.Runtime.Serialization.FormatterServices.GetUninitializedObject(typeof(StatisticsWindow));
+            System.Action<string, object> put = (name, value) => typeof(StatisticsWindow).GetField(name, Own).SetValue(window, value);
+            put("_isFiltered", true);      // so the database is not asked
+            put("_allQsos", new System.Collections.ObjectModel.ObservableCollection<HolyParser.QSO> { other });
+            put("_qsoDxcc", new Dictionary<HolyParser.QSO, DXCCManager.DXCC> { { other, israel } });
+            System.Func<List<CertQso>, string, string> advice = (list, id) => (string)typeof(StatisticsWindow)
+                .GetMethod("GrantedAdvice", Own).Invoke(window, new object[] { Get(list, id), true });
+
+            var qsos = Enumerable.Range(1001, 100).Select(e => Q(e, "20", "CW")).ToList();
+            foreach (var q in qsos) q.Granted = true;
+            qsos.Add(Q(336, "20", "CW"));
+            string mixed = advice(qsos, "DXCC-MIXED");
+            Check.True(mixed.Contains("granted you 101 "), mixed);
+            Check.False(mixed.Contains("not granted yet"), mixed);
+
+            string cw = advice(qsos, "DXCC-CW");           // the other QSO does not say in which mode
+            Check.True(cw.Contains("granted you 100 ") && cw.Contains("1 more is confirmed but not granted yet"), cw);
+
+            qsos.Add(Q(2001, "20", "CW"));                 // and a really new one is still told
+            Check.True(advice(qsos, "DXCC-MIXED").Contains("1 more is confirmed but not granted yet"), "a new one");
+        }
+
         // The Granted column: only the QSO's own band and mode, and never for states.
         [Test] public static void Granted_entities_are_known_for_each_band_and_mode()
         {
