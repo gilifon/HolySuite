@@ -968,12 +968,12 @@ namespace HolyLogger
             using (var cn = new SQLiteConnection("Data Source=" + backupPath + ";Version=3;Read Only=True;"))
             {
                 cn.Open();
-                using (var cmd = new SQLiteCommand("SELECT l.name, q.dx_callsign, q.date, q.time, q.band, q.mode, q.my_callsign FROM qso q LEFT JOIN logs l ON l.Id = q.log_id", cn))
+                using (var cmd = new SQLiteCommand("SELECT l.name, q.dx_callsign, q.date, q.time, q.band, q.mode, q.my_callsign, q.submode FROM qso q LEFT JOIN logs l ON l.Id = q.log_id", cn))
                 using (var r = cmd.ExecuteReader())
                     while (r.Read())
                     {
                         var q = new QSO { DXCall = Convert.ToString(r[1]), Date = Convert.ToString(r[2]), Time = Convert.ToString(r[3]),
-                                          Band = Convert.ToString(r[4]), Mode = Convert.ToString(r[5]), MyCall = Convert.ToString(r[6]) };
+                                          Band = Convert.ToString(r[4]), Mode = Convert.ToString(r[5]), MyCall = Convert.ToString(r[6]), SUBMode = Convert.ToString(r[7]) };
                         string key = QSO.MatchKey(q);
                         if (key != null) AddIfNew(keys, LogAndKey(Convert.ToString(r[0]), key), q);
                     }
@@ -1531,15 +1531,14 @@ Environment.NewLine +
                     // itself. Below: never twice.
 
                     // Duplicate check in the target log (same worked call + band + mode + date + time).
-                    using (var dc = new SQLiteCommand("SELECT count(*) FROM qso WHERE log_id = @lid AND dx_callsign = @c AND band = @b AND " + SameModeSql + " AND date = @d AND time = @t", con))
+                    using (var dc = new SQLiteCommand(SameMomentSql, con))
                     {
                         dc.Parameters.Add(new SQLiteParameter("@lid", targetId));
                         dc.Parameters.Add(new SQLiteParameter("@c", (object)(qso.DXCall ?? string.Empty)));
                         dc.Parameters.Add(new SQLiteParameter("@b", (object)(qso.Band ?? string.Empty)));
-                        SetSameMode(dc, qso.Mode, qso.SUBMode);
                         dc.Parameters.Add(new SQLiteParameter("@d", (object)(qso.Date ?? string.Empty)));
                         dc.Parameters.Add(new SQLiteParameter("@t", (object)(qso.Time ?? string.Empty)));
-                        if (Convert.ToInt32(dc.ExecuteScalar()) > 0) return 0;
+                        if (HasSameMode(dc, qso)) return 0;
                     }
 
                     return InsertQsoCopy(qso, targetId, qso.id);
@@ -1558,6 +1557,22 @@ Environment.NewLine +
                          ex.GetType().Name + ": " + ex.Message);
                 return 0;
             }
+        }
+
+        // What the log holds for the same station, band and second. HasSameMode: is one of them in the same mode, and
+        // not in another submode (QSO.SameSubmode)?
+        private const string SameMomentSql =
+            "SELECT mode, submode FROM qso WHERE log_id = @lid AND dx_callsign = @c AND band = @b AND date = @d AND time = @t";
+
+        private static bool HasSameMode(SQLiteCommand sameMoment, QSO q)
+        {
+            using (var r = sameMoment.ExecuteReader())
+                while (r.Read())
+                {
+                    var there = new QSO { Mode = Convert.ToString(r[0]), SUBMode = Convert.ToString(r[1]) };
+                    if (AdifModes.SameMode(there.Mode, there.SUBMode, q.Mode, q.SUBMode) && QSO.SameSubmode(there, q)) return true;
+                }
+            return false;
         }
 
         // AdifModes.SameMode, asked of the database: the same mode, or the same submode written the other way
@@ -1612,7 +1627,7 @@ Environment.NewLine +
             int copied = 0, already = 0;
             RunInTransaction(() =>
             {
-                using (var dc = new SQLiteCommand("SELECT count(*) FROM qso WHERE log_id = @lid AND dx_callsign = @c AND band = @b AND " + SameModeSql + " AND date = @d AND time = @t", con))
+                using (var dc = new SQLiteCommand(SameMomentSql, con))
                 {
                     dc.Parameters.Add(new SQLiteParameter("@lid", targetLogId));
                     foreach (var p in new[] { "@c", "@b", "@d", "@t" })
@@ -1622,10 +1637,9 @@ Environment.NewLine +
                         if (q == null || q.id <= 0) continue;
                         dc.Parameters["@c"].Value = q.DXCall ?? string.Empty;
                         dc.Parameters["@b"].Value = q.Band ?? string.Empty;
-                        SetSameMode(dc, q.Mode, q.SUBMode);
                         dc.Parameters["@d"].Value = q.Date ?? string.Empty;
                         dc.Parameters["@t"].Value = q.Time ?? string.Empty;
-                        if (Convert.ToInt32(dc.ExecuteScalar()) > 0) { already++; continue; }
+                        if (HasSameMode(dc, q)) { already++; continue; }
                         if (RestoreQso(q, targetLogId) <= 0)
                             throw new InvalidOperationException("The QSO with " + (q.DXCall ?? "?") + " could not be copied.");
                         copied++;
@@ -5267,7 +5281,7 @@ Environment.NewLine +
         // The + keeps SQLite from choosing the index on log_id, which is the slow way.
         // Not a constant, so that the test can put the old search back and compare (SyncSearchTests).
         internal static string SameQsoSql =
-            "SELECT Id, dx_callsign, date, time, band, mode, my_callsign FROM qso WHERE +log_id = @l AND trim(dx_callsign) = @c COLLATE NOCASE " +
+            "SELECT Id, dx_callsign, date, time, band, mode, my_callsign, submode FROM qso WHERE +log_id = @l AND trim(dx_callsign) = @c COLLATE NOCASE " +
             "AND NOT EXISTS (SELECT 1 FROM sync_alias a WHERE a.kind = 'qso' AND a.row_id = qso.Id) ORDER BY Id";
 
         private long? SameQsoHere(Dictionary<string, object> fields, SQLiteTransaction tx)
@@ -5275,7 +5289,7 @@ Environment.NewLine +
             long? lid = fields.TryGetValue("log", out object ls) ? LocalIdOfSync("logs", Convert.ToString(ls), tx) : null;
             if (!lid.HasValue) return null;
             Func<string, string> F = k => fields.TryGetValue(k, out object v) && v != null ? Convert.ToString(v) : "";
-            var arriving = new QSO { DXCall = F("dx_callsign"), Date = F("date"), Time = F("time"), Band = F("band"), Mode = F("mode"), MyCall = F("my_callsign") };
+            var arriving = new QSO { DXCall = F("dx_callsign"), Date = F("date"), Time = F("time"), Band = F("band"), Mode = F("mode"), SUBMode = F("submode"), MyCall = F("my_callsign") };
             string want = MatchKey(arriving);
             if (want == null) return null;
             var same = new List<QSO>();
@@ -5287,7 +5301,7 @@ Environment.NewLine +
                     while (rdr.Read())
                     {
                         Func<int, string> T = i => rdr.IsDBNull(i) ? "" : Convert.ToString(rdr.GetValue(i));
-                        var q = new QSO { id = rdr.GetInt32(0), DXCall = T(1), Date = T(2), Time = T(3), Band = T(4), Mode = T(5), MyCall = T(6) };
+                        var q = new QSO { id = rdr.GetInt32(0), DXCall = T(1), Date = T(2), Time = T(3), Band = T(4), Mode = T(5), MyCall = T(6), SUBMode = T(7) };
                         if (MatchKey(q) == want) same.Add(q);
                     }
             }
@@ -6179,9 +6193,7 @@ Environment.NewLine +
                         List<QSO> bucket, candidates = null;
                         if (k != null && index.TryGetValue(k, out bucket))
                         {
-                            // made under the very same own callsign; if none, those where it is not known
-                            candidates = bucket.Where(q => QSO.OwnStation(q) == QSO.OwnStation(p)).ToList();
-                            if (candidates.Count == 0) candidates = bucket.Where(q => QSO.SameStation(q, p)).ToList();
+                            candidates = QSO.SameContacts(p, bucket);
                         }
                         else bucket = null;
                         if (candidates == null || candidates.Count == 0)

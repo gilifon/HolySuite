@@ -591,7 +591,7 @@ namespace HolyParser
         // another program rounds the frequency and often carries no operator at all, so demanding
         // those would make every re-import look new and DOUBLE the log.
         //
-        // OUR OWN CALLSIGN COUNTS TOO, BUT NOT HERE: everybody who compares keys asks SameStation as well.
+        // OUR OWN CALLSIGN AND THE SUBMODE COUNT TOO, BUT NOT HERE: everybody who compares keys asks SameContacts as well.
         //
         // THE MODE BY ITS OFFICIAL FAMILY: FT4 and MFSK/FT4 are one contact, and so are PSK31 and PSK/PSK31.
         // The Log Fixer writes the official form, and a file from before it must still find its contacts.
@@ -631,21 +631,34 @@ namespace HolyParser
             return x.Length == 0 || y.Length == 0 || x == y;
         }
 
-        // Which of these, all with the key of q, is the same contact: one with the very same own callsign
-        // first, then one where it is not known. Null: none.
-        public static QSO SameContact(QSO q, IEnumerable<QSO> sameKey)
+        // THE THIRD PART (4Z1TL and the user, 2027-01-01): PSK31 and PSK63 are both PSK, and are two contacts.
+        // A submode that is missing, or not official, is not a different one.
+        public static string OwnSubmode(QSO q) { return q == null ? string.Empty : AdifModes.SubmodeIn(q.Mode, q.SUBMode); }
+
+        public static bool SameSubmode(QSO a, QSO b)
         {
-            QSO maybe = null;
-            foreach (QSO other in sameKey)
-            {
-                if (OwnStation(other) == OwnStation(q)) return other;
-                if (maybe == null && SameStation(other, q)) maybe = other;
-            }
-            return maybe;
+            string x = OwnSubmode(a), y = OwnSubmode(b);
+            return x.Length == 0 || y.Length == 0 || x == y;
         }
 
-        // Key and own callsign in one, for a list with one entry per contact.
-        public static string CopiesKey(QSO q) { return MatchKey(q) + "|" + OwnStation(q); }
+        // Which of these, all with the key of q, are the same contact: those with the very same own callsign
+        // first, then those where it is not known; and of them, the same way, by the submode. Empty: none.
+        public static List<QSO> SameContacts(QSO q, IEnumerable<QSO> sameKey)
+        {
+            List<QSO> may = sameKey.Where(o => SameStation(o, q) && SameSubmode(o, q)).ToList();
+            return Closest(Closest(may, o => OwnStation(o) == OwnStation(q)), o => OwnSubmode(o) == OwnSubmode(q));
+        }
+
+        private static List<QSO> Closest(List<QSO> all, Func<QSO, bool> exact)
+        {
+            List<QSO> best = all.Where(exact).ToList();
+            return best.Count > 0 ? best : all;
+        }
+
+        public static QSO SameContact(QSO q, IEnumerable<QSO> sameKey) { return SameContacts(q, sameKey).FirstOrDefault(); }
+
+        // Key, own callsign and submode in one, for a list with one entry per contact.
+        public static string CopiesKey(QSO q) { return MatchKey(q) + "|" + OwnStation(q) + "|" + OwnSubmode(q); }
 
         private void Hash()
         {

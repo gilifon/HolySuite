@@ -265,7 +265,7 @@ An ADIF file holds QSOs from another program, from another computer or from a lo
 3. If the current log already has QSOs, choose **Merge** or **Replace**. **Merge** adds the QSOs of the file to it. **Replace** first saves a backup of the log, and then puts the QSOs of the file in place of the old ones.
 4. When it is finished, a report tells you what went in.
 
-- **Import Duplicates:** when it is off, a contact that is in the file more than once is stored only once. Contacts made under different callsigns of your own are all stored.
+- **Import Duplicates:** when it is off, a contact that is in the file more than once is stored only once. Contacts made under different callsigns of your own, or in different submodes such as PSK31 and PSK63, are all stored.
 - HolyLogger keeps what the file says about uploads to LoTW, eQSL, QRZ.com and Club Log. When the file does not say if a QSO was sent, the QSO is **Not sent** and nothing is uploaded by itself. To upload these QSOs later, right-click the upload queue of the service in the **Tools** menu, choose **View Queue** and press **Re-queue All**.
 - You can import one file at a time. Wait until it has finished before you start the next one.
 - WWFF and POTA parks from other programs go into the park fields of the QSO.
@@ -1094,7 +1094,7 @@ The lists can be wrong for a single station. If you know better, for example fro
 
 ## Kinds: a QSO that is in the log twice
 
-40. **Duplicate contact:** two QSOs are the same contact when the callsign, date, band, mode and minute are the same, and you made both under the same callsign of your own. The same station worked once with your own callsign and once with the callsign of an activity is two contacts. When the two QSOs are not the same, you see them one above the other and choose which one to keep. Yellow: the two say different things. Green: missing or shorter in the other QSO, and the QSO that stays gets it. **Tools > Remove Duplicates** finds them too.
+40. **Duplicate contact:** two QSOs are the same contact when the callsign, date, band, mode and minute are the same, and you made both under the same callsign of your own. The same station worked once with your own callsign and once with the callsign of an activity is two contacts. PSK31 and PSK63 in the same minute are two contacts too: two different submodes are never duplicates. When only one of the two QSOs has a submode, they are the same contact. When the two QSOs are not the same, you see them one above the other and choose which one to keep. Yellow: the two say different things. Green: missing or shorter in the other QSO, and the QSO that stays gets it. **Tools > Remove Duplicates** finds them too.
 
 This is how it is fixed:
 

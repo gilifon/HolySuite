@@ -109,7 +109,7 @@ namespace HolyLogger
     }
 
     // FINDING THE GROUPS, in the one place both Tools > Remove Duplicates and the Log Fixer ask.
-    // "The same contact" is DataAccess.MatchKey and QSO.SameStation and nothing else, so the two windows can never come to
+    // "The same contact" is DataAccess.MatchKey, QSO.SameStation and QSO.SameSubmode and nothing else, so the two windows can never come to
     // different answers about the same log.
     public static class DuplicateScan
     {
@@ -136,7 +136,7 @@ namespace HolyLogger
                 same.Add(q);
             }
 
-            foreach (List<QSO> members in order.Where(l => l.Count > 1).SelectMany(ByOwnStation))
+            foreach (List<QSO> members in order.Where(l => l.Count > 1).SelectMany(l => Apart(l, QSO.OwnStation)).SelectMany(l => Apart(l, QSO.OwnSubmode)))
             {
                 if (members.Count < 2) continue;
                 var g = new DupGroup();
@@ -159,12 +159,12 @@ namespace HolyLogger
             return groups;
         }
 
-        // Made under another own callsign: another contact. One that does not say its own callsign belongs to the
-        // others, unless they were made under two callsigns or more: then nobody knows which it repeats.
-        private static IEnumerable<List<QSO>> ByOwnStation(List<QSO> same)
+        // Made under another own callsign, or in another submode: another contact. One that does not say it belongs
+        // to the others, unless they have two or more: then nobody knows which it repeats.
+        private static IEnumerable<List<QSO>> Apart(List<QSO> same, Func<QSO, string> by)
         {
-            var calls = same.GroupBy(QSO.OwnStation).ToList();
-            return calls.Count(c => c.Key.Length > 0) < 2 ? new List<List<QSO>> { same } : calls.Select(c => c.ToList());
+            var parts = same.GroupBy(by).ToList();
+            return parts.Count(p => p.Key.Length > 0) < 2 ? new List<List<QSO>> { same } : parts.Select(p => p.ToList());
         }
     }
 
