@@ -79,6 +79,28 @@ namespace HolyLogger.Tests
             Check.Equal("15 15", fix.Qso.CQZone + " " + fix.Qso.ITUZone, "Fix writes this field only");
         }
 
+        // The main window, for a new QSO (him, 2027-01-01).
+        [Test] public static void The_main_window_does_not_take_an_impossible_zone_and_says_so()
+        {
+            System.Func<string, string, string, string, string> box = (call, cq, itu, now) =>
+            {
+                string told = MainWindow.RefusedZones("QRZ.com", call, DXCCManager.CountryLookup.Shared.Resolve(call), now, now, ref cq, ref itu);
+                return (cq ?? "-") + "/" + (itu ?? "-") + "|" + told;
+            };
+            System.Func<string, string, string, string> take = (call, cq, itu) => box(call, cq, itu, "");
+            Check.Equal("15/28|The CQ and ITU zones are swapped on QRZ.com. Corrected.", take("OK2IOZ", "28", " 15 "));
+            Check.Equal("15/28|Wrong CQ 18, ITU 25 on QRZ.com. Corrected to CQ 15, ITU 28.", take("OK2IOZ", "18", "25"));
+            Check.Equal("15/28|Wrong CQ 20 on QRZ.com. Corrected to CQ 15.", take("OE5JQN", "20", "28"));
+            Check.Equal("15/28|Wrong ITU 1 on QRZ.com. Corrected to ITU 28.", take("OK2IOZ", "15", "1"));
+            Check.Equal("17/30|", take("RN7A", "17", "30"), "another zone of the same country is taken");
+            Check.Equal("3/6|", take("K1ABC", "3", "6"), "a station that moved inside the USA");
+            Check.Equal("-/-|", take("OK2IOZ", "", null), "the page has none");
+            Check.Equal("15/28|", take("OK2IOZ", "0", "0"), "0 is none: the zones of the country, and no message");
+            Check.Equal("17/-|Wrong CQ 29 on QRZ.com. Corrected to CQ 17.", box("RN7A", "29", null, "17"), "a possible zone in the box stays");
+            Check.Equal("15/-|Wrong CQ 28 on QRZ.com. Corrected to CQ 15.", box("OK2IOZ", "28", null, "28"), "an old QSO with the wrong zone in the box");
+            Check.Equal("28/15|", take("OK2IOZ/MM", "28", "15"), "no country: nobody knows");
+        }
+
         [Test] public static void A_state_of_another_entity_is_not_offered()
         {
             Check.Equal(null, LogVerifierWindow.StateToOffer(6, "AK", "TX"), "an Alaska call that lives in Texas");

@@ -203,6 +203,7 @@ namespace HolyLogger
 
             // Another callsign, or none: the strongest signal is measured from here (his rule, 2026-12-26).
             SMeter?.StartNewCall();
+            if (ZoneMessage != null) HideZoneMessage();   // it was about the callsign before
 
             // With ESM on, a callsign appearing in (or leaving) this box changes which message Enter
             // would send, so the green button follows the typing.

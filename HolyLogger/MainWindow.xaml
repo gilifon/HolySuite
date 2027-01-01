@@ -2350,6 +2350,12 @@
                Padding="8,0,8,0" VerticalAlignment="Top" Grid.Row="1" HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
                Background="White" BorderBrush="Red" BorderThickness="2" Foreground="Red" FontWeight="Bold"
                RenderTransformOrigin="0.5,0.5" Visibility="Visible" FontStyle="Italic" FontSize="16" Panel.ZIndex="10"/>
+        <!-- A zone of a web page that the country does not have (see TakeZones). Its place is set when it is shown. -->
+        <Border x:Name="ZoneMessage" Grid.Row="1" HorizontalAlignment="Left" VerticalAlignment="Top" MaxWidth="656" Panel.ZIndex="30"
+                Background="#FFF8E1" BorderBrush="#E08A00" BorderThickness="2" CornerRadius="3" Padding="8,4" Visibility="Collapsed"
+                Cursor="Hand" ToolTip="Click to close" MouseUp="ZoneMessage_MouseUp">
+            <TextBlock x:Name="L_ZoneMessage" FontSize="16" Foreground="#222222" TextWrapping="Wrap"/>
+        </Border>
         <Border x:Name="L_LegalFrame" HorizontalAlignment="Left" Margin="101,109,0,0" VerticalAlignment="Top"
                 Grid.Row="1" Panel.ZIndex="10" Background="White" BorderBrush="#2E7D32" BorderThickness="1"
                 CornerRadius="2" Visibility="{Binding Visibility, ElementName=L_Legal}">

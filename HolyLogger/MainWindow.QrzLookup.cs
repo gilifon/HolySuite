@@ -170,6 +170,73 @@ namespace HolyLogger
             return a;
         }
 
+        // THE ZONES OF A WEB PAGE, when they are possible in the country of the QSO (him, 2027-01-01). Some stations swapped
+        // the two on their page: OK2IOZ has CQ 28 there, and the Czech Republic is all in 15. The box keeps what it had,
+        // and the operator is told.
+        private void TakeZones(string site, string call, string cq, string itu)
+        {
+            DXCC country = _countryPickedCode > 0 ? CountryLookup.Shared.EntityDetails(_countryPickedCode) : CountryLookup.Shared.Resolve(call);
+            string told = RefusedZones(site, call, country, TB_CQZone.Text, TB_ITUZone.Text, ref cq, ref itu);
+            if (cq != null) TB_CQZone.Text = cq;
+            if (itu != null) TB_ITUZone.Text = itu;
+            if (told == null) return;
+            Log.Warn("Zones for " + call + ": " + told + " Now CQ " + TB_CQZone.Text + ", ITU " + TB_ITUZone.Text);
+            ShowZoneMessage(told);
+        }
+
+        // A zone that is not possible is changed to the right one: what the box has now, or the zone of the callsign in
+        // cty.dat. The answer is what to tell the operator, or null. Both values are in it: he sees the right one in the box,
+        // and a message with the wrong one alone was not clear (him, 2027-01-01).
+        internal static string RefusedZones(string site, string call, DXCC country, string cqNow, string ituNow, ref string cq, ref string itu)
+        {
+            string wrongCq = Refuse(call, country, cqNow, ref cq, false), wrongItu = Refuse(call, country, ituNow, ref itu, true);
+            if (wrongCq == null && wrongItu == null) return null;
+            // The usual mistake. The same two numbers twice, the other way round, are hard to read (him, 2027-01-01).
+            if (wrongCq != null && wrongCq == itu && wrongItu == cq) return "The CQ and ITU zones are swapped on " + site + ". Corrected.";
+            return "Wrong " + ZoneWords(wrongCq, wrongItu) + " on " + site + ". Corrected to " + ZoneWords(wrongCq == null ? null : cq, wrongItu == null ? null : itu) + ".";
+        }
+
+        private static string ZoneWords(string cq, string itu)
+        {
+            return string.Join(", ", new[] { cq == null ? null : "CQ " + cq, itu == null ? null : "ITU " + itu }.Where(z => z != null));
+        }
+
+        private static string Refuse(string call, DXCC country, string now, ref string value, bool itu)
+        {
+            string given = value = string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+            int zone, inBox;
+            if (!int.TryParse(given, out zone) || LogVerifierWindow.IsAtSeaOrInTheAir(call) || !CountryLookup.Shared.ZoneIsImpossible(call, country, DateTime.UtcNow, zone, itu)) return null;
+            bool good = int.TryParse(now, out inBox) && !CountryLookup.Shared.ZoneIsImpossible(call, country, DateTime.UtcNow, inBox, itu);
+            int right = good ? inBox : itu ? country.ItuZone : country.CqZone;
+            value = right > 0 ? right.ToString(CultureInfo.InvariantCulture) : null;
+            return zone == 0 || value == null ? null : given;      // 0 is a page with no zone: nothing to tell
+        }
+
+        // Under the zone boxes. It goes by itself, with a click, or with the next callsign.
+        private DispatcherTimer _zoneMessageTimer;
+        private void ShowZoneMessage(string text)
+        {
+            if (!TB_CQZone.IsVisible) return;
+            L_ZoneMessage.Text = text;
+            ZoneMessage.Margin = new Thickness(11, TB_CQZone.Margin.Top + TB_CQZone.Height + 3, 0, 0);
+            ZoneMessage.Visibility = Visibility.Visible;
+            if (_zoneMessageTimer == null)
+            {
+                _zoneMessageTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(12) };
+                _zoneMessageTimer.Tick += (s, e) => HideZoneMessage();
+            }
+            _zoneMessageTimer.Stop();
+            _zoneMessageTimer.Start();
+        }
+
+        private void HideZoneMessage()
+        {
+            _zoneMessageTimer?.Stop();
+            ZoneMessage.Visibility = Visibility.Collapsed;
+        }
+
+        private void ZoneMessage_MouseUp(object sender, System.Windows.Input.MouseButtonEventArgs e) { HideZoneMessage(); }
+
         // QRZ FIRST, THEN HamQTH FOR WHAT IS STILL MISSING. A free QRZ account gets no locator, and an operator with no
         // QRZ login gets nothing at all (4X1ZQ, 2026-12-31). Only empty boxes are filled: what QRZ gave, or what the
         // operator typed meanwhile, stays.
@@ -198,8 +265,7 @@ namespace HolyLogger
             if (string.IsNullOrWhiteSpace(FName)) FName = a.Name;
             if (string.IsNullOrWhiteSpace(TB_QTH.Text)) TB_QTH.Text = a.Qth;
             if (string.IsNullOrWhiteSpace(TB_State.Text)) TB_State.Text = a.State;
-            if (string.IsNullOrWhiteSpace(TB_ITUZone.Text)) TB_ITUZone.Text = a.ItuZone;
-            if (string.IsNullOrWhiteSpace(TB_CQZone.Text)) TB_CQZone.Text = a.CqZone;
+            TakeZones("HamQTH.com", dxcall, string.IsNullOrWhiteSpace(TB_CQZone.Text) ? a.CqZone : null, string.IsNullOrWhiteSpace(TB_ITUZone.Text) ? a.ItuZone : null);
             if (grid != null && string.IsNullOrWhiteSpace(TB_DXLocator.Text))
             {
                 QRZGrid = grid;
@@ -308,12 +374,8 @@ namespace HolyLogger
                             // Override the offline (cty.dat) zones with QRZ ONLY when QRZ actually
                             // provides them. Many records (e.g. DXpeditions like VP6D) carry no
                             // zone fields; blanking them here would wipe the good cty.dat values.
-                            XElement ituEl = xDoc.Root.Descendants(ns + "ituzone").FirstOrDefault();
-                            if (!home && ituEl != null && !string.IsNullOrWhiteSpace(ituEl.Value))
-                                TB_ITUZone.Text = ituEl.Value.Trim();
-                            XElement cqEl = xDoc.Root.Descendants(ns + "cqzone").FirstOrDefault();
-                            if (!home && cqEl != null && !string.IsNullOrWhiteSpace(cqEl.Value))
-                                TB_CQZone.Text = cqEl.Value.Trim();
+                            if (!home) TakeZones("QRZ.com", dxcall, xDoc.Root.Descendants(ns + "cqzone").FirstOrDefault()?.Value,
+                                                 xDoc.Root.Descendants(ns + "ituzone").FirstOrDefault()?.Value);
 
                             IEnumerable<XElement> stateEl = xDoc.Root.Descendants(ns + "state");
                             TB_State.Text = !home && stateEl.Count() > 0 ? stateEl.FirstOrDefault().Value.Trim() : string.Empty;

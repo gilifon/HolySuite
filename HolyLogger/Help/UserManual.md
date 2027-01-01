@@ -803,6 +803,8 @@ QRZ.com gives a locator only to paying members. HamQTH.com is a free site that a
 
 HolyLogger always asks QRZ first. When QRZ gives no name or no locator, or when you have no QRZ login, HolyLogger asks HamQTH. It fills in only the boxes that are still empty. A locator that is not in the country of the callsign is not used.
 
+A CQ or ITU zone that the country does not have is not used either, from QRZ or from HamQTH. Some stations have a wrong zone on their page. The right zone stays in the box, and a yellow message under the zones tells you about it. It goes away after a few seconds, or when you click it.
+
 1. Open **Tools > Options > HamQTH Service**.
 2. Press **Open a free account**, and register on HamQTH.com.
 3. Type your HamQTH user name and password, and press **Test Connection**.

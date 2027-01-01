@@ -2401,7 +2401,7 @@ namespace HolyLogger
             findings.Add(f);
         }
 
-        private static bool IsAtSeaOrInTheAir(string call)
+        internal static bool IsAtSeaOrInTheAir(string call)
         {
             return call.Split('/').Skip(1).Any(p => p.Equals("MM", StringComparison.OrdinalIgnoreCase) || p.Equals("AM", StringComparison.OrdinalIgnoreCase));
         }
