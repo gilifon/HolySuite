@@ -411,6 +411,7 @@ namespace HolyLogger
                                                 string.IsNullOrWhiteSpace(q.DXLocator)));
             if (!anyNeedLookup)
             {
+                bool someEmpty = Qsos.Any(q => string.IsNullOrWhiteSpace(q.Name) || string.IsNullOrWhiteSpace(q.DXLocator));
                 var dlg = new Window
                 {
                     Title = "QRZ Lookup",
@@ -433,7 +434,8 @@ namespace HolyLogger
                     {
                         new System.Windows.Controls.TextBlock
                         {
-                            Text = "Log file is fully populated —\nall QSOs already have Name and Locator.",
+                            Text = someEmpty ? "QRZ.com has no more names or locators\nfor the QSOs in this log."
+                                             : "Log file is fully populated —\nall QSOs already have Name and Locator.",
                             FontSize = 18, TextAlignment = TextAlignment.Center
                         },
                         btn
@@ -459,6 +461,22 @@ namespace HolyLogger
                 _qrzCts.Dispose();
                 _qrzCts = null;
             }
+        }
+
+        // One contact of the Full-Log QRZ Service. NO ANSWER, NOTHING WRITTEN (his rule, 2027-01-01): "N/A" and
+        // AA00JJ, a place at the South Pole, used to go into the log, also when only the internet was away - and
+        // the contact then looked complete and was never asked for again. What QRZ does not give stays empty.
+        private async Task<QrzAnswer> FillFromQrz(QSO qso)
+        {
+            QrzAnswer a = await AskQrzForCall(qso.DXCall);
+            bool name = !string.IsNullOrWhiteSpace(a.Name), grid = !string.IsNullOrWhiteSpace(a.Grid);
+            if (name) qso.Name = a.Name.Length > 15 ? a.Name.Substring(0, 15) + "..." : a.Name;
+            if (grid) qso.DXLocator = a.Grid;
+            if (name || grid) dal.Update(qso);
+
+            // QRZ did answer, and has no more than this: not asked again until the next start.
+            if (!a.Failed && !a.NoLogin && !a.TooMany && !(name && grid)) _qrzNoData.Add(qso.DXCall);
+            return a;
         }
 
         private async Task<bool> GetQrzForEntireLogAsync(IProgress<string> progress, CancellationToken token = default)
@@ -502,15 +520,8 @@ namespace HolyLogger
                     await Task.Delay(150);
                     if (token.IsCancellationRequested) break;   // Stop pressed during the delay: write nothing
                     QSO qso = needsLookup[i];
-                    var (name, grid) = await GetQrzForCall(qso.DXCall);
-                    if (!string.IsNullOrWhiteSpace(name))
-                        qso.Name = name.Length > 15 ? name.Substring(0, 15) + "..." : name;
-                    else if (string.IsNullOrWhiteSpace(qso.Name)) qso.Name = "N/A";
-                    if (!string.IsNullOrWhiteSpace(grid)) qso.DXLocator = grid;
-                    else if (string.IsNullOrWhiteSpace(qso.DXLocator)) qso.DXLocator = "AA00JJ";
-                    if (string.IsNullOrWhiteSpace(name) && string.IsNullOrWhiteSpace(grid))
-                        _qrzNoData.Add(qso.DXCall);
-                    dal.Update(qso);
+                    QrzAnswer a = await FillFromQrz(qso);
+                    string name = a.Name ?? "", grid = a.Grid ?? "";
                     updated++;
                     debugResults.Add($"  ID={qso.id,-6} {qso.DXCall,-12}  qrz_name=[{name}] ({name.Length} chars)  saved_name=[{qso.Name}]  saved_locator=[{qso.DXLocator}]");
 
