@@ -18,6 +18,9 @@ Changed
 - CW decoder: the window opens at once. Before, HolyLogger stood still while the AI was loaded. Now the AI joins a moment later, and no sound is lost.
 - Full-Log QRZ Service: it fills only an empty name or locator, asks QRZ once for each callsign, and tells you why when it stops early.
 - A station that works from another country, such as EA6/DK5ON, never gets the locator of its home. The antenna direction is to the country it works from.
+- Round map: every spot is drawn once. The map opens and moves faster when there are many spots.
+- Cluster: the window answers you sooner while the first spots come in.
+- Tools > Remove Duplicates and the certificates with their table of bands and modes: faster with a large log.
 
 Fixed
 - Log Fixer: when Club Log does not know a callsign, and only cty.dat (which has no dates) says another country, the country in your log stays as it is. Example: N4GN in 2004, United States and not Puerto Rico.
@@ -37,6 +40,10 @@ Fixed
 - CW decoder: after Clear, the old words no longer come back. The text stays when you choose another sound input.
 - Closing HolyLogger no longer waits for Google Drive. Choosing which profile to keep no longer stops the window.
 - Statistics: closing the window stops its download.
+- When you change the mode of an old QSO, a submode that does not fit it is taken out. Before, a QSO changed from FT4 to CW kept FT4 as its submode. Undo brings it back.
+- Cluster: the alert for a USA state is no longer missed when QRZ answers very fast.
+- DXCC certificates: the advice no longer says "not granted" about an entity that has a G in the Granted column.
+- My Layout: when a monitor is off, a window that filled it is left alone. It no longer covers the other monitor.
 
 == 10.0.47 ==
 
