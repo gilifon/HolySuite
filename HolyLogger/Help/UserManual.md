@@ -986,7 +986,7 @@ More to know:
 - Click a column title to sort the table by it. Click again to turn the order around. The triangle shows which column sorts, and in which direction.
 - **Send email…** writes to the developers while the Log Fixer is open.
 
-The next parts explain the 48 kinds of problems, each with its number: what the rule is, and what **Fix** does. **By hand** means that HolyLogger cannot know the right value, so only you can correct it.
+The next parts explain the 50 kinds of problems, each with its number: what the rule is, and what **Fix** does. **By hand** means that HolyLogger cannot know the right value, so only you can correct it.
 
 ## Kinds: callsign
 
@@ -1079,6 +1079,8 @@ A country is counted by its **country code**, a number, and not by its name. So 
 35. **Entity did not count yet on QSO date:** the ARRL did not count the country yet on that day. By hand.
 36. **Club Log: operation did not count:** Club Log says that this station did not count for DXCC on that date. It may still count for other awards, such as IOTA. Nothing is offered, and the QSO can stay in the log.
 37. **Callsign of no known country:** neither Club Log nor cty.dat knows a country for this callsign on that date, for example D1WA. It is often a typing mistake. By hand: correct the callsign with **Edit**, or tick **Do not change** when it is right.
+38. **Impossible CQ zone:** the CQ zone in the log does not exist in the country of the QSO, for example zone 28 for the Czech Republic, which is all in zone 15. Where the country has only one zone, **Fix** writes it. Where it has more, such as Russia, the row tells which zones it has, and you correct it by hand.
+39. **Impossible ITU zone:** the same, for the ITU zone.
 
 When **Fix** changes the country, the code, the continent and the zones change with it.
 
@@ -1090,7 +1092,7 @@ The lists can be wrong for a single station. If you know better, for example fro
 
 ## Kinds: a QSO that is in the log twice
 
-38. **Duplicate contact:** two QSOs are the same contact when the callsign, date, band, mode and minute are the same, and you made both under the same callsign of your own. The same station worked once with your own callsign and once with the callsign of an activity is two contacts. When the two QSOs are not the same, you see them one above the other and choose which one to keep. Yellow: the two say different things. Green: missing or shorter in the other QSO, and the QSO that stays gets it. **Tools > Remove Duplicates** finds them too.
+40. **Duplicate contact:** two QSOs are the same contact when the callsign, date, band, mode and minute are the same, and you made both under the same callsign of your own. The same station worked once with your own callsign and once with the callsign of an activity is two contacts. When the two QSOs are not the same, you see them one above the other and choose which one to keep. Yellow: the two say different things. Green: missing or shorter in the other QSO, and the QSO that stays gets it. **Tools > Remove Duplicates** finds them too.
 
 This is how it is fixed:
 
@@ -1103,9 +1105,9 @@ After a check of LoTW in **Tools > Statistics & Confirmations**, HolyLogger may 
 
 Green is what the other station wrote in LoTW, and **Fix** puts it in your log. Tick it only where you think that LoTW is right.
 
-39. **LoTW logged another band:** for example 40M in your log, and 20M in LoTW.
-40. **LoTW logged another mode:** for example SSB in your log, and CW in LoTW.
-41. **LoTW logged another entity:** the country code in LoTW is another one. **Fix** changes the country, its code, the continent and the zones.
+41. **LoTW logged another band:** for example 40M in your log, and 20M in LoTW.
+42. **LoTW logged another mode:** for example SSB in your log, and CW in LoTW.
+43. **LoTW logged another entity:** the country code in LoTW is another one. **Fix** changes the country, its code, the continent and the zones.
 
 The time is not compared, because the clocks of two stations often differ by a minute or two.
 
@@ -1113,13 +1115,13 @@ The time is not compared, because the clocks of two stations often differ by a m
 
 These kinds, and the kinds 19 and 20, are shown only after you press **Full internet check**. With all the kinds on show, choose **Every QSO**. After you clicked a kind, only the QSOs in the table are checked, and the line above the table tells what was found. Each thing found is a kind of its own, with its own explanation: click it, and answer its QSOs. HolyLogger looks up each callsign once on QRZ.com, and on HamQTH.com when QRZ.com has no locator. A big log takes a few minutes. Nothing changes in your log until you tick **Fix**.
 
-42. **No name:** the name is empty or N/A, and one was found on QRZ.com or HamQTH.com. **Fix** writes it.
-43. **No state:** a QSO with the USA has no state, and one was found on QRZ.com. **Fix** writes it. The WAS award needs it.
-44. **No CQ zone:** the zone is empty, and one was found. **Fix** writes it. The WAZ award needs it.
-45. **No ITU zone:** the zone is empty, and one was found. **Fix** writes it.
-46. **Another state:** the state in the log is not the one that was found.
-47. **Another CQ zone:** the CQ zone in the log is not the one that was found. A zone that the country does not have is never offered: European Russia has no CQ zone 29.
-48. **Another ITU zone:** the ITU zone in the log is not the one that was found. Here too, only a zone that the country has is offered.
+44. **No name:** the name is empty or N/A, and one was found on QRZ.com or HamQTH.com. **Fix** writes it.
+45. **No state:** a QSO with the USA has no state, and one was found on QRZ.com. **Fix** writes it. The WAS award needs it.
+46. **No CQ zone:** the zone is empty, and one was found. **Fix** writes it. The WAZ award needs it.
+47. **No ITU zone:** the zone is empty, and one was found. **Fix** writes it.
+48. **Another state:** the state in the log is not the one that was found.
+49. **Another CQ zone:** the CQ zone in the log is not the one that was found. A zone that the country does not have is never offered: European Russia has no CQ zone 29.
+50. **Another ITU zone:** the ITU zone in the log is not the one that was found. Here too, only a zone that the country has is offered.
 
 The last three, and **Another DX Locator**, are yellow: **please check**. The internet says where the station is today, and maybe it lived in another place when you made the QSO. Tick **Fix** only when you think that the internet is right. Tick **Do not change** when your log is right.
 

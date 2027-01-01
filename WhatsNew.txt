@@ -2,6 +2,7 @@
 
 New
 - Log Fixer: a new kind, "Callsign of no known country". It shows the QSOs whose callsign belongs to no country, such as D1WA. Correct the callsign with Edit, or tick Do not change.
+- Log Fixer: two new kinds, "Impossible CQ zone" and "Impossible ITU zone". They show the QSOs with a zone that the country does not have, such as CQ zone 28 for the Czech Republic. Where the country has only one zone, Fix writes it.
 
 Changed
 - Log Workshop, the State list: it now always shows the 50 states of the USA with their names, also those you never worked. After them come the states of other countries that your log has, each with its country.

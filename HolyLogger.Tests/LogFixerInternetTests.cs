@@ -57,6 +57,28 @@ namespace HolyLogger.Tests
             Check.False(all.ZoneIsImpossible("D1WA", 20, false), "no country known: nobody can say");
         }
 
+        // Him, 2027-01-01: the log itself had such zones, and nobody said it. OK2IOZ: the page with the swapped zones says 28 again.
+        [Test] public static void A_zone_in_the_log_that_the_country_does_not_have_is_shown()
+        {
+            System.Func<QSO, string> scan = q =>
+            {
+                var all = (System.Collections.Generic.List<LogVerifierWindow.Finding>)W.GetMethod("Scan", Any).Invoke(null, new object[] { new System.Collections.Generic.List<QSO> { q } });
+                return string.Join(", ", all.Where(f => f.Problem.StartsWith("Impossible")).Select(f => f.Problem + " " + f.Current + ">" + (f.Fixable ? f.Field + " " + f.NewValue : f.Suggested)));
+            };
+            Check.Equal("Impossible CQ zone 28>CQZone 15, Impossible ITU zone 15>by hand", scan(Q("OK2IOZ", 503, "Czech Republic", "", "28", "15")).Replace("ITUZone 28", "by hand"), "one zone: it is offered");
+            string russia = scan(Q("RN7A", 54, "European Russia", "", "29", "16"));
+            Check.True(russia.Contains("CQ zone 29>Check by hand") && russia.Contains("has CQ zones 16, 17") && russia.Contains("has ITU zones 19, 20, 29, 30"), russia);
+            Check.Equal("", scan(Q("RN7A", 54, "European Russia", "", "17", "30")), "zones of Russia");
+            Check.Equal("", scan(Q("OK2IOZ", 503, "Czech Republic", "", "", null)), "empty is not wrong");
+            Check.Equal("", scan(Q("OK2IOZ", 503, "Czech Republic", "", "015", "28")), "right");
+            Check.Equal("", scan(Q("OK2IOZ", 291, "United States", "", "5", "8")), "another country in the log: that one first");
+            Check.Equal("", scan(Q("OK2IOZ/MM", 0, "", "", "28", "15")), "at sea");
+            Check.Equal("", Run(Q("OK2IOZ", 503, "Czech Republic", "", "28", "15"), "OK2IOZ", "", "15", "28"), "not offered twice");
+            var fix = new LogVerifierWindow.Finding { Qso = Q("OK2IOZ", 503, "Czech Republic", "", "28", "15"), Field = "CQZone", NewValue = "15" };
+            W.GetMethod("ApplyTo", Any).Invoke(null, new object[] { fix.Qso, fix });
+            Check.Equal("15 15", fix.Qso.CQZone + " " + fix.Qso.ITUZone, "Fix writes this field only");
+        }
+
         [Test] public static void A_state_of_another_entity_is_not_offered()
         {
             Check.Equal(null, LogVerifierWindow.StateToOffer(6, "AK", "TX"), "an Alaska call that lives in Texas");

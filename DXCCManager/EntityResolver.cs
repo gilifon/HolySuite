@@ -580,8 +580,8 @@ namespace DXCCManager
         // from ships and planes: N2NL/MM in zone 7 does not put the USA there.
         private Dictionary<string, HashSet<int>[]> _zones;
 
-        // Can a station of this entity be in this zone? An entity that cty.dat does not have: nobody knows, so yes.
-        public bool HasZone(string primaryPrefix, int zone, bool itu)
+        // The zones a station of this entity can be in, or null for an entity that cty.dat does not have.
+        public HashSet<int> ZonesOf(string primaryPrefix, bool itu)
         {
             var zones = _zones;
             if (zones == null)
@@ -600,7 +600,7 @@ namespace DXCCManager
                 _zones = zones;
             }
             HashSet<int>[] has;
-            return string.IsNullOrEmpty(primaryPrefix) || !zones.TryGetValue(primaryPrefix, out has) || has[itu ? 1 : 0].Contains(zone);
+            return !string.IsNullOrEmpty(primaryPrefix) && zones.TryGetValue(primaryPrefix, out has) ? has[itu ? 1 : 0] : null;
         }
 
         public DXCC GetDXCCbyEntityCode(string entityCode)

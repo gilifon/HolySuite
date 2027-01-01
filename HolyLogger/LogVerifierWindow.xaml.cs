@@ -267,6 +267,9 @@ namespace HolyLogger
                     case NoKnownCountry:
                         return "No country is known for this callsign, so it may be typed wrong. Correct it with Edit, or tick Do not change";
 
+                    case CqImpossible: case ItuImpossible:
+                        return "The country has no such zone. Where it has only one zone, the fix writes it";
+
                     // date and time
                     case "Unreadable date":
                         return "What stands in the date field is not a date";
@@ -995,6 +998,7 @@ namespace HolyLogger
         private const string EntityNotYet = "Entity did not count yet on QSO date";
         private const string ClubLogNoCredit = "Club Log: operation did not count";
         internal const string NoKnownCountry = "Callsign of no known country";
+        internal const string CqImpossible = "Impossible CQ zone", ItuImpossible = "Impossible ITU zone";
         private const string LotwOtherEntity = "LoTW logged another entity";
         private const string WwffInComment = "WWFF park in the comment";
 
@@ -2373,6 +2377,30 @@ namespace HolyLogger
             catch (Exception swallowed) { Log.Swallow(swallowed); return string.Empty; }
         }
 
+        // A ZONE THAT THE COUNTRY DOES NOT HAVE (him, 2027-01-01): OK2IOZ in CQ zone 28, where the Czech Republic is all in 15.
+        // It came from web pages where the station swapped its two zones, so the internet cannot put it right.
+        private static void CheckZone(QSO q, string call, DXCC country, DateTime when, bool itu, List<Finding> findings)
+        {
+            CountryLookup lookup = CountryLookup.Shared;
+            string logged = ((itu ? q.ITUZone : q.CQZone) ?? string.Empty).Trim();
+            int zone;
+            if (!int.TryParse(logged, out zone) || !lookup.ZoneIsImpossible(call, country, when, zone, itu)) return;
+
+            string all = lookup.ZonesText(country, itu), name = itu ? "ITU" : "CQ", column = name + " Zone";
+            string kind = itu ? ItuImpossible : CqImpossible;
+            if (all.Contains(","))
+            {
+                findings.Add(Fyi(q, kind, logged, country.Name + " has " + name + " zones " + all, "cty.dat", column));
+                return;
+            }
+            Finding f = New(q, kind, logged, all, "cty.dat");
+            f.Field = name + "Zone";
+            f.Where = column;
+            f.NewValue = all;
+            f.Fixable = true;
+            findings.Add(f);
+        }
+
         private static bool IsAtSeaOrInTheAir(string call)
         {
             return call.Split('/').Skip(1).Any(p => p.Equals("MM", StringComparison.OrdinalIgnoreCase) || p.Equals("AM", StringComparison.OrdinalIgnoreCase));
@@ -2796,6 +2824,14 @@ namespace HolyLogger
                     f.NewValue = dated.Continent;
                     f.Fixable = true;
                     findings.Add(f);
+                }
+
+                // Only with the right country in the log: a wrong one is put right first, and its zones with it.
+                // Without the Club Log file there is no number, and the name tells.
+                if (ourCode > 0 ? storedCode == ourCode : string.Equals(storedCountry, dated.Name, StringComparison.OrdinalIgnoreCase))
+                {
+                    CheckZone(q, call, dated, when, false, findings);
+                    CheckZone(q, call, dated, when, true, findings);
                 }
             }
 
@@ -5845,9 +5881,9 @@ namespace HolyLogger
                     : string.Equals(Text(now.Name), Text(q.Country), StringComparison.OrdinalIgnoreCase);   // without the Club Log file there is no number
                 if (!same) continue;
                 string cq = ZoneToOffer(q.CQZone, ZoneOfPage(call, a.CqZone, false), 40, CertificateWatch.ZoneForSure(call, now));
-                if (cq != null) found.Add(FromInternet(q, CqEmpty, CqDiffers, "CQZone", "CQ Zone", q.CQZone, cq));
+                if (cq != null && !FixedByTheScan(q, call, now, false)) found.Add(FromInternet(q, CqEmpty, CqDiffers, "CQZone", "CQ Zone", q.CQZone, cq));
                 string itu = ZoneToOffer(q.ITUZone, ZoneOfPage(call, a.ItuZone, true), 90, CountryLookup.Shared.ItuZoneForSure(call));
-                if (itu != null) found.Add(FromInternet(q, ItuEmpty, ItuDiffers, "ITUZone", "ITU Zone", q.ITUZone, itu));
+                if (itu != null && !FixedByTheScan(q, call, now, true)) found.Add(FromInternet(q, ItuEmpty, ItuDiffers, "ITUZone", "ITU Zone", q.ITUZone, itu));
             }
             return found;
         }
@@ -5860,6 +5896,15 @@ namespace HolyLogger
             string code = found.Trim().ToUpperInvariant();
             int home = code == "AK" ? ArrlCertificates.AlaskaEntity : code == "HI" ? ArrlCertificates.HawaiiEntity : ArrlCertificates.UsaEntity;
             return home == usEntity ? code : null;      // KL7YK lives in Texas: that state is not in the country of the QSO
+        }
+
+        // "Impossible CQ zone" already offers the only zone of this country: the internet would say the same again.
+        private static bool FixedByTheScan(QSO q, string call, DXCC country, bool itu)
+        {
+            int z;
+            CountryLookup lookup = CountryLookup.Shared;
+            return int.TryParse(((itu ? q.ITUZone : q.CQZone) ?? string.Empty).Trim(), out z)
+                && lookup.ZoneIsImpossible(call, country, DateTime.UtcNow, z, itu) && !lookup.ZonesText(country, itu).Contains(",");
         }
 
         // The zone a web page gives, or nothing when the country has no such zone: the page of RN7A has its two zones swapped.

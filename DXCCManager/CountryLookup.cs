@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Globalization;
 using System.Text.RegularExpressions;
 
@@ -135,9 +136,11 @@ namespace DXCCManager
         public bool ClubLogAvailable => clubLog != null;
 
         // True when Club Log lists this callsign today in a CQ zone other than its prefix's.
-        public bool HasZoneException(string callsign)
+        public bool HasZoneException(string callsign) { return HasZoneException(callsign, DateTime.UtcNow); }
+
+        private bool HasZoneException(string callsign, DateTime when)
         {
-            try { return clubLog != null && clubLog.HasZoneException(callsign, DateTime.UtcNow); }
+            try { return clubLog != null && clubLog.HasZoneException(callsign, when); }
             catch (Exception) { return false; }
         }
 
@@ -158,8 +161,22 @@ namespace DXCCManager
         public bool ZoneIsImpossible(string callsign, int zone, bool itu)
         {
             string call = (callsign ?? string.Empty).Trim();
-            DXCC d = Resolve(call);
-            return d != null && d.IsDxccEntity && !cty.HasZone(d.Entity, zone, itu) && !HasZoneException(call);
+            return ZoneIsImpossible(call, Resolve(call), DateTime.UtcNow, zone, itu);
+        }
+
+        // The same for a QSO of another day: "country" is what the callsign was on that day.
+        public bool ZoneIsImpossible(string callsign, DXCC country, DateTime when, int zone, bool itu)
+        {
+            if (country == null || !country.IsDxccEntity) return false;
+            HashSet<int> zones = cty.ZonesOf(country.Entity, itu);
+            return zones != null && !zones.Contains(zone) && !HasZoneException(callsign, when);
+        }
+
+        // "16, 17, 40": the zones of a country, for the eye.
+        public string ZonesText(DXCC country, bool itu)
+        {
+            HashSet<int> zones = country == null ? null : cty.ZonesOf(country.Entity, itu);
+            return zones == null ? string.Empty : string.Join(", ", zones.OrderBy(z => z));
         }
 
         public DateTime ClubLogFileDateUtc => clubLog != null ? clubLog.FileDateUtc : DateTime.MinValue;
