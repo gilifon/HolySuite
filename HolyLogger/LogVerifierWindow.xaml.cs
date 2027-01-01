@@ -139,6 +139,10 @@ namespace HolyLogger
             // write; the second copy simply should not be there. Ticking it removes it.
             public bool Deletes;
 
+            // IT DELETES A QSO THAT IS NOT A COPY: nothing of it stays. Ticked row by row, never by a tick-all box
+            // (his yes, 2027-01-01).
+            public bool OneByOne { get { return Deletes && Group == null; } }
+
             // THE FIX TAKES THE DX LOCATOR AWAY and leaves the QSO (NewValue is empty): a wrong locator that
             // nobody has a better one for (4X1ZQ and 4Z1TL, 2026-12-31).
             public bool ClearsLocator;
@@ -314,6 +318,9 @@ namespace HolyLogger
                         return "A park or summit reference is sitting in the comment; it belongs in its own field";
 
                     // Club Log
+                    case EntityEnded:
+                        return "The country had already ended on that date. Correct it with Edit, or **fix by deleting the QSO**, one by one";
+
                     case "Club Log: operation did not count":
                         return "Club Log says this operation earned no award credit on that date";
 
@@ -656,6 +663,12 @@ namespace HolyLogger
                 }
             }
 
+            // Fix deletes this QSO, which is in the log once. Not when he typed a value: then that is written.
+            public bool DeletesOnlyOne
+            {
+                get { return Findings.Any(f => f.Fixable && f.OneByOne) && !Cells.Values.Any(c => c.UserEdited && c.Proposed.Trim().Length > 0); }
+            }
+
             public void Recompute()
             {
                 bool any = false;
@@ -974,6 +987,7 @@ namespace HolyLogger
 
         private const string WhyTitle = "What is wrong here?";
         private const string BandMismatch = "Band does not match the frequency";
+        internal const string EntityEnded = "Entity did not exist on QSO date";
         private const string EntityNotYet = "Entity did not count yet on QSO date";
         private const string ClubLogNoCredit = "Club Log: operation did not count";
         private const string LotwOtherEntity = "LoTW logged another entity";
@@ -1524,6 +1538,11 @@ namespace HolyLogger
                 case SubmodeNotOfficial:
                     return head + "In the log: " + now + nl + nl + "This submode is not in the ADIF rules for this mode, and HolyLogger cannot know what it was. "
                          + "Type the right submode in the lower half of the row, or tick Do not change.";
+                case EntityEnded:
+                    if (!f.Fixable) return head + "In the log: " + now + nl + "Why: " + Text(f.Evidence) + "." + nl + nl + "Note: " + check + ".";
+                    return head + "In the log: " + now + nl + "Why: " + Text(f.Evidence) + "." + nl + nl
+                         + "Is the date or the country wrong? Press Edit and correct it." + nl + nl
+                         + "**Fix by deleting the QSO.** Tick Fix only if the whole QSO is wrong.";
                 case EntityNotYet:
                     return head + now + nl + Text(f.Evidence);
             }
@@ -2562,12 +2581,13 @@ namespace HolyLogger
                     string named = (q.Country ?? string.Empty).Trim();
                     if (named.Length == 0) named = "entity " + loggedCode;
 
-                    findings.Add(Fyi(q,
-                        "Entity did not exist on QSO date",
-                        named + "  (entity " + loggedCode + ")",
-                        "check what was really worked",
-                        "Club Log: the entity ended " + ended.ToString("dd-MM-yyyy"),
-                        "Country"));
+                    // Fix can delete it (4Z1TL, 2027-01-01): a callsign that never was has nothing to correct.
+                    Finding f = New(q, EntityEnded, named + "  (entity " + loggedCode + ")", "Fix by deleting the QSO",
+                                    "Club Log: the entity ended " + ended.ToString("dd-MM-yyyy"));
+                    f.Where = "Country";
+                    f.Deletes = true;
+                    f.Fixable = true;
+                    findings.Add(f);
                 }
 
                 // A COUNTRY THE ARRL DID NOT COUNT YET on the QSO date (his rule, 2026-12-16: the ARRL
@@ -2676,6 +2696,16 @@ namespace HolyLogger
                                     EvidenceFor(dated, call));
                     FillCountryFix(f, dated, ourCode);
                     findings.Add(f);
+
+                    // A good country is offered: then the QSO itself is not offered for deleting. DL1ABC in 2010, logged
+                    // as the Germany that ended in 1973, only has the wrong code.
+                    Finding over = findings.LastOrDefault(x => x.Qso == q && x.Problem == EntityEnded);
+                    if (over != null)
+                    {
+                        over.Deletes = false;
+                        over.Fixable = false;
+                        over.Suggested = "Check by hand — " + dated.Name + " is offered in another group";
+                    }
 
                     // THE COUNTRY FIRST, THE LOCATOR AFTER IT. The locator was measured against the country
                     // now called wrong, so its verdict means nothing yet. After the fix the scan runs again
@@ -2793,7 +2823,7 @@ namespace HolyLogger
             // contact that should not be in the log, and the copy that stays behind carries the same
             // problems and gets them put right on its own row.
             if (copies.Count > 0)
-                findings.RemoveAll(f => !f.Deletes && f.Qso != null && copies.Contains(f.Qso));
+                findings.RemoveAll(f => f.Problem != DuplicateKind && f.Qso != null && copies.Contains(f.Qso));
 
             // Worst first: a wrong country matters more than a missing continent, and within a kind the
             // oldest QSO first so a run through the list reads chronologically.
@@ -3388,7 +3418,8 @@ namespace HolyLogger
                     if (cell.Current.Length == 0) cell.Current = CurrentOf(q, key);
                     // A removal has no value to propose - the green half would be empty - so it says in
                     // words what ticking it does, exactly as a report-only finding does.
-                    if (f.Deletes) cell.Note = NoteFor(f);
+                    if (f.OneByOne) cell.Note = Text(f.Suggested);
+                    else if (f.Deletes) cell.Note = NoteFor(f);
                     else if (f.ClearsLocator) cell.Note = ClearNote(f);
                     else if (f.Fixable && !string.IsNullOrEmpty(f.NewValue)) cell.Suggest(f.NewValue);
                     else if (!f.Fixable) cell.Note = NoteFor(f);
@@ -4149,7 +4180,7 @@ namespace HolyLogger
                     // by one for no reason. Ticking a mixed kind is still honest: the rows with nothing
                     // to propose are left alone (KindChecked, and Finding.Apply refuses a tick it cannot
                     // honour), and each of them can still be answered by typing into its green row.
-                    Fixable = g.Any(f => f.Fixable)
+                    Fixable = g.Any(f => f.Fixable && !f.OneByOne)
                 };
                 kind.CheckedChanged = KindChecked;
                 _kinds.Add(kind);
@@ -4191,7 +4222,7 @@ namespace HolyLogger
             try
             {
                 // The rows of a kind hold that kind only: the other problems of the QSO are not touched.
-                foreach (FixRow r in ofKind) r.Apply = kind.Checked;
+                foreach (FixRow r in ofKind) r.Apply = kind.Checked && !r.DeletesOnlyOne;
             }
             finally { _syncingKind = false; }
 
@@ -4227,7 +4258,8 @@ namespace HolyLogger
                 foreach (object item in e.AddedItems)
                 {
                     var row = item as FixRow;
-                    if (row != null) row.Apply = true;     // ignored when the row is not fixable
+                    // Ignored when the row is not fixable. Ctrl+A is a tick-all too.
+                    if (row != null && !(row.DeletesOnlyOne && e.AddedItems.Count > 1)) row.Apply = true;
                 }
             }
             catch (Exception ex) { Log.Swallow(ex); }
@@ -4410,7 +4442,7 @@ namespace HolyLogger
                 _syncingKind = true;                       // one update at the end, not one per row
                 try
                 {
-                    foreach (FixRow r in rows) r.Apply = tickAll;
+                    foreach (FixRow r in rows) r.Apply = tickAll && !r.DeletesOnlyOne;
                 }
                 finally { _syncingKind = false; }
 
@@ -4507,12 +4539,15 @@ namespace HolyLogger
             try
             {
                 int fixable = 0, ticked = 0;
+                bool bulk = false;
                 foreach (FixRow r in FindingsGrid.Items.OfType<FixRow>())
                 {
                     if (!r.Fixable) continue;
                     fixable++;
                     if (r.Apply) ticked++;
+                    if (!r.DeletesOnlyOne) bulk = true;
                 }
+                _fixAllBox.IsEnabled = bulk || ticked > 0;      // only rows to tick one by one: nothing for it to do
                 _fixAllBox.IsChecked = ticked == 0 ? (bool?)false
                                      : ticked == fixable ? (bool?)true
                                      : null;
@@ -6304,7 +6339,7 @@ namespace HolyLogger
             foreach (ProblemKind k in _kinds.ToList())
             {
                 k.Count = _findings.Count(f => f.Problem == k.Name);
-                k.Fixable = _findings.Any(f => f.Problem == k.Name && f.Fixable);
+                k.Fixable = _findings.Any(f => f.Problem == k.Name && f.Fixable && !f.OneByOne);
                 if (k.Count > 0) continue;
                 _kinds.Remove(k);
                 if (_filterKind == k.Name) ApplyKindFilter(null);
@@ -6422,7 +6457,7 @@ namespace HolyLogger
             // values are about to be written when 284 contacts are about to disappear. The two are
             // separated here so the confirmation can name each for what it is, and so the writing loop
             // never bothers updating fields on a QSO it is about to take out.
-            var removals = new HashSet<FixRow>(rows.Where(r => r.Findings.Any(f => f.Fixable && f.Deletes)));
+            var removals = new HashSet<FixRow>(rows.Where(r => r.DeletesOnlyOne || r.Findings.Any(f => f.Fixable && f.Deletes && !f.OneByOne)));
 
             // AND THE COPIES THAT CANNOT GO YET. A group that disagrees is held back from this whole run:
             // the plain copies are removed first, then the operator is shown the QSOs one above the
@@ -6472,10 +6507,13 @@ namespace HolyLogger
             // half, so it is the first thing said and it is said in plain words - "removed from the
             // log", not "fixed".
             string what = "";
-            if (removals.Count > 0)
-                what += removals.Count.ToString("N0") + " duplicate contact"
-                        + (removals.Count == 1 ? " will be" : "s will be") + " fixed by DELETING " + (removals.Count == 1 ? "it" : "them") + " from the log.\nDetails that only "
-                        + (removals.Count == 1 ? "it has" : "they have") + " are first moved to the QSO that stays";
+            int single = removals.Count(r => r.DeletesOnlyOne), copies = removals.Count - single;
+            if (copies > 0)
+                what += copies.ToString("N0") + " duplicate contact"
+                        + (copies == 1 ? " will be" : "s will be") + " fixed by DELETING " + (copies == 1 ? "it" : "them") + " from the log.\nDetails that only "
+                        + (copies == 1 ? "it has" : "they have") + " are first moved to the QSO that stays";
+            if (single > 0)
+                what += (what.Length > 0 ? ".\n\n" : "") + SingleDeleteText(single);
             if (fixes > 0)
             {
                 if (what.Length > 0) what += ", and ";
@@ -6766,16 +6804,18 @@ namespace HolyLogger
             // Only now, with the log itself up to date, is the job actually finished.
             HideFixOverlay();
 
-            int removed = gone.Count;
-            int corrected = written - removed;
+            int removed = gone.Count - single;
+            int corrected = written - gone.Count;
             string report =
-                  DeletedText(removed, notDeleted)
-                + ((removed > 0 || notDeleted > 0) && corrected > 0 ? "\n" : "")
+                  (single == 0 ? "" : single.ToString("N0") + " QSO" + (single == 1 ? "" : "s") + " deleted from the log.")
+                + (single > 0 && (removed > 0 || notDeleted > 0) ? "\n" : "")
+                + DeletedText(removed, notDeleted)
+                + ((gone.Count > 0 || notDeleted > 0) && corrected > 0 ? "\n" : "")
                 + (corrected > 0 ? corrected.ToString("N0") + " QSO" + (corrected == 1 ? "" : "s")
                                    + " fixed" + (cleared == 0 ? "" : ", " + cleared.ToString("N0") + " of them by deleting the wrong DX locator") + "." : "")
                 // The other half of the press, said plainly afterwards as well as before it: these were
                 // not changed, they were settled, and that is why they will not appear again.
-                + (approving > 0 ? (removed > 0 || notDeleted > 0 || corrected > 0 ? "\n" : "")
+                + (approving > 0 ? (gone.Count > 0 || notDeleted > 0 || corrected > 0 ? "\n" : "")
                                    + approving.ToString("N0") + " QSO" + (approving == 1 ? "" : "s")
                                    + " approved unchanged"
                                    + (byAi == 0 ? " by you"
@@ -6895,6 +6935,12 @@ namespace HolyLogger
             }
             catch (Exception swallowed) { Log.Swallow(swallowed); }
             Log.Warn("Log Fixer: reloading the log took " + reloadClock.ElapsedMilliseconds + " ms");
+        }
+
+        internal static string SingleDeleteText(int n)
+        {
+            return n.ToString("N0") + " QSO" + (n == 1 ? "" : "s") + " will be fixed by DELETING the whole QSO from the log.\n"
+                 + (n == 1 ? "It is not a duplicate" : "They are not duplicates") + ", so nothing of " + (n == 1 ? "it" : "them") + " stays";
         }
 
         internal static string DeletedText(int removed, int failed)

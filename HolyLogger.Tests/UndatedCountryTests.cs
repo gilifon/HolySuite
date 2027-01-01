@@ -18,6 +18,7 @@ namespace HolyLogger.Tests
             Func<string, string, int, string> prefixOf = (call, name, code) => "<prefix record='1'><call>" + call + "</call><entity>" + name + "</entity><adif>" + code + "</adif><cqz>5</cqz><cont>NA</cont></prefix>";
             return "<clublog date='2026-12-13T20:30:08+00:00'><entities>"
                 + entity(291, "UNITED STATES OF AMERICA", "K") + entity(202, "PUERTO RICO", "KP4") + entity(248, "ITALY", "I")
+                + "<entity><adif>23</adif><name>BLENHEIM REEF</name><prefix>1B</prefix><deleted>true</deleted><cqz>39</cqz><cont>AF</cont><start>1967-05-04T00:00:00+00:00</start><end>1975-06-30T23:59:59+00:00</end></entity>"
                 + "</entities><exceptions><exception record='2'><call>AA2ZN</call><entity>PUERTO RICO</entity><adif>202</adif><cqz>8</cqz><cont>NA</cont>"
                 + "<start>2002-10-08T00:00:00+00:00</start><end>2009-03-07T23:59:59+00:00</end></exception></exceptions><prefixes>"
                 + prefixOf("K", "UNITED STATES OF AMERICA", 291) + prefixOf("N", "UNITED STATES OF AMERICA", 291) + prefixOf("AA", "UNITED STATES OF AMERICA", 291) + prefixOf("KP4", "PUERTO RICO", 202)
@@ -50,11 +51,39 @@ namespace HolyLogger.Tests
 
         static string Scan(string call, string country, int code, string date)
         {
+            return string.Join(",", Findings(call, country, code, date).Where(f => f.Field == "Country").Select(f => f.Problem + " " + f.NewCode));
+        }
+
+        static List<LogVerifierWindow.Finding> Findings(string call, string country, int code, string date)
+        {
             var q = new QSO { DXCall = call, Country = country, DxccCode = code, Continent = "NA", Date = date, Time = "120000", Band = "15M", Freq = "21.080", Mode = "RTTY" };
             MethodInfo scan = typeof(LogVerifierWindow).GetMethods(BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public)
                 .Single(m => m.ReturnType == typeof(List<LogVerifierWindow.Finding>) && m.GetParameters().Length > 0 && m.GetParameters()[0].ParameterType == typeof(List<QSO>) && !m.Name.Contains("<"));
             var args = scan.GetParameters().Select(p => p.ParameterType == typeof(List<QSO>) ? new List<QSO> { q } : p.HasDefaultValue ? p.DefaultValue : null).ToArray();
-            return string.Join(",", ((List<LogVerifierWindow.Finding>)scan.Invoke(null, args)).Where(f => f.Field == "Country").Select(f => f.Problem + " " + f.NewCode));
+            return (List<LogVerifierWindow.Finding>)scan.Invoke(null, args);
+        }
+
+        // 4Z1TL, 2027-01-01: a QSO with a country that had ended can be deleted by Fix, one row at a time.
+        [Test] public static void A_country_that_had_ended_can_be_deleted()
+        {
+            FieldInfo shared = typeof(CountryLookup).GetField("_shared", BindingFlags.Static | BindingFlags.NonPublic);
+            object real = shared.GetValue(null);
+            With(both =>
+            {
+                shared.SetValue(null, both);
+                try
+                {
+                    var f = Findings("1B1AB", "Blenheim Reef", 23, "20070702").Single(x => x.Problem == LogVerifierWindow.EntityEnded);
+                    Check.True(f.Fixable && f.Deletes && f.OneByOne && f.Group == null, "it deletes, and is not a copy");
+                    string why = LogVerifierWindow.WhyText(f);
+                    Check.True(why.Contains("Fix by deleting the QSO") && why.Contains("Press Edit"), why);
+                    f = Findings("K1ABC", "Blenheim Reef", 23, "20070702").Single(x => x.Problem == LogVerifierWindow.EntityEnded);
+                    Check.False(f.Fixable || f.Deletes, "the right country is offered, so not deleting");
+                    Check.False(Findings("1B1AB", "Blenheim Reef", 23, "19700702").Any(x => x.Problem == LogVerifierWindow.EntityEnded), "then it was a country");
+                }
+                finally { shared.SetValue(null, real); }
+            });
+            Check.True(LogVerifierWindow.SingleDeleteText(1).Contains("1 QSO will be") && LogVerifierWindow.SingleDeleteText(6).Contains("6 QSOs will be"), "the question");
         }
 
         [Test] public static void The_Log_Fixer_leaves_the_country_of_the_log()

@@ -1064,7 +1064,7 @@ A country is counted by its **country code**, a number, and not by its name. So 
 31. **Country spelled differently:** the country and the code are right, and only the name is written another way. Nothing counts wrong, so you can leave it.
 32. **Country name: capital letters:** every word should start with a capital letter. **Fix** changes only the letters: israel or ISRAEL becomes Israel. Small words like "of" stay small: Isle of Man.
 33. **Wrong continent:** the continent is not the one of the country. **Fix** corrects it.
-34. **Entity did not exist on QSO date:** the country in the log had already ended. By hand.
+34. **Entity did not exist on QSO date:** the country in the log had already ended. If the date or the country is wrong, correct it with **Edit**. If the whole QSO is wrong, tick **Fix** on its row: **Fix** deletes the QSO from the log. These rows are ticked one by one, there is no box for all of them. When HolyLogger can offer the right country, it is in one of the kinds above, and the QSO is not offered for deleting.
 35. **Entity did not count yet on QSO date:** the ARRL did not count the country yet on that day. By hand.
 36. **Club Log: operation did not count:** Club Log says that this station did not count for awards on that date. Nothing is offered.
 
