@@ -7,6 +7,7 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Threading;
 using Newtonsoft.Json;
 
 namespace HolyLogger
@@ -58,6 +59,10 @@ namespace HolyLogger
 
         // The hidden copy after a close only sends; it never takes or asks.
         public bool SendOnly;
+
+        // HolyLogger is closing: nothing new is begun, and nothing half-made is kept (2027-01-01).
+        public Func<bool> Stopping = () => false;
+        void LeaveIfStopping() { if (Stopping()) throw new OperationCanceledException("HolyLogger is closing; it goes on at the next start"); }
 
         public Func<string, bool> IsActive = n => false;
         // The settings running now differ from the active profile's file (he has not saved them).
@@ -279,11 +284,13 @@ namespace HolyLogger
                 names.UnionWith(state.Profiles.Keys);
                 foreach (string name in names)
                 {
+                    if (Stopping()) break;
+                    state.Profiles.TryGetValue(name, out var e);
+                    string choice = e?.Choice;
                     try
                     {
                         local.TryGetValue(name, out var l);
                         remote.TryGetValue(name, out var r);
-                        state.Profiles.TryGetValue(name, out var e);
                         if (r != null && state.Sending.TryGetValue(name, out var begun) && begun.Tag == r.Tag)
                         {
                             // begun here and cut short, but it did arrive: what Drive holds is our own
@@ -294,6 +301,10 @@ namespace HolyLogger
                         }
                         Entry now = Step(name, l, r, e);
                         if (now == null) state.Profiles.Remove(name); else state.Profiles[name] = now;
+                    }
+                    catch (OperationCanceledException) when (Stopping())
+                    {
+                        if (e != null) e.Choice = choice;   // his answer was not acted on yet: it stands
                     }
                     catch (Exception ex) { Log.Warn("Profile sync: \"" + name + "\" - " + ex.GetBaseException().Message); }
                     finally { SaveState(state); }   // after each one: what was done is never done twice
@@ -393,8 +404,10 @@ namespace HolyLogger
                 }
                 else if (!string.IsNullOrEmpty(KitCachePath) && File.Exists(KitCachePath)) kit = File.ReadAllText(KitCachePath);
             }
+            catch (OperationCanceledException) { throw; }   // closing: never sent without its extras for that
             catch (Exception swallowed) { Log.Swallow(swallowed); }
             if (!string.IsNullOrEmpty(kit)) t[ProfileManager.SyncKitKey] = kit;
+            LeaveIfStopping();   // the hidden copy sends it
             Entry done = Send(name, JsonConvert.SerializeObject(t, Formatting.Indented), n, false, r, e, h);
             done.KitMark = _mark ?? e?.KitMark;
             // the number is a line in the file here too
@@ -449,6 +462,7 @@ namespace HolyLogger
         Entry Take(string name, Dictionary<string, string> l, Remote r)
         {
             var rd = Download(r);
+            LeaveIfStopping();   // from here to the note of it (SaveState) there is no waiting
             var w = Travelling(rd);
             if (l != null)
                 foreach (var kv in l)   // this computer's own ports, cards and folders, and a move kit not applied yet
@@ -498,9 +512,15 @@ namespace HolyLogger
         }
 
         // Something here not sent yet (no internet needed to know) - for the hidden copy after a close.
+        //
+        // ASKED BY THE WINDOW AS IT CLOSES, SO IT NEVER WAITS FOR GOOGLE DRIVE (2027-01-01). Tick holds the
+        // gate while it talks to Drive, and it also asks the window things: each waited for the other, and
+        // HolyLogger had to be stopped by force. A look still going on counts as "not sent yet": the hidden
+        // copy then sees for itself, and ends if there is nothing to send.
         public bool HasUnsent()
         {
-            lock (_gate)
+            if (!Monitor.TryEnter(_gate, 300)) return true;
+            try
             {
                 var state = LoadState();
                 var local = ReadLocal();
@@ -510,6 +530,7 @@ namespace HolyLogger
                     if (!kv.Value.Deleted && !local.ContainsKey(kv.Key)) return true;
                 return false;
             }
+            finally { Monitor.Exit(_gate); }
         }
     }
 
@@ -531,7 +552,8 @@ namespace HolyLogger
 
         static void NoteTaken()
         {
-            if (RunningWhenTaken == null) RunningWhenTaken = OnUi(() => ProfileManager.CaptureCurrent());
+            try { if (RunningWhenTaken == null) RunningWhenTaken = OnUi(() => ProfileManager.CaptureCurrent()); }
+            catch (OperationCanceledException) { }   // closing: that question has been asked already
             ActiveTakenFromOther = true;
         }
 
@@ -550,6 +572,7 @@ namespace HolyLogger
             };
             if (!sendOnly)
             {
+                c.Stopping = SyncDiary.Stopping;
                 c.IsActive = n => string.Equals(OnUi(() => ProfileManager.ActiveProfile), n, StringComparison.OrdinalIgnoreCase);
                 c.ActiveHasUnsavedChanges = () => !ActiveTakenFromOther && OnUi(() => ProfileManager.WhatDiffersFromActive().Count > 0);
                 c.BeforeActiveDeleted = n => OnUi(() => ProfileManager.StopUsing());
@@ -571,7 +594,20 @@ namespace HolyLogger
         static T OnUi<T>(Func<T> f)
         {
             var d = Application.Current?.Dispatcher;
-            return d == null || d.CheckAccess() ? f() : d.Invoke(f);
+            return d == null || d.CheckAccess() ? f() : AskWindow(d, f, SyncDiary.Stopping);
+        }
+
+        // Asks the window's thread and waits for the answer - but not when HolyLogger is closing: that thread
+        // is busy closing and may never answer.
+        internal static T AskWindow<T>(Dispatcher d, Func<T> f, Func<bool> stopping)
+        {
+            var asked = d.InvokeAsync(f, DispatcherPriority.Send);
+            while (!asked.Task.IsCompleted)
+            {
+                try { asked.Task.Wait(50); } catch (AggregateException) { }   // thrown plainly below
+                if (stopping() && asked.Abort()) throw new OperationCanceledException("HolyLogger is closing");
+            }
+            return asked.Task.GetAwaiter().GetResult();
         }
 
         static void Post(Action a)
