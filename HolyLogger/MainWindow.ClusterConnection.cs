@@ -331,6 +331,7 @@ namespace HolyLogger
                 {
                     foreach (var item in newItems)
                     {
+                        AskAgainIfHomeCame(item);
                         clusterAllSpots.Insert(0, item);
                     }
 
@@ -545,6 +546,8 @@ namespace HolyLogger
         {
             string dx = item.DXCallsign;
             if (string.IsNullOrWhiteSpace(dx)) dxcc = null;
+            SpotHome.Info home;
+            item.HomeWasKnown = SpotHome.TryGet(dx, out home);   // before the marks that ask for it
             item.IsInLog = !string.IsNullOrWhiteSpace(dx) && loggedDxCalls.Contains(dx.Trim());
             item.IsNewBandOrMode = IsSpotNewBandOrMode(dx, item.BandText, item.Mode);
             item.IsMyCallsign = IsMyStationCallsign(dx);
@@ -552,6 +555,19 @@ namespace HolyLogger
             item.IsUnconfirmedCountry = IsUnconfirmedCountry(dxcc, workedCountries, confirmedEntities);
             item.IsLotwUser = LotwUserService.IsLotwUser(dx);
             item.NeededFor = ClusterNeededFor(dx, item.BandText, item.Mode, dxcc);
+            MarkClusterAlertSpot(item);
+        }
+
+        // QRZ ANSWERED BETWEEN THE READING OF A SPOT AND ITS PLACE IN THE LIST (2027-01-01). The answer marks the spots
+        // in the list (CertificateWatch_LookedUp) and this one was not there yet, so an alert on its USA state, or
+        // a certificate that needs it, never came. Called on the window's thread, just before it goes in: an
+        // answer that comes later finds it there.
+        private void AskAgainIfHomeCame(ClusterSpotViewItem item)
+        {
+            SpotHome.Info home;
+            if (item.HomeWasKnown || !SpotHome.TryGet(item.DXCallsign, out home)) return;
+            item.HomeWasKnown = true;
+            item.NeededFor = ClusterNeededFor(item.DXCallsign, item.BandText, item.Mode);
             MarkClusterAlertSpot(item);
         }
 

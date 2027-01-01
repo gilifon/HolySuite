@@ -49,6 +49,58 @@ namespace HolyLogger.Tests
             if (error != null) throw new Exception(error.ToString());
         }
 
+        // ALERT ON A USA STATE: QRZ says where the station lives after the spot was read and before it is in the list.
+        // Nothing goes to QRZ: the callsigns are already "being asked", and the answer is put in by hand.
+        [Test] public static void An_answer_of_QRZ_before_the_spot_is_in_the_list_still_makes_the_alert()
+        {
+            Func<string, object> home = name => typeof(SpotHome).GetField(name, Any).GetValue(null);
+            var waiting = (HashSet<string>)home("Waiting"); var known = (Dictionary<string, SpotHome.Info>)home("Known");
+            var lookup = DXCCManager.CountryLookup.Shared;
+            var codes = (IDictionary<string, int>)lookup.GetType().GetField("codeByCountryName", Any).GetValue(lookup);
+            string usa = (string)lookup.GetType().GetMethod("Flatten", Any).Invoke(null, new object[] { lookup.Resolve("K5TXA").Name });
+            bool had = codes.ContainsKey(usa);
+            if (!had) codes[usa] = 291;                       // there is no Club Log file here
+            string[] calls = { "K5TXA", "K5TXB", "K5TXC" };
+            Exception error = null;
+            try
+            {
+                foreach (string c in calls) waiting.Add(c);
+                var t = new Thread(() =>
+                {
+                    try
+                    {
+                        var w = (MainWindow)FormatterServices.GetUninitializedObject(typeof(MainWindow));
+                        typeof(Window).GetConstructor(Type.EmptyTypes).Invoke(w, null);
+                        w.Dispatcher.UnhandledException += (s, e) => e.Handled = true;          // no table here
+                        F("clusterAllSpots").SetValue(w, Activator.CreateInstance(F("clusterAllSpots").FieldType));
+                        F("clusterSpotKeys").SetValue(w, new HashSet<string>());
+                        F("clusterWorkedCountries").SetValue(w, new HashSet<string>());
+                        F("clusterAlertsOn").SetValue(w, true);
+                        F("_clusterAlertStates").SetValue(w, new Dictionary<string, string> { { "TX", null } });
+                        typeof(MainWindow).GetMethod("ApplyClusterPayload", Any).Invoke(w, new object[] { "{\"spots\":[" + string.Join(",", calls.Select(c => Spot(c))) + "]}", null });
+                        known["K5TXA"] = new SpotHome.Info { State = "TX" };
+                        known["K5TXB"] = new SpotHome.Info { State = "OK" };
+                        w.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+
+                        Type item = typeof(MainWindow).GetNestedType("ClusterSpotViewItem", Any);
+                        string alerts = string.Join(" ", ((IEnumerable)F("clusterAllSpots").GetValue(w)).Cast<object>().Reverse()
+                            .Select(s => item.GetProperty("DXCallsign", Any).GetValue(s) + "=" + item.GetProperty("IsAlertCallsign", Any).GetValue(s)));
+                        Check.Equal("K5TXA=True K5TXB=False K5TXC=False", alerts, "Texas, another state, not answered yet");
+                    }
+                    catch (Exception ex) { error = ex; }
+                    finally { Dispatcher.CurrentDispatcher.InvokeShutdown(); }
+                });
+                t.SetApartmentState(ApartmentState.STA); t.Start();
+                Check.True(t.Join(60000), "it ended");
+            }
+            finally
+            {
+                foreach (string c in calls) { waiting.Remove(c); known.Remove(c); }
+                if (!had) codes.Remove(usa);
+            }
+            if (error != null) throw new Exception(error.ToString());
+        }
+
         [Test] public static void The_good_spots_round_a_broken_one_are_shown()
         {
             WithCluster((shown, last) =>

@@ -229,6 +229,9 @@ namespace HolyLogger
             // Worked, but not yet confirmed on LoTW — drives the cluster's "Unconfirmed" legend counter.
             public bool IsUnconfirmedCountry { get; set; }
 
+            // The station's QRZ record was here when this spot was marked (see AskAgainIfHomeCame).
+            public bool HomeWasKnown;
+
             private bool _isAlertCallsign;
             // On the Alerts watch list (the bell under "Latest"): a callsign the operator typed in
             // himself, or a mode he ticked under "Mode alert". Such a spot is sorted to the top of the table, framed in purple, and rings on
