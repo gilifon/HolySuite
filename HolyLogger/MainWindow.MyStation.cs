@@ -2465,7 +2465,8 @@ namespace HolyLogger
                                         + "Search In Log searches a log without opening it.\n"
                                         + "Log Fixer checks every QSO for errors and offers corrections.",
                                         win.Btn_DeletedLogs, win.Btn_CopySettings, win.Btn_Search, win.Btn_Verify),
-                                    new WizardSpotlight.Part("Export the selected log to an ADIF or a Cabrillo file.",
+                                    new WizardSpotlight.Part("Export the selected log to an ADIF or a Cabrillo file.\n"
+                                        + "Export Cabrillo is gray when the log is not a contest log.",
                                         win.Btn_Adif, win.Btn_Cabrillo),
                                     new WizardSpotlight.Part("Extract Database to ADIF saves every log as its own ADIF file.\n"
                                         + "You choose the open database or a backup.",
@@ -2573,6 +2574,7 @@ namespace HolyLogger
                     {
                         new WizardSpotlight.Part("This is the Log Workshop, with the QSOs of your active log.\n"
                             + "Look for QSOs by callsign (Prefix, Suffix), country, band, mode, name, locator and more.\n"
+                            + "The country list shows every country once. You can type the beginning of its name, or its number.\n"
                             + "Deleted countries, at the top of the country list, finds the QSOs with countries that no "
                             + "longer count.\n"
                             + "A country you choose is found by its number, so QSOs with another spelling of its name are found too.",
@@ -2591,7 +2593,8 @@ namespace HolyLogger
                             + "Its Full internet check button looks up every callsign on QRZ.com and HamQTH.com. It compares the name, the state, the zones and the locator with your log. "
                             + "A yellow kind is not an error. It asks you to check, because the internet says where the station is today.\n"
                             + "First click a kind of error at the top. Then, on each row, tick Fix to take the correction, or Do not change to keep the QSO as it is. "
-                            + "Fix by deleting takes out only the wrong value, and the QSO stays. Every kind of error is answered by itself.\n"
+                            + "Fix by deleting takes out only the wrong value, and the QSO stays. "
+                            + "But for a country that did not exist on the date of the QSO, Fix deletes the whole QSO, and HolyLogger asks you first. Every kind of error is answered by itself.\n"
                             + "Edit opens the QSO, and you can correct it there. For a QSO that is in the log twice, Edit shows the two, and you choose which one to keep.\n"
                             + "It also finds country names with wrong capital letters, like israel, and offers Israel.",
                             win.Btn_Statistics, win.Btn_Verify),

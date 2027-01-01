@@ -279,9 +279,10 @@
 <p>Click the red bell in the Cluster window. The number on the bell is how many alerts you have. The <strong>?</strong> in the Alerts window shows how an alerted spot looks. The <strong>?</strong> inside that window explains how to use the Alerts window.</p>
 <p>Click <strong>Only</strong>, under the bell, to see only the spots on your Alerts list. The button is blue while it is on. Click it again to see all the spots.</p>
 <p>Right-click the bell to turn all the alerts off for a while. The bell becomes gray, and there are no alert frames and no alert sounds. Your list is kept. Right-click the bell again to turn the alerts on.</p>
-<figure><img src="images/cluster-alerts.png" width="544" height="721" loading="lazy" alt="The Alerts window"><figcaption>The Alerts window</figcaption></figure>
+<figure><img src="images/cluster-alerts.png" width="544" height="777" loading="lazy" alt="The Alerts window"><figcaption>The Alerts window</figcaption></figure>
 <ul>
 <li><strong>A callsign:</strong> type it on the empty line at the bottom of the table. 4Z5SL also finds 4Z5SL/M and 4Z5SL/P. You can also right-click a spot and choose <strong>Copy to Alert</strong>.</li>
+<li><strong>Many callsigns at once:</strong> a star (*) stands for any letters and digits. \*WWA finds every callsign that ends with WWA, such as EG3WWA. 4X\* finds every callsign that begins with 4X.</li>
 <li><strong>An entity:</strong> in <strong>Alert on Entity</strong>, type the entity number or its name, and press Enter or click it in the list. 336 finds Israel.</li>
 <li><strong>A USA state:</strong> in <strong>Alert on USA State</strong>, type the two letters or the name, and press Enter or click it in the list. TX finds Texas.</li>
 <li><strong>A CQ zone or an ITU zone:</strong> in <strong>Alert on CQ Zone</strong> or <strong>ITU Zone</strong>, type the zone number and press Enter. The zone comes from HolyCluster when it sends one with the spot. If it does not, the spot counts only when its callsign tells the zone for sure. So a call with a stroke does not count, and neither does a call from a big country with many zones, like the USA or Russia.</li>
@@ -584,6 +585,7 @@
 <article id="exporting-an-adif-file">
 <h2>Exporting an ADIF file</h2>
 <section><p>Open <strong>File &gt; Export ADIF (Active Log)</strong> to save the log in a file that other programs and web sites can read.</p>
+<p><strong>File &gt; Export Cabrillo (Active Log)</strong> makes the file that you send to a contest. The button <strong>Export Cabrillo</strong> in the Log Manager does the same for the log you select there. Both are gray when the log is not a contest log.</p>
 <p>To save all your logs at once, open <strong>File &gt; Log Manager</strong> and press <strong>Extract Database to ADIF</strong>. Choose the open database or a backup, choose a folder, and press <strong>Extract</strong>. For backups kept in another place, like Dropbox, choose the place under <strong>Backups from</strong>, or press <strong>Other Folder</strong>. Every log that has QSOs is saved as its own ADIF file, in a new folder. The database and the backup are not changed.</p>
 <ul>
 <li>Your park, and the park of the other station, are also written where WWFF and POTA look for them.</li>
@@ -646,7 +648,7 @@
 <p>The rule: the mode and the submode must be names from the official ADIF rules. Other programs may refuse a name that is not there.</p>
 <ol start="12">
 <li><strong>No mode:</strong> the mode is empty. By hand.</li>
-<li><strong>Mode is not an official name:</strong> for example PSK31. <strong>Fix</strong> writes it the official way: mode PSK, submode PSK31. DATA with the submode FT2 becomes mode MFSK, submode FT2. DATA or DIGI alone does not say which mode it was, so it is by hand.</li>
+<li><strong>Mode is not an official name:</strong> for example PSK31. <strong>Fix</strong> writes it the official way: mode PSK, submode PSK31. DATA with the submode FT2 becomes mode MFSK, submode FT2. DATA or DIGI alone does not say which mode it was. Nobody can correct it, so it is not shown.</li>
 <li><strong>Submode repeats the mode:</strong> for example mode SSB, submode SSB. Fix by deleting only the submode. The QSO stays.</li>
 <li><strong>Submode is not an official name:</strong> the submode does not belong to this mode. By hand.</li>
 </ol></section>
@@ -662,11 +664,11 @@
 <p>You see the last two only after you press <strong>Full internet check</strong> and choose <strong>Every QSO</strong>.</p>
 <p>For a wrong locator, HolyLogger looks for the right one by itself, in this order:</p>
 <ul>
-<li>First, in another QSO with the same station in your log.</li>
-<li>Then, when the locator has one sign too many, it tries the locator without the last sign.</li>
+<li>First, when the locator has one sign too many, it tries the locator without the last sign.</li>
 <li>Then on QRZ.com, and after it on HamQTH.com. A station like SM6/DL1HTW is looked up with its full callsign first, and then with its home callsign.</li>
 <li>When nothing is found, you can <strong>fix by deleting</strong> the wrong locator: tick <strong>Fix</strong>. The QSO stays in the log. If you know the right locator, type it in the row instead.</li>
 <li>A station that worked from another country, like EA6/DK5ON, often has no right locator: usually only its home is known.</li>
+<li>HolyLogger does not take the locator from another QSO with the same station in your log: the station may have been in another place then.</li>
 <li>When the station gives the same place as your log on its own page, the locator is good, and the QSO is not shown. Example: KL7YK is a callsign of Alaska, but the station is in Texas.</li>
 <li>When no answer comes from the internet, nothing is deleted. Press <strong>Full internet check</strong> to try again. It stops when QRZ.com refuses more questions and HamQTH is not set, and it tells you why.</li>
 </ul></section>
@@ -697,9 +699,9 @@
 <li><strong>Country spelled differently:</strong> the country and the code are right, and only the name is written another way. Nothing counts wrong, so you can leave it.</li>
 <li><strong>Country name: capital letters:</strong> every word should start with a capital letter. <strong>Fix</strong> changes only the letters: israel or ISRAEL becomes Israel. Small words like "of" stay small: Isle of Man.</li>
 <li><strong>Wrong continent:</strong> the continent is not the one of the country. <strong>Fix</strong> corrects it.</li>
-<li><strong>Entity did not exist on QSO date:</strong> the country in the log had already ended. By hand.</li>
+<li><strong>Entity did not exist on QSO date:</strong> the country in the log had already ended. If the date or the country is wrong, correct it with <strong>Edit</strong>. If the whole QSO is wrong, tick <strong>Fix</strong> on its row: <strong>Fix</strong> deletes the QSO from the log. These rows are ticked one by one, there is no box for all of them. When HolyLogger can offer the right country, it is in one of the kinds above, and the QSO is not offered for deleting.</li>
 <li><strong>Entity did not count yet on QSO date:</strong> the ARRL did not count the country yet on that day. By hand.</li>
-<li><strong>Club Log: operation did not count:</strong> Club Log says that this station did not count for awards on that date. Nothing is offered.</li>
+<li><strong>Club Log: operation did not count:</strong> Club Log says that this station did not count for DXCC on that date. It may still count for other awards, such as IOTA. Nothing is offered, and the QSO can stay in the log.</li>
 </ol>
 <p>When <strong>Fix</strong> changes the country, the code, the continent and the zones change with it.</p>
 <p>For a callsign with a stroke, like M/ON4CJK, the country may be the one before the stroke or the one after it. When your log has one of the two, HolyLogger leaves it as it is, unless Club Log lists this exact callsign as another country.</p>
@@ -744,6 +746,7 @@
 <li>Open <strong>Tools &gt; Log Workshop</strong>.</li>
 <li>Choose a country in the country list, and press <strong>Search</strong>.</li>
 </ol>
+<p>The list shows every country of today once, with its official name and number, also when you never worked it. You can type the beginning of a name, or the number: 336 is Israel.</p>
 <p>HolyLogger goes by the country number saved in each QSO. So it also finds QSOs where the name of the country is spelled another way.</p>
 <p><strong>Deleted countries</strong>, at the top of the list, finds the QSOs with countries that no longer count. You see it only when your log has such QSOs. In every log table they are white on black.</p></section>
 </article>
