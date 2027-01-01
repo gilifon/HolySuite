@@ -72,6 +72,61 @@ namespace HolyLogger.Tests
             Check.True(LogVerifierWindow.DuplicateToShow(new[] { other }, null) == null, "not a duplicate");
         }
 
+        // "the one that stays / its copy / what it becomes": country, number, continent, CQ zone. In memory and in the log.
+        [Test] public static void The_country_name_and_number_come_from_one_copy()
+        {
+            var real = DuplicateJoin.NumberOfName;
+            var known = new Dictionary<string, int> { { "Israel", 336 }, { "Jordan", 342 }, { "USA", 291 }, { "United States", 291 } };
+            try
+            {
+                int n;
+                DuplicateJoin.NumberOfName = (name, day) => known.TryGetValue(name, out n) ? n : 0;
+                OneCountry();
+            }
+            finally { DuplicateJoin.NumberOfName = real; }
+        }
+
+        static void OneCountry()
+        {
+            foreach (string s in new[]
+            {
+                "Jordan,0,,/Israel,336,AS,20/Jordan,0,,",                          // the mix: the name of one, the number of the other
+                ",342,,/Israel,0,AS,20/,342,,",
+                "Jordan,342,,/Israel,336,AS,20/Jordan,342,,",
+                "Nowhere,0,,/Israel,336,AS,20/Nowhere,0,,",                        // a name nobody knows: nothing is guessed
+                "Israel,0,,/Israel,336,AS,20/Israel,336,AS,20",
+                "israel,0,,/Israel,0,AS,20/israel,0,AS,20",
+                "United States,0,,/USA,291,NA,5/United States,291,NA,5",           // two names of one country
+                ",336,,/Israel,0,AS,20/Israel,336,AS,20",
+                ",0,,/Israel,336,AS,20/Israel,336,AS,20",
+                "Israel,336,AS,20/,0,,/Israel,336,AS,20",
+                "Israel,336,,/,0,AS,20/Israel,336,AS,20",
+            })
+            {
+                string[][] p = s.Split('/').Select(x => x.Split(',')).ToArray();
+                DataAccess dal = TestDb.New();
+                long log = dal.CreateLog("dup", "", "4X0TEST", null); dal.ActiveLogId = log;
+                for (int i = 0; i < 2; i++)
+                {
+                    QSO q = Q("04251" + i);
+                    q.Country = p[i][0]; q.DxccCode = int.Parse(p[i][1]); q.Continent = p[i][2]; q.CQZone = p[i][3];
+                    dal.Insert(q);
+                }
+                var qsos = dal.GetQSOsForLog(log).OrderBy(q => q.Time).ToList();
+                for (int i = 0; i < 2; i++)     // as they stand, whatever Insert filled in by itself
+                {
+                    qsos[i].Country = p[i][0]; qsos[i].DxccCode = int.Parse(p[i][1]); qsos[i].Continent = p[i][2]; qsos[i].CQZone = p[i][3];
+                    dal.Update(qsos[i]);
+                }
+                DupGroup g = DuplicateScan.Find(qsos).Single();
+                g.KeepThis(qsos[0]);
+                dal.JoinDuplicates(g, g.Extras);
+                dal.Delete(qsos[1].id);
+                foreach (QSO q in new[] { g.Keep, dal.GetQSOsForLog(log).Single() })
+                    Check.Equal(string.Join(",", p[2]), string.Join(",", q.Country, q.DxccCode, q.Continent, q.CQZone), s + (q == g.Keep ? " memory" : " log"));
+            }
+        }
+
         [Test] public static void Everything_only_the_copy_has_is_in_the_log_after_it()
         {
             DataAccess dal = TestDb.New();

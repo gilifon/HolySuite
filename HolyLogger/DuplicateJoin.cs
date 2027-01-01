@@ -152,8 +152,10 @@ namespace HolyLogger
         // same rules, is DataAccess.JoinDuplicates.
         internal static void Fill(QSO keep, QSO copy)
         {
+            bool sameCountry = SameCountry(keep, copy);
             foreach (Field f in Fields)
             {
+                if (!sameCountry && OfCountry.Contains(f.Name)) continue;
                 string have = Value(f, keep), one = One(f, have, Value(f, copy));
                 if (!string.IsNullOrEmpty(one) && !string.Equals(one, have, StringComparison.Ordinal)) f.Set(keep, one);
             }
@@ -171,6 +173,33 @@ namespace HolyLogger
             keep.EqslStatus = UploadStatus(keep.EqslStatus, copy.EqslStatus);
             keep.QrzStatus = UploadStatus(keep.QrzStatus, copy.QrzStatus);
             keep.ClublogStatus = UploadStatus(keep.ClublogStatus, copy.ClublogStatus);
+        }
+
+        // THE COUNTRY IS ONE THING: its name, number, continent and zones come from one copy (2027-01-01). Filled one by
+        // one, a QSO with the name Russia and no number took the number of the other copy's Ukraine. Copies that do
+        // not agree on the country give each other nothing of it; what is missing then is for the Log Fixer.
+        private static readonly string[] OfCountry = { "Country", "DXCC", "Continent", "CQ zone", "ITU zone" };
+
+        internal static bool SameCountry(QSO a, QSO b)
+        {
+            string an = (a.Country ?? string.Empty).Trim(), bn = (b.Country ?? string.Empty).Trim();
+            if ((an.Length == 0 && a.DxccCode <= 0) || (bn.Length == 0 && b.DxccCode <= 0)) return true;    // one says nothing
+            if (a.DxccCode > 0 && b.DxccCode > 0) return a.DxccCode == b.DxccCode;
+            if (an.Length > 0 && string.Equals(an, bn, StringComparison.OrdinalIgnoreCase)) return true;
+            int ac = CountryNumber(a, an), bc = CountryNumber(b, bn);       // "USA" and "United States of America" are one country
+            return ac > 0 && ac == bc;
+        }
+
+        // By the name. Knows nothing until Club Log's country file is there; a test has its own.
+        internal static Func<string, DateTime, int> NumberOfName = (name, day) => DXCCManager.CountryLookup.Shared.EntityCodeForCountry(name, day);
+
+        private static int CountryNumber(QSO q, string name)
+        {
+            if (q.DxccCode > 0) return q.DxccCode;
+            DateTime day;
+            if (!DateTime.TryParseExact((q.Date ?? string.Empty).Trim(), "yyyyMMdd", CultureInfo.InvariantCulture, DateTimeStyles.None, out day)) day = DateTime.UtcNow;
+            try { return NumberOfName(name, day); }
+            catch (Exception swallowed) { Log.Swallow(swallowed); return 0; }
         }
 
         // 1 sent, 0 waiting to be uploaded, 2 not to be sent. Sent once is sent: the service has this contact
