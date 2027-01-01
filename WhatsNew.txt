@@ -5,6 +5,7 @@ Changed
 - Log Fixer: the message before a fix is short. After Cancel, no message about a saved copy is shown.
 
 Fixed
+- Log Fixer: for a QSO with the mode DATA or DIGI and a submode such as FT2, it now offers the official mode: MFSK, submode FT2.
 - Log Fixer, Tools > Remove Duplicates and Import ADIF: the same station worked once with your own callsign and once with another one, such as the callsign of an activity, is two contacts. HolyLogger no longer calls them duplicates.
 
 == 10.0.47 ==

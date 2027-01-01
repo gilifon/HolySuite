@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace HolyParser
 {
@@ -113,6 +114,9 @@ namespace HolyParser
 
         public enum Answer { Right, Fix, AskMode, AskSubmode }
 
+        // Names that only say "digital", so they never contradict the submode beside them.
+        private static readonly string[] OnlyDigital = { "DATA", "DIGI", "DIGITAL" };
+
         // Is this pair official? Fix: newMode and newSubmode hold the same thing by its official name, and
         // nothing the log says is lost. AskMode / AskSubmode: that one is not official, and only a person knows.
         public static Answer Check(string mode, string submode, out string newMode, out string newSubmode)
@@ -124,6 +128,13 @@ namespace HolyParser
             if (!IsMode(m))
             {
                 string parent = ModeOfSubmode(m);
+                // DATA with submode FT2 (4X1ZQ, 2027-01-01): the submode says what it was, and the rules say its mode.
+                // FT8 is a mode by itself, so there it moves to the mode.
+                if (parent == null && OnlyDigital.Contains(m, StringComparer.OrdinalIgnoreCase) && Family(s) != "SSB" && Family(s) != "CW")
+                {
+                    if (ModeOfSubmode(s) != null) { newMode = Submodes[s][0]; newSubmode = Submodes[s][1]; return Answer.Fix; }
+                    if (IsMode(s)) { newMode = Modes[s]; newSubmode = ""; return Answer.Fix; }
+                }
                 if (parent == null) return Answer.AskMode;
                 // the submode says something else than the mode: PSK31 with PSK63
                 bool free = s.Length == 0 || Same(s, m) || Same(s, parent);

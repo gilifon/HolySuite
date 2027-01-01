@@ -20,7 +20,8 @@ namespace HolyLogger.Tests
 
         [Test] public static void A_submode_in_the_mode_field_is_put_in_its_place()
         {
-            foreach (string s in new[] { "PSK31||PSK|PSK31", "PSK63|PSK63|PSK|PSK63", "psk31|PSK|PSK|PSK31", "FT4||MFSK|FT4", "USB||SSB|USB", "USB|SSB|SSB|USB", "DMR||DIGITALVOICE|DMR" })
+            foreach (string s in new[] { "PSK31||PSK|PSK31", "PSK63|PSK63|PSK|PSK63", "psk31|PSK|PSK|PSK31", "FT4||MFSK|FT4", "USB||SSB|USB", "USB|SSB|SSB|USB", "DMR||DIGITALVOICE|DMR",
+                                         "DATA|FT2|MFSK|FT2", "digi|psk31|PSK|PSK31", "DATA|FT8|FT8|", "DIGITAL|RTTY|RTTY|" })
             {
                 string[] p = s.Split('|');
                 var f = Look(p[0], p[1]);
@@ -42,7 +43,7 @@ namespace HolyLogger.Tests
         // Nothing is guessed: what is not in the rules is asked.
         [Test] public static void What_nobody_can_know_is_asked()
         {
-            foreach (string s in new[] { "DIGI|", "PHONE|", "PSK31|PSK63", "XYZ|USB" })
+            foreach (string s in new[] { "DIGI|", "PHONE|", "PSK31|PSK63", "XYZ|USB", "DATA|", "DATA|XYZ", "DATA|USB", "DATA|CW", "PHONE|FT2" })
             {
                 var f = Look(s.Split('|')[0], s.Split('|')[1]);
                 Check.True(f.Problem == LogVerifierWindow.ModeNotOfficial && !f.Fixable, s);

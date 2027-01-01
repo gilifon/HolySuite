@@ -1147,7 +1147,7 @@ namespace HolyLogger
                     }
                     else
                     {
-                        f = New(q, ModeNotOfficial, m + (s.Length > 0 ? ", submode " + s : ""), mode + ", submode " + submode, "ADIF rules");
+                        f = New(q, ModeNotOfficial, m + (s.Length > 0 ? ", submode " + s : ""), mode + (submode.Length > 0 ? ", submode " + submode : ", no submode"), "ADIF rules");
                         f.Field = "Mode";
                         f.NewValue = mode;
                         f.NewSubmode = submode;
@@ -1503,6 +1503,8 @@ namespace HolyLogger
                 case ModeNotOfficial:
                     if (!f.Fixable) return head + "In the log: " + now + nl + nl + "This is not a mode name of the ADIF rules, and HolyLogger cannot know which mode it was. "
                          + "Type the right mode in the lower half of the row.";
+                    if (Text(f.NewSubmode).Length == 0)
+                        return head + f.NewValue + " is a mode by itself in the ADIF rules, so it is written as the mode." + nl + nl + "In the log: " + now + nl + "After Fix: " + then;
                     return head + Text(f.NewSubmode) + " is a real mode. But the ADIF rules write it in two parts: the mode " + f.NewValue + ", and the submode " + f.NewSubmode + "."
                          + nl + nl + "In the log: " + now + nl + "After Fix: " + then;
                 case SubmodeRepeats:
@@ -3386,6 +3388,7 @@ namespace HolyLogger
                             {
                                 sub.Wrong = true;
                                 sub.Suggest(f.NewSubmode);
+                                if (f.NewSubmode.Length == 0) sub.Note = "It moves to the mode";
                             }
                         }
                     }
