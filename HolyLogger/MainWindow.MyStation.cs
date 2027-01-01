@@ -2447,7 +2447,7 @@ namespace HolyLogger
                     var win = (ViewLogsWindow)w;
                     return new[]
                     {
-                                    new WizardSpotlight.Part("This is the Log Manager, with all your logs.\n"
+                                    new WizardSpotlight.Part("This is the Log Manager, with all your logs. It can stay open while you log QSOs in the main window.\n"
                                         + "Double-click a log to open it. Right-click a log to rename it, delete it or copy it into another "
                                         + "log. A contest log's settings are there too.",
                                         win.LogsGrid),
@@ -2586,18 +2586,19 @@ namespace HolyLogger
                             + "Clear empties the boxes. Undo puts back your last saved change.",
                             win.DP_From, win.DP_To, win.Btn_Undo, win.Btn_Search, win.Btn_Clear),
                         new WizardSpotlight.Part("Statistics shows the numbers of the QSOs listed.\n"
-                            + "Log Fixer checks the QSOs listed for errors. Nothing is changed until you approve it. Its Check "
-                            + "locators button looks the locators up on QRZ.com and HamQTH.com. Choose Every QSO there, and it finds missing names too.\n"
+                            + "Log Fixer checks the QSOs listed for errors. Nothing is changed until you approve it.\n"
+                            + "Its Full internet check button looks up every callsign on QRZ.com and HamQTH.com. It compares the name, the state, the zones and the locator with your log. "
+                            + "A yellow kind is not an error. It asks you to check, because the internet says where the station is today.\n"
                             + "First click a kind of error at the top. Then, on each row, tick Fix to take the correction, or Do not change to keep the QSO as it is. "
                             + "Fix by deleting takes out only the wrong value, and the QSO stays. Every kind of error is answered by itself.\n"
-                            + "Edit opens the QSO, and you can correct it there.\n"
+                            + "Edit opens the QSO, and you can correct it there. For a QSO that is in the log twice, Edit shows the two, and you choose which one to keep.\n"
                             + "It also finds country names with wrong capital letters, like israel, and offers Israel.",
                             win.Btn_Statistics, win.Btn_Verify),
                         new WizardSpotlight.Part("The Log Fixer also says which sign of a locator is wrong, and it finds a WWFF park that is written in a comment.\n"
                             + "When it has no correction to offer, type the right value in the lower half of the row.\n"
                             + "Click a column title to sort the table by it. Click again to turn the order around.\n"
                             + "The ? on a row explains its problem. If a QSO is wrong entirely, press Edit and then Delete QSO.\n"
-                            + "The User Manual explains all the 41 kinds of errors.\n"
+                            + "The User Manual explains all the 47 kinds of errors.\n"
                             + "Send email writes to the developers while the Log Fixer is open.",
                             win.Btn_Verify),
                         new WizardSpotlight.Part("These are the QSOs found. Right-click a QSO to edit it, delete it, export it, copy it to another "
@@ -2656,7 +2657,7 @@ namespace HolyLogger
                             win.PotentialPanel) { Enter = () => pick("Potential", false) },
                         new WizardSpotlight.Part("Click a certificate to see its report. A table there shows how many are confirmed on each band and in each mode.\n"
                             + "Click a number in the table, and its QSOs open in the Log Workshop.\n"
-                            + "In a WAS certificate, Show the 50 states by band opens a table of all the states.",
+                            + "In a WAS certificate, Show the 50 states by band opens a table of all the states. In a DXCC certificate, Show the entities by band does the same for the entities.",
                             win.PotentialPanel) { Enter = () => pick("Potential", false) },
                         new WizardSpotlight.Part("Achievements Summary shows on one page what you have worked and confirmed, the certificates you "
                             + "earned and the nearest ones.",
@@ -4073,7 +4074,8 @@ namespace HolyLogger
                                           + (g.OmniRigPollNote.IsVisible ? "\nIf the note above the button is red, press it and do what the note says." : ""),
                                     g.OmniRigOpenBtn),
                                 new WizardSpotlight.Part("With Hamlib, other programs can use your radio while HolyLogger runs.\n"
-                                    + "In the other program, choose the radio Hamlib NET rigctl, with the address 127.0.0.1 and the port " + Hamlib.UsualPort + ". Do not give it the COM port.",
+                                    + "In the other program, choose the radio Hamlib NET rigctl, with the address 127.0.0.1 and the port " + Hamlib.UsualPort + ". Do not give it the COM port.\n"
+                                    + "If the other program must hold the radio itself, like TRXdeck, turn it around. Choose Program (NET rigctl) here, the first one in the list of radios.",
                                     g.RB_ViaHamlib),
                                 new WizardSpotlight.Part("If your radio goes to CW-R when it should go to CW, tick Swap CW and CW-R.",
                                     MainWindow.GroupBoxOf(g.CBX_SwapCwSideband)),

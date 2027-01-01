@@ -806,6 +806,18 @@ HolyLogger always asks QRZ first. When QRZ gives no name or no locator, or when 
 
 **Get callsign information from HamQTH** is ticked from the start. Clear it if you do not want HolyLogger to ask HamQTH.
 
+# Filling empty names and locators in the whole log
+
+**Tools > Full-Log QRZ Service** looks up your whole log on QRZ.com. It writes the name and the DX locator into the QSOs that have none.
+
+- It fills only what is empty. A name or a locator that is already in your log is never changed.
+- Each callsign is looked up once, and all its QSOs are filled. A big log takes a few minutes. You can press **Stop** and go on later.
+- What QRZ.com does not have stays empty. QRZ.com gives a locator only to paying members. The **Full internet check** in the Log Fixer also asks HamQTH.com.
+- For a station that worked from another country, like EA6/DK5ON, the locator of its home is not used.
+- When it stops before the end, it tells you why: you are not logged in, QRZ.com refuses more questions, or QRZ.com does not answer.
+
+When QRZ.com refuses your user name or password, HolyLogger does not send them again and again. Correct them in **Tools > Options > QRZ Services**, or press **Test Connection** there.
+
 # LoTW and a callsign with a /
 
 LoTW needs its own certificate for every callsign you used on the air. 4Z5SL/1 is not 4Z5SL for LoTW, because the other station logged 4Z5SL/1. Without that certificate, HolyLogger leaves those QSOs in the LoTW queue and the upload report says "no TQSL certificate".
