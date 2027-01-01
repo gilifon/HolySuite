@@ -129,9 +129,16 @@ namespace HolyLogger
         // the Test Connection buttons in Options - so a network that hangs rather than refuses froze the
         // Options window outright. Awaiting this leaves the UI thread free while the round trip is in
         // flight, and there is no blocking overload left for anyone to reach for by mistake.
-        public static async Task<string> LoginToQRZAsync()
+        public static Task<string> LoginToQRZAsync()
         {
-            if (string.IsNullOrWhiteSpace(Properties.Settings.Default.qrz_username) || string.IsNullOrWhiteSpace(Properties.Settings.Default.qrz_password))
+            return LoginToQRZAsync(_qrzLoginClient, Properties.Settings.Default.qrz_username, Properties.Settings.Default.qrz_password, _qrzLoginClient.Timeout);
+        }
+
+        private static readonly HttpClient _qrzLoginClient = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
+
+        internal static async Task<string> LoginToQRZAsync(HttpClient client, string user, string password, TimeSpan limit)
+        {
+            if (string.IsNullOrWhiteSpace(user) || string.IsNullOrWhiteSpace(password))
             {
                 return "";
             }
@@ -139,28 +146,34 @@ namespace HolyLogger
             {
                 ServicePointManager.Expect100Continue = true;
                 ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
-                WebRequest request = WebRequest.Create("https://xmldata.qrz.com/xml/current/?username=" + Properties.Settings.Default.qrz_username + ";password=" + Properties.Settings.Default.qrz_password);
+                // THE WHOLE PASSWORD (2027-01-01): a #, & or ; in it ended it there, and QRZ refused a good one.
+                string url = "https://xmldata.qrz.com/xml/current/?username=" + Uri.EscapeDataString(user) + ";password=" + Uri.EscapeDataString(password);
 
                 // Task.Run around the START. Awaiting already leaves the thread free while the round
                 // trip is in flight, but the proxy is resolved BEFORE that, on whichever thread begins
                 // the request - and the callers here are the Options window closing and the Test
                 // Connection button, both on the window's thread.
-                using (WebResponse response = await Task.Run(() => request.GetResponseAsync()).ConfigureAwait(false))
-                using (Stream dataStream = response.GetResponseStream())
-                using (StreamReader reader = new StreamReader(dataStream))
+                //
+                // AND NEVER LONGER THAN THE LIMIT, whatever holds it up: the client's own clock does not
+                // run while the proxy and the address are looked for.
+                Task<string> ask = Task.Run(() => client.GetStringAsync(url));
+                if (await Task.WhenAny(ask, Task.Delay(limit)).ConfigureAwait(false) != ask)
                 {
-                    string responseFromServer = await reader.ReadToEndAsync().ConfigureAwait(false);
-
-                    XElement xml = XElement.Parse(responseFromServer);
-                    XElement element = xml.Elements().FirstOrDefault();
-                    string key = element.Elements().FirstOrDefault().Value;
-
-                    if (string.IsNullOrEmpty(key) || key.Contains("incorrect"))
-                    {
-                        return "";
-                    }
-                    return key;
+                    _ = ask.ContinueWith(late => late.Exception, TaskContinuationOptions.OnlyOnFaulted);   // nobody waits for it any more
+                    Log.Warn("QRZ login: no answer in " + limit.TotalSeconds.ToString("0") + " s.");
+                    return "";
                 }
+                string responseFromServer = await ask.ConfigureAwait(false);
+
+                XElement xml = XElement.Parse(responseFromServer);
+                XElement element = xml.Elements().FirstOrDefault();
+                string key = element.Elements().FirstOrDefault().Value;
+
+                if (string.IsNullOrEmpty(key) || key.Contains("incorrect"))
+                {
+                    return "";
+                }
+                return key;
             }
             catch (Exception)
             {
