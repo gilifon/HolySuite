@@ -214,7 +214,7 @@ namespace HolyLogger
                 if (!string.Equals(inFrameSig, _clusterAlertsInFrameSig, StringComparison.Ordinal))
                 {
                     _clusterAlertsInFrameSig = inFrameSig;   // asked once, not on every pass until it runs
-                    Dispatcher.BeginInvoke(new Action(RefreshClusterVisibleSpots));
+                    Dispatcher.BeginInvoke(new Action(() => RefreshClusterVisibleSpots()));   // so the diary can name this place
                 }
             }
 

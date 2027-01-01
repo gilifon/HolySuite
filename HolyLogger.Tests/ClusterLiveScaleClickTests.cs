@@ -56,6 +56,9 @@ namespace HolyLogger.Tests
                             Check.Equal(mode, (string)settings["ClusterPreferredBandMode"], what + "the bands he chose");
                             Check.Equal(false, (bool)settings["ClusterUseActiveBand"], what + "not the radio's band");
                             Check.Equal(1, built, what + "times the table was built");
+                            string diary = System.IO.File.ReadAllLines(Log.FilePath).Last(l => l.Contains("CLUSTER LIST drawn again"));
+                            Check.True(diary.Contains("0 -> 0 rows (the same ones) | mouse outside the cluster window | asked by MainWindow.ApplyClusterBandFilterMode < MainWindow.ToggleClusterLiveScale"),
+                                       what + "the diary says why: " + diary);
                         }
                 }
                 catch (Exception ex) { error = ex; }

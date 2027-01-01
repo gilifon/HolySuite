@@ -41,6 +41,25 @@ namespace HolyLogger
     // marks.
     public partial class MainWindow
     {
+        // WHY THE WHOLE LIST WAS DRAWN AGAIN, in the diary (his report, 2027-01-01: "I move with my mouse and sometimes it
+        // is reprinted"). Who asked for it, and where the mouse was. Rows that only come and go are not written.
+        private void LogClusterRedraw(List<ClusterSpotViewItem> rows)
+        {
+            try
+            {
+                int before = clusterVisibleSpots.Count;
+                bool same = before == rows.Count && clusterVisibleSpots.SequenceEqual(rows);
+                string mouse = clusterBandRowPanel != null && clusterBandRowPanel.IsMouseOver ? "on the band boxes"
+                             : clusterSpotsDataGrid != null && clusterSpotsDataGrid.IsMouseOver ? "on the list"
+                             : clusterWindow != null && clusterWindow.IsMouseOver ? "elsewhere in the cluster window" : "outside the cluster window";
+                Log.Warn("CLUSTER LIST drawn again: " + before + " -> " + rows.Count + " rows" + (same ? " (the same ones)" : "")
+                         + " | mouse " + mouse
+                         + (_clusterHoverBandOverride != null ? " | showing only band " + _clusterHoverBandOverride : "")
+                         + " | asked by " + FreezeWatch.Frames(new StackTrace(2, false), 4, ownOnly: true));
+            }
+            catch (System.Exception swallowed) { Log.Swallow(swallowed); }
+        }
+
         private void RefreshClusterVisibleSpots()
         {
             if (clusterVisibleSpots == null)
@@ -144,7 +163,10 @@ namespace HolyLogger
             // changed) still redraws the whole table - about 0.7 s of a save went on that redraw.
             bool keptRows = _clusterRefreshKeepRows && clusterVisibleSpots.SyncTo(filtered, 40);
             if (!keptRows)
+            {
+                LogClusterRedraw(filtered);
                 clusterVisibleSpots.ReplaceAll(filtered);   // one Reset event, one DataGrid layout pass
+            }
 
             UpdateClusterFrequencyHighlight();
 
