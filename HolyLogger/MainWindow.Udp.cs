@@ -297,8 +297,7 @@ namespace HolyLogger
                 {
                     bool isValid = false;
                     QSO stored = null;
-                    if (!string.IsNullOrWhiteSpace(qrzName)) qso.Name = qrzName;
-                    if (!string.IsNullOrWhiteSpace(qrzGrid)) qso.DXLocator = qrzGrid;
+                    FillSentQso(qso, qrzName, qrzGrid);
 
                     qso.MyCall = string.IsNullOrWhiteSpace(qso.MyCall) ? TB_MyCallsign.Text : qso.MyCall;
                     qso.Operator = string.IsNullOrWhiteSpace(qso.Operator) ? TB_Operator.Text : qso.Operator;
@@ -401,6 +400,14 @@ namespace HolyLogger
                         "Save Error", this);
                 }
             });
+        }
+
+        // THE LOCATOR THAT WAS SENT STAYS (2027-01-01). The station gave it on the air, and it is where the station was;
+        // QRZ knows only its home. QRZ's locator is for a contact that came without one (AA00 is "none").
+        internal static void FillSentQso(QSO qso, string name, string grid)
+        {
+            if (string.IsNullOrWhiteSpace(qso.Name) && !string.IsNullOrWhiteSpace(name)) qso.Name = name;
+            if (HasNoLocator(qso) && !string.IsNullOrWhiteSpace(grid)) qso.DXLocator = grid;
         }
 
         // Is this contact already in the open log? Answered against the loaded list, by the same key the
