@@ -638,8 +638,15 @@ namespace HolyLogger
             // with it, so a user click on those must first disengage Live Scale (Active Band is exempt —
             // it IS Live Scale's band mode). Only on a real click; the internal restore call that turns
             // Live Scale off passes userInitiated: false and must not recurse here.
+            // Live Scale goes off to the bands just chosen, not first to the ones from before it and then to these:
+            // that built the whole table twice (2027-01-01).
             if (userInitiated && clusterLiveScaleOn && !string.Equals(newMode, "Active", StringComparison.OrdinalIgnoreCase))
-                ToggleClusterLiveScale(userInitiated: false);
+            {
+                clusterPreLiveScaleBandFilterMode = newMode;
+                Properties.Settings.Default.ClusterPreferredBandMode = newMode;
+                ToggleClusterLiveScale(userInitiated: false);   // comes back here, without the click, for all the rest
+                return;
+            }
 
             Properties.Settings.Default.ClusterBandFilterMode = newMode;
             Properties.Settings.Default.ClusterUseActiveBand = string.Equals(newMode, "Active", StringComparison.OrdinalIgnoreCase);
