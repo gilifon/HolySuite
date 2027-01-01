@@ -75,6 +75,33 @@ namespace HolyLogger
 
             LoadLogs(selectLogId);   // sets the hint line, which depends on whether the callsign has any log
             ShowSyncState();
+            ContentRendered += (s, e) => HoldSmallestSize();
+        }
+
+        // NOT SMALLER THAN WHAT IT SHOWS (4Z1TL, 2027-01-01): every button, every column and four logs. Asked again when
+        // the list changes, as a long log name makes its column wider.
+        private void HoldSmallestSize()
+        {
+            try
+            {
+                UpdateLayout();
+                Func<Panel, double> wide = p => p.Children.OfType<FrameworkElement>().Sum(c => c.DesiredSize.Width);
+                double buttons = Toolbar.Children.OfType<Panel>()
+                    .Max(row => row is DockPanel ? row.Children.OfType<Panel>().Sum(wide) : wide(row));
+                double columns = LogsGrid.Columns.Where(c => c.Visibility == Visibility.Visible).Sum(c => c.ActualWidth)
+                               + SystemParameters.VerticalScrollBarWidth + 4;      // 4: the edges of the table
+
+                var line = LogsGrid.ItemContainerGenerator.ContainerFromIndex(0) as FrameworkElement;
+                double row0 = line == null || line.ActualHeight <= 0 ? 28 : line.ActualHeight;
+                double table = 5 * row0 + 12 + SystemParameters.HorizontalScrollBarHeight;      // the titles and four logs
+
+                Size frame = WindowFit.FrameOf(this);
+                Thickness edge = ((FrameworkElement)Content).Margin;
+                WindowFit.SetFirmMinimum(this,
+                    Math.Ceiling(Math.Max(buttons, columns) + edge.Left + edge.Right + frame.Width),
+                    Math.Ceiling(Toolbar.DesiredSize.Height + table + BottomLine.DesiredSize.Height + edge.Top + edge.Bottom + frame.Height));
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
         }
 
         // THE SYNC BUTTON: the whole database is synced or it is not - never per log (his rule, so
@@ -199,6 +226,7 @@ namespace HolyLogger
                 LogsGrid.SelectedItem = preselect;
                 LogsGrid.ScrollIntoView(preselect);
             }
+            if (IsLoaded) HoldSmallestSize();
         }
 
         // QSO dates are stored as YYYYMMDD; show them as e.g. "30 Sep 2006". Empty stays empty.

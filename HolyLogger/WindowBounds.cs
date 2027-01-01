@@ -387,6 +387,7 @@ namespace HolyLogger
             public double FirstW, FirstH;          // the size it opened at, before the screen cut it down
             public double OpenedW = double.NaN, OpenedH = double.NaN;   // what the screen cut it down to
             public bool AutoW, AutoH;              // sized by its content when it opened
+            public bool Firm;                      // not smaller than its layout (SetFirmMinimum)
             public bool Setting;                   // we are setting the minimum, not the window's own code
         }
 
@@ -472,7 +473,7 @@ namespace HolyLogger
                 if (w.WindowState != WindowState.Normal) return;
                 // The window's own code is raising its minimum, and WPF grew the window before telling anyone:
                 // the size before that is what MinimumChanged needs.
-                if (w.MinWidth > FloorWidth + 0.5 || w.MinHeight > FloorHeight + 0.5) return;
+                if (!st.Firm && (w.MinWidth > FloorWidth + 0.5 || w.MinHeight > FloorHeight + 0.5)) return;
                 double wasW = st.LastW, wasH = st.LastH;
                 st.LastW = w.ActualWidth;      // not the event's own size: that may be one change behind
                 st.LastH = w.ActualHeight;
@@ -639,6 +640,33 @@ namespace HolyLogger
                 if (width) w.MinWidth = Math.Min(FloorWidth, st.DesignW);
                 else w.MinHeight = Math.Min(FloorHeight, st.DesignH);
             }
+            finally { st.Setting = false; }
+            st.Host.InvalidateMeasure();
+        }
+
+        // THE ONE KIND OF WINDOW THAT CANNOT BE DRAGGED SMALLER THAN ITS LAYOUT (the Logs window, 4Z1TL, 2027-01-01):
+        // it stops there. On a screen smaller than that it stops at the screen, and the rest is scrolled as always.
+        internal static void SetFirmMinimum(Window w, double width, double height)
+        {
+            State st;
+            if (w == null || !_states.TryGetValue(w, out st)) return;
+            bool first = !st.Firm;
+            st.Firm = true;
+            st.DesignW = width;
+            st.DesignH = height;
+            HoldFirm(w, st);
+            if (first) w.LocationChanged += (s, a) => HoldFirm(w, st);      // it may be moved to a smaller screen
+            w.UpdateLayout();
+            FitNow(w, st);                                                  // it may have grown over the edge
+        }
+
+        private static void HoldFirm(Window w, State st)
+        {
+            Rect work = WorkAreaOf(w);
+            double width = Math.Min(st.DesignW, work.Width), height = Math.Min(st.DesignH, work.Height);
+            if (Math.Abs(w.MinWidth - width) < 0.5 && Math.Abs(w.MinHeight - height) < 0.5) return;
+            st.Setting = true;
+            try { w.MinWidth = width; w.MinHeight = height; }
             finally { st.Setting = false; }
             st.Host.InvalidateMeasure();
         }

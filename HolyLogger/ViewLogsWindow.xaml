@@ -68,7 +68,7 @@
         <!-- Toolbar (two rows). HorizontalAlignment=Left so the toolbar is only as wide as row 1's
              buttons (not the much wider grid below) — that lets row 2's right-aligned export pair line
              up with the end of "Activate & Open Log" rather than the window's right edge. -->
-        <StackPanel Grid.Row="0" HorizontalAlignment="Left" Margin="0,0,0,10">
+        <StackPanel x:Name="Toolbar" Grid.Row="0" HorizontalAlignment="Left" Margin="0,0,0,10">
             <!-- Row 1: create / import / per-log actions -->
             <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
                 <Button x:Name="Btn_NewRegularLog" Content="Create New Regular Log" Height="34" Padding="9,0" FontSize="16" FontWeight="Bold"
@@ -258,7 +258,7 @@
              Google Drive, red = only on this computer. Pressing it does exactly what File >
              Google Drive Sync does (MainWindow.ShowGoogleDriveSync). Colour and words set by
              ShowSyncState. Its own template so the hover does not wash the colour out. -->
-        <DockPanel Grid.Row="2" Margin="0,8,0,0" LastChildFill="True">
+        <DockPanel x:Name="BottomLine" Grid.Row="2" Margin="0,8,0,0" LastChildFill="True">
             <Button x:Name="Btn_Sync" DockPanel.Dock="Left" Height="34" Padding="12,0" Margin="0,0,12,0"
                     FontSize="16" FontWeight="Bold" VerticalAlignment="Center" Cursor="Hand"
                     Click="Btn_Sync_Click" ToolTipService.ShowDuration="30000"
