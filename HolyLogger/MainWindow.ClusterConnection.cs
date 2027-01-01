@@ -213,7 +213,7 @@ namespace HolyLogger
                     while (!result.EndOfMessage);
 
                     string payload = Encoding.UTF8.GetString(ms.ToArray());
-                    ApplyClusterPayload(payload, spots);
+                    await ApplyClusterPayload(payload, spots);
                 }
             }
         }
@@ -289,11 +289,15 @@ namespace HolyLogger
             return ExtractValidMaidenheadLocator(comment);
         }
 
-        private void ApplyClusterPayload(string payload, ObservableCollection<ClusterSpotViewItem> spots)
+        // THE FIRST BATCH AFTER THE START IS UP TO 1500 SPOTS (2027-01-01). Read in one go it held the window for a second or
+        // two on a busy computer, and his diary had such a freeze six times. The text is taken apart beside the window's
+        // thread, and every few spots the window gets its turn. The spots read so far go into the list BEFORE that:
+        // a mark that changes meanwhile (a QSO logged, an answer of QRZ) then reaches them too.
+        private async Task ApplyClusterPayload(string payload, ObservableCollection<ClusterSpotViewItem> spots)
         {
             try
             {
-                JObject root = JObject.Parse(payload);
+                JObject root = payload.Length < 50000 ? JObject.Parse(payload) : await Task.Run(() => JObject.Parse(payload));
                 JToken spotsToken;
                 if (!root.TryGetValue("spots", out spotsToken) || spotsToken == null || spotsToken.Type != JTokenType.Array)
                 {
@@ -310,9 +314,29 @@ namespace HolyLogger
                 var loggedDxCalls = BuildLoggedDxCallSet();
 
                 var newItems = new System.Collections.Generic.List<ClusterSpotViewItem>();
+                int listed = 0, read = 0;
+                Action putInList = () =>
+                {
+                    for (; listed < newItems.Count; listed++)
+                    {
+                        AskAgainIfHomeCame(newItems[listed]);
+                        clusterAllSpots.Insert(0, newItems[listed]);
+                    }
+                };
+                var turn = System.Diagnostics.Stopwatch.StartNew();
 
                 foreach (JToken spotToken in spotsToken)
                 {
+                    if (++read % 25 == 0 && turn.ElapsedMilliseconds > 30)
+                    {
+                        putInList();
+                        await System.Windows.Threading.Dispatcher.Yield(DispatcherPriority.Background);
+                        workedCountries = clusterWorkedCountries ?? GetWorkedCountriesFromLog();   // the log may have changed
+                        confirmedEntities = GetClusterConfirmedEntities();
+                        loggedDxCalls = BuildLoggedDxCallSet();
+                        turn.Restart();
+                    }
+
                     // ONE BROKEN SPOT COSTS ONLY ITSELF (2027-01-01). A frequency that is no number threw the whole
                     // batch away, and the good ones in it, already marked as seen, never came back.
                     try
@@ -327,13 +351,9 @@ namespace HolyLogger
                     return;
 
                 // Single dispatcher call for the whole batch
-                Dispatcher.BeginInvoke(new Action(() =>
+                _ = Dispatcher.BeginInvoke(new Action(() =>
                 {
-                    foreach (var item in newItems)
-                    {
-                        AskAgainIfHomeCame(item);
-                        clusterAllSpots.Insert(0, item);
-                    }
+                    putInList();
 
                     // A spot of the operator's own callsign goes to the Spotted window too.
                     RefreshSpottedMyCall();
