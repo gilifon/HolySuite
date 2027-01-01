@@ -6466,7 +6466,9 @@ namespace HolyLogger
                 // ONE TRANSACTION, ONE TRIP TO THE BACKGROUND. This used to await a separate Task per
                 // QSO, each committing on its own: 4,376 spelling corrections meant 4,376 commits and
                 // 4,376 hops back to the UI thread, and the window sat on "fixing…" for minutes.
-                await Task.Run(() => dal.RunInTransaction(() =>
+                var touched = rows.Select(r => r.Qso)
+                    .Concat(removals.Select(r => r.Findings.First(f => f.Fixable && f.Deletes).Group).Where(g => g != null).Select(g => g.Keep)).ToList();
+                await Task.Run(() => WriteAllOrNone(dal, touched, () =>
                 {
                     foreach (FixRow r in rows)
                     {
@@ -6528,6 +6530,7 @@ namespace HolyLogger
             catch (Exception ex)
             {
                 Log.Swallow(ex);
+                RepaintLogTables();
                 HideFixOverlay();
                 HolyMessageBox.ShowError("Something went wrong while writing the corrections:\n\n" + ex.Message
                     + "\n\nNothing was written — the whole job is one transaction, so the log is exactly "
@@ -6548,9 +6551,10 @@ namespace HolyLogger
             // The plain copies are gone by now. What is left is the handful the program refuses to
             // decide: one contact, two different things written about it. The same screen Tools >
             // Remove Duplicates uses puts them one above the other and asks which one stays.
+            int notDeleted = 0;
             if (pending.Count > 0 && new DuplicatesWindow(pending) { Owner = this }.ShowDialog() == true)
             {
-                List<QSO> deleted = DeleteExtras(pending, dal);
+                List<QSO> deleted = DeleteExtras(pending, dal, out notDeleted);
                 gone.AddRange(deleted);
                 written += deleted.Count;
             }
@@ -6650,13 +6654,13 @@ namespace HolyLogger
             int removed = gone.Count;
             int corrected = written - removed;
             string report =
-                  DeletedText(removed)
-                + (removed > 0 && corrected > 0 ? "\n" : "")
+                  DeletedText(removed, notDeleted)
+                + ((removed > 0 || notDeleted > 0) && corrected > 0 ? "\n" : "")
                 + (corrected > 0 ? corrected.ToString("N0") + " QSO" + (corrected == 1 ? "" : "s")
                                    + " fixed" + (cleared == 0 ? "" : ", " + cleared.ToString("N0") + " of them by deleting the wrong DX locator") + "." : "")
                 // The other half of the press, said plainly afterwards as well as before it: these were
                 // not changed, they were settled, and that is why they will not appear again.
-                + (approving > 0 ? (removed > 0 || corrected > 0 ? "\n" : "")
+                + (approving > 0 ? (removed > 0 || notDeleted > 0 || corrected > 0 ? "\n" : "")
                                    + approving.ToString("N0") + " QSO" + (approving == 1 ? "" : "s")
                                    + " approved unchanged"
                                    + (byAi == 0 ? " by you"
@@ -6692,7 +6696,8 @@ namespace HolyLogger
             }
 
             ShowFixOverlay(0, "Updating the log…", "");
-            List<QSO> gone = DeleteExtras(groups, dal);
+            int notDeleted;
+            List<QSO> gone = DeleteExtras(groups, dal, out notDeleted);
             if (markClean)
                 try { MarkCleanAsChecked(dal, new HashSet<QSO>(gone)); }
                 catch (Exception swallowed) { Log.Swallow(swallowed); }
@@ -6702,30 +6707,59 @@ namespace HolyLogger
 
             if (gone.Count == 0)
                 HolyMessageBox.ShowWarning("The duplicates could not be deleted. They are still in your log.", "Log Fixer", this);
-            else SayDone(DeletedText(gone.Count), backup);
+            else SayDone(DeletedText(gone.Count, notDeleted), backup);
             _hideAlreadySettled = true;
             await RunCheck();
         }
 
         // Each group by itself: one that fails does not stop the others. Returns the QSOs that are gone.
-        private static List<QSO> DeleteExtras(List<DupGroup> groups, DataAccess dal)
+        // failed: the QSOs that should have gone and are still in the log.
+        private static List<QSO> DeleteExtras(List<DupGroup> groups, DataAccess dal, out int failed)
         {
             var gone = new List<QSO>();
+            failed = 0;
             foreach (DupGroup g in groups)
             {
                 if (g.Skipped) continue;
                 try
                 {
-                    dal.RunInTransaction(() =>
+                    WriteAllOrNone(dal, new[] { g.Keep }, () =>
                     {
                         dal.JoinDuplicates(g, g.Extras);
                         foreach (QSO extra in g.Extras) dal.Delete(extra.id);
                     });
                     gone.AddRange(g.Extras);
                 }
-                catch (Exception swallowed) { Log.Swallow(swallowed); }
+                catch (Exception swallowed) { Log.Swallow(swallowed); failed += g.Extras.Count(); }
             }
             return gone;
+        }
+
+        // A FIX THAT FAILS LEAVES THE QSOs ON SCREEN AS THEY WERE TOO (2027-01-01). The transaction took the database back,
+        // but the QSOs in memory - the same ones the log table shows - kept the new values: the next check found
+        // nothing wrong, and the log looked fixed until the program was started again. touched: every QSO the work may change.
+        internal static void WriteAllOrNone(DataAccess dal, IEnumerable<QSO> touched, Action work)
+        {
+            var was = touched.Where(q => q != null).Select(q => new { Qso = q, Values = QsoFields.Select(f => f.GetValue(q)).ToArray() }).ToList();
+            try { dal.RunInTransaction(work); }
+            catch
+            {
+                foreach (var w in was)
+                    for (int i = 0; i < QsoFields.Length; i++) QsoFields[i].SetValue(w.Qso, w.Values[i]);
+                throw;
+            }
+        }
+
+        // Everything a QSO holds, except who is listening to it.
+        private static readonly System.Reflection.FieldInfo[] QsoFields = typeof(QSO)
+            .GetFields(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic)
+            .Where(f => !typeof(Delegate).IsAssignableFrom(f.FieldType)).ToArray();
+
+        // The values were put back in the same QSOs the tables hold: nothing to read again, only to draw.
+        private static void RepaintLogTables()
+        {
+            try { Application.Current?.Windows.OfType<MainWindow>().FirstOrDefault()?.RefreshLogTableMarks(); }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
         }
 
         private void TakeOffTheList(List<QSO> gone)
@@ -6748,9 +6782,11 @@ namespace HolyLogger
             Log.Warn("Log Fixer: reloading the log took " + reloadClock.ElapsedMilliseconds + " ms");
         }
 
-        private static string DeletedText(int removed)
+        internal static string DeletedText(int removed, int failed)
         {
-            return removed == 0 ? "" : removed.ToString("N0") + " duplicate contact" + (removed == 1 ? "" : "s") + " deleted from the log.";
+            return (removed == 0 ? "" : removed.ToString("N0") + " duplicate contact" + (removed == 1 ? "" : "s") + " deleted from the log.")
+                 + (removed > 0 && failed > 0 ? "\n" : "")
+                 + (failed == 0 ? "" : failed.ToString("N0") + " duplicate contact" + (failed == 1 ? "" : "s") + " could not be deleted, and " + (failed == 1 ? "is" : "are") + " still in the log.");
         }
 
         // What was done, and how to go back. Nothing was done: nothing is said.
@@ -6969,7 +7005,7 @@ namespace HolyLogger
             int put = 0;
             try
             {
-                await Task.Run(() => dal.RunInTransaction(() =>
+                await Task.Run(() => WriteAllOrNone(dal, rows.Select(r => r.Qso), () =>
                 {
                     foreach (FixRow r in rows)
                     {
@@ -7002,6 +7038,7 @@ namespace HolyLogger
             catch (Exception ex)
             {
                 Log.Swallow(ex);
+                RepaintLogTables();
                 HideFixOverlay();
                 HolyMessageBox.ShowError("Something went wrong while putting them back:\n\n" + ex.Message
                     + "\n\nNothing was written — the whole job is one transaction, so the log is exactly "
