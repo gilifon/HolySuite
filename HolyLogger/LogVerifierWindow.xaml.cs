@@ -3751,7 +3751,7 @@ namespace HolyLogger
             editButton.SetValue(Control.FontSizeProperty, 16.0);
             editButton.SetValue(Control.PaddingProperty, new Thickness(8, 0, 8, 0));
             editButton.SetValue(FrameworkElement.CursorProperty, System.Windows.Input.Cursors.Hand);
-            editButton.SetValue(FrameworkElement.ToolTipProperty, "Open this QSO and change it yourself");
+            editButton.SetValue(FrameworkElement.ToolTipProperty, "Open this QSO and change it yourself. For a duplicate: see the two QSOs and choose which one to keep");
             editButton.SetValue(FrameworkElement.HorizontalAlignmentProperty, HorizontalAlignment.Center);
             editButton.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
             editButton.SetBinding(FrameworkElement.TagProperty, new System.Windows.Data.Binding());
@@ -6376,10 +6376,8 @@ namespace HolyLogger
                         + "so the responsibility is yours";
             if (what.Length == 0) what = "Nothing will be written yet";
             if (pending.Count > 0)
-                what += ".\n\nThen you will be asked about " + pending.Count.ToString("N0") + " group"
-                        + (pending.Count == 1 ? "" : "s")
-                        + " where the QSOs are not the same — nothing in "
-                        + (pending.Count == 1 ? "it is" : "those is") + " deleted until you have chosen";
+                what += ".\n\nThen you see " + pending.Count.ToString("N0") + " duplicate" + (pending.Count == 1 ? "" : "s")
+                        + " where the two QSOs are not the same, and choose which one to keep";
 
             // AND THE OTHER HALF OF THE SAME PRESS: the rows ticked in Do not change. That is an answer
             // too - the log was right - and it is written down as one, so the Fixer stops asking about
@@ -6404,17 +6402,19 @@ namespace HolyLogger
                 what += ", and the Log Fixer will not show this problem of " + (approving == 1 ? "it" : "them") + " again";
             }
 
+            // ONLY DUPLICATES TO CHOOSE FROM: the window that shows them is the question, so no message comes
+            // before it, and after a Cancel nothing was done and nothing is said (4Z1TL, 2027-01-01).
+            if (pending.Count > 0 && held.Count == rows.Count && approving == 0)
+            {
+                await SettleDuplicates(pending, dal, true);
+                return;
+            }
+
+            // Short (4Z1TL, 2027-01-01): it used to explain the whole backup, folder and file name too.
             if (!HolyMessageBox.ShowConfirm(
                     what
-                    // Backups & Restore DOES list these now - they go into the Backups folder with the
-                    // daily ones and restore by the same button - so the message can name the window
-                    // rather than describing a file-rename.
-                    + ".\n\nYour WHOLE DATABASE — every log in it, not only this one — is copied first, "
-                    + "into\n" + (string.IsNullOrEmpty(dal.BackupsFolder) ? "your Backups folder"
-                                                                         : dal.BackupsFolder)
-                    + "\nas logDB.db.pre-fix-<date>.bak, where Tools > Backups & Restore lists it "
-                    + "alongside the daily backups and can put it back for you. Restoring it undoes "
-                    + "everything done since.\n\nFix them now?",
+                    + ".\n\nA copy of your database is saved first. To go back: Tools > Backups & Restore."
+                    + "\n\nFix now?",
                     "Log Fixer", HolyMsgType.Warning, this))
                 return;
 
@@ -6543,27 +6543,11 @@ namespace HolyLogger
             // The plain copies are gone by now. What is left is the handful the program refuses to
             // decide: one contact, two different things written about it. The same screen Tools >
             // Remove Duplicates uses puts them one above the other and asks which one stays.
-            if (pending.Count > 0)
+            if (pending.Count > 0 && new DuplicatesWindow(pending) { Owner = this }.ShowDialog() == true)
             {
-                var choose = new DuplicatesWindow(pending) { Owner = this };
-                if (choose.ShowDialog() == true)
-                {
-                    foreach (DupGroup g in pending)
-                    {
-                        if (g.Skipped) continue;
-                        try
-                        {
-                            dal.RunInTransaction(() =>
-                            {
-                                dal.JoinDuplicates(g, g.Extras);
-                                foreach (QSO extra in g.Extras) dal.Delete(extra.id);
-                            });
-                            gone.AddRange(g.Extras);
-                            written += g.Extras.Count();
-                        }
-                        catch (Exception swallowed) { Log.Swallow(swallowed); }
-                    }
-                }
+                List<QSO> deleted = DeleteExtras(pending, dal);
+                gone.AddRange(deleted);
+                written += deleted.Count;
             }
 
             // ── WRITTEN, AND REMEMBERED AS WRITTEN ───────────────────────────────────────────────
@@ -6643,11 +6627,7 @@ namespace HolyLogger
             // first, or the re-check below would scan rows that no longer exist and report them as
             // duplicates all over again; then the log table and the Log Workshop, which are holding QSO
             // objects read before the delete and would otherwise show contacts the database has lost.
-            if (gone.Count > 0)
-            {
-                var goneIds = new HashSet<int>(gone.Select(q => q.id));
-                _qsos.RemoveAll(q => goneIds.Contains(q.id));
-            }
+            TakeOffTheList(gone);
 
             // AND THE LOG TABLE MUST SHOW WHAT WAS JUST WRITTEN - after a CORRECTION as well as after a
             // removal. It was reloaded only when contacts had been deleted, so a country put right here
@@ -6657,18 +6637,7 @@ namespace HolyLogger
             //
             // ReloadActiveLogQsos re-reads the log table AND re-points the Log Workshop at the fresh
             // collection, so one call covers both windows.
-            if (written > 0)
-            {
-                var reloadClock = System.Diagnostics.Stopwatch.StartNew();
-                try
-                {
-                    var main = Application.Current == null ? null
-                             : Application.Current.Windows.OfType<MainWindow>().FirstOrDefault();
-                    if (main != null) main.ReloadActiveLogQsos();
-                }
-                catch (Exception swallowed) { Log.Swallow(swallowed); }
-                Log.Warn("Log Fixer: reloading the log took " + reloadClock.ElapsedMilliseconds + " ms");
-            }
+            if (written > 0) ReloadLogTable();
 
             // Only now, with the log itself up to date, is the job actually finished.
             HideFixOverlay();
@@ -6676,8 +6645,7 @@ namespace HolyLogger
             int removed = gone.Count;
             int corrected = written - removed;
             string report =
-                  (removed > 0 ? removed.ToString("N0") + " duplicate contact"
-                                 + (removed == 1 ? "" : "s") + " deleted from the log." : "")
+                  DeletedText(removed)
                 + (removed > 0 && corrected > 0 ? "\n" : "")
                 + (corrected > 0 ? corrected.ToString("N0") + " QSO" + (corrected == 1 ? "" : "s")
                                    + " fixed" + (cleared == 0 ? "" : ", " + cleared.ToString("N0") + " of them by deleting the wrong DX locator") + "." : "")
@@ -6689,10 +6657,105 @@ namespace HolyLogger
                                    + (byAi == 0 ? " by you"
                                     : byAi == approving ? ", with the AI backing you"
                                     : ", " + byAi.ToString("N0") + " of them with the AI backing you")
-                                   + "." : "")
-                // It used to say "Close and reopen the log window to see the new values", which was true
-                // and is not any more: the log table is reloaded above.
-                + (backup == null ? "" :
+                                   + "." : "");
+
+            SayDone(report, backup);
+
+            // Re-check, so what is left on screen is what is still wrong - and what he has just
+            // settled is no longer wrong, whatever he asked the chooser to open on. See
+            // _hideAlreadySettled.
+            _hideAlreadySettled = true;
+            await RunCheck();
+        }
+
+        // ── DUPLICATES WHERE THE TWO QSOs ARE NOT THE SAME ────────────────────────────────────────────
+        //
+        // From Fix, when there is nothing else to fix, and from the Edit button of a duplicate. The window that
+        // shows the QSOs one above the other is the question; the safety copy is taken only after its OK.
+        private async Task SettleDuplicates(List<DupGroup> groups, DataAccess dal, bool markClean)
+        {
+            if (new DuplicatesWindow(groups) { Owner = this }.ShowDialog() != true) return;
+
+            ShowFixOverlay(0, "Copying your database…", "");
+            string backup = await Task.Run(() => SaveBackup(dal));
+            if (backup == null)
+            {
+                HideFixOverlay();
+                if (!HolyMessageBox.ShowConfirm("The safety copy of the log could not be written.\n\nFix "
+                        + "them anyway?", "Log Fixer", HolyMsgType.Warning, this))
+                    return;
+            }
+
+            ShowFixOverlay(0, "Updating the log…", "");
+            List<QSO> gone = DeleteExtras(groups, dal);
+            if (markClean)
+                try { MarkCleanAsChecked(dal, new HashSet<QSO>(gone)); }
+                catch (Exception swallowed) { Log.Swallow(swallowed); }
+            TakeOffTheList(gone);
+            if (gone.Count > 0) ReloadLogTable();
+            HideFixOverlay();
+
+            if (gone.Count == 0)
+                HolyMessageBox.ShowWarning("The duplicates could not be deleted. They are still in your log.", "Log Fixer", this);
+            else SayDone(DeletedText(gone.Count), backup);
+            _hideAlreadySettled = true;
+            await RunCheck();
+        }
+
+        // Each group by itself: one that fails does not stop the others. Returns the QSOs that are gone.
+        private static List<QSO> DeleteExtras(List<DupGroup> groups, DataAccess dal)
+        {
+            var gone = new List<QSO>();
+            foreach (DupGroup g in groups)
+            {
+                if (g.Skipped) continue;
+                try
+                {
+                    dal.RunInTransaction(() =>
+                    {
+                        dal.JoinDuplicates(g, g.Extras);
+                        foreach (QSO extra in g.Extras) dal.Delete(extra.id);
+                    });
+                    gone.AddRange(g.Extras);
+                }
+                catch (Exception swallowed) { Log.Swallow(swallowed); }
+            }
+            return gone;
+        }
+
+        private void TakeOffTheList(List<QSO> gone)
+        {
+            if (gone.Count == 0) return;
+            var goneIds = new HashSet<int>(gone.Select(q => q.id));
+            _qsos.RemoveAll(q => goneIds.Contains(q.id));
+        }
+
+        private static void ReloadLogTable()
+        {
+            var reloadClock = System.Diagnostics.Stopwatch.StartNew();
+            try
+            {
+                var main = Application.Current == null ? null
+                         : Application.Current.Windows.OfType<MainWindow>().FirstOrDefault();
+                if (main != null) main.ReloadActiveLogQsos();
+            }
+            catch (Exception swallowed) { Log.Swallow(swallowed); }
+            Log.Warn("Log Fixer: reloading the log took " + reloadClock.ElapsedMilliseconds + " ms");
+        }
+
+        private static string DeletedText(int removed)
+        {
+            return removed == 0 ? "" : removed.ToString("N0") + " duplicate contact" + (removed == 1 ? "" : "s") + " deleted from the log.";
+        }
+
+        // What was done, and how to go back. Nothing was done: nothing is said.
+        private void SayDone(string report, string backup)
+        {
+            if (report.Length == 0) return;
+
+            // It used to say "Close and reopen the log window to see the new values", which was true
+            // and is not any more: the log table is reloaded.
+            report += (backup == null ? "" :
                     "\n\nChanged your mind? A copy of your database from just before this was saved. "
                     + "Open **Tools → Backups & Restore**, pick the newest one — it says "
                     + "**before a fix** — and restore it.");
@@ -6711,12 +6774,6 @@ namespace HolyLogger
             {
                 HolyMessageBox.ShowSuccess(report, "Log Fixer", this);
             }
-
-            // Re-check, so what is left on screen is what is still wrong - and what he has just
-            // settled is no longer wrong, whatever he asked the chooser to open on. See
-            // _hideAlreadySettled.
-            _hideAlreadySettled = true;
-            await RunCheck();
         }
 
         // The row loses its locator: Fix deletes it, and he typed no other one.
@@ -7056,13 +7113,31 @@ namespace HolyLogger
         {
             e.Handled = true;      // no row selection, so no Fix tick, and no Click after it
             var button = sender as FrameworkElement;
-            await EditRow(button == null ? null : button.Tag as FixRow);
+            await EditButton(button == null ? null : button.Tag as FixRow);
         }
 
         private async void Btn_Edit_Click(object sender, RoutedEventArgs e)
         {
             var button = sender as FrameworkElement;
-            await EditRow(button == null ? null : button.Tag as FixRow);
+            await EditButton(button == null ? null : button.Tag as FixRow);
+        }
+
+        // ONE QSO OF A DUPLICATE SAYS NOTHING ABOUT WHY IT IS ONE (4Z1TL, 2027-01-01): the button shows both, one
+        // above the other. A double-click still opens the one QSO for editing.
+        private async Task EditButton(FixRow row)
+        {
+            DupGroup group = row == null ? null : DuplicateToShow(row.Findings, _filterKind);
+            DataAccess dal = group == null ? null : DataAccess.GetInstance();
+            if (dal == null) await EditRow(row);
+            else await SettleDuplicates(new List<DupGroup> { group }, dal, false);
+        }
+
+        // Null when the row is here for another problem.
+        internal static DupGroup DuplicateToShow(ICollection<Finding> findings, string kind)
+        {
+            if (kind != null && kind != DuplicateKind) return null;
+            if (kind == null && findings.Any(f => f.Problem != DuplicateKind)) return null;
+            return findings.Where(f => f.Problem == DuplicateKind).Select(f => f.Group).FirstOrDefault(g => g != null);
         }
 
         // ONE WAY TO EDIT, from the Edit button and from a double-click alike. A save in the full

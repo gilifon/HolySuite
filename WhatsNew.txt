@@ -1,5 +1,9 @@
 == 10.0.48 ==
 
+Changed
+- Log Fixer, duplicate contacts: Edit now shows the two QSOs, one above the other, and you choose which one to keep. Yellow: the two say different things. Green: only one of them has it, and the QSO that stays gets it.
+- Log Fixer: the message before a fix is short. After Cancel, no message about a saved copy is shown.
+
 Fixed
 - Log Fixer, Tools > Remove Duplicates and Import ADIF: the same station worked once with your own callsign and once with another one, such as the callsign of an activity, is two contacts. HolyLogger no longer calls them duplicates.
 

@@ -44,6 +44,34 @@ namespace HolyLogger.Tests
             Check.Equal("1|2", g.Keep.id + "|" + g.Extras.Single().id, "his choice");
         }
 
+        // The colours in the window (4Z1TL, 2027-01-01): "first value | second value" and the mark of each.
+        [Test] public static void A_detail_only_one_of_them_has_is_green_and_a_real_difference_is_yellow()
+        {
+            DuplicateJoin.Field f = DuplicateJoin.Fields.First(x => x.Name == "DX locator");
+            foreach (string s in new[] { "LO43||green|", "|LO43||green", "LO43|LO44|yellow|yellow", "LO43|LO43ab||green", "LO43|lo43||", "||| " })
+            {
+                string[] p = s.Split('|');
+                var both = new List<QSO> { Q(), Q() };
+                both[0].DXLocator = p[0]; both[1].DXLocator = p[1];
+                string joined = DuplicateJoin.Joined(f, both);
+                for (int i = 0; i < 2; i++)
+                    Check.Equal(p[2 + i].Trim(), DuplicatesWindow.MarkOf(p[i], new[] { p[0], p[1] }, joined), s + " no. " + i);
+            }
+        }
+
+        // Edit on a duplicate shows both QSOs; on a row of another problem it opens the one QSO.
+        [Test] public static void Edit_shows_both_only_when_the_row_is_about_the_duplicate()
+        {
+            var g = new DupGroup();
+            var dup = new LogVerifierWindow.Finding { Problem = LogVerifierWindow.DuplicateKind, Group = g };
+            var other = new LogVerifierWindow.Finding { Problem = "Wrong band" };
+            Check.True(LogVerifierWindow.DuplicateToShow(new[] { dup }, null) == g, "all kinds on show, only a duplicate");
+            Check.True(LogVerifierWindow.DuplicateToShow(new[] { dup, other }, LogVerifierWindow.DuplicateKind) == g, "the duplicates on show");
+            Check.True(LogVerifierWindow.DuplicateToShow(new[] { dup, other }, null) == null, "two problems: the QSO itself");
+            Check.True(LogVerifierWindow.DuplicateToShow(new[] { dup, other }, "Wrong band") == null, "another kind on show");
+            Check.True(LogVerifierWindow.DuplicateToShow(new[] { other }, null) == null, "not a duplicate");
+        }
+
         [Test] public static void Everything_only_the_copy_has_is_in_the_log_after_it()
         {
             DataAccess dal = TestDb.New();

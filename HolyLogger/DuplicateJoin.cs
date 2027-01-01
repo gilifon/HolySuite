@@ -113,19 +113,22 @@ namespace HolyLogger
             return decimal.Truncate(d * step) / step;
         }
 
+        // The fullest value there is, or null where they contradict each other.
+        internal static string Joined(Field f, IEnumerable<QSO> members)
+        {
+            string one = string.Empty;
+            foreach (QSO q in members)
+            {
+                one = One(f, one, Value(f, q));
+                if (one == null) return null;
+            }
+            return one;
+        }
+
         // The details that the copies do not agree on.
         internal static List<Field> Differ(IList<QSO> members)
         {
-            return Fields.Where(f => f.Ask).Where(f =>
-            {
-                string one = string.Empty;
-                foreach (QSO q in members)
-                {
-                    one = One(f, one, Value(f, q));
-                    if (one == null) return true;
-                }
-                return false;
-            }).ToList();
+            return Fields.Where(f => f.Ask && Joined(f, members) == null).ToList();
         }
 
         internal static string Confirmed(QSO q)

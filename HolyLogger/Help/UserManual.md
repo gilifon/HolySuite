@@ -943,7 +943,7 @@ The Log Fixer checks your QSOs for errors and offers corrections. Nothing is cha
 - **C: Show all kinds** shows all the QSOs again, after you clicked one kind.
 - **D: Fix selected** writes the corrections you ticked. The kind you chose stays on show as long as it has QSOs left.
 - **E: Fix** takes the correction. **Do not change** keeps the QSO as it is. You see these boxes only after you click a kind.
-- **F: Edit** opens the whole QSO. When a QSO is wrong entirely, press **Delete QSO…** there. HolyLogger asks you first. **Undo** in the main window brings the QSO back, if it was in the log that is open there.
+- **F: Edit** opens the whole QSO. For a duplicate contact it shows the two QSOs, one above the other, and you choose which one to keep. A double-click on the row opens the one QSO. When a QSO is wrong entirely, press **Delete QSO…** there. HolyLogger asks you first. **Undo** in the main window brings the QSO back, if it was in the log that is open there.
 - **G: the ?** explains the problem of the row. When the QSO has more than one problem, the kind you chose is shown first, and the others are below it.
 - **H: red** is what your log says now, and **green** is what it would become. When there is no correction to offer, type the right value in the lower half of the row.
 
@@ -1054,7 +1054,7 @@ The lists can be wrong for a single station. If you know better, for example fro
 
 ## Kinds: a QSO that is in the log twice
 
-37. **Duplicate contact:** two QSOs are the same contact when the callsign, date, band, mode and minute are the same, and you made both under the same callsign of your own. The same station worked once with your own callsign and once with the callsign of an activity is two contacts. **Tools > Remove Duplicates** finds them too.
+37. **Duplicate contact:** two QSOs are the same contact when the callsign, date, band, mode and minute are the same, and you made both under the same callsign of your own. The same station worked once with your own callsign and once with the callsign of an activity is two contacts. When the two QSOs are not the same, you see them one above the other and choose which one to keep. Yellow: the two say different things. Green: missing or shorter in the other QSO, and the QSO that stays gets it. **Tools > Remove Duplicates** finds them too.
 
 This is how it is fixed:
 

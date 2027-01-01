@@ -273,9 +273,10 @@ namespace HolyLogger
             public string Mode { get; set; }
             public string Comment { get; set; }
 
-            // The details of this QSO by name, and which of them are not the same in the group.
+            // The details of this QSO by name, and how each compares with the others: "yellow" says another
+            // thing, "green" is missing or shorter in another one (4Z1TL, 2027-01-01), "" is the same.
             public Dictionary<string, string> Values { get; } = new Dictionary<string, string>();
-            public Dictionary<string, bool> Differs { get; } = new Dictionary<string, bool>();
+            public Dictionary<string, string> Mark { get; } = new Dictionary<string, string>();
 
             // This is the QSO that stays. Always exactly one in a group.
             private bool stays;
@@ -406,9 +407,13 @@ namespace HolyLogger
                     foreach (DuplicateJoin.Field f in shown)
                     {
                         row.Values[f.Name] = DuplicateJoin.Value(f, q);
-                        row.Differs[f.Name] = group.Differ.Contains(f);
+                        row.Mark[f.Name] = MarkOf(row.Values[f.Name], group.Members.Select(m => DuplicateJoin.Value(f, m)),
+                                                  DuplicateJoin.Joined(f, group.Members));
                     }
+                    row.Mark["Comment"] = MarkOf(comment, group.Members.Select(m => (m.Comment ?? string.Empty).Trim()),
+                                                 group.Comments.Count > 1 ? null : comment);
                     row.Values["Confirmed"] = DuplicateJoin.Confirmed(q);
+                    row.Mark["Confirmed"] = MarkOf(row.Values["Confirmed"], group.Members.Select(DuplicateJoin.Confirmed), row.Values["Confirmed"]);
                     inThisGroup.Add(row);
                 }
 
@@ -429,18 +434,40 @@ namespace HolyLogger
             TB_Header2.Text = string.Format("{0:N0} duplicate{1} in {2:N0} group{3} where {4}",
                 extras, extras == 1 ? "" : "s", _commentGroups.Count, _commentGroups.Count == 1 ? "" : "s",
                 fromImport ? "the comments differ" : "the QSOs are not the same");
+            if (!fromImport && !_commentGroups.Any(g => g.NeedsChoice))
+                TB_Header2.Text = TB_Header2.Text.Substring(0, TB_Header2.Text.LastIndexOf(" where ", StringComparison.Ordinal));
             TB_Summary2.Text = askComments ? "One comment in each group must stay ticked." : "";
+        }
+
+        // joined: the fullest value of them all, null where they contradict each other.
+        internal static string MarkOf(string value, IEnumerable<string> all, string joined)
+        {
+            if (value.Length == 0 || all.All(v => string.Equals(v, value, StringComparison.OrdinalIgnoreCase))) return "";
+            if (joined == null) return "yellow";
+            return string.Equals(value, joined, StringComparison.OrdinalIgnoreCase) ? "green" : "";
+        }
+
+        private static Style Marked(string name)
+        {
+            var style = new Style(typeof(DataGridCell));
+            foreach (string mark in new[] { "yellow", "green" })
+            {
+                var when = new DataTrigger { Binding = new System.Windows.Data.Binding("Mark[" + name + "]"), Value = mark };
+                when.Setters.Add(new Setter(BackgroundProperty, Frozen(mark == "yellow" ? "#FFF176" : "#A5E6A8")));
+                when.Setters.Add(new Setter(ForegroundProperty, Brushes.Black));
+                style.Triggers.Add(when);
+            }
+            return style;
         }
 
         // The Keep mark at the left, and a column for every detail that is not the same somewhere, also when
         // only one of them has it. Where they contradict each other it is yellow, so it is seen at once.
         private void AddDetailColumns(List<DuplicateJoin.Field> shown, bool askComments)
         {
-            TB_Explain2.Text = "Each group is one QSO that is in the log twice. The yellow details say different things. "
-                             + "Choose in Keep which QSO stays. It gets every detail that only the other one has, and "
-                             + "then the other one is deleted."
+            TB_Explain2.Text = "Each group is one QSO that is in the log twice. Choose in Keep which one stays. The other one is deleted.\n"
+                             + "Yellow: the two say different things. Green: missing or shorter in the other QSO. The one that stays gets it."
                              + (askComments ? " Comments: tick the one to keep, or tick several to join them." : "")
-                             + " Cancel leaves all these QSOs in the log.";
+                             + "\nCancel leaves all these QSOs in the log.";
 
             var mark = new FrameworkElementFactory(typeof(RadioButton));
             mark.SetBinding(System.Windows.Controls.Primitives.ToggleButton.IsCheckedProperty,
@@ -459,14 +486,9 @@ namespace HolyLogger
             int at = CommentsGrid.Columns.IndexOf(Col_KeepComment);
             foreach (DuplicateJoin.Field f in shown)
             {
-                var yellow = new Style(typeof(DataGridCell));
-                var when = new DataTrigger { Binding = new System.Windows.Data.Binding("Differs[" + f.Name + "]"), Value = true };
-                when.Setters.Add(new Setter(BackgroundProperty, Frozen("#FFF176")));
-                when.Setters.Add(new Setter(ForegroundProperty, Brushes.Black));
-                yellow.Triggers.Add(when);
                 CommentsGrid.Columns.Insert(at++, new DataGridTextColumn
                 {
-                    Header = f.Name, IsReadOnly = true, CellStyle = yellow, MaxWidth = 260,
+                    Header = f.Name, IsReadOnly = true, CellStyle = Marked(f.Name), MaxWidth = 260,
                     Binding = new System.Windows.Data.Binding("Values[" + f.Name + "]") { Mode = System.Windows.Data.BindingMode.OneWay }
                 });
             }
@@ -474,10 +496,11 @@ namespace HolyLogger
             if (_commentGroups.Any(g => g.Members.Any(q => DuplicateJoin.Confirmed(q).Length > 0)))
                 CommentsGrid.Columns.Insert(at, new DataGridTextColumn
                 {
-                    Header = "Confirmed", IsReadOnly = true,
+                    Header = "Confirmed", IsReadOnly = true, CellStyle = Marked("Confirmed"),
                     Binding = new System.Windows.Data.Binding("Values[Confirmed]") { Mode = System.Windows.Data.BindingMode.OneWay }
                 });
             CommentsGrid.Columns[CommentsGrid.Columns.Count - 1].MinWidth = 220;
+            CommentsGrid.Columns[CommentsGrid.Columns.Count - 1].CellStyle = Marked("Comment");
 
             if (askComments) return;
             Col_KeepComment.Visibility = Visibility.Collapsed;
