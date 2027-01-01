@@ -40,6 +40,7 @@ namespace HolyLogger.Tests
                 var w = (MainWindow)FormatterServices.GetUninitializedObject(typeof(MainWindow));
                 typeof(Window).GetConstructor(Type.EmptyTypes).Invoke(w, null);      // the window itself, without the program's start
                 F("dal").SetValue(w, dal);
+                F("_workedCountries").SetValue(w, new WorkedCountries());
 
                 Type spot = typeof(MainWindow).GetNestedType("ClusterSpotViewItem", Any);
                 var spots = (IList)Activator.CreateInstance(F("clusterAllSpots").FieldType);

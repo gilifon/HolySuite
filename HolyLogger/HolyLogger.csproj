@@ -295,6 +295,7 @@
     <Compile Include="ContactBackup.cs" />
     <Compile Include="DailyBackupCheck.cs" />
     <Compile Include="CountryTotal.cs" />
+    <Compile Include="WorkedCountries.cs" />
     <Compile Include="EqslQueueWindow.cs" />
     <Compile Include="LotwUploader.cs" />
     <Compile Include="ClublogService.cs" />

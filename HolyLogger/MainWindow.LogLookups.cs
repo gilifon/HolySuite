@@ -188,41 +188,16 @@ namespace HolyLogger
             return string.Equals(target, myCallsign, StringComparison.OrdinalIgnoreCase);
         }
 
+        private readonly WorkedCountries _workedCountries = new WorkedCountries();
+
         private HashSet<string> GetWorkedCountriesFromLog()
         {
-            var workedCountries = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            if (Qsos == null)
-            {
-                return workedCountries;
-            }
-
-            // MEASURED, AND LEFT ALONE. A cache of already-answered callsign-and-date pairs lived here
-            // for one afternoon. Across the whole database it looked worth having - 113,626 QSOs but
-            // only 52,948 different pairs - but this walks ONE LOG, not the database, and inside one log
-            // the repeats are 1,060 of 10,946. The loop itself costs 6.4 MB and 41 ms; the 64 MB that
-            // sent me looking belongs to the country databases, which are built on FIRST USE and this
-            // happens to be the first caller.
-            //
-            // Using the entity number already stored on each QSO was measured too, and it is wrong:
-            // PJ2/LY4F in 2007 carries 517 (Curacao) where resolving on its own date says 85,
-            // Netherlands Antilles, and OK2OII in 1991 carries 218 but resolves to Czechoslovakia. Six
-            // worked countries went missing from the set - all of them DELETED entities, which are the
-            // whole reason this resolves per QSO date in the first place.
-            foreach (var qso in Qsos)
-            {
-                if (!string.IsNullOrWhiteSpace(qso.DXCall))
-                {
-                    // Each QSO is resolved on its own date: a prefix that no longer exists (4N = Serbia)
-                    // still counts as that country worked.
-                    var dxcc = CountryLookup.Shared.Resolve(qso.DXCall.Trim(), CountryLookup.QsoDate(qso.Date, qso.Time));
-                    if (dxcc != null && !string.IsNullOrWhiteSpace(dxcc.Entity) && dxcc.Entity != "-1")
-                    {
-                        workedCountries.Add(dxcc.Entity);
-                    }
-                }
-            }
-
-            return workedCountries;
+            // Using the entity number already stored on each QSO was measured, and it is wrong: PJ2/LY4F in 2007
+            // carries 517 (Curacao) where resolving on its own date says 85, Netherlands Antilles, and OK2OII in
+            // 1991 carries 218 but resolves to Czechoslovakia. Six worked countries went missing from the set - all
+            // of them DELETED entities, which are the whole reason each QSO is resolved on its own date: a prefix
+            // that no longer exists (4N = Serbia) still counts as that country worked. See WorkedCountries.cs.
+            return _workedCountries.In(Qsos);
         }
 
         private bool IsNeededCountry(DXCC dxcc, HashSet<string> workedCountries)
