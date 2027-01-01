@@ -86,6 +86,35 @@ namespace HolyLogger.Tests
             Check.True(LogVerifierWindow.SingleDeleteText(1).Contains("1 QSO will be") && LogVerifierWindow.SingleDeleteText(6).Contains("6 QSOs will be"), "the question");
         }
 
+        // 4Z1TL, 2027-01-01: D1WA and 2B0Y belong to no country, and the Log Fixer said nothing about them.
+        [Test] public static void A_callsign_of_no_known_country_is_shown()
+        {
+            FieldInfo shared = typeof(CountryLookup).GetField("_shared", BindingFlags.Static | BindingFlags.NonPublic);
+            object real = shared.GetValue(null);
+            With(both =>
+            {
+                shared.SetValue(null, both);
+                try
+                {
+                    Func<string, string, int, string, int> shown = (call, country, code, date) =>
+                        Findings(call, country, code, date).Count(x => x.Problem == LogVerifierWindow.NoKnownCountry);
+                    foreach (string call in new[] { "D1WA", "D0DX", "2B0Y", "2B0A" })
+                    {
+                        Check.Equal(1, shown(call, "", 0, "20240102"), call);
+                        Check.Equal(1, shown(call, "Somewhere", 291, "20240102"), call + ", also with a country in the log");
+                    }
+                    var f = Findings("D1WA", "", 0, "20240102").Single(x => x.Problem == LogVerifierWindow.NoKnownCountry);
+                    Check.False(f.Fixable || f.Deletes, "nothing is changed by itself");
+                    string why = LogVerifierWindow.WhyText(f);
+                    Check.True(why.Contains("D1WA") && why.Contains("Press Edit") && why.Contains("Do not change"), why);
+                    foreach (string call in new[] { "K1ABC", "I2AA", "K1ABC/MM", "D1WA/MM", "D1WA/AM", "D1(WA" })
+                        Check.Equal(0, shown(call, "", 0, "20240102"), call);
+                    Check.Equal(0, shown("1B1AB", "Blenheim Reef", 23, "20070702"), "said already: the country had ended");
+                }
+                finally { shared.SetValue(null, real); }
+            });
+        }
+
         [Test] public static void The_Log_Fixer_leaves_the_country_of_the_log()
         {
             FieldInfo shared = typeof(CountryLookup).GetField("_shared", BindingFlags.Static | BindingFlags.NonPublic);

@@ -264,6 +264,9 @@ namespace HolyLogger
                     case OddCallsign:
                         return "HolyLogger offers the callsign without the odd sign. **You decide if it is the right one**";
 
+                    case NoKnownCountry:
+                        return "No country is known for this callsign, so it may be typed wrong. Correct it with Edit, or tick Do not change";
+
                     // date and time
                     case "Unreadable date":
                         return "What stands in the date field is not a date";
@@ -991,6 +994,7 @@ namespace HolyLogger
         internal const string EntityEnded = "Entity did not exist on QSO date";
         private const string EntityNotYet = "Entity did not count yet on QSO date";
         private const string ClubLogNoCredit = "Club Log: operation did not count";
+        internal const string NoKnownCountry = "Callsign of no known country";
         private const string LotwOtherEntity = "LoTW logged another entity";
         private const string WwffInComment = "WWFF park in the comment";
 
@@ -1546,6 +1550,10 @@ namespace HolyLogger
                          + "**Fix by deleting the QSO.** Tick Fix only if the whole QSO is wrong.";
                 case EntityNotYet:
                     return head + now + nl + Text(f.Evidence);
+                case NoKnownCountry:
+                    return head + "In the log: " + now + nl + "Why: " + Text(f.Evidence) + "." + nl + nl
+                         + "Was the callsign typed wrong? Press Edit and correct it." + nl + nl
+                         + "If the callsign is right, tick Do not change. HolyLogger has nothing to offer.";
             }
 
             string text = head + (f.Problem == LocatorMismatch ? "The locator is not in the country of the QSO"
@@ -2365,6 +2373,11 @@ namespace HolyLogger
             catch (Exception swallowed) { Log.Swallow(swallowed); return string.Empty; }
         }
 
+        private static bool IsAtSeaOrInTheAir(string call)
+        {
+            return call.Split('/').Skip(1).Any(p => p.Equals("MM", StringComparison.OrdinalIgnoreCase) || p.Equals("AM", StringComparison.OrdinalIgnoreCase));
+        }
+
         private static List<Finding> Scan(List<QSO> qsos)
         {
             var findings = new List<Finding>();
@@ -2373,6 +2386,7 @@ namespace HolyLogger
 
             foreach (QSO q in qsos)
             {
+                int firstOfQso = findings.Count;
                 string call = (q.DXCall ?? string.Empty).Trim();
                 string dateRaw = (q.Date ?? string.Empty).Trim();
 
@@ -2621,7 +2635,17 @@ namespace HolyLogger
                     findings.Add(Fyi(q, ClubLogNoCredit, call,
                                      "no DXCC credit", "Club Log", "Callsign"));
 
-                if (string.IsNullOrEmpty(dated.Name) || dated.Name == "Unknown") continue;
+                if (string.IsNullOrEmpty(dated.Name) || dated.Name == "Unknown")
+                {
+                    // D1WA, 2B0Y (4Z1TL, 2027-01-01): they were skipped without a word. Said only when nothing else
+                    // here already speaks of this callsign or its country, and never of a station at sea or in the air.
+                    if (!dated.InvalidOperation && !IsAtSeaOrInTheAir(call)
+                        && !findings.Skip(firstOfQso).Any(x => x.Problem == "Damaged callsign" || x.Problem == OddCallsign
+                                                            || x.Problem == EntityEnded || x.Problem == EntityNotYet))
+                        findings.Add(Fyi(q, NoKnownCountry, call, "check what was really worked",
+                                         "no country is known for it on the QSO date", "Callsign"));
+                    continue;
+                }
 
                 string storedCountry = (q.Country ?? string.Empty).Trim();
                 string storedCont = (q.Continent ?? string.Empty).Trim();

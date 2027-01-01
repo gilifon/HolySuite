@@ -620,7 +620,7 @@
 <li>Click a column title to sort the table by it. Click again to turn the order around. The triangle shows which column sorts, and in which direction.</li>
 <li><strong>Send email…</strong> writes to the developers while the Log Fixer is open.</li>
 </ul>
-<p>The next parts explain the 47 kinds of problems, each with its number: what the rule is, and what <strong>Fix</strong> does. <strong>By hand</strong> means that HolyLogger cannot know the right value, so only you can correct it.</p></section>
+<p>The next parts explain the 48 kinds of problems, each with its number: what the rule is, and what <strong>Fix</strong> does. <strong>By hand</strong> means that HolyLogger cannot know the right value, so only you can correct it.</p></section>
 <section id="log-fixer--kinds-callsign"><h3>Kinds: callsign</h3>
 <p>The rule: a callsign has only letters, numbers and /.</p>
 <ol>
@@ -702,13 +702,14 @@
 <li><strong>Entity did not exist on QSO date:</strong> the country in the log had already ended. If the date or the country is wrong, correct it with <strong>Edit</strong>. If the whole QSO is wrong, tick <strong>Fix</strong> on its row: <strong>Fix</strong> deletes the QSO from the log. These rows are ticked one by one, there is no box for all of them. When HolyLogger can offer the right country, it is in one of the kinds above, and the QSO is not offered for deleting.</li>
 <li><strong>Entity did not count yet on QSO date:</strong> the ARRL did not count the country yet on that day. By hand.</li>
 <li><strong>Club Log: operation did not count:</strong> Club Log says that this station did not count for DXCC on that date. It may still count for other awards, such as IOTA. Nothing is offered, and the QSO can stay in the log.</li>
+<li><strong>Callsign of no known country:</strong> neither Club Log nor cty.dat knows a country for this callsign on that date, for example D1WA. It is often a typing mistake. By hand: correct the callsign with <strong>Edit</strong>, or tick <strong>Do not change</strong> when it is right.</li>
 </ol>
 <p>When <strong>Fix</strong> changes the country, the code, the continent and the zones change with it.</p>
 <p>For a callsign with a stroke, like M/ON4CJK, the country may be the one before the stroke or the one after it. When your log has one of the two, HolyLogger leaves it as it is, unless Club Log lists this exact callsign as another country.</p>
 <p>Some stations keep their callsign when they move: N4GN was in Kentucky, and later in Puerto Rico. Club Log knows the dates of most of them. When Club Log does not know the callsign, and only cty.dat, which has no dates, says another country, HolyLogger leaves the country as it is in your log.</p>
 <p>The lists can be wrong for a single station. If you know better, for example from a QSL card, put the right country in the QSO and tick <strong>Do not change</strong>. This problem is then not shown again for this QSO, as long as you do not edit it.</p></section>
 <section id="log-fixer--kinds-a-qso-that-is-in-the-log-twice"><h3>Kinds: a QSO that is in the log twice</h3>
-<ol start="37">
+<ol start="38">
 <li><strong>Duplicate contact:</strong> two QSOs are the same contact when the callsign, date, band, mode and minute are the same, and you made both under the same callsign of your own. The same station worked once with your own callsign and once with the callsign of an activity is two contacts. When the two QSOs are not the same, you see them one above the other and choose which one to keep. Yellow: the two say different things. Green: missing or shorter in the other QSO, and the QSO that stays gets it. <strong>Tools &gt; Remove Duplicates</strong> finds them too.</li>
 </ol>
 <p>This is how it is fixed:</p>
@@ -719,7 +720,7 @@
 <section id="log-fixer--kinds-lotw-does-not-agree"><h3>Kinds: LoTW does not agree</h3>
 <p>After a check of LoTW in <strong>Tools &gt; Statistics &amp; Confirmations</strong>, HolyLogger may tell you that LoTW holds a QSO of yours with another detail. The Log Fixer then opens with only these QSOs.</p>
 <p>Green is what the other station wrote in LoTW, and <strong>Fix</strong> puts it in your log. Tick it only where you think that LoTW is right.</p>
-<ol start="38">
+<ol start="39">
 <li><strong>LoTW logged another band:</strong> for example 40M in your log, and 20M in LoTW.</li>
 <li><strong>LoTW logged another mode:</strong> for example SSB in your log, and CW in LoTW.</li>
 <li><strong>LoTW logged another entity:</strong> the country code in LoTW is another one. <strong>Fix</strong> changes the country, its code, the continent and the zones.</li>
@@ -727,7 +728,7 @@
 <p>The time is not compared, because the clocks of two stations often differ by a minute or two.</p></section>
 <section id="log-fixer--kinds-full-internet-check"><h3>Kinds: Full internet check</h3>
 <p>These kinds, and the kinds 19 and 20, are shown only after you press <strong>Full internet check</strong>. With all the kinds on show, choose <strong>Every QSO</strong>. After you clicked a kind, only the QSOs in the table are checked, and the line above the table tells what was found. Each thing found is a kind of its own, with its own explanation: click it, and answer its QSOs. HolyLogger looks up each callsign once on QRZ.com, and on HamQTH.com when QRZ.com has no locator. A big log takes a few minutes. Nothing changes in your log until you tick <strong>Fix</strong>.</p>
-<ol start="41">
+<ol start="42">
 <li><strong>No name:</strong> the name is empty or N/A, and one was found on QRZ.com or HamQTH.com. <strong>Fix</strong> writes it.</li>
 <li><strong>No state:</strong> a QSO with the USA has no state, and one was found on QRZ.com. <strong>Fix</strong> writes it. The WAS award needs it.</li>
 <li><strong>No CQ zone:</strong> the zone is empty, and one was found. <strong>Fix</strong> writes it. The WAZ award needs it.</li>

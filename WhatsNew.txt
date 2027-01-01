@@ -1,3 +1,8 @@
+== 10.0.49 ==
+
+New
+- Log Fixer: a new kind, "Callsign of no known country". It shows the QSOs whose callsign belongs to no country, such as D1WA. Correct the callsign with Edit, or tick Do not change.
+
 == 10.0.48 ==
 
 New
