@@ -606,7 +606,7 @@
 <figure><img src="images/log-fixer.png" width="1617" height="1201" loading="lazy" alt="The Log Fixer, with invented QSOs"><figcaption>The Log Fixer, with invented QSOs</figcaption></figure>
 <ul>
 <li><strong>A: the kinds of problems it found</strong>, with the number of QSOs and a short explanation. Click a kind to see only its QSOs. Tick the box beside it to choose all its QSOs. A yellow kind is not an error: the internet says something else, so please check it. A pink kind has no correction to offer, so you correct it by hand.</li>
-<li><strong>B: Full internet check</strong> looks up every callsign on the internet and compares the name, the state, the CQ zone, the ITU zone and the DX locator with your log. See "Kinds: Full internet check" below.</li>
+<li><strong>B: Full internet check</strong> looks up every callsign on the internet and compares the name, the state, the CQ zone, the ITU zone and the DX locator with your log. The number on the button is how many QSOs it checks: the whole log, or only the QSOs in the table after you clicked a kind. See "Kinds: Full internet check" below.</li>
 <li><strong>C: Show all kinds</strong> shows all the QSOs again, after you clicked one kind.</li>
 <li><strong>D: Fix selected</strong> writes the corrections you ticked. The kind you chose stays on show as long as it has QSOs left.</li>
 <li><strong>E: Fix</strong> takes the correction. <strong>Do not change</strong> keeps the QSO as it is. You see these boxes only after you click a kind.</li>
@@ -661,7 +661,7 @@
 <li><strong>Another DX Locator:</strong> the locator in the log is good, but another one was found. It says where the station is today, and not always where it was then. <strong>Fix</strong> writes it.</li>
 <li><strong>No DX Locator:</strong> the locator is empty, and one was found on the internet. <strong>Fix</strong> writes it.</li>
 </ol>
-<p>You see the last two only after you press <strong>Full internet check</strong> and choose <strong>Every QSO</strong>.</p>
+<p>You see the last two only after you press <strong>Full internet check</strong>.</p>
 <p>For a wrong locator, HolyLogger looks for the right one by itself, in this order:</p>
 <ul>
 <li>First, when the locator has one sign too many, it tries the locator without the last sign.</li>
@@ -726,7 +726,7 @@
 </ol>
 <p>The time is not compared, because the clocks of two stations often differ by a minute or two.</p></section>
 <section id="log-fixer--kinds-full-internet-check"><h3>Kinds: Full internet check</h3>
-<p>These kinds, and the kinds 19 and 20, are shown only after you press <strong>Full internet check</strong> and choose <strong>Every QSO</strong>. HolyLogger looks up each callsign once on QRZ.com, and on HamQTH.com when QRZ.com has no locator. A big log takes a few minutes. Nothing changes in your log until you tick <strong>Fix</strong>.</p>
+<p>These kinds, and the kinds 19 and 20, are shown only after you press <strong>Full internet check</strong>. With all the kinds on show, choose <strong>Every QSO</strong>. After you clicked a kind, only the QSOs in the table are checked, and the line above the table tells what was found. Each thing found is a kind of its own, with its own explanation: click it, and answer its QSOs. HolyLogger looks up each callsign once on QRZ.com, and on HamQTH.com when QRZ.com has no locator. A big log takes a few minutes. Nothing changes in your log until you tick <strong>Fix</strong>.</p>
 <ol start="41">
 <li><strong>No name:</strong> the name is empty or N/A, and one was found on QRZ.com or HamQTH.com. <strong>Fix</strong> writes it.</li>
 <li><strong>No state:</strong> a QSO with the USA has no state, and one was found on QRZ.com. <strong>Fix</strong> writes it. The WAS award needs it.</li>

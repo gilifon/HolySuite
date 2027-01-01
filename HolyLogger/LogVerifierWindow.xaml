@@ -135,10 +135,16 @@
                             Content="Show all kinds"/>
                     <!-- FULL INTERNET CHECK, once "Check locators" (2026-12-17): the lookup of every callsign used to run inside the
                          scan and kept him waiting minutes. Now he presses this, is told how long it
-                         takes, and chooses every QSO or only the broken locators. -->
-                    <Button x:Name="Btn_Locators" DockPanel.Dock="Right" Height="38" MinWidth="170"
-                            Margin="0,0,10,0" FontSize="16" Padding="14,0" Click="Btn_Locators_Click"
-                            Content="Full internet check"/>
+                         takes, and chooses every QSO or only the broken locators.
+                         ONLY THE QSOs OF THE CHOSEN KIND (his request, 2027-01-01): with 3 in the table there is no reason to
+                         look up thousands. The number under the words says how many it will check. -->
+                    <Button x:Name="Btn_Locators" DockPanel.Dock="Right" Height="56" MinWidth="170"
+                            Margin="0,0,10,0" FontSize="16" Padding="14,0" Click="Btn_Locators_Click">
+                        <StackPanel>
+                            <TextBlock Text="Full internet check" HorizontalAlignment="Center"/>
+                            <TextBlock x:Name="TB_CheckHowMany" HorizontalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
                     <!-- THE SPINNER FROM THE SPLASH SCREEN, seconds and all.
                          A sliding bar says only "something is happening"; this says how long it has
                          been happening, which is the thing an operator actually wants while an AI

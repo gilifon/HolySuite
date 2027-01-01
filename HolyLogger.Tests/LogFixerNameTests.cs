@@ -45,6 +45,24 @@ namespace HolyLogger.Tests
             Check.Equal(3, ((HashSet<QSO>)W.GetField("_withFindings", Any).GetValue(w)).Count, "counted as QSOs with a problem");
         }
 
+        // His request, 2027-01-01: with a kind chosen only the QSOs in the table are checked. Another QSO with the same
+        // callsign was not, so nothing is shown for it.
+        [Test] public static void Only_the_QSOs_that_were_in_the_table()
+        {
+            QSO a = Q("K1ABC", ""), b = Q("K1ABC", ""), c = Q("K2ABC", "");
+            var w = Fixer("None", a, b, c); Answer(w, "K1ABC", "Bob"); Answer(w, "K2ABC", "Ann");
+            var full = Enum.Parse(W.GetField("_locatorCheck", Any).FieldType, "Full");
+            Action<HashSet<QSO>> check = s => { W.GetMethod("RememberChecked", Any).Invoke(w, new object[] { s }); Set(w, "_locatorCheck", full); };
+            check(new HashSet<QSO> { a });
+            Check.True(Found(w).Select(f => f.Qso).SequenceEqual(new[] { a }), "one in the table");
+            check(new HashSet<QSO> { c });
+            Check.True(Found(w).Select(f => f.Qso).SequenceEqual(new[] { a, c }), "then another kind: both stay");
+            check(null);
+            Check.Equal(3, Found(w).Count, "the whole log");
+            check(new HashSet<QSO> { a });
+            Check.Equal(3, Found(w).Count, "and a kind after it takes nothing away");
+        }
+
         [Test] public static void Only_after_every_QSO_was_looked_up()
         {
             foreach (string mode in new[] { "None", "Broken" })

@@ -966,7 +966,7 @@ The Log Fixer checks your QSOs for errors and offers corrections. Nothing is cha
 ![The Log Fixer, with invented QSOs](log-fixer.png)
 
 - **A: the kinds of problems it found**, with the number of QSOs and a short explanation. Click a kind to see only its QSOs. Tick the box beside it to choose all its QSOs. A yellow kind is not an error: the internet says something else, so please check it. A pink kind has no correction to offer, so you correct it by hand.
-- **B: Full internet check** looks up every callsign on the internet and compares the name, the state, the CQ zone, the ITU zone and the DX locator with your log. See "Kinds: Full internet check" below.
+- **B: Full internet check** looks up every callsign on the internet and compares the name, the state, the CQ zone, the ITU zone and the DX locator with your log. The number on the button is how many QSOs it checks: the whole log, or only the QSOs in the table after you clicked a kind. See "Kinds: Full internet check" below.
 - **C: Show all kinds** shows all the QSOs again, after you clicked one kind.
 - **D: Fix selected** writes the corrections you ticked. The kind you chose stays on show as long as it has QSOs left.
 - **E: Fix** takes the correction. **Do not change** keeps the QSO as it is. You see these boxes only after you click a kind.
@@ -1027,7 +1027,7 @@ The rule: a locator has 4, 6, 8 or 10 signs in the right order, like KM72 or KM7
 19. **Another DX Locator:** the locator in the log is good, but another one was found. It says where the station is today, and not always where it was then. **Fix** writes it.
 20. **No DX Locator:** the locator is empty, and one was found on the internet. **Fix** writes it.
 
-You see the last two only after you press **Full internet check** and choose **Every QSO**.
+You see the last two only after you press **Full internet check**.
 
 For a wrong locator, HolyLogger looks for the right one by itself, in this order:
 
@@ -1104,7 +1104,7 @@ The time is not compared, because the clocks of two stations often differ by a m
 
 ## Kinds: Full internet check
 
-These kinds, and the kinds 19 and 20, are shown only after you press **Full internet check** and choose **Every QSO**. HolyLogger looks up each callsign once on QRZ.com, and on HamQTH.com when QRZ.com has no locator. A big log takes a few minutes. Nothing changes in your log until you tick **Fix**.
+These kinds, and the kinds 19 and 20, are shown only after you press **Full internet check**. With all the kinds on show, choose **Every QSO**. After you clicked a kind, only the QSOs in the table are checked, and the line above the table tells what was found. Each thing found is a kind of its own, with its own explanation: click it, and answer its QSOs. HolyLogger looks up each callsign once on QRZ.com, and on HamQTH.com when QRZ.com has no locator. A big log takes a few minutes. Nothing changes in your log until you tick **Fix**.
 
 41. **No name:** the name is empty or N/A, and one was found on QRZ.com or HamQTH.com. **Fix** writes it.
 42. **No state:** a QSO with the USA has no state, and one was found on QRZ.com. **Fix** writes it. The WAS award needs it.

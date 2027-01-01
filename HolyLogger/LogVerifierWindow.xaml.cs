@@ -4558,7 +4558,7 @@ namespace HolyLogger
 
         // CLICKING A KIND SHOWS ONLY THAT KIND. Fifteen bad locators among four thousand spellings are
         // not findable by scrolling, and telling an operator to type the answer into a row they cannot
-        // reach is not an instruction. Clicking again shows everything.
+        // reach is not an instruction.
         private string _filterKind;
 
         private async void Kind_Click(object sender, System.Windows.Input.MouseButtonEventArgs e)
@@ -4567,7 +4567,10 @@ namespace HolyLogger
             var kind = el == null ? null : el.DataContext as ProblemKind;
             if (kind == null) return;
 
-            ApplyKindFilter(string.Equals(_filterKind, kind.Name, StringComparison.Ordinal) ? null : kind.Name);
+            // A SECOND CLICK CHANGES NOTHING. It used to show all the kinds again, so a double click opened the kind and closed it
+            // half a second later, and it looked as if the click did nothing (his log, 2027-01-01). Show all kinds goes back.
+            if (string.Equals(_filterKind, kind.Name, StringComparison.Ordinal)) return;
+            ApplyKindFilter(kind.Name);
             if (_filterKind == LocatorProblem || _filterKind == LocatorMismatch) await LookUpWrongLocators(true);
         }
 
@@ -5261,6 +5264,7 @@ namespace HolyLogger
         private void UpdateKindsSummary()
         {
             if (TB_KindsSummary == null) return;
+            if (TB_CheckHowMany != null) TB_CheckHowMany.Text = HowManyQsos(_filterKind == null ? _qsos.Count : _rows.Count);
 
             // HOW MANY QSOs THE TABLE HOLDS, first and in bold: the same number as beside the chosen kind, so he
             // sees that the table is that kind and all of it (he asked for it, 2026-12-31).
@@ -5270,6 +5274,13 @@ namespace HolyLogger
                 FontWeight = FontWeights.Bold,
                 Foreground = ThemeManager.Brush("TextBrush")
             });
+
+            if (_checkResult != null && _checkResultOf == _filterKind)
+            {
+                TB_KindsSummary.Inlines.Add(new Run(" " + _checkResult) { FontWeight = FontWeights.Bold, Foreground = new SolidColorBrush(Color.FromRgb(0x15, 0x65, 0xC0)) });
+                return;
+            }
+            _checkResult = null;
 
             // ONLY AFTER THE AI HAS ANSWERED. These two lines explain a result, and put on screen
             // before there is one they describe colours the operator has not seen the meaning of yet.
@@ -5286,6 +5297,9 @@ namespace HolyLogger
                 ? " First click a kind above. Then tick Fix on its QSOs."
                 : " Press Show all kinds to see the rest.");
         }
+
+        // What the internet check of one kind found, and the kind. It leaves the line when he goes to another kind.
+        private string _checkResult, _checkResultOf;
 
         private string _lastAiButtonLabel;
 
@@ -5746,10 +5760,10 @@ namespace HolyLogger
             if (name.Length > 0) _foundName[call.Trim()] = name;
         }
 
-        private List<Finding> MissingNames()
+        private List<Finding> MissingNames(IEnumerable<QSO> qsos)
         {
             var found = new List<Finding>();
-            foreach (QSO q in _qsos)
+            foreach (QSO q in qsos)
             {
                 string name;
                 if (q == null || !HasNoName(q) || !_foundName.TryGetValue((q.DXCall ?? string.Empty).Trim(), out name)) continue;
@@ -5787,10 +5801,10 @@ namespace HolyLogger
             if (IsOwnPage(call, a.Call)) _foundPlace[call.Trim()] = a;
         }
 
-        private List<Finding> PlaceFindings()
+        private List<Finding> PlaceFindings(IEnumerable<QSO> qsos)
         {
             var found = new List<Finding>();
-            foreach (QSO q in _qsos)
+            foreach (QSO q in qsos)
             {
                 MainWindow.QrzAnswer a;
                 string call = q == null ? string.Empty : (q.DXCall ?? string.Empty).Trim();
@@ -5854,6 +5868,28 @@ namespace HolyLogger
 
         private enum LocatorCheck { None, Broken, Full }
         private LocatorCheck _locatorCheck = LocatorCheck.None;
+
+        // ONLY THE QSOs HE CHECKED (his request, 2027-01-01). With a kind chosen the full check is for the QSOs in the table, so
+        // what it finds is shown for them only: another QSO with the same callsign was not asked for. null = the whole log.
+        private HashSet<QSO> _checkedOnly;
+
+        private IEnumerable<QSO> FullyChecked()
+        {
+            return _checkedOnly == null ? _qsos : _qsos.Where(q => _checkedOnly.Contains(q));
+        }
+
+        // scope: the QSOs of this press, or null for the whole log.
+        private void RememberChecked(HashSet<QSO> scope)
+        {
+            if (scope == null) _checkedOnly = null;
+            else if (_locatorCheck != LocatorCheck.Full) _checkedOnly = scope;
+            else if (_checkedOnly != null) _checkedOnly.UnionWith(scope);
+        }
+
+        private static bool IsFromFullCheck(string kind)
+        {
+            return IsPleaseCheck(kind) || kind == NameEmpty || kind == StateEmpty || kind == CqEmpty || kind == ItuEmpty || kind == LocatorEmpty;
+        }
         internal const string CheckTitle = "Full internet check";     // the button, as he named it
 
         // The two kinds only the full check finds: the log's locator looks fine, but the lookup
@@ -5909,18 +5945,27 @@ namespace HolyLogger
                                        .Select(f => f.Qso.DXCall));
         }
 
-        private List<string> EveryCall()
+        private List<string> EveryCall(IEnumerable<QSO> qsos)
         {
-            return CallsToAsk(_qsos.Select(q => q.DXCall));
+            return CallsToAsk(qsos.Select(q => q.DXCall));
         }
+
+        private static string HowManyQsos(int n) { return n.ToString("N0") + (n == 1 ? " QSO" : " QSOs"); }
 
         private async void Btn_Locators_Click(object sender, RoutedEventArgs e)
         {
+            HashSet<QSO> scope = _filterKind == null ? null : new HashSet<QSO>(RowsOnShow().Where(r => r.Qso != null).Select(r => r.Qso));
             List<string> broken = BrokenLocatorCalls();
-            List<string> every = EveryCall();
+            List<string> every = EveryCall(scope ?? (IEnumerable<QSO>)_qsos);
             int nBroken = BareCount(broken), nEvery = BareCount(every);
 
-            int answer = HolyMessageBox.ShowChoice(
+            // A few QSOs are checked at once: the button has said how many.
+            int answer = scope != null
+                ? nEvery <= LookUpWithoutAsking || HolyMessageBox.ShowConfirm(
+                      "This looks up the callsigns of the " + HowManyQsos(scope.Count) + " in the table on the internet: "
+                      + nEvery.ToString("N0") + " callsigns, " + HowLong(nEvery) + ".\n\nNothing changes in your log until you tick Fix.\n\nCheck them now?",
+                      CheckTitle, HolyMsgType.Info, this) ? 1 : 0
+                : HolyMessageBox.ShowChoice(
                 "This looks up each callsign on the internet. Every QSO checks the name, the state, the zones and the locator. Nothing changes in your log until you tick Fix.\n\n"
                 + "Every QSO: " + nEvery.ToString("N0") + " callsigns, " + HowLong(nEvery) + ".\n"
                 + "Only wrong locators: " + nBroken.ToString("N0") + " callsigns, " + HowLong(nBroken) + ".",
@@ -5930,12 +5975,15 @@ namespace HolyLogger
 
             LocatorCheck mode = answer == 1 ? LocatorCheck.Full : LocatorCheck.Broken;
             Btn_Locators.IsEnabled = false;
+            _checkResult = null;
             try
             {
                 List<string> toAsk = mode == LocatorCheck.Full ? every : broken;
                 var watch = new LocatorWatch { Names = mode == LocatorCheck.Full };
                 int hits = await LookUpLocators(toAsk, watch);
-                int others = mode == LocatorCheck.Full ? MissingNames().Count + PlaceFindings().Count : 0;
+                IEnumerable<QSO> these = scope ?? (IEnumerable<QSO>)_qsos;
+                int others = mode == LocatorCheck.Full ? MissingNames(these).Count + PlaceFindings(these).Count : 0;
+                bool told = false;
 
                 // NOTHING CAME BACK AT ALL: the lookup is not working, not "no grid for any of them". The
                 // message gives the reason QRZ gave.
@@ -5951,13 +5999,30 @@ namespace HolyLogger
                         watch.Message(0), CheckTitle, this);
                     return;
                 }
-                else if (watch.Stop != LocatorStop.None || toAsk.Count > 0 && hits == 0)
+                else if (watch.Stop != LocatorStop.None || scope == null && toAsk.Count > 0 && hits == 0)   // one kind: the line tells it
+                {
+                    told = true;
                     HolyMessageBox.ShowWarning(watch.Message(hits)
                         + (others > 0 ? "\n\nOther details were found. They are in the list now." : ""), CheckTitle, this);
+                }
 
+                if (mode == LocatorCheck.Full) RememberChecked(scope);
                 if (_locatorCheck != LocatorCheck.Full) _locatorCheck = mode;
                 TB_Header.Text = "Checking " + _qsos.Count.ToString("N0") + " QSOs…";
                 await RunCheck();
+
+                // His kind stays on show, and what was found are other kinds: without a word it looks as if nothing happened.
+                // IN THE LINE ABOVE THE TABLE, not in a message box: the box covered the explanations of the kinds it sent him
+                // to (his screen, 2027-01-01).
+                if (scope != null && !told && IsLoaded)
+                {
+                    List<string> more = _findings.Where(f => f.Qso != null && scope.Contains(f.Qso) && IsFromFullCheck(f.Problem)).Select(f => f.Problem).ToList();
+                    _checkResult = more.Count == 0 ? "Internet check: nothing more was found."
+                        : "Internet check: " + more.Count.ToString("N0") + " found. "
+                          + (more.Distinct().Count() == 1 ? "Click \u201c" + more[0] + "\u201d above." : "See the new kinds above.");
+                    _checkResultOf = _filterKind;
+                    UpdateKindsSummary();
+                }
             }
             finally
             {
@@ -6352,7 +6417,7 @@ namespace HolyLogger
             {
                 if (!full) return;
 
-                foreach (Finding f in MissingNames().Concat(PlaceFindings())) AddAnswer(found, f);
+                foreach (Finding f in MissingNames(FullyChecked()).Concat(PlaceFindings(FullyChecked()))) AddAnswer(found, f);
 
                 // EVERY OTHER QSO: the log's locator looked fine, or there was none. A row only when
                 // the lookup gives a different place - a shorter grid that starts the same is the same
@@ -6361,7 +6426,7 @@ namespace HolyLogger
                 var already = new HashSet<QSO>(found.Where(f => f.Problem == LocatorProblem
                                                              || f.Problem == LocatorMismatch)
                                                     .Select(f => f.Qso));
-                foreach (QSO q in _qsos)
+                foreach (QSO q in FullyChecked())
                 {
                     if (q == null || already.Contains(q)) continue;
                     string grid = CachedGrid(q);

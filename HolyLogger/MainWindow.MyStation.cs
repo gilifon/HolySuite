@@ -2591,6 +2591,7 @@ namespace HolyLogger
                         new WizardSpotlight.Part("Statistics shows the numbers of the QSOs listed.\n"
                             + "Log Fixer checks the QSOs listed for errors. Nothing is changed until you approve it.\n"
                             + "Its Full internet check button looks up every callsign on QRZ.com and HamQTH.com. It compares the name, the state, the zones and the locator with your log. "
+                            + "When you have chosen a kind of error, it checks only the QSOs in the table, and the button shows how many. "
                             + "A yellow kind is not an error. It asks you to check, because the internet says where the station is today.\n"
                             + "First click a kind of error at the top. Then, on each row, tick Fix to take the correction, or Do not change to keep the QSO as it is. "
                             + "Fix by deleting takes out only the wrong value, and the QSO stays. "
