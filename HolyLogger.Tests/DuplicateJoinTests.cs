@@ -7,6 +7,56 @@ namespace HolyLogger.Tests
     // Two copies of one QSO become one, and nothing they say is lost (4Z1TL, 2026-12-31).
     public static class DuplicateJoinTests
     {
+        // THE ANSWERS ARE READ FROM THE SCREEN ONCE, NOT ONCE FOR EVERY GROUP: 10,000 groups, 20,000 rows. And every
+        // kind of answer still lands on its own group.
+        [Test] public static void The_answers_for_many_groups_are_read_quickly_and_land_on_their_group()
+        {
+            const System.Reflection.BindingFlags Any = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic;
+            var type = typeof(DuplicatesWindow);
+            var rowType = type.GetNestedType("CommentRow", Any);
+            var rows = (System.Collections.IList)System.Activator.CreateInstance(typeof(List<>).MakeGenericType(rowType));
+            var groups = new List<DupGroup>();
+            for (int i = 0; i < 10000; i++)
+            {
+                int kind = i % 4;                          // 0: the first, 1: both, 2: none ticked, 3: no comment; the second stays
+                var a = new QSO { DXCall = "A" + i, Comment = kind == 3 ? "" : "a" + i };
+                var b = new QSO { DXCall = "B" + i, Comment = kind == 3 ? "" : "b" + i };
+                DupGroup g = DupGroup.Of(new[] { a, b });
+                groups.Add(g);
+                foreach (QSO q in new[] { a, b })
+                {
+                    object row = System.Activator.CreateInstance(rowType, true);
+                    System.Action<string, object> put = (name, value) =>
+                    {
+                        var p = rowType.GetProperty(name, Any);
+                        if (p != null) p.SetValue(row, value); else rowType.GetField(name, Any).SetValue(row, value);
+                    };
+                    put("Group", g); put("Qso", q); put("Comment", q.Comment);
+                    put("Keep", kind == 1 || kind == 0 && q == a);
+                    put("Stays", q == (kind == 3 ? b : a));
+                    rows.Add(row);
+                }
+            }
+            object window = System.Runtime.Serialization.FormatterServices.GetUninitializedObject(type);
+            type.GetField("_commentGroups", Any).SetValue(window, groups);
+            type.GetField("_commentRows", Any).SetValue(window, rows);
+
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            Check.True((bool)type.GetMethod("HarvestComments", Any).Invoke(window, null), "there is something to remove");
+            long ms = clock.ElapsedMilliseconds;
+
+            for (int i = 0; i < groups.Count; i++)
+            {
+                DupGroup g = groups[i];
+                int kind = i % 4;
+                Check.Equal(kind == 0 ? "a" + i : kind == 1 ? "a" + i + " / b" + i : null, g.ChosenComment, "comment of " + i);
+                Check.Equal(kind == 2, g.Skipped, "skipped " + i);
+                Check.Equal((kind == 3 ? "B" : "A") + i, g.Members[0].DXCall, "stays in " + i);
+            }
+            System.Console.WriteLine("  10,000 groups: " + ms + " ms");
+            Check.True(ms < 500, "10,000 groups took " + ms + " ms");
+        }
+
         static QSO Q(string time = "042514")
         {
             return new QSO { MyCall = "4X0TEST", DXCall = "RA4HL", Date = "20120216", Time = time, Band = "20M", Mode = "PSK", Freq = "14.070", Country = "European Russia" };

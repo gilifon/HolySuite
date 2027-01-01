@@ -513,14 +513,17 @@ namespace HolyLogger
         private bool HarvestComments()
         {
             int willRemove = 0;
+            // The rows are put by their groups once: looking through all of them for every group took seconds
+            // in a log with thousands of duplicates (2027-01-01).
+            ILookup<DupGroup, CommentRow> rowsOf = _commentRows.ToLookup(r => r.Group);
             foreach (DupGroup g in _commentGroups)
             {
-                var ticked = _commentRows
-                    .Where(r => r.Group == g && r.Keep && r.Comment.Length > 0)
+                var ticked = rowsOf[g]
+                    .Where(r => r.Keep && r.Comment.Length > 0)
                     .Select(r => r.Comment)
                     .ToList();
 
-                CommentRow stays = _commentRows.FirstOrDefault(r => r.Group == g && r.Stays);
+                CommentRow stays = rowsOf[g].FirstOrDefault(r => r.Stays);
                 if (stays != null) g.KeepThis(stays.Qso);
 
                 if (ticked.Count == 0 && g.Comments.Count == 0) { willRemove += g.Members.Count - 1; continue; }
