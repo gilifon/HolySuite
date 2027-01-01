@@ -313,136 +313,14 @@ namespace HolyLogger
 
                 foreach (JToken spotToken in spotsToken)
                 {
-                    string dx = (string)spotToken["dx_callsign"] ?? string.Empty;
-                    string spotter = (string)spotToken["spotter_callsign"] ?? string.Empty;
-                    long unixTime = spotToken["time"] != null ? (long)spotToken["time"] : 0;
-                    string key = dx + "|" + spotter + "|" + unixTime.ToString(CultureInfo.InvariantCulture);
-
-                    if (clusterSpotKeys.Contains(key))
+                    // ONE BROKEN SPOT COSTS ONLY ITSELF (2027-01-01). A frequency that is no number threw the whole
+                    // batch away, and the good ones in it, already marked as seen, never came back.
+                    try
                     {
-                        continue;
+                        var item = ReadClusterSpot(spotToken, workedCountries, confirmedEntities, loggedDxCalls);
+                        if (item != null) newItems.Add(item);
                     }
-
-                    clusterSpotKeys.Add(key);
-                    if (unixTime > clusterLastSpotTime)
-                    {
-                        clusterLastSpotTime = unixTime;
-                    }
-
-                    double freq = spotToken["freq"] != null ? (double)spotToken["freq"] : 0;
-                    string bandText = spotToken["band"] != null ? spotToken["band"].ToString() : string.Empty;
-                    string mode = (string)spotToken["mode"] ?? string.Empty;
-                    string comment = (string)spotToken["comment"] ?? string.Empty;
-                    // Where the spot came from. HolyCluster tags only its three award-programme
-                    // collectors ("pota"/"sota"/"wwff"); an ordinary DX-cluster spot carries no
-                    // "type" at all, so no tag means telnet. Kept as one of the four lowercase
-                    // names the Spot Source settings frame stores.
-                    string spotSource = ClusterBands.NormalizeClusterSpotSource((string)spotToken["type"]);
-                    // The feed says itself which spots are DXpeditions ("is_dxpedition"), so nothing
-                    // here has to keep a list of them or guess from a callsign.
-                    bool isDxpedition = spotToken["is_dxpedition"] != null
-                                        && spotToken["is_dxpedition"].Type == JTokenType.Boolean
-                                        && (bool)spotToken["is_dxpedition"];
-                    string dxLocator = ExtractClusterSpotLocator(spotToken, comment);
-                    // Its zones, when it knows them (-1 when not).
-                    Func<string, int, int> zoneOf = (name, top) =>
-                    {
-                        var z = spotToken[name];
-                        int n;
-                        return z != null && int.TryParse(z.ToString(), System.Globalization.NumberStyles.Integer, CultureInfo.InvariantCulture, out n)
-                               && n >= 1 && n <= top ? n : 0;
-                    };
-                    int feedCq = zoneOf("dx_cq_zone", 40), feedItu = zoneOf("dx_itu_zone", 90);
-
-                    double? dxLat = null;
-                    double? dxLon = null;
-                    var dxLocToken = spotToken["dx_loc"];
-                    if (dxLocToken != null && dxLocToken.Type == JTokenType.Array)
-                    {
-                        var arr = dxLocToken as Newtonsoft.Json.Linq.JArray;
-                        if (arr != null && arr.Count >= 2)
-                        {
-                            double tmpLon, tmpLat;
-                            if (double.TryParse(arr[0].ToString(), System.Globalization.NumberStyles.Float, CultureInfo.InvariantCulture, out tmpLon)
-                                && double.TryParse(arr[1].ToString(), System.Globalization.NumberStyles.Float, CultureInfo.InvariantCulture, out tmpLat))
-                            {
-                                dxLon = tmpLon;
-                                dxLat = tmpLat;
-                            }
-                        }
-                    }
-
-                    double? spotterLat = null;
-                    double? spotterLon = null;
-                    var spotterLocToken = spotToken["spotter_loc"];
-                    if (spotterLocToken != null && spotterLocToken.Type == Newtonsoft.Json.Linq.JTokenType.Array)
-                    {
-                        var arr2 = spotterLocToken as Newtonsoft.Json.Linq.JArray;
-                        if (arr2 != null && arr2.Count >= 2)
-                        {
-                            double tmpLon2, tmpLat2;
-                            if (double.TryParse(arr2[0].ToString(), System.Globalization.NumberStyles.Float, CultureInfo.InvariantCulture, out tmpLon2)
-                                && double.TryParse(arr2[1].ToString(), System.Globalization.NumberStyles.Float, CultureInfo.InvariantCulture, out tmpLat2))
-                            {
-                                spotterLon = tmpLon2;
-                                spotterLat = tmpLat2;
-                            }
-                        }
-                    }
-
-                    // Fall back to the spotter's DXCC-entity location when the cluster didn't send
-                    // spotter_loc, so the spotter->DX arc can be drawn (and highlighted on hover)
-                    // for every spot, not only the few that carry exact spotter coordinates.
-                    if ((!spotterLat.HasValue || !spotterLon.HasValue) && !string.IsNullOrWhiteSpace(spotter))
-                    {
-                        try
-                        {
-                            var spDxcc = CountryLookup.Shared.Resolve(spotter.Trim());
-                            if (spDxcc != null && !string.IsNullOrWhiteSpace(spDxcc.Locator))
-                            {
-                                var spll = MaidenheadLocator.LocatorToLatLng(spDxcc.Locator);
-                                spotterLat = spll.Lat;
-                                spotterLon = spll.Long;
-                            }
-                        }
-                        catch (System.Exception swallowed) { Log.Swallow(swallowed); }
-                    }
-
-                    var dxccInfo = CountryLookup.Shared.Resolve(dx.Trim());
-                    string countryName = dxccInfo != null ? dxccInfo.Name : string.Empty;
-                    string flagPath = GetFlagPathFromCountryName(countryName);
-                    // cty.dat alone gives a name without a number; the number is then found by the name.
-                    int dxccCode = ClusterEntityCodeOf(dxccInfo);
-                    var item = new ClusterSpotViewItem
-                    {
-                        UnixTime = unixTime,
-                        TimeUtc = unixTime > 0
-                            ? DateTimeOffset.FromUnixTimeSeconds(unixTime).UtcDateTime.ToString("HH:mm", CultureInfo.InvariantCulture)
-                            : string.Empty,
-                        FreqText = freq > 0 ? freq.ToString("0.0", CultureInfo.InvariantCulture) : string.Empty,
-                        FreqDisplayText = freq > 0 ? ((freq >= 1000 ? (freq / 1000.0) : freq).ToString("0.000", CultureInfo.InvariantCulture)) : string.Empty,
-                        BandText = bandText,
-                        Mode = mode,
-                        DXCallsign = dx,
-                        SpotterCallsign = spotter,
-                        Comment = comment,
-                        SpotSource = spotSource,
-                        Locator = dxLocator,
-                        DxLat = dxLat,
-                        DxLon = dxLon,
-                        SpotterLat = spotterLat,
-                        SpotterLon = spotterLon,
-                        Country = countryName,
-                        DxccCode = dxccCode,
-                        FlagPath = flagPath,
-                        IsDxpedition = isDxpedition,
-                        FeedCqZone = feedCq,
-                        FeedItuZone = feedItu,
-                        SpotKey = key
-                    };
-
-                    MarkSpotCallsign(item, dxccInfo, workedCountries, confirmedEntities, loggedDxCalls);
-                    newItems.Add(item);
+                    catch (System.Exception swallowed) { Log.Swallow(swallowed); }
                 }
 
                 if (newItems.Count == 0)
@@ -511,6 +389,145 @@ namespace HolyLogger
                 }));
             }
             catch (System.Exception swallowed) { Log.Swallow(swallowed); }
+        }
+
+        // One spot of the feed, or null when it is here already.
+        private ClusterSpotViewItem ReadClusterSpot(JToken spotToken, HashSet<string> workedCountries,
+                                                    HashSet<string> confirmedEntities, HashSet<string> loggedDxCalls)
+        {
+            string dx = (string)spotToken["dx_callsign"] ?? string.Empty;
+            string spotter = (string)spotToken["spotter_callsign"] ?? string.Empty;
+            long unixTime = spotToken["time"] != null ? (long)spotToken["time"] : 0;
+            string key = dx + "|" + spotter + "|" + unixTime.ToString(CultureInfo.InvariantCulture);
+
+            if (clusterSpotKeys.Contains(key))
+            {
+                return null;
+            }
+
+            double freq = spotToken["freq"] != null ? (double)spotToken["freq"] : 0;
+            string bandText = spotToken["band"] != null ? spotToken["band"].ToString() : string.Empty;
+            string mode = (string)spotToken["mode"] ?? string.Empty;
+            string comment = (string)spotToken["comment"] ?? string.Empty;
+            // Where the spot came from. HolyCluster tags only its three award-programme
+            // collectors ("pota"/"sota"/"wwff"); an ordinary DX-cluster spot carries no
+            // "type" at all, so no tag means telnet. Kept as one of the four lowercase
+            // names the Spot Source settings frame stores.
+            string spotSource = ClusterBands.NormalizeClusterSpotSource((string)spotToken["type"]);
+            // The feed says itself which spots are DXpeditions ("is_dxpedition"), so nothing
+            // here has to keep a list of them or guess from a callsign.
+            bool isDxpedition = spotToken["is_dxpedition"] != null
+                                && spotToken["is_dxpedition"].Type == JTokenType.Boolean
+                                && (bool)spotToken["is_dxpedition"];
+            string dxLocator = ExtractClusterSpotLocator(spotToken, comment);
+            // Its zones, when it knows them (-1 when not).
+            Func<string, int, int> zoneOf = (name, top) =>
+            {
+                var z = spotToken[name];
+                int n;
+                return z != null && int.TryParse(z.ToString(), System.Globalization.NumberStyles.Integer, CultureInfo.InvariantCulture, out n)
+                       && n >= 1 && n <= top ? n : 0;
+            };
+            int feedCq = zoneOf("dx_cq_zone", 40), feedItu = zoneOf("dx_itu_zone", 90);
+
+            double? dxLat = null;
+            double? dxLon = null;
+            var dxLocToken = spotToken["dx_loc"];
+            if (dxLocToken != null && dxLocToken.Type == JTokenType.Array)
+            {
+                var arr = dxLocToken as Newtonsoft.Json.Linq.JArray;
+                if (arr != null && arr.Count >= 2)
+                {
+                    double tmpLon, tmpLat;
+                    if (double.TryParse(arr[0].ToString(), System.Globalization.NumberStyles.Float, CultureInfo.InvariantCulture, out tmpLon)
+                        && double.TryParse(arr[1].ToString(), System.Globalization.NumberStyles.Float, CultureInfo.InvariantCulture, out tmpLat))
+                    {
+                        dxLon = tmpLon;
+                        dxLat = tmpLat;
+                    }
+                }
+            }
+
+            double? spotterLat = null;
+            double? spotterLon = null;
+            var spotterLocToken = spotToken["spotter_loc"];
+            if (spotterLocToken != null && spotterLocToken.Type == Newtonsoft.Json.Linq.JTokenType.Array)
+            {
+                var arr2 = spotterLocToken as Newtonsoft.Json.Linq.JArray;
+                if (arr2 != null && arr2.Count >= 2)
+                {
+                    double tmpLon2, tmpLat2;
+                    if (double.TryParse(arr2[0].ToString(), System.Globalization.NumberStyles.Float, CultureInfo.InvariantCulture, out tmpLon2)
+                        && double.TryParse(arr2[1].ToString(), System.Globalization.NumberStyles.Float, CultureInfo.InvariantCulture, out tmpLat2))
+                    {
+                        spotterLon = tmpLon2;
+                        spotterLat = tmpLat2;
+                    }
+                }
+            }
+
+            // Fall back to the spotter's DXCC-entity location when the cluster didn't send
+            // spotter_loc, so the spotter->DX arc can be drawn (and highlighted on hover)
+            // for every spot, not only the few that carry exact spotter coordinates.
+            if ((!spotterLat.HasValue || !spotterLon.HasValue) && !string.IsNullOrWhiteSpace(spotter))
+            {
+                try
+                {
+                    var spDxcc = CountryLookup.Shared.Resolve(spotter.Trim());
+                    if (spDxcc != null && !string.IsNullOrWhiteSpace(spDxcc.Locator))
+                    {
+                        var spll = MaidenheadLocator.LocatorToLatLng(spDxcc.Locator);
+                        spotterLat = spll.Lat;
+                        spotterLon = spll.Long;
+                    }
+                }
+                catch (System.Exception swallowed) { Log.Swallow(swallowed); }
+            }
+
+            var dxccInfo = CountryLookup.Shared.Resolve(dx.Trim());
+            string countryName = dxccInfo != null ? dxccInfo.Name : string.Empty;
+            string flagPath = GetFlagPathFromCountryName(countryName);
+            // cty.dat alone gives a name without a number; the number is then found by the name.
+            int dxccCode = ClusterEntityCodeOf(dxccInfo);
+            var item = new ClusterSpotViewItem
+            {
+                UnixTime = unixTime,
+                TimeUtc = unixTime > 0
+                    ? DateTimeOffset.FromUnixTimeSeconds(unixTime).UtcDateTime.ToString("HH:mm", CultureInfo.InvariantCulture)
+                    : string.Empty,
+                FreqText = freq > 0 ? freq.ToString("0.0", CultureInfo.InvariantCulture) : string.Empty,
+                FreqDisplayText = freq > 0 ? ((freq >= 1000 ? (freq / 1000.0) : freq).ToString("0.000", CultureInfo.InvariantCulture)) : string.Empty,
+                BandText = bandText,
+                Mode = mode,
+                DXCallsign = dx,
+                SpotterCallsign = spotter,
+                Comment = comment,
+                SpotSource = spotSource,
+                Locator = dxLocator,
+                DxLat = dxLat,
+                DxLon = dxLon,
+                SpotterLat = spotterLat,
+                SpotterLon = spotterLon,
+                Country = countryName,
+                DxccCode = dxccCode,
+                FlagPath = flagPath,
+                IsDxpedition = isDxpedition,
+                FeedCqZone = feedCq,
+                FeedItuZone = feedItu,
+                SpotKey = key
+            };
+
+            MarkSpotCallsign(item, dxccInfo, workedCountries, confirmedEntities, loggedDxCalls);
+
+            // Only now, when it was read whole: a broken one with an impossible time would be "the last spot",
+            // and the next connection would ask for what came after it - nothing.
+            clusterSpotKeys.Add(key);
+            if (unixTime > clusterLastSpotTime)
+            {
+                clusterLastSpotTime = unixTime;
+            }
+
+            return item;
         }
 
         private static int ClusterEntityCodeOf(DXCC dxcc)
