@@ -1,6 +1,7 @@
 == 10.0.48 ==
 
 Changed
+- Log Fixer, "operation did not count": it now says that the QSO does not count for DXCC, and may still count for other awards, such as IOTA.
 - Log Fixer, "Entity did not exist on QSO date": Fix can now delete the QSO. You tick these rows one by one, and a question comes first.
 - Log Fixer, duplicate contacts: Edit now shows the two QSOs, one above the other, and you choose which one to keep. Yellow: the two say different things. Green: only one of them has it, and the QSO that stays gets it.
 - Hamlib: the radio can come from another program that holds it, such as TRXdeck. Choose "Program (NET rigctl)", the first one in the list of radios. No virtual COM port is needed. The address and the port can be changed in Open Hamlib.

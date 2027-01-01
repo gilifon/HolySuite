@@ -322,7 +322,8 @@ namespace HolyLogger
                         return "The country had already ended on that date. Correct it with Edit, or **fix by deleting the QSO**, one by one";
 
                     case "Club Log: operation did not count":
-                        return "Club Log says this operation earned no award credit on that date";
+                        // Club Log speaks for DXCC only, and nobody publishes what IOTA accepted (4Z1TL, 2027-01-01: OX/NA1SA).
+                        return "It does not count for DXCC. It may still count for other awards, such as IOTA";
 
                     // the country
                     // The two country files are named in bold: they are what the operator is being
@@ -2618,7 +2619,7 @@ namespace HolyLogger
                     // not count; the same callsign a day later did. The date is the whole point, so the
                     // message has to name it.
                     findings.Add(Fyi(q, ClubLogNoCredit, call,
-                                     "no award credit", "Club Log", "Callsign"));
+                                     "no DXCC credit", "Club Log", "Callsign"));
 
                 if (string.IsNullOrEmpty(dated.Name) || dated.Name == "Unknown") continue;
 

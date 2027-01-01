@@ -696,7 +696,7 @@ namespace DXCCManager
                     if (OurRule != null) return OurRule;
                     if (ClubCode <= 0 && CtyCode <= 0) return "Neither cty.dat nor Club Log knows this callsign.";
                     if (ClubInvalid)
-                        return "Club Log lists this operation as one that did not count for awards, "
+                        return "Club Log lists this operation as one that did not count for DXCC, "
                                + "so it names no country. cty.dat named the country alone.";
                     if (ClubCode <= 0) return "Club Log has nothing for this callsign. cty.dat answered alone.";
                     if (CtyCode <= 0) return "cty.dat has nothing for this callsign. Club Log answered alone.";
