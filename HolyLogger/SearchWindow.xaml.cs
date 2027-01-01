@@ -918,18 +918,16 @@ namespace HolyLogger
 
                 var dal = DataAccess.GetInstance();
                 var bound = ResultsGrid.DataContext as ObservableCollection<QSO>;
-                var deleted = new List<QSO>(qsos.Count);
-                var logIds = new List<long>(qsos.Count);
+                if (dal == null) throw new InvalidOperationException("The database is not open.");
 
-                foreach (var q in qsos)
+                // The log first, and all or none: the rows leave the table only when they are really gone.
+                var deleted = new List<QSO>(qsos);
+                List<long> logIds = dal.DeleteQsos(deleted);
+                foreach (var q in deleted)
                 {
-                    long logId = dal?.GetQsoLogId(q.id) ?? -1;
-                    dal?.Delete(q.id, forUndo: true);
                     bound?.Remove(q);
                     _allQsos?.Remove(q);
                     q.IsPicked = false;
-                    deleted.Add(q);
-                    logIds.Add(logId);
                 }
 
                 try { ResultsGrid.Items.Refresh(); } catch (Exception swallowed) { Log.Swallow(swallowed); }

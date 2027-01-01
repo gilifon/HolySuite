@@ -962,22 +962,33 @@ namespace HolyLogger
         }
 
         // Every QSO in a backup, by its log's name and the duplicate rule. Opened read-only.
-        internal static HashSet<string> ContactKeysIn(string backupPath)
+        internal static Dictionary<string, List<QSO>> ContactKeysIn(string backupPath)
         {
-            var keys = new HashSet<string>(StringComparer.Ordinal);
+            var keys = new Dictionary<string, List<QSO>>(StringComparer.Ordinal);
             using (var cn = new SQLiteConnection("Data Source=" + backupPath + ";Version=3;Read Only=True;"))
             {
                 cn.Open();
-                using (var cmd = new SQLiteCommand("SELECT l.name, q.dx_callsign, q.date, q.time, q.band, q.mode FROM qso q LEFT JOIN logs l ON l.Id = q.log_id", cn))
+                using (var cmd = new SQLiteCommand("SELECT l.name, q.dx_callsign, q.date, q.time, q.band, q.mode, q.my_callsign FROM qso q LEFT JOIN logs l ON l.Id = q.log_id", cn))
                 using (var r = cmd.ExecuteReader())
                     while (r.Read())
                     {
-                        string key = QSO.MatchKey(new QSO { DXCall = Convert.ToString(r[1]), Date = Convert.ToString(r[2]), Time = Convert.ToString(r[3]),
-                                                            Band = Convert.ToString(r[4]), Mode = Convert.ToString(r[5]) });
-                        if (key != null) keys.Add(LogAndKey(Convert.ToString(r[0]), key));
+                        var q = new QSO { DXCall = Convert.ToString(r[1]), Date = Convert.ToString(r[2]), Time = Convert.ToString(r[3]),
+                                          Band = Convert.ToString(r[4]), Mode = Convert.ToString(r[5]), MyCall = Convert.ToString(r[6]) };
+                        string key = QSO.MatchKey(q);
+                        if (key != null) AddIfNew(keys, LogAndKey(Convert.ToString(r[0]), key), q);
                     }
             }
             return keys;
+        }
+
+        // True when this contact was not in the list yet; it is now.
+        internal static bool AddIfNew(Dictionary<string, List<QSO>> have, string key, QSO q)
+        {
+            List<QSO> same;
+            if (!have.TryGetValue(key, out same)) have[key] = same = new List<QSO>(1);
+            if (QSO.SameContact(q, same) != null) return false;
+            same.Add(q);
+            return true;
         }
 
         // After a restore: opens the database put in place, and adds these QSOs, each to its own log (made
@@ -5231,7 +5242,7 @@ Environment.NewLine +
         // The + keeps SQLite from choosing the index on log_id, which is the slow way.
         // Not a constant, so that the test can put the old search back and compare (SyncSearchTests).
         internal static string SameQsoSql =
-            "SELECT Id, dx_callsign, date, time, band, mode FROM qso WHERE +log_id = @l AND trim(dx_callsign) = @c COLLATE NOCASE " +
+            "SELECT Id, dx_callsign, date, time, band, mode, my_callsign FROM qso WHERE +log_id = @l AND trim(dx_callsign) = @c COLLATE NOCASE " +
             "AND NOT EXISTS (SELECT 1 FROM sync_alias a WHERE a.kind = 'qso' AND a.row_id = qso.Id) ORDER BY Id";
 
         private long? SameQsoHere(Dictionary<string, object> fields, SQLiteTransaction tx)
@@ -5239,8 +5250,10 @@ Environment.NewLine +
             long? lid = fields.TryGetValue("log", out object ls) ? LocalIdOfSync("logs", Convert.ToString(ls), tx) : null;
             if (!lid.HasValue) return null;
             Func<string, string> F = k => fields.TryGetValue(k, out object v) && v != null ? Convert.ToString(v) : "";
-            string want = MatchKey(new QSO { DXCall = F("dx_callsign"), Date = F("date"), Time = F("time"), Band = F("band"), Mode = F("mode") });
+            var arriving = new QSO { DXCall = F("dx_callsign"), Date = F("date"), Time = F("time"), Band = F("band"), Mode = F("mode"), MyCall = F("my_callsign") };
+            string want = MatchKey(arriving);
             if (want == null) return null;
+            var same = new List<QSO>();
             using (var cmd = new SQLiteCommand(SameQsoSql, con, tx))
             {
                 cmd.Parameters.AddWithValue("@l", lid.Value);
@@ -5249,11 +5262,11 @@ Environment.NewLine +
                     while (rdr.Read())
                     {
                         Func<int, string> T = i => rdr.IsDBNull(i) ? "" : Convert.ToString(rdr.GetValue(i));
-                        var q = new QSO { DXCall = T(1), Date = T(2), Time = T(3), Band = T(4), Mode = T(5) };
-                        if (MatchKey(q) == want) return rdr.GetInt64(0);
+                        var q = new QSO { id = rdr.GetInt32(0), DXCall = T(1), Date = T(2), Time = T(3), Band = T(4), Mode = T(5), MyCall = T(6) };
+                        if (MatchKey(q) == want) same.Add(q);
                     }
             }
-            return null;
+            return QSO.SameContact(arriving, same)?.id;
         }
 
         private Dictionary<string, object> RowValues(string table, long id, SQLiteTransaction tx)
@@ -6138,8 +6151,15 @@ Environment.NewLine +
                         if (progress != null && (done % 500 == 0 || done == parsed.Count)) progress(done);
 
                         string k = p == null ? null : MatchKey(p);
-                        List<QSO> bucket;
-                        if (k == null || !index.TryGetValue(k, out bucket) || bucket.Count == 0)
+                        List<QSO> bucket, candidates = null;
+                        if (k != null && index.TryGetValue(k, out bucket))
+                        {
+                            // made under the very same own callsign; if none, those where it is not known
+                            candidates = bucket.Where(q => QSO.OwnStation(q) == QSO.OwnStation(p)).ToList();
+                            if (candidates.Count == 0) candidates = bucket.Where(q => QSO.SameStation(q, p)).ToList();
+                        }
+                        else bucket = null;
+                        if (candidates == null || candidates.Count == 0)
                         {
                             if (p != null) unmatched.Add(p);   // a QSO this log does not have yet
                             continue;
@@ -6154,15 +6174,15 @@ Environment.NewLine +
                         // With the minute now in the key a bucket rarely holds more than one, but it
                         // still can - the same station, same minute, twice - and the rule has to hold
                         // there too.
-                        QSO target = bucket[0];
-                        if (bucket.Count > 1)
+                        QSO target = candidates[0];
+                        if (candidates.Count > 1)
                         {
                             // Several records for that minute: the one logged nearest the same second is
                             // the one this record belongs to. If two are equally close there is no honest
                             // way to choose - and since the log clearly HAS this contact, the record is
                             // skipped rather than added as a duplicate.
                             bool tie;
-                            target = ClosestByTime(bucket, p.Time, out tie);
+                            target = ClosestByTime(candidates, p.Time, out tie);
                             if (tie || target == null)
                             {
                                 ambiguous++;
@@ -6344,10 +6364,10 @@ Environment.NewLine +
         // by KEEPING data: two records at 17:24:59 and 17:25:16 are different keys, so the second is
         // added rather than silently dropped, and losing a contact is the failure that matters.
         //
-        // NOT the frequency, the station callsign or the operator - deliberately. A file exported by
+        // NOT the frequency or the operator - deliberately. A file exported by
         // another program rounds the frequency and often carries no operator at all, so demanding those
         // would make every re-import look new and DOUBLE the log, which is a worse fault than the one
-        // this fixes.
+        // this fixes. Our own callsign is the second half of the rule: QSO.SameStation (2027-01-01).
         // THE RULE ITSELF NOW LIVES ON QSO, in HolyParser, so that the parser can answer to it too - its
         // "Import Duplicates" option had a second definition of its own and the two disagreed. This
         // stays as the name the rest of this program calls it by; there is only one implementation.
@@ -6488,6 +6508,26 @@ Environment.NewLine +
                     return (o == null || o == DBNull.Value) ? -1 : Convert.ToInt64(o);
                 }
             }
+        }
+
+        // SEVERAL QSOs DELETED AS ONE STEP - all of them, or none (2027-01-01). One at a time, a failure in the middle
+        // left part of them deleted, with no Undo for that part and a message that they were all still there.
+        // Returns the log each one came from, for RestoreQsos.
+        public List<long> DeleteQsos(IList<QSO> qsos)
+        {
+            var logIds = new List<long>(qsos.Count);
+            lock (_dbLock)
+            {
+                if (con == null || con.State != System.Data.ConnectionState.Open)
+                    throw new InvalidOperationException("The database is not open.");
+                RunInTransaction(() =>
+                {
+                    // all of them first: deleting a QSO takes its linked copy along, and that may be the next one here
+                    foreach (QSO q in qsos) logIds.Add(GetQsoLogId(q.id));
+                    foreach (QSO q in qsos) Delete(q.id, forUndo: true);
+                });
+            }
+            return logIds;
         }
 
         // ── WHAT A DELETE TOOK AWAY, KEPT FOR UNDO ────────────────────────────────────────────────────

@@ -111,6 +111,32 @@ namespace HolyLogger.Tests
             }
         }
 
+        // The Log Workshop's delete of a selection: one that cannot be deleted in the middle, and nothing is.
+        [Test] public static void A_selection_is_deleted_whole_or_not_at_all()
+        {
+            long a; DataAccess dal = Log(out a);
+            long b = dal.CreateLog("B", "", "4X0TEST", null);
+            dal.InsertBatch(Enumerable.Range(0, 40).Select(i => Q("K" + i + "X")).ToList());
+            Sql(dal, "UPDATE qso SET extra_adif = 'extra ' || Id");
+            dal.ActiveLogId = b; dal.Insert(Q("K5X")); dal.ActiveLogId = a;
+            Sql(dal, "UPDATE qso SET source_qso_id = (SELECT Id FROM qso WHERE log_id = " + a + " AND dx_callsign = 'K5X') WHERE log_id = " + b);
+            var all = dal.GetQSOsForLog(a).Concat(dal.GetQSOsForLog(b)).ToList();
+
+            Sql(dal, "CREATE TRIGGER stop_it BEFORE DELETE ON qso WHEN OLD.dx_callsign = 'K20X' BEGIN SELECT RAISE(ABORT, 'the disk is full'); END");
+            string error = "";
+            try { dal.DeleteQsos(all); } catch (Exception ex) { error = ex.Message; }
+            Check.True(error.Contains("the disk is full"), "the reason is told: " + error);
+            Check.Equal("40|1", dal.GetQsoCountForLog(a) + "|" + dal.GetQsoCountForLog(b), "all still in the log, as the message says");
+
+            Sql(dal, "DROP TRIGGER stop_it");
+            List<long> logs = dal.DeleteQsos(all);
+            Check.Equal("0|0", dal.GetQsoCountForLog(a) + "|" + dal.GetQsoCountForLog(b), "now all are gone");
+            Check.Equal("40|1", logs.Count(l => l == a) + "|" + logs.Count(l => l == b), "the log of each one, the copy too");
+            dal.RestoreQsos(all, logs);
+            Check.Equal("40|1", dal.GetQsoCountForLog(a) + "|" + dal.GetQsoCountForLog(b), "and Undo brings all back");
+            Check.Equal(41L, TestDb.Scalar(dal, "SELECT count(*) FROM qso WHERE log_id = " + b + " OR extra_adif LIKE 'extra %'"), "whole");
+        }
+
         [Test] public static void Many_deletes_in_blocks_and_several_undo_steps()
         {
             long log; DataAccess dal = Log(out log);
