@@ -372,12 +372,12 @@ namespace HolyLogger
             var s = Properties.Settings.Default;
             string text = MyLayoutText(number);
             var places = ParseMyLayout(text);
-            var skipped = new List<string>();
+            var skipped = new List<string>();   // by the names of LayoutWindowsNow: these do not fill a screen either (2027-01-01)
             Rect r;
 
             if (places.TryGetValue("Main", out r))
             {
-                if (!IsPositionOnScreen(r.Left, r.Top)) skipped.Add("log");
+                if (!IsPositionOnScreen(r.Left, r.Top)) skipped.Add("Main");
                 else
                 {
                     if (WindowState != WindowState.Normal) WindowState = WindowState.Normal;
@@ -391,7 +391,7 @@ namespace HolyLogger
             // The panel sizes itself to its buttons: only its place.
             if (places.TryGetValue("Panel", out r))
             {
-                if (!IsPositionOnScreen(r.Left, r.Top)) skipped.Add("panel");
+                if (!IsPositionOnScreen(r.Left, r.Top)) skipped.Add("Panel");
                 else
                 {
                     s.RadioPanelWindowLeft = r.Left; s.RadioPanelWindowTop = r.Top;
@@ -405,7 +405,7 @@ namespace HolyLogger
 
             if (places.TryGetValue("Cluster", out r))
             {
-                if (!IsPositionOnScreen(r.Left, r.Top)) skipped.Add("cluster");
+                if (!IsPositionOnScreen(r.Left, r.Top)) skipped.Add("Cluster");
                 else
                 {
                     s.ClusterWindowLeft = r.Left; s.ClusterWindowTop = r.Top;
@@ -424,7 +424,7 @@ namespace HolyLogger
             // Shut, the CW decoder opens there next time.
             if (places.TryGetValue("CwDecode", out r) && r.Width > 0 && r.Height > 0)
             {
-                if (!IsPositionOnScreen(r.Left, r.Top)) skipped.Add("CW decoder");
+                if (!IsPositionOnScreen(r.Left, r.Top)) skipped.Add("CwDecode");
                 else
                 {
                     if (cwDecodeWindow != null)
