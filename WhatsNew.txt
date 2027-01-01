@@ -1,5 +1,8 @@
 == 10.0.48 ==
 
+New
+- Cluster, Alerts window: a star in a callsign stands for any letters and digits. *WWA gives an alert for every callsign that ends with WWA, and 4X* for every callsign that begins with 4X.
+
 Changed
 - Log Fixer, "operation did not count": it now says that the QSO does not count for DXCC, and may still count for other awards, such as IOTA.
 - Log Fixer, "Entity did not exist on QSO date": Fix can now delete the QSO. You tick these rows one by one, and a question comes first.

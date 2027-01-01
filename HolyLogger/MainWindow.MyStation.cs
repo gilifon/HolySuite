@@ -1565,6 +1565,7 @@ namespace HolyLogger
                 + "The zone comes from HolyCluster, or from the callsign when it tells the zone for sure.",
                 a.PNL_Zone),
             new WizardSpotlight.Part("This is your list. To add a callsign, type it on the empty line at the bottom.\n"
+                + "A star stands for any letters and digits: *WWA is every callsign that ends with WWA.\n"
                 + "In Mode, leave Any, or choose the one mode you want to be told about.\n"
                 + "Click Callsign, Entity or Mode at the top to sort from A to Z. Click again for Z to A, and a "
                 + "third time to put the list back.\n"

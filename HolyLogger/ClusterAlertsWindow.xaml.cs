@@ -412,8 +412,7 @@ namespace HolyLogger
             string call = (row.Call ?? string.Empty).Trim();
             if (call.Length == 0) return;               // an empty line is simply dropped when saved
 
-            if (CallsignIdentity.HasOnlyCallsignCharacters(call) &&
-                CallsignIdentity.HasCallsignShape(call)) return;
+            if (AlertCalls.LooksRight(call)) return;
 
             bool keepIt = HolyMessageBox.ShowConfirm(
                 "**\"" + call + "\"** does not look like a callsign." + Environment.NewLine + Environment.NewLine
@@ -444,8 +443,7 @@ namespace HolyLogger
                 string call = (row.Call ?? string.Empty).Trim();
                 if (call.Length == 0) continue;
                 if (_keptAsTyped.Contains(call)) continue;
-                if (CallsignIdentity.HasOnlyCallsignCharacters(call) &&
-                    CallsignIdentity.HasCallsignShape(call)) continue;
+                if (AlertCalls.LooksRight(call)) continue;
                 odd.Add(row);
             }
             if (odd.Count == 0) return true;
@@ -532,6 +530,7 @@ namespace HolyLogger
             if (thisWindow)
             {
             say("Type a callsign on the empty line at the bottom, or pick an entity, a USA state or a zone.", 0);
+            say("A star stands for any letters and digits: *WWA finds every callsign that ends with WWA, and 4X* every callsign that begins with 4X.", 2);
             say("Leave Mode on Any, or pick one mode to be told about that line on that mode only.", 2);
             say("Green lines are certificates you turned on in Log Statistics.", 2);
             say("The state is taken from the station's QRZ page, so it needs a QRZ subscription.", 2);
@@ -917,7 +916,8 @@ namespace HolyLogger
             {
                 string country = string.Empty, flag = null;
                 string call = _call.Trim();
-                if (call.Length > 0)
+                // A line with a star is many stations, maybe of many countries: no flag and no name.
+                if (call.Length > 0 && call.IndexOf('*') < 0)
                     MainWindow.ResolveCallsignCountry(call, out country, out flag);
                 Country = country;
                 FlagPath = flag;
@@ -947,6 +947,64 @@ namespace HolyLogger
                 WindowBounds.SaveRect(key, new Rect(s.ClusterAlertsWindowLeft, s.ClusterAlertsWindowTop,
                                                     Math.Max(s.ClusterAlertsWindowWidth, MinWidth), Height));
             WindowBounds.Attach(this, key);
+        }
+    }
+
+    // THE CALLSIGN LINES OF THE ALERTS LIST. A star stands for any letters and digits, or for none
+    // (4X1BQ, 2027-01-01): *WWA is every callsign that ends with WWA. A line without a star is one station.
+    internal static class AlertCalls
+    {
+        // A star alone is not a pattern: it would make every spot an alert.
+        internal static bool IsPattern(string line)
+        {
+            string s = line ?? string.Empty;
+            return s.IndexOf('*') >= 0 && CallsignIdentity.HasOnlyCallsignCharacters(s.Replace("*", string.Empty));
+        }
+
+        // Nothing to ask about when it is typed.
+        internal static bool LooksRight(string line)
+        {
+            return IsPattern(line)
+                   || (CallsignIdentity.HasOnlyCallsignCharacters(line) && CallsignIdentity.HasCallsignShape(line));
+        }
+
+        internal static bool Matches(string pattern, string callsign)
+        {
+            string call = (callsign ?? string.Empty).Trim();
+            string[] parts = pattern.Split('*');
+            string first = parts[0], last = parts[parts.Length - 1];
+            if (call.Length < first.Length + last.Length
+                || !call.StartsWith(first, StringComparison.OrdinalIgnoreCase)
+                || !call.EndsWith(last, StringComparison.OrdinalIgnoreCase)) return false;
+
+            int at = first.Length, end = call.Length - last.Length;
+            for (int i = 1; i < parts.Length - 1; i++)
+            {
+                int found = call.IndexOf(parts[i], at, end - at, StringComparison.OrdinalIgnoreCase);
+                if (found < 0) return false;
+                at = found + parts[i].Length;
+            }
+            return true;
+        }
+
+        // The line that wants this callsign on this mode, or null. lines: identity bases; modes: the lines
+        // that ask for one mode. A star is tried on the callsign as spotted and without its /P, so *WWA
+        // finds EG3WWA/P, and */P finds every portable.
+        internal static string LineOf(HashSet<string> lines, Dictionary<string, string> modes, string callsign, string mode)
+        {
+            string call = callsign.Trim(), own = CallsignIdentity.Base(call);
+            if (lines.Contains(own) && Wanted(modes, own, mode)) return own;
+            foreach (string line in lines)
+                if (IsPattern(line) && (Matches(line, call) || Matches(line, own)) && Wanted(modes, line, mode))
+                    return line;
+            return null;
+        }
+
+        private static bool Wanted(Dictionary<string, string> modes, string line, string mode)
+        {
+            string wanted;
+            return !modes.TryGetValue(line, out wanted) || string.IsNullOrEmpty(wanted)
+                   || string.Equals(wanted, (mode ?? string.Empty).Trim(), StringComparison.OrdinalIgnoreCase);
         }
     }
 

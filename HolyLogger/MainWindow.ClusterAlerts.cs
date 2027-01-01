@@ -446,12 +446,12 @@ namespace HolyLogger
             return set;
         }
 
-        internal bool IsClusterAlertCallsign(string callsign)
+        // The line of the list that makes this spot an alert - the callsign itself, or a line with a star
+        // such as *WWA (4X1BQ, 2027-01-01) - or null. Every line answers for its own mode.
+        internal string ClusterAlertLineOf(string callsign, string mode)
         {
-            if (string.IsNullOrWhiteSpace(callsign)) return false;
-            var set = GetClusterAlertCallSet();
-            if (set.Count == 0) return false;
-            return set.Contains(CallsignIdentity.Base(callsign.Trim()));
+            if (string.IsNullOrWhiteSpace(callsign)) return null;
+            return AlertCalls.LineOf(GetClusterAlertCallSet(), GetClusterAlertCallModeSet(), callsign, mode);
         }
 
         // Called by the Alerts window after every edit. The whole spot buffer is re-marked, so a callsign
@@ -541,16 +541,6 @@ namespace HolyLogger
                 _clusterAlertCallModes = map;
             }
             return map;
-        }
-
-        // The mode this watched callsign is wanted on, or null for any mode.
-        private string ClusterAlertCallMode(string callsign)
-        {
-            if (string.IsNullOrWhiteSpace(callsign)) return null;
-            var map = GetClusterAlertCallModeSet();
-            if (map.Count == 0) return null;
-            string mode;
-            return map.TryGetValue(CallsignIdentity.Base(callsign.Trim()), out mode) ? mode : null;
         }
 
         // ── Alerts: the Mode alert boxes ─────────────────────────────────────────────
@@ -815,15 +805,8 @@ namespace HolyLogger
         {
             if (!clusterAlertsOn) return false;
 
-            if (IsClusterAlertCallsign(callsign))
-            {
-                string wanted = ClusterAlertCallMode(callsign);
-                if (string.IsNullOrEmpty(wanted)) return true;
-                if (string.Equals(wanted, (mode ?? string.Empty).Trim(), StringComparison.OrdinalIgnoreCase))
-                    return true;
-            }
-
-            return IsClusterAlertMode(mode) || IsClusterAlertBand(bandText)
+            return ClusterAlertLineOf(callsign, mode) != null
+                   || IsClusterAlertMode(mode) || IsClusterAlertBand(bandText)
                    || AlertEntities.IsAlert(GetClusterAlertEntities(), dxccCode, mode)
                    || ClusterAlertStateOf(callsign, dxccCode, mode) != null
                    || ClusterAlertZonesOf(callsign, mode, feedCq, feedItu).Count > 0;
@@ -839,13 +822,14 @@ namespace HolyLogger
             string call = (spot.DXCallsign ?? string.Empty).Trim();
             string mode = (spot.Mode ?? string.Empty).Trim();
 
-            if (IsClusterAlertCallsign(call))
+            string line = ClusterAlertLineOf(call, mode);
+            if (line != null)
             {
-                string wanted = ClusterAlertCallMode(call);
-                if (string.IsNullOrEmpty(wanted))
-                    why.Add("Alert: " + call + " is on your Alerts list.");
-                else if (string.Equals(wanted, mode, StringComparison.OrdinalIgnoreCase))
-                    why.Add(CallsignLook.InRows("Alert: " + call, "is on your Alerts list for " + mode + "."));
+                string shown = AlertCalls.IsPattern(line) ? line : call;
+                if (!GetClusterAlertCallModeSet().ContainsKey(line))
+                    why.Add("Alert: " + shown + " is on your Alerts list.");
+                else
+                    why.Add(CallsignLook.InRows("Alert: " + shown, "is on your Alerts list for " + mode + "."));
             }
             string placeAlert = ClusterPlaceAlertText(spot.Country, spot.DxccCode, call, mode, spot.FeedCqZone, spot.FeedItuZone);
             if (placeAlert != null) why.Add(placeAlert);

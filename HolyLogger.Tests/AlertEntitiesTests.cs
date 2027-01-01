@@ -3,6 +3,23 @@ namespace HolyLogger.Tests
     // ALERT ON ENTITY, in the Alerts window: what is stored, what rings, and what typing finds.
     public static class AlertEntitiesTests
     {
+        [Test] public static void A_star_in_a_callsign_finds_many()
+        {
+            var lines = new System.Collections.Generic.HashSet<string>(System.StringComparer.OrdinalIgnoreCase) { "*WWA", "VP8*", "A*B*C", "4Z5SL", "*" };
+            var modes = new System.Collections.Generic.Dictionary<string, string>(System.StringComparer.OrdinalIgnoreCase) { { "VP8*", "CW" } };
+            System.Func<string, string, string> line = (c, m) => AlertCalls.LineOf(lines, modes, c, m);
+            Check.Equal("*WWA", line("EG3WWA", "FT8"), "the end");
+            Check.Equal("*WWA", line("eg3wwa/p", "FT8"), "portable, small letters");
+            Check.Equal("VP8*", line("VP8LP", "CW"), "the beginning, on its mode");
+            Check.True(line("VP8LP", "SSB") == null, "another mode");
+            Check.Equal("A*B*C", line("A1B2C", "CW"), "two stars");
+            Check.True(line("A1C", "CW") == null, "the middle is missing");
+            Check.Equal("4Z5SL", line("4Z5SL/M", "CW"), "a plain line as before");
+            Check.True(line("WWA3EG", "CW") == null, "not the beginning; and a star alone finds nothing");
+            Check.True(AlertCalls.LooksRight("*WWA") && AlertCalls.LooksRight("4Z5SL"), "no question");
+            Check.True(!AlertCalls.LooksRight("*") && !AlertCalls.LooksRight("WWA") && !AlertCalls.LooksRight("*W-A"), "asked about");
+        }
+
         [Test] public static void The_list_survives_saving()
         {
             var map = AlertEntities.Parse("336,291=cw, junk,0,336=SSB");

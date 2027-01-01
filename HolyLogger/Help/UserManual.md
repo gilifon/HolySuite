@@ -471,6 +471,7 @@ Right-click the bell to turn all the alerts off for a while. The bell becomes gr
 ![The Alerts window](cluster-alerts.png)
 
 - **A callsign:** type it on the empty line at the bottom of the table. 4Z5SL also finds 4Z5SL/M and 4Z5SL/P. You can also right-click a spot and choose **Copy to Alert**.
+- **Many callsigns at once:** a star (*) stands for any letters and digits. \*WWA finds every callsign that ends with WWA, such as EG3WWA. 4X\* finds every callsign that begins with 4X.
 - **An entity:** in **Alert on Entity**, type the entity number or its name, and press Enter or click it in the list. 336 finds Israel.
 - **A USA state:** in **Alert on USA State**, type the two letters or the name, and press Enter or click it in the list. TX finds Texas.
 - **A CQ zone or an ITU zone:** in **Alert on CQ Zone** or **ITU Zone**, type the zone number and press Enter. The zone comes from HolyCluster when it sends one with the spot. If it does not, the spot counts only when its callsign tells the zone for sure. So a call with a stroke does not count, and neither does a call from a big country with many zones, like the USA or Russia.
