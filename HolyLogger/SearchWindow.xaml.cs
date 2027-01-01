@@ -1755,8 +1755,9 @@ namespace HolyLogger
 
         private void SearchField_KeyDown(object sender, KeyEventArgs e)
         {
-            if (e.Key == Key.Enter)
-                RunSearch();
+            if (e.Key != Key.Enter) return;
+            RunSearch();
+            e.Handled = true;      // or Windows beeps: to it, nobody used the key
         }
 
         // Put the caret in the Callsign box as soon as the window opens so the user can type
@@ -2070,6 +2071,7 @@ namespace HolyLogger
             if (CB_Lotw.Items.Count > 0)   CB_Lotw.SelectedIndex = 0;
             TB_Locator.Text = "";
             TB_Comment.Text = "";
+            TB_AnyText.Text = "";
             DP_From.SelectedDate = null;
             DP_To.SelectedDate   = null;
             // The rest of the fields added so every QSO field is searchable.
@@ -2110,6 +2112,7 @@ namespace HolyLogger
                               !string.IsNullOrEmpty(TB_Locator.Text) ||
                               SelectedFilter(CB_Square) != null ||
                               !string.IsNullOrEmpty(TB_Comment.Text) ||
+                              !string.IsNullOrWhiteSpace(TB_AnyText.Text) ||
                               SelectedFilter(CB_Band) != null ||
                               SelectedFilter(CB_Mode) != null ||
                               SelectedFilter(CB_MyCall) != null ||
@@ -2438,6 +2441,7 @@ namespace HolyLogger
             string locator  = TB_Locator.Text.Trim();
             string square   = SelectedFilter(CB_Square);
             string comment  = TB_Comment.Text.Trim();
+            string anyText  = TB_AnyText.Text.Trim();
             string lotw     = SelectedFilter(CB_Lotw);
             DateTime? from  = DP_From.SelectedDate;
             DateTime? to    = DP_To.SelectedDate;
@@ -2476,7 +2480,7 @@ namespace HolyLogger
             bool unfiltered = string.IsNullOrEmpty(prefix) && string.IsNullOrEmpty(suffix) &&
                               string.IsNullOrEmpty(country) && band == null && mode == null &&
                               myCall == null && string.IsNullOrEmpty(locator) &&
-                              string.IsNullOrEmpty(square) && string.IsNullOrEmpty(comment) &&
+                              string.IsNullOrEmpty(square) && string.IsNullOrEmpty(comment) && anyText.Length == 0 &&
                               lotw == null && from == null && to == null &&
                               string.IsNullOrEmpty(name) && string.IsNullOrEmpty(oper) &&
                               string.IsNullOrEmpty(freq) && submode == null &&
@@ -2673,6 +2677,10 @@ namespace HolyLogger
                 results = results.Where(q => string.Compare(DateKey(q.Date), toKey, StringComparison.Ordinal) <= 0);
             }
 
+            // Last, so that the columns it notes are those of the QSOs that are shown.
+            _anyTextColumns.Clear();
+            if (anyText.Length > 0) results = results.Where(q => AnyText.Has(q, anyText, _anyTextColumns));
+
             // Newest first, sorted explicitly rather than relying on the order the log happened to hand
             // us - the Date header carries a sort arrow from the moment results appear, and an arrow
             // that is not backed by a real sort is worse than no arrow at all.
@@ -2707,6 +2715,7 @@ namespace HolyLogger
             ShowFilterColumn("Prop Mode",    !string.IsNullOrEmpty(propMode));
             ShowFilterColumn("Sat Name",     !string.IsNullOrEmpty(satName));
             ShowFilterColumn("Soapbox",      !string.IsNullOrEmpty(soapbox));
+            foreach (string header in AnyText.Columns.Where(h => !_filterColumns.ContainsKey(h))) ShowFilterColumn(header, false);
 
             ClearPicks();                    // these are different rows now - see ClearPicks
             ShowDateSortIndicator();
@@ -2869,6 +2878,7 @@ namespace HolyLogger
         // headers say "Upload" because "LoTW", "QRZ"... already name the confirmation columns.
         private readonly Dictionary<string, DataGridColumn> _filterColumns = new Dictionary<string, DataGridColumn>();
         private readonly HashSet<DataGridColumn> _filterColumnsInUse = new HashSet<DataGridColumn>();
+        private readonly HashSet<string> _anyTextColumns = new HashSet<string>(StringComparer.Ordinal);
 
         private void AddFilterColumns()
         {
@@ -2915,8 +2925,9 @@ namespace HolyLogger
 
         private void ShowFilterColumn(string header, bool show)
         {
-            DataGridColumn col;
-            if (!_filterColumns.TryGetValue(header, out col)) return;
+            DataGridColumn col = ResultsGrid.Columns.FirstOrDefault(c => c.Header as string == header);
+            if (col == null) return;
+            show |= _anyTextColumns.Contains(header);      // Any text was found in it
             if (show) _filterColumnsInUse.Add(col); else _filterColumnsInUse.Remove(col);
             bool ticked = LogTableColumns.Workshop.IsShown(col, LogTableColumns.Workshop.Parse(Properties.Settings.Default.WorkshopColumnsChosen));
             col.Visibility = show || ticked ? Visibility.Visible : Visibility.Collapsed;
@@ -3805,8 +3816,45 @@ namespace HolyLogger
         }
     }
 
-    // Represents one country entry in the dropdown: name + flag image (same PNG assets as
-    // StatisticsWindow) + the ARRL entity number, shown at the right of the row.
+    // ANY TEXT (4Z1TL, 2027-01-01): a text that is somewhere in the QSO. Each field by the name of its column, so the
+    // columns where the text was found can be shown. The date and the time have their own boxes.
+    internal static class AnyText
+    {
+        private static readonly KeyValuePair<string, Func<QSO, string>>[] Fields =
+        {
+            F("Callsign", q => q.DXCall), F("Name", q => q.Name), F("Country", q => q.Country), F("Frequency", q => q.Freq),
+            F("Band", q => q.Band), F("RST-R", q => q.RST_RCVD), F("RST-S", q => q.RST_SENT), F("Mode", q => q.Mode),
+            F("Submode", q => q.SUBMode), F("Exchange", q => q.SRX), F("Sent Exchange", q => q.STX),
+            F("Comment", q => q.Comment), F("Notes", q => q.Notes), F("Soapbox", q => QSO.SoapboxText(q.SOAPBOX)),
+            F("QTH", q => q.Qth), F("State", q => q.State), F("County", q => q.Cnty), F("DX Locator", q => q.DXLocator),
+            F("Continent", q => q.Continent), F("CQ Zone", q => q.CQZone), F("ITU Zone", q => q.ITUZone),
+            F("Activity", q => q.ActivitySummary), F("My Fauna", q => q.MyWwffRef), F("My POTA", q => q.MyPotaRef),
+            F("My Callsign", q => q.MyCall), F("Operator", q => q.Operator), F("My Locator", q => q.MyLocator),
+            F("QSL Via", q => q.QslVia), F("Contest", q => q.ContestId), F("Sat Name", q => q.SAT_NAME), F("Prop Mode", q => q.PROP_MODE),
+        };
+
+        private static KeyValuePair<string, Func<QSO, string>> F(string column, Func<QSO, string> value)
+        {
+            return new KeyValuePair<string, Func<QSO, string>>(column, value);
+        }
+
+        internal static IEnumerable<string> Columns { get { return Fields.Select(f => f.Key); } }
+
+        // foundIn gets the column of every field that has the text.
+        internal static bool Has(QSO q, string text, ICollection<string> foundIn)
+        {
+            bool found = false;
+            foreach (var f in Fields)
+            {
+                string value = f.Value(q);
+                if (value == null || value.IndexOf(text, StringComparison.OrdinalIgnoreCase) < 0) continue;
+                found = true;
+                foundIn.Add(f.Key);
+            }
+            return found;
+        }
+    }
+
     // One row of the Log Workshop's State list. First the 50 states of the USA, always, each with its name (4Z1TL,
     // 2027-01-01): a list made from the log had no state that was never worked. After them the states of other countries
     // that the log has, each with its country: MA is Massachusetts, and also a region of Russia.
@@ -3845,6 +3893,8 @@ namespace HolyLogger
         }
     }
 
+    // Represents one country entry in the dropdown: name + flag image (same PNG assets as
+    // StatisticsWindow) + the ARRL entity number, shown at the right of the row.
     public class SearchCountryItem
     {
         private static readonly System.Collections.Generic.Dictionary<string, BitmapImage> _flagCache =

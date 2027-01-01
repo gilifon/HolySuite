@@ -86,9 +86,9 @@ namespace HolyLogger.Tests
             Check.Equal(2, g.Keep.id, "the one with more details");
             Check.False(g.NeedsChoice, "nothing to choose");
 
-            first.SUBMode = "PSK31"; full.SUBMode = "QPSK31";
+            first.DXLocator = "LO43"; full.DXLocator = "KM72";
             g = DuplicateScan.Find(new List<QSO> { first, full }).Single();
-            Check.Equal("Submode", string.Join(",", g.Differ.Select(f => f.Name)), "asked");
+            Check.Equal("DX locator", string.Join(",", g.Differ.Select(f => f.Name)), "asked");
             Check.True(g.NeedsChoice, "a choice");
             g.KeepThis(first);
             Check.Equal("1|2", g.Keep.id + "|" + g.Extras.Single().id, "his choice");

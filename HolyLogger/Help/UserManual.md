@@ -964,6 +964,12 @@ The **State** list shows all the 50 states of the USA with their names, also whe
 
 After the 50 states come the states and provinces of other countries that your log has, each with its country, such as **ON (Canada)**. The same letters can be used by two countries: **MA - Massachusetts** finds only stations in the USA, and **MA (European Russia)** only stations in Russia.
 
+## Searching for a text in any field
+
+Use **Any text** when you remember a word but not where it is written. Type it, for example **Haifa**, and press **Search**. You see every QSO that has this text somewhere, such as in the callsign, the name, the QTH, the comment or the notes. Capital letters do not matter.
+
+The table also shows the columns where the text was found. **Any text** does not look in the date and the time: they have boxes of their own. You can use it together with the other boxes, for example with a band.
+
 # Log Fixer
 
 The Log Fixer checks your QSOs for errors and offers corrections. Nothing is changed until you approve it.

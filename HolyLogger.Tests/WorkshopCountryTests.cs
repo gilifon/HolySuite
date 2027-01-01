@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using HolyParser;
 
@@ -33,6 +34,26 @@ namespace HolyLogger.Tests
             var list = SearchCountryItem.ListFor(new[] { Q("Malyj Vysotskij", 151), Q("MALYJ VYSOTSKIJ", 151), Q("Israel", 336), Q("ISRAEL", 336), Q("", 336) });
             Check.True(list.Count == 2, "two rows, got " + list.Count);
             Check.True(list[0].Code == 336 && list[1].Code == 151, string.Join(", ", list.Select(c => c.ToString())));
+        }
+
+        // 4Z1TL, 2027-01-01: one box for a text in any field. Every field has a column, so he sees where it was found.
+        [Test] public static void Any_text_is_found_in_every_field()
+        {
+            System.Func<QSO, string, string> where = (q, text) =>
+            {
+                var columns = new HashSet<string>();
+                Check.Equal(AnyText.Has(q, text, columns), columns.Count > 0, "found, and where");
+                return string.Join(",", columns);
+            };
+            var haifa = new QSO { DXCall = "4X1AA", Name = "Yossi", Qth = "Haifa Bay", Comment = "met in haifa", Date = "20270101", Time = "120000" };
+            Check.Equal("Comment,QTH", where(haifa, "HAIFA"), "two fields, capitals do not matter");
+            Check.Equal("Callsign", where(haifa, "x1a"), "a part of the callsign");
+            Check.Equal("", where(haifa, "Tel Aviv"), "nowhere");
+            Check.Equal("", where(haifa, "2027"), "the date has its own box");
+            Check.Equal("Activity", where(new QSO { Iota = "EU-005" }, "eu-005"), "an island");
+
+            var columnsOfTheTable = LogTableColumns.Workshop.Groups.SelectMany(g => g.Choices).Select(c => c.Key).ToList();
+            Check.Equal("", string.Join(",", AnyText.Columns.Except(columnsOfTheTable)), "fields without a column");
         }
 
         private static DXCCManager.CountryLookup.EntityRecord E(int code, string name, bool deleted = false)

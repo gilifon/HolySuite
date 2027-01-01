@@ -454,6 +454,12 @@
                     <TextBlock Text="To:" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,6,0"/>
                     <DatePicker x:Name="DP_To" Width="125" FontSize="16" VerticalAlignment="Center"
                                 SelectedDateChanged="Filter_Changed"/>
+                    <!-- ONE WORD IN ANY FIELD (4Z1TL, 2027-01-01): for a word he knows is somewhere in the QSO. -->
+                    <TextBlock Text="Any text:" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" Margin="16,0,6,0"
+                               ToolTip="Finds the text in any field of the QSO, such as the name, the QTH or the comment. Not in the date and the time."/>
+                    <TextBox x:Name="TB_AnyText" Width="170" FontSize="16" VerticalAlignment="Center"
+                             ToolTip="Finds the text in any field of the QSO, such as the name, the QTH or the comment. Not in the date and the time."
+                             TextChanged="SearchField_TextChanged" KeyDown="SearchField_KeyDown"/>
                   </StackPanel>
 
                   <!-- Result count, in a rounded grey pill at the row's right edge. Grey and border come
@@ -486,8 +492,8 @@
                     </Border>
                   </StackPanel>
 
-                  <!-- Search sits on the row's true centre, with Undo/Clear at its sides. -->
-                  <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                  <!-- Search with Undo/Clear at its sides, between Any text and the buttons on the right. -->
+                  <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="210,0,0,0">
                     <!-- Undo of a SAVED edit. Ctrl+Z does the same, but a disabled button is the only
                          thing that tells you an undo exists and what it would put back. -->
                     <Button x:Name="Btn_Undo" Style="{StaticResource DangerActionButtonStyle}"
