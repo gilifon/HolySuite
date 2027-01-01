@@ -623,7 +623,7 @@ namespace HolyLogger
                 if (string.IsNullOrWhiteSpace(callsign)) return new QrzAnswer();
                 if (string.IsNullOrWhiteSpace(SessionKey)) return new QrzAnswer { NoLogin = true };
 
-                string baseRequest = "http://xmldata.qrz.com/xml/current/?s=";
+                string baseRequest = "https://xmldata.qrz.com/xml/current/?s=";
                 // Off the UI thread, like the lookup on the typing path: the proxy is resolved where
                 // the request is started. This one runs once per QSO of a whole-log lookup.
                 var response = await Task.Run(() => _sharedHttpClient.GetAsync(baseRequest + SessionKey + ";callsign=" + (asWritten ? callsign.Trim() : Services.getBareCallsign(callsign))));

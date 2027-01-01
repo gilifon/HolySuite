@@ -18,8 +18,9 @@ namespace HolyLogger.Tests
 
         sealed class PretendQrz : HttpMessageHandler
         {
+            public static Uri Asked;
             public Func<HttpResponseMessage> Answer;
-            protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) { return Task.Run(Answer); }
+            protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) { Asked = request.RequestUri; return Task.Run(Answer); }
         }
 
         static HttpResponseMessage Xml(string inside) => new HttpResponseMessage { Content = new StringContent("<QRZDatabase xmlns=\"http://xmldata.qrz.com\">" + inside + "</QRZDatabase>") };
@@ -81,6 +82,19 @@ namespace HolyLogger.Tests
             Check.Equal("Bob Smith|FN42aa|ask again", After(both, name: "N/A", locator: "AA00JJ"), "what the old version wrote is no name and no locator");
             Check.Equal("Robert|FN42aa|ask again", After(both, name: "Robert", locator: "AA00JJ"));
             Check.Equal("N/A|KM72|ask again", After(() => { throw new HttpRequestException(); }, name: "N/A", locator: "KM72"), "no answer, no change");
+        }
+
+        // The login key goes with every question, so it never travels open (2027-01-01).
+        [Test] public static void The_question_goes_over_the_locked_connection()
+        {
+            PretendQrz.Asked = null;
+            After(() => Xml(Session));
+            Check.Equal("https://xmldata.qrz.com/xml/current/?s=pretend;callsign=K1ABC", PretendQrz.Asked.ToString());
+
+            string dir = Environment.GetEnvironmentVariable("HOLY_SRC");
+            if (string.IsNullOrWhiteSpace(dir) || !System.IO.Directory.Exists(dir)) return;
+            foreach (string file in System.IO.Directory.GetFiles(dir, "*.cs"))
+                Check.True(!System.IO.File.ReadAllText(file).Contains("\"http://xmldata.qrz.com/"), System.IO.Path.GetFileName(file) + " asks QRZ openly");
         }
 
         [Test] public static void What_QRZ_gives_is_saved()
