@@ -173,6 +173,51 @@ namespace HolyLogger.Tests
             Check.Equal("9,7", string.Join(",", groups[0].Extras.Select(q => q.id)), "the ones removed");
         }
 
+        static QSO As(QSO q, string own) { q.MyCall = own; return q; }
+
+        [Test] public static void Made_under_another_own_callsign_is_another_contact()
+        {
+            Check.Equal(0, DuplicateScan.Find(new List<QSO> { As(Q(1, "K4GMH", "0044"), "4Z4TL"), As(Q(2, "K4GMH", "0044"), "4X0L") }).Count, "two own callsigns");
+            Check.Equal(1, DuplicateScan.Find(new List<QSO> { As(Q(1, "K4GMH", "0044"), "4Z4TL"), As(Q(2, "K4GMH", "0044"), " 4z4tl ") }).Count, "the same own callsign");
+            Check.Equal(1, DuplicateScan.Find(new List<QSO> { As(Q(1, "K4GMH", "0044"), "4Z4TL"), As(Q(2, "K4GMH", "0044"), "") }).Count, "one does not say it");
+            var mixed = DuplicateScan.Find(new List<QSO> { As(Q(1, "K4GMH", "0044"), "4Z4TL"), As(Q(2, "K4GMH", "0044"), "4X0L"), As(Q(3, "K4GMH", "0044"), ""), As(Q(4, "K4GMH", "0044"), "4X0L") });
+            Check.Equal("2,4", string.Join("/", mixed.Select(g => string.Join(",", g.Members.Select(q => q.id).OrderBy(i => i)))), "only the real pair");
+        }
+
+        static string Rec(string own, string comment = "")
+        {
+            return "<CALL:5>K4GMH<QSO_DATE:8>20050212<TIME_ON:4>0044<BAND:3>40M<MODE:4>RTTY" + own
+                 + (comment == "" ? "" : "<COMMENT:" + comment.Length + ">" + comment) + "<EOR>\n";
+        }
+        const string Tl = "<STATION_CALLSIGN:5>4Z4TL", X0 = "<STATION_CALLSIGN:4>4X0L";
+
+        static List<QSO> Read(string adif, out Dictionary<string, List<QSO>> copies)
+        {
+            var p = new HolyLogParser(adif, HolyLogParser.IsIsraeliStation("4Z4TL") ? HolyLogParser.Operator.Israeli : HolyLogParser.Operator.Foreign, false, true);
+            p.DefaultStationCall = "4Z4TL";
+            p.Parse();
+            copies = p.GetDroppedCommentCopies();
+            return p.GetRawQSO();
+        }
+
+        [Test] public static void Import_keeps_the_contact_of_each_own_callsign()
+        {
+            Dictionary<string, List<QSO>> copies;
+            List<QSO> read = Read("<EOH>\n" + Rec(Tl, "a") + Rec(X0, "c") + Rec(Tl, "b") + Rec(X0, "d") + Rec(""), out copies);
+            Check.Equal("4X0L,4Z4TL", string.Join(",", read.Select(q => q.MyCall).OrderBy(c => c)), "one for each own callsign");
+            Check.Equal("a+b/c+d", string.Join("/", copies.Values.Select(g => string.Join("+", g.Select(q => q.Comment))).OrderBy(s => s)), "comments stay apart");
+
+            DataAccess dal = TestDb.New();
+            long log = dal.CreateLog("Two calls", "");
+            dal.ActiveLogId = log;
+            dal.InsertBatch(Read("<EOH>\n" + Rec(X0), out copies));
+            int done, unclear;
+            Check.Equal(0, dal.CompleteExistingQsos(Read("<EOH>\n" + Rec(""), out copies), log, out done, out unclear).Count, "a file that does not say it doubles nothing");
+            Check.Equal(0, dal.CompleteExistingQsos(Read("<EOH>\n" + Rec("<OPERATOR:5>4Z4TL"), out copies), log, out done, out unclear).Count, "the operator is not the station");
+            List<QSO> left = dal.CompleteExistingQsos(Read("<EOH>\n" + Rec(Tl) + Rec(X0), out copies), log, out done, out unclear);
+            Check.Equal("4Z4TL", string.Join(",", left.Select(q => q.MyCall)), "only the other own callsign is new");
+        }
+
         [Test] public static void A_record_without_a_callsign_is_never_grouped()
         {
             var log = new List<QSO> { Q(1, "", "1200"), Q(2, "", "1200") };

@@ -15,7 +15,7 @@ namespace HolyLogger.Tests
     public static class SyncSearchTests
     {
         const string OldSql =
-            "SELECT Id, dx_callsign, date, time, band, mode FROM qso INDEXED BY idx_qso_log_id WHERE log_id = @l AND trim(dx_callsign) = @c COLLATE NOCASE " +
+            "SELECT Id, dx_callsign, date, time, band, mode, my_callsign FROM qso INDEXED BY idx_qso_log_id WHERE log_id = @l AND trim(dx_callsign) = @c COLLATE NOCASE " +
             "AND Id NOT IN (SELECT row_id FROM sync_alias WHERE kind = 'qso') ORDER BY Id";
 
         static string Ask(DataAccess dal, string sql, long log, string call)

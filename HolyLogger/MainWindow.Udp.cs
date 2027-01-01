@@ -419,11 +419,7 @@ namespace HolyLogger
             {
                 string key = DataAccess.MatchKey(qso);
                 if (string.IsNullOrEmpty(key)) return null;
-                foreach (QSO existing in Qsos)
-                {
-                    if (string.Equals(DataAccess.MatchKey(existing), key, StringComparison.Ordinal))
-                        return existing;
-                }
+                return QSO.SameContact(qso, Qsos.Where(q => string.Equals(DataAccess.MatchKey(q), key, StringComparison.Ordinal)));
             }
             catch (Exception swallowed) { Log.Swallow(swallowed); }
             return null;

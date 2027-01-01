@@ -111,5 +111,20 @@ namespace HolyLogger.Tests
             Check.Equal(4L, TestDb.Scalar(a.Dal, "SELECT count(*) FROM qso"));
             Check.Equal(4L, TestDb.Scalar(b.Dal, "SELECT count(*) FROM qso"));
         }
+
+        // Worked in the same minute once as 4Z4TL and once as 4X0L: two contacts, also when the two meet in a sync.
+        [Test] public static void Two_computers_with_two_own_callsigns_keep_both_contacts()
+        {
+            var a = SyncSimulationTests.NewPc("A", 1);
+            var b = SyncSimulationTests.NewPc("B", 2);
+            QSO one = Q("K4GMH", "004400"), two = Q("K4GMH", "004400"), again = Q("K4GMH", "004400");
+            one.MyCall = "4Z4TL"; two.MyCall = "4X0L"; again.MyCall = "4Z4TL";
+            a.Dal.Insert(one);
+            b.Dal.Insert(two);
+            b.Dal.Insert(again);
+            SyncSimulationTests.SettleAll(a, b);
+            foreach (var pc in new[] { a, b })
+                Check.Equal(101L, TestDb.Scalar(pc.Dal, "SELECT sum(my_callsign = '4Z4TL') + 100 * sum(my_callsign = '4X0L') FROM qso"), pc.Name);
+        }
     }
 }

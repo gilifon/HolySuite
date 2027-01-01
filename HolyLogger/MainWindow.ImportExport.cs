@@ -1277,12 +1277,12 @@ namespace HolyLogger
                 foreach (var pair in matched)
                 {
                     QSO target = pair.Key, incoming = pair.Value;
-                    string key = QSO.MatchKey(incoming);
+                    string key = QSO.CopiesKey(incoming);
 
                     // The log's QSO first, so its comment is the one ticked for the operator.
                     var members = new List<QSO> { target };
                     List<QSO> fromFile;
-                    if (anyCopies && key != null && copies.TryGetValue(key, out fromFile))
+                    if (anyCopies && copies.TryGetValue(key, out fromFile))
                     {
                         members.AddRange(fromFile);
                         usedKeys.Add(key);

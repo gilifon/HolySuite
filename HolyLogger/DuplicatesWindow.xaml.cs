@@ -109,7 +109,7 @@ namespace HolyLogger
     }
 
     // FINDING THE GROUPS, in the one place both Tools > Remove Duplicates and the Log Fixer ask.
-    // "The same contact" is DataAccess.MatchKey and nothing else, so the two windows can never come to
+    // "The same contact" is DataAccess.MatchKey and QSO.SameStation and nothing else, so the two windows can never come to
     // different answers about the same log.
     public static class DuplicateScan
     {
@@ -118,8 +118,8 @@ namespace HolyLogger
             var groups = new List<DupGroup>();
             if (qsos == null) return groups;
 
-            var byKey = new Dictionary<string, DupGroup>(StringComparer.Ordinal);
-            var order = new List<DupGroup>();
+            var byKey = new Dictionary<string, List<QSO>>(StringComparer.Ordinal);
+            var order = new List<List<QSO>>();
 
             foreach (QSO q in qsos)
             {
@@ -127,19 +127,20 @@ namespace HolyLogger
                 string key = DataAccess.MatchKey(q);
                 if (key == null) continue;      // too incomplete to identify: never grouped with anything
 
-                DupGroup g;
-                if (!byKey.TryGetValue(key, out g))
+                List<QSO> same;
+                if (!byKey.TryGetValue(key, out same))
                 {
-                    g = new DupGroup();
-                    byKey[key] = g;
-                    order.Add(g);
+                    byKey[key] = same = new List<QSO>(1);
+                    order.Add(same);
                 }
-                g.Members.Add(q);
+                same.Add(q);
             }
 
-            foreach (DupGroup g in order)
+            foreach (List<QSO> members in order.Where(l => l.Count > 1).SelectMany(ByOwnStation))
             {
-                if (g.Members.Count < 2) continue;
+                if (members.Count < 2) continue;
+                var g = new DupGroup();
+                g.Members = members;
 
                 // The one that holds the most stays (4Z1TL, 2026-12-31). Then the earliest: every member
                 // already shares the minute, so this is the seconds and then the order they were written -
@@ -156,6 +157,14 @@ namespace HolyLogger
             }
 
             return groups;
+        }
+
+        // Made under another own callsign: another contact. One that does not say its own callsign belongs to the
+        // others, unless they were made under two callsigns or more: then nobody knows which it repeats.
+        private static IEnumerable<List<QSO>> ByOwnStation(List<QSO> same)
+        {
+            var calls = same.GroupBy(QSO.OwnStation).ToList();
+            return calls.Count(c => c.Key.Length > 0) < 2 ? new List<List<QSO>> { same } : calls.Select(c => c.ToList());
         }
     }
 

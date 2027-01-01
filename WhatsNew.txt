@@ -1,3 +1,8 @@
+== 10.0.48 ==
+
+Fixed
+- Log Fixer, Tools > Remove Duplicates and Import ADIF: the same station worked once with your own callsign and once with another one, such as the callsign of an activity, is two contacts. HolyLogger no longer calls them duplicates.
+
 == 10.0.47 ==
 
 New

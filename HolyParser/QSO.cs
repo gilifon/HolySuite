@@ -245,6 +245,10 @@ namespace HolyParser
         [JsonIgnore] public int? FileQrzSent { get; set; }
         [JsonIgnore] public int? FileClublogSent { get; set; }
 
+        // The file did not say our own callsign: MyCall came from OPERATOR, or from the log. Such a guess never
+        // makes a contact look new (SameStation). Never stored.
+        [JsonIgnore] public bool MyCallGuessed { get; set; }
+
         // WHAT THE LOG FIXER HAS ALREADY DONE ABOUT THIS CONTACT.
         //
         //   0 - never reviewed. The Fixer reports it whenever it finds something.
@@ -583,9 +587,11 @@ namespace HolyParser
         // many hours apart, while the Log Fixer looking at the same two called them two proper
         // contacts. One program, one answer.
         //
-        // NOT the frequency, the station callsign or the operator - deliberately. A file exported by
+        // NOT the frequency or the operator - deliberately. A file exported by
         // another program rounds the frequency and often carries no operator at all, so demanding
         // those would make every re-import look new and DOUBLE the log.
+        //
+        // OUR OWN CALLSIGN COUNTS TOO, BUT NOT HERE: everybody who compares keys asks SameStation as well.
         //
         // THE MODE BY ITS OFFICIAL FAMILY: FT4 and MFSK/FT4 are one contact, and so are PSK31 and PSK/PSK31.
         // The Log Fixer writes the official form, and a file from before it must still find its contacts.
@@ -610,6 +616,36 @@ namespace HolyParser
             return call.ToUpperInvariant() + "|" + date + "|" + band.ToUpperInvariant() + "|"
                    + mode + "|" + time;
         }
+
+        // THE SECOND HALF OF THE RULE (4Z1TL and the user, 2027-01-01): the same station worked in the same minute
+        // once as 4Z4TL and once as 4X0L is two contacts. An own callsign that is missing or only guessed
+        // is not a different one, or a file without it would double the log.
+        public static string OwnStation(QSO q)
+        {
+            return q == null || q.MyCallGuessed ? string.Empty : (q.MyCall ?? string.Empty).Trim().ToUpperInvariant();
+        }
+
+        public static bool SameStation(QSO a, QSO b)
+        {
+            string x = OwnStation(a), y = OwnStation(b);
+            return x.Length == 0 || y.Length == 0 || x == y;
+        }
+
+        // Which of these, all with the key of q, is the same contact: one with the very same own callsign
+        // first, then one where it is not known. Null: none.
+        public static QSO SameContact(QSO q, IEnumerable<QSO> sameKey)
+        {
+            QSO maybe = null;
+            foreach (QSO other in sameKey)
+            {
+                if (OwnStation(other) == OwnStation(q)) return other;
+                if (maybe == null && SameStation(other, q)) maybe = other;
+            }
+            return maybe;
+        }
+
+        // Key and own callsign in one, for a list with one entry per contact.
+        public static string CopiesKey(QSO q) { return MatchKey(q) + "|" + OwnStation(q); }
 
         private void Hash()
         {

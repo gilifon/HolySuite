@@ -262,11 +262,11 @@ namespace HolyLogger
             }
             if (saved.Count == 0) return result;
 
-            HashSet<string> have = DataAccess.ContactKeysIn(backupPath);
+            Dictionary<string, List<QSO>> have = DataAccess.ContactKeysIn(backupPath);
             foreach (SavedQso s in saved)
             {
                 string key = QSO.MatchKey(s.Qso);
-                if (key != null && have.Add(DataAccess.LogAndKey(s.LogName, key))) result.Add(s);
+                if (key != null && DataAccess.AddIfNew(have, DataAccess.LogAndKey(s.LogName, key), s.Qso)) result.Add(s);
             }
             return result;
         }

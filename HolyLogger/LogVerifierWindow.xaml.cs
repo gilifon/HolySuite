@@ -2752,7 +2752,7 @@ namespace HolyLogger
                 foreach (QSO q in g.Extras)
                 {
                     Finding f = New(q, DuplicateKind, Text(q.DXCall), what,
-                                    "callsign, date, band, mode and minute all match");
+                                    "callsign, date, band, mode, minute and your own callsign all match");
                     f.Deletes = true;
                     f.Fixable = true;      // the tick means REMOVE, not write
                     f.Where = "Callsign";  // which cell carries the note

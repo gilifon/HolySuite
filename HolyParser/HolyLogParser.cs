@@ -416,7 +416,8 @@ namespace HolyParser
             if (!IsParseDuplicates)
             {
                 // BY THE PROGRAM'S ONE RULE - QSO.MatchKey, the same rule the Log Fixer, the import's
-                // merge and Tools > Remove Duplicates all use: callsign, date, band, mode and MINUTE.
+                // merge and Tools > Remove Duplicates all use: callsign, date, band, mode and MINUTE,
+                // and our own callsign (QSO.SameContact).
                 //
                 // It used to use HASH, which has no time in it at all, so two contacts with the same
                 // station on one band and one mode on one day were one - however many hours apart - and
@@ -427,14 +428,16 @@ namespace HolyParser
                 // it cannot be shown to be a repeat of anything, and losing a contact is the failure
                 // that matters.
                 var kept = new List<QSO>(m_qsoList.Count);
-                var firstByKey = new Dictionary<string, QSO>();
+                var firstByKey = new Dictionary<string, List<QSO>>();   // one for each own callsign
                 foreach (var q in m_qsoList)
                 {
                     string key = QSO.MatchKey(q);
-                    QSO first;
-                    if (key == null || !firstByKey.TryGetValue(key, out first))
+                    List<QSO> firsts = null;
+                    if (key != null && !firstByKey.TryGetValue(key, out firsts)) firstByKey[key] = firsts = new List<QSO>(1);
+                    QSO first = firsts == null ? null : QSO.SameContact(q, firsts);
+                    if (first == null)
                     {
-                        if (key != null) firstByKey[key] = q;
+                        if (firsts != null) firsts.Add(q);
                         kept.Add(q);
                     }
                     else
@@ -451,8 +454,9 @@ namespace HolyParser
                                                            StringComparison.OrdinalIgnoreCase))
                         {
                             List<QSO> group;
-                            if (!m_commentCopies.TryGetValue(key, out group))
-                                m_commentCopies[key] = group = new List<QSO> { first };
+                            string copies = QSO.CopiesKey(first);
+                            if (!m_commentCopies.TryGetValue(copies, out group))
+                                m_commentCopies[copies] = group = new List<QSO> { first };
                             group.Add(q);
                         }
                     }
@@ -513,6 +517,7 @@ namespace HolyParser
             if (string.IsNullOrWhiteSpace(q.MyCall) && !string.IsNullOrWhiteSpace(DefaultStationCall))
             {
                 q.MyCall = DefaultStationCall.Trim().ToUpper();
+                q.MyCallGuessed = true;
                 m_filled.Add(new FilledField
                 {
                     Number = recordNumber, Call = q.DXCall,
@@ -655,6 +660,7 @@ namespace HolyParser
                 if (match.Success)
                 {
                     qso_row.MyCall = Regex.Split(row, operator_call_pattern, RegexOptions.IgnoreCase)[2].Substring(0, int.Parse(match.Groups[1].Value)).ToUpper();
+                    qso_row.MyCallGuessed = true;
                 }
             }
 
@@ -1214,6 +1220,7 @@ namespace HolyParser
                 if (match.Success)
                 {
                     qso_row.MyCall = Regex.Split(row, @"<operator>(.*)?<", RegexOptions.IgnoreCase)[1].Trim().ToUpper();
+                    qso_row.MyCallGuessed = true;
                 }
             }
 

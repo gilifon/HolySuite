@@ -117,7 +117,7 @@ namespace HolyLogger
 
             long startPosition = file.Position;
             long position = file.Position;
-            HashSet<string> keysInLog = null;       // built once, only when there is something to check
+            Dictionary<string, List<QSO>> keysInLog = null;       // built once, only when there is something to check
             var newRecords = new List<string>();
             // Contacts we already have that arrive carrying a comment - joined onto the stored one at
             // the end, after the new contacts are in (a repeat inside this same batch needs its first
@@ -133,9 +133,8 @@ namespace HolyLogger
                 if (newPosition == position) break;   // nothing new, or only a half-written contact
 
                 if (records.Count > 0 && keysInLog == null)
-                    keysInLog = Dispatcher.Invoke(() => new HashSet<string>(
-                        Qsos.Select(q => DataAccess.MatchKey(q)).Where(k => !string.IsNullOrEmpty(k)),
-                        StringComparer.Ordinal));
+                    keysInLog = Dispatcher.Invoke(() => Qsos.Where(q => DataAccess.MatchKey(q) != null)
+                        .GroupBy(q => DataAccess.MatchKey(q), StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.ToList(), StringComparer.Ordinal));
 
                 foreach (string record in records)
                 {
@@ -148,13 +147,11 @@ namespace HolyLogger
                             qso.Band = HolyLogParser.convertFreqToBand(qso.Freq);
 
                         string key = DataAccess.MatchKey(qso);
-                        if (!string.IsNullOrEmpty(key) && keysInLog.Contains(key))   // already have it (e.g. came over UDP)
+                        if (!string.IsNullOrEmpty(key) && !DataAccess.AddIfNew(keysInLog, key, qso))   // already have it (e.g. came over UDP, or is in the file twice)
                         {
                             if (!string.IsNullOrWhiteSpace(qso.Comment)) commentRepeats.Add(qso);
                             continue;
                         }
-                        if (!string.IsNullOrEmpty(key)) keysInLog.Add(key);   // a contact written twice in the file counts once
-
                         newRecords.Add(record);
                     }
                     catch (Exception swallowed) { Log.Swallow(swallowed); }
