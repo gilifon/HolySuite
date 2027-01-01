@@ -5980,6 +5980,7 @@ namespace HolyLogger
                     Call = call.Trim().ToUpperInvariant(),
                     Band = band,
                     Mode = mode,
+                    SubMode = (ExtractAdifField(rec, "submode") ?? string.Empty).Trim(),
                     QsoDate = qsoDate,
                     StationCallsign = (ExtractAdifField(rec, "station_callsign") ?? string.Empty).Trim(),
                     QslRDate = (ExtractAdifField(rec, "qslrdate") ?? string.Empty).Trim(),

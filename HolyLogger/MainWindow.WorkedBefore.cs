@@ -191,7 +191,7 @@ namespace HolyLogger
             bool hasDup = false;
             foreach (var qso in perStation)
             {
-                if (qso.Band == band && qso.Mode == mode
+                if (qso.Band == band && AdifModes.SameMode(qso.Mode, qso.SUBMode, mode, null)
                     && (state != State.Edit || qso.id != QsoToUpdate.id))
                 {
                     hasDup = true;

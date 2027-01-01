@@ -377,6 +377,7 @@ namespace HolyLogger
                 Call = call,
                 Band = GetField(f, "band"),
                 Mode = GetField(f, "mode"),
+                SubMode = GetField(f, "submode"),
                 QsoDate = GetField(f, "qso_date"),
                 QslRDate = GetField(f, "qslrdate"),
                 StationCallsign = stationCallsign,   // scope the match to this operator's QSOs

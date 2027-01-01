@@ -1520,12 +1520,12 @@ Environment.NewLine +
                     // itself. Below: never twice.
 
                     // Duplicate check in the target log (same worked call + band + mode + date + time).
-                    using (var dc = new SQLiteCommand("SELECT count(*) FROM qso WHERE log_id = @lid AND dx_callsign = @c AND band = @b AND mode = @m AND date = @d AND time = @t", con))
+                    using (var dc = new SQLiteCommand("SELECT count(*) FROM qso WHERE log_id = @lid AND dx_callsign = @c AND band = @b AND " + SameModeSql + " AND date = @d AND time = @t", con))
                     {
                         dc.Parameters.Add(new SQLiteParameter("@lid", targetId));
                         dc.Parameters.Add(new SQLiteParameter("@c", (object)(qso.DXCall ?? string.Empty)));
                         dc.Parameters.Add(new SQLiteParameter("@b", (object)(qso.Band ?? string.Empty)));
-                        dc.Parameters.Add(new SQLiteParameter("@m", (object)(qso.Mode ?? string.Empty)));
+                        SetSameMode(dc, qso.Mode, qso.SUBMode);
                         dc.Parameters.Add(new SQLiteParameter("@d", (object)(qso.Date ?? string.Empty)));
                         dc.Parameters.Add(new SQLiteParameter("@t", (object)(qso.Time ?? string.Empty)));
                         if (Convert.ToInt32(dc.ExecuteScalar()) > 0) return 0;
@@ -1547,6 +1547,25 @@ Environment.NewLine +
                          ex.GetType().Name + ": " + ex.Message);
                 return 0;
             }
+        }
+
+        // AdifModes.SameMode, asked of the database: the same mode, or the same submode written the other way
+        // (FT4 against MFSK/FT4). SetSameMode gives the three values it needs.
+        private const string SameModeSql =
+            "(mode = @mode COLLATE NOCASE OR mode = @subname COLLATE NOCASE OR (mode = @family COLLATE NOCASE AND submode = @subname COLLATE NOCASE))";
+
+        private static void SetSameMode(SQLiteCommand cmd, string mode, string submode)
+        {
+            string sub = AdifModes.SubmodeIn(mode, submode);
+            var values = new Dictionary<string, object>
+            {
+                { "@mode", (mode ?? string.Empty).Trim() },
+                { "@subname", sub.Length > 0 ? sub : (object)DBNull.Value },     // NULL is equal to nothing
+                { "@family", sub.Length > 0 ? AdifModes.ModeOfSubmode(sub) : (object)DBNull.Value },
+            };
+            foreach (var v in values)
+                if (cmd.Parameters.Contains(v.Key)) cmd.Parameters[v.Key].Value = v.Value;
+                else cmd.Parameters.Add(new SQLiteParameter(v.Key, v.Value));
         }
 
         // COPY A WHOLE LOG INTO ANOTHER LOG (Log Manager, right-click a log, his request 2026-12-08).
@@ -1582,17 +1601,17 @@ Environment.NewLine +
             int copied = 0, already = 0;
             RunInTransaction(() =>
             {
-                using (var dc = new SQLiteCommand("SELECT count(*) FROM qso WHERE log_id = @lid AND dx_callsign = @c AND band = @b AND mode = @m AND date = @d AND time = @t", con))
+                using (var dc = new SQLiteCommand("SELECT count(*) FROM qso WHERE log_id = @lid AND dx_callsign = @c AND band = @b AND " + SameModeSql + " AND date = @d AND time = @t", con))
                 {
                     dc.Parameters.Add(new SQLiteParameter("@lid", targetLogId));
-                    foreach (var p in new[] { "@c", "@b", "@m", "@d", "@t" })
+                    foreach (var p in new[] { "@c", "@b", "@d", "@t" })
                         dc.Parameters.Add(new SQLiteParameter(p));
                     foreach (var q in qsos)
                     {
                         if (q == null || q.id <= 0) continue;
                         dc.Parameters["@c"].Value = q.DXCall ?? string.Empty;
                         dc.Parameters["@b"].Value = q.Band ?? string.Empty;
-                        dc.Parameters["@m"].Value = q.Mode ?? string.Empty;
+                        SetSameMode(dc, q.Mode, q.SUBMode);
                         dc.Parameters["@d"].Value = q.Date ?? string.Empty;
                         dc.Parameters["@t"].Value = q.Time ?? string.Empty;
                         if (Convert.ToInt32(dc.ExecuteScalar()) > 0) { already++; continue; }
@@ -6835,7 +6854,7 @@ Environment.NewLine +
                     string exactWhere =
                         "WHERE dx_callsign = @call COLLATE NOCASE " +
                         "  AND band  = @band COLLATE NOCASE " +
-                        "  AND mode  = @mode COLLATE NOCASE " +
+                        "  AND " + SameModeSql +
                         "  AND date  = @date " +
                         "  AND (my_callsign = @mycall COLLATE NOCASE " +
                         "       OR my_callsign LIKE @mycallStroke COLLATE NOCASE)" + logScope;
@@ -6872,14 +6891,14 @@ Environment.NewLine +
                             cmd.Parameters.Add(new SQLiteParameter("@mycall"));
                             cmd.Parameters.Add(new SQLiteParameter("@mycallStroke"));
                         }
-                        exact.Parameters.Add(new SQLiteParameter("@mode"));
-                        exactSeen.Parameters.Add(new SQLiteParameter("@mode"));
+                        SetSameMode(exact, null, null);
+                        SetSameMode(exactSeen, null, null);
 
                         // what a matching command matched, kept for the clear at the end (full check only)
                         Action<SQLiteCommand, SQLiteCommand> noteMatched = (marker, seen) =>
                         {
                             if (!fullReset) return;
-                            foreach (string p in new[] { "@call", "@band", "@date", "@mycall", "@mycallStroke", "@mode" })
+                            foreach (string p in new[] { "@call", "@band", "@date", "@mycall", "@mycallStroke", "@mode", "@subname", "@family" })
                                 if (seen.Parameters.Contains(p)) seen.Parameters[p].Value = marker.Parameters[p].Value;
                             seen.ExecuteNonQuery();
                         };
@@ -6919,7 +6938,10 @@ Environment.NewLine +
                             exact.Parameters["@date"].Value = date;
                             exact.Parameters["@mycall"].Value = mycall;
                             exact.Parameters["@mycallStroke"].Value = mycallStroke;
-                            exact.Parameters["@mode"].Value = (c.Mode ?? string.Empty).Trim();
+                            // The PSK family is left to its own query below, which takes every PSK name: met here,
+                            // PSK31 would tick PSK/PSK31 and never reach the contact logged as plain PSK.
+                            SetSameMode(exact, c.Mode, c.SubMode);
+                            if (IsPskFamily(c.Mode)) exact.Parameters["@subname"].Value = DBNull.Value;
 
                             int rows = exact.ExecuteNonQuery();
                             if (rows > 0) noteMatched(exact, exactSeen);

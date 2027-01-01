@@ -1371,7 +1371,7 @@ namespace HolyLogger
                 if (band.Length > 0 && !string.Equals(Text(q.Band), band, StringComparison.OrdinalIgnoreCase))
                 { findings.Add(Difference(q, "LoTW logged another band", "Band", Text(q.Band), band)); any = true; }
 
-                if (mode.Length > 0 && !string.Equals(Text(q.Mode), mode, StringComparison.OrdinalIgnoreCase))
+                if (mode.Length > 0 && !AdifModes.SameMode(q.Mode, q.SUBMode, mode, c.SubMode))
                 { findings.Add(Difference(q, "LoTW logged another mode", "Mode", Text(q.Mode), mode)); any = true; }
 
                 if (date.Length == 8 && !string.Equals(Text(q.Date), date, StringComparison.Ordinal))
@@ -1451,7 +1451,7 @@ namespace HolyLogger
                 int score = 0;
                 if (string.Equals(Text(q.Date), (c.QsoDate ?? "").Trim(), StringComparison.Ordinal)) score += 4;
                 if (string.Equals(Text(q.Band), (c.Band ?? "").Trim(), StringComparison.OrdinalIgnoreCase)) score += 2;
-                if (string.Equals(Text(q.Mode), (c.Mode ?? "").Trim(), StringComparison.OrdinalIgnoreCase)) score += 1;
+                if (AdifModes.SameMode(q.Mode, q.SUBMode, c.Mode, c.SubMode)) score += 1;
                 if (score > bestScore) { bestScore = score; best = q; }
             }
             return best;

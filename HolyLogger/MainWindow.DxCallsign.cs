@@ -499,7 +499,7 @@ namespace HolyLogger
                 // Dup / legal check
                 var dupQuery = qsosSnapshot.Where(qso =>
                     qso.MyCall == capturedMyCall && qso.DXCall == capturedDxCall &&
-                    qso.Band == capturedBand && qso.Mode == capturedMode);
+                    qso.Band == capturedBand && AdifModes.SameMode(qso.Mode, qso.SUBMode, capturedMode, null));
                 if (capturedEditId >= 0)
                     dupQuery = dupQuery.Where(p => p.id != capturedEditId);
                 bool hasDups = dupQuery.Any();

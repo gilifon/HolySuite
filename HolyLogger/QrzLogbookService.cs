@@ -381,6 +381,7 @@ namespace HolyLogger
                 Call = call,
                 Band = Field(f, "band"),
                 Mode = Field(f, "mode"),
+                SubMode = Field(f, "submode"),
                 QsoDate = Field(f, "qso_date"),
                 StationCallsign = Field(f, "station_callsign"),
                 QslRDate = Field(f, "app_qrzlog_qsldate")

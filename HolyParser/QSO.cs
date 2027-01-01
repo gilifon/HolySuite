@@ -586,13 +586,16 @@ namespace HolyParser
         // NOT the frequency, the station callsign or the operator - deliberately. A file exported by
         // another program rounds the frequency and often carries no operator at all, so demanding
         // those would make every re-import look new and DOUBLE the log.
+        //
+        // THE MODE BY ITS OFFICIAL FAMILY: FT4 and MFSK/FT4 are one contact, and so are PSK31 and PSK/PSK31.
+        // The Log Fixer writes the official form, and a file from before it must still find its contacts.
         public static string MatchKey(QSO q)
         {
             if (q == null) return null;
             string call = (q.DXCall ?? string.Empty).Trim();
             string date = (q.Date ?? string.Empty).Trim();
             string band = (q.Band ?? string.Empty).Trim();
-            string mode = (q.Mode ?? string.Empty).Trim();
+            string mode = AdifModes.Family(q.Mode);
             if (call.Length == 0 || date.Length == 0) return null;
 
             // The date sometimes arrives as "yyyyMMdd HHmmss"; only the day identifies the contact.
@@ -605,7 +608,7 @@ namespace HolyParser
             if (time.Length > 4) time = time.Substring(0, 4);
 
             return call.ToUpperInvariant() + "|" + date + "|" + band.ToUpperInvariant() + "|"
-                   + mode.ToUpperInvariant() + "|" + time;
+                   + mode + "|" + time;
         }
 
         private void Hash()

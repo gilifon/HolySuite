@@ -1474,8 +1474,7 @@ namespace HolyLogger
                     if (!CallsignIdentity.Same(q.DXCall, call)) continue;
                     if (!string.Equals((q.Band ?? string.Empty).Trim(), (band ?? string.Empty).Trim(),
                                        StringComparison.OrdinalIgnoreCase)) continue;
-                    if (!string.Equals((q.Mode ?? string.Empty).Trim(), (mode ?? string.Empty).Trim(),
-                                       StringComparison.OrdinalIgnoreCase)) continue;
+                    if (!AdifModes.SameMode(q.Mode, q.SUBMode, mode, null)) continue;
 
                     DateTime its;
                     if (!QsoText.TryQsoMoment(q.Date, q.Time, out its)) continue;

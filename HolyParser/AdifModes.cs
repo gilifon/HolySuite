@@ -84,6 +84,33 @@ namespace HolyParser
             return Submodes.TryGetValue((name ?? "").Trim(), out p) ? p[0] : null;
         }
 
+        // THE SAME MODE UNDER TWO NAMES. FT4 and MFSK/FT4 are one thing: programs write the first, ADIF and the
+        // Log Fixer the second. Whoever asks "is this the same contact?" must not take them for two.
+
+        // The official mode a name belongs to, in capitals: FT4 -> MFSK, USB -> SSB, CW -> CW. A name ADIF does
+        // not know stays as it is.
+        public static string Family(string mode)
+        {
+            string m = (mode ?? "").Trim().ToUpperInvariant();
+            return IsMode(m) ? m : ModeOfSubmode(m) ?? m;
+        }
+
+        // The official submode this pair names, in either field; "" when it names none.
+        public static string SubmodeIn(string mode, string submode)
+        {
+            string m = (mode ?? "").Trim(), s = (submode ?? "").Trim();
+            if (!IsMode(m)) return ModeOfSubmode(m) == null ? "" : Submodes[m][1];
+            return Same(ModeOfSubmode(s), m) ? Submodes[s][1] : "";
+        }
+
+        // The same mode field, as always - or the same submode, written once by itself and once under its mode.
+        public static bool SameMode(string mode1, string submode1, string mode2, string submode2)
+        {
+            if (Same((mode1 ?? "").Trim(), (mode2 ?? "").Trim())) return true;
+            string s = SubmodeIn(mode1, submode1);
+            return s.Length > 0 && s == SubmodeIn(mode2, submode2);
+        }
+
         public enum Answer { Right, Fix, AskMode, AskSubmode }
 
         // Is this pair official? Fix: newMode and newSubmode hold the same thing by its official name, and
