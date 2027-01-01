@@ -939,7 +939,7 @@ The Log Fixer checks your QSOs for errors and offers corrections. Nothing is cha
 ![The Log Fixer, with invented QSOs](log-fixer.png)
 
 - **A: the kinds of problems it found**, with the number of QSOs and a short explanation. Click a kind to see only its QSOs. Tick the box beside it to choose all its QSOs. A pink kind has no correction to offer, so you correct it by hand.
-- **B: Check locators** looks for DX locators on the internet.
+- **B: Check locators** looks for DX locators on the internet. When you choose **Every QSO**, it also looks for missing names.
 - **C: Show all kinds** shows all the QSOs again, after you clicked one kind.
 - **D: Fix selected** writes the corrections you ticked. The kind you chose stays on show as long as it has QSOs left.
 - **E: Fix** takes the correction. **Do not change** keeps the QSO as it is. You see these boxes only after you click a kind.
@@ -1075,7 +1075,11 @@ The time is not compared, because the clocks of two stations often differ by a m
 
 ## Kinds: name
 
+The rule: a QSO should have the name of the operator.
+
 41. **No name:** the name is empty or N/A, and one was found on QRZ.com or HamQTH.com. **Fix** writes it. You see it only after you press **Check locators** and choose **Every QSO**.
+
+A name that is already in your log is never changed. When no name is found, the QSO is not shown, and you can type the name yourself: right-click the QSO in the Log Workshop and click **Edit & Full View**.
 
 # Potential Certificates
 

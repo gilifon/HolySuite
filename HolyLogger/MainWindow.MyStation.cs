@@ -2554,7 +2554,7 @@ namespace HolyLogger
                             win.DP_From, win.DP_To, win.Btn_Undo, win.Btn_Search, win.Btn_Clear),
                         new WizardSpotlight.Part("Statistics shows the numbers of the QSOs listed.\n"
                             + "Log Fixer checks the QSOs listed for errors. Nothing is changed until you approve it. Its Check "
-                            + "locators button looks the locators up on QRZ.com and HamQTH.com.\n"
+                            + "locators button looks the locators up on QRZ.com and HamQTH.com. Choose Every QSO there, and it finds missing names too.\n"
                             + "First click a kind of error at the top. Then, on each row, tick Fix to take the correction, or Do not change to keep the QSO as it is. "
                             + "Fix by deleting takes out only the wrong value, and the QSO stays. Every kind of error is answered by itself.\n"
                             + "Edit opens the QSO, and you can correct it there.\n"
