@@ -20,7 +20,9 @@ namespace HolyLogger.Tests
             Check.True(all != null && all.Count > 200, "a long list");
             Check.Equal("Icom IC-7300", all.First(m => m.Number == 3073).ToString());
             Check.Equal("Yaesu FT-891", all.First(m => m.Number == 1036).ToString());
-            Check.False(all.Any(m => m.Number < 1000), "no pretend radios and no other programs");
+            Check.Equal("Program (NET rigctl)", all[0].ToString(), "first in the list");
+            Check.Equal(1, all.Count(m => m.Number < 1000), "no pretend radios");
+            Check.Equal("127.0.0.1:4532", all[0].NewSetup().Port); Check.Equal("", all[1].NewSetup().Port);
         }
 
         [Test] public static void Hamlib_the_usual_values_of_a_radio_are_read()
@@ -240,6 +242,37 @@ namespace HolyLogger.Tests
                 finally { var clock = Stopwatch.StartNew(); engine.Dispose(); Check.True(clock.ElapsedMilliseconds < 3500, "ends quickly: " + clock.ElapsedMilliseconds); }
                 bool closed = false; try { new TcpClient("127.0.0.1", port).Close(); } catch (SocketException) { closed = true; }
                 Check.True(closed, "Hamlib's program ended too");
+            }
+        }
+
+        // 4Z1ZV, 2027-01-01: TRXdeck holds the radio. Here a second Hamlib holds the pretend radio, and HolyLogger goes to it.
+        [Test] public static void Hamlib_the_radio_of_another_program_is_read_and_set()
+        {
+            using (var radio = new PretendIcom())
+            {
+                int port = FreePort(), usual = FreePort();
+                var theirs = new HamlibLink(Ic(radio.Address), port);
+                var setup = new HamlibRadioSetup { Model = HamlibRadioSetup.AnotherProgram, Name = "NET rigctl", Port = "127.0.0.1:" + port, AskMs = 200 };
+                var ours = new HamlibEngine(setup, a => a(), usual);
+                OmniRig.RigX rig = ours.Rig1;
+                ours.Start();
+                try
+                {
+                    Wait("said that nobody is there", 15000, () => ours.Link.Trouble != null);
+                    Check.Equal(setup.SilentText, ours.Link.Trouble);
+                    Check.Equal(0L, Hamlib.AskOnce(setup, Hamlib.Info(setup.Model), 15000, null), "Test, nobody there");
+                    theirs.Start();
+                    Wait("the radio is there", 40000, () => rig.Status == OmniRig.RigStatusX.ST_ONLINE);
+                    Check.Equal(14074000, rig.Freq); Check.Equal(Hamlib.SsbU, (int)rig.Mode);
+                    Check.Equal(14074000L, Hamlib.AskOnce(setup, Hamlib.Info(setup.Model), 15000, null), "Test");
+                    Check.True(ours.Link.SharedPort != usual, "the usual port stays free for the other program");
+                    radio.Hz = 7012340; Wait("the dial was turned", 8000, () => rig.Freq == 7012340);
+                    radio.Sending = true; Wait("it transmits", 8000, () => (int)rig.Tx == 0x00400000);
+                    radio.Sending = false; Wait("it receives", 8000, () => (int)rig.Tx == 0x00200000);
+                    rig.Mode = (OmniRig.RigParamX)Hamlib.SsbL; rig.Freq = 3755000;
+                    Wait("LSB on 3755", 8000, () => radio.Hz == 3755000 && radio.Mode == 0 && rig.Freq == 3755000 && (int)rig.Mode == Hamlib.SsbL);
+                }
+                finally { ours.Dispose(); theirs.Dispose(); }
             }
         }
 

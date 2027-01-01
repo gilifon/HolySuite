@@ -33,6 +33,12 @@ namespace HolyLogger
         public int AskMs = UsualAskMs;
         public int WaitMs;
 
+        // ANOTHER PROGRAM HOLDS THE RADIO (4Z1ZV, 2027-01-01): TRXdeck and others share it as Hamlib's NET rigctl, and only
+        // one program can have the cable. Port is then the address of that program.
+        public const int AnotherProgram = 2;
+        [JsonIgnore] public bool IsAnotherProgram { get { return Model == AnotherProgram; } }
+        [JsonIgnore] public string SilentText { get { return IsAnotherProgram ? "The other program does not answer. Is it running, and is the port the same there?" : "The radio does not answer."; } }
+
         [JsonIgnore] public bool Chosen { get { return Model > 0; } }
         [JsonIgnore] public bool Ready { get { return Chosen && !string.IsNullOrWhiteSpace(Port); } }
 
@@ -63,7 +69,13 @@ namespace HolyLogger
     {
         public int Number;
         public string Maker, Name;
-        public override string ToString() { return Maker + " " + Name; }
+        public override string ToString() { return Number == HamlibRadioSetup.AnotherProgram ? "Program (" + Name + ")" : Maker + " " + Name; }
+
+        /// <summary>A radio just chosen in the list. Another program has a usual place, so it connects at once.</summary>
+        public HamlibRadioSetup NewSetup()
+        {
+            return new HamlibRadioSetup { Model = Number, Name = Name, Port = Number == HamlibRadioSetup.AnotherProgram ? "127.0.0.1:" + Hamlib.UsualPort : "" };
+        }
     }
 
     /// <summary>What Hamlib says about one model: its usual values.</summary>
@@ -131,7 +143,7 @@ namespace HolyLogger
         static readonly object _infoGate = new object();     // held for a moment only; the list of radios has its own, held for seconds
         static readonly Dictionary<int, HamlibModelInfo> _info = new Dictionary<int, HamlibModelInfo>();
 
-        // Not radios: Hamlib's pretend ones, and other programs that hold a radio (left for later, his decision 2026-12-26).
+        // Not radios: Hamlib's pretend ones, and programs with a language of their own. NET rigctl is the one that is taken.
         const int FirstRealModel = 1000;
 
         /// <summary>Takes a fraction of a second the first time. Null when Hamlib did not answer.</summary>
@@ -160,10 +172,10 @@ namespace HolyLogger
             foreach (string line in lines)
             {
                 int number;
-                if (line.Length < version || !int.TryParse(line.Substring(0, maker).Trim(), out number) || number < FirstRealModel) continue;
+                if (line.Length < version || !int.TryParse(line.Substring(0, maker).Trim(), out number) || (number < FirstRealModel && number != HamlibRadioSetup.AnotherProgram)) continue;
                 list.Add(new HamlibModel { Number = number, Maker = line.Substring(maker, name - maker).Trim(), Name = line.Substring(name, version - name).Trim() });
             }
-            return list.OrderBy(m => m.Maker, StringComparer.OrdinalIgnoreCase).ThenBy(m => m.Name, StringComparer.OrdinalIgnoreCase).ToList();
+            return list.OrderBy(m => m.Number == HamlibRadioSetup.AnotherProgram ? 0 : 1).ThenBy(m => m.Maker, StringComparer.OrdinalIgnoreCase).ThenBy(m => m.Name, StringComparer.OrdinalIgnoreCase).ToList();
         }
 
         // ── the radio's name and address, for the rest of the program ──
@@ -202,6 +214,9 @@ namespace HolyLogger
         /// <summary>The usual values of a model. Null when Hamlib did not answer.</summary>
         public static HamlibModelInfo Info(int model)
         {
+            // Asked about NET rigctl, Hamlib goes to the program on the usual port and answers for the radio there - or not
+            // at all. What the program really can do shows when it is asked.
+            if (model == HamlibRadioSetup.AnotherProgram) return new HamlibModelInfo { CanTransmit = true, CanSplit = true, WaitMs = 10000 };
             lock (_infoGate)
             {
                 HamlibModelInfo known;

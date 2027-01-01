@@ -189,6 +189,7 @@ namespace HolyLogger
                     {
                         SendOrders(link);
                         asksSplit = AskSplit(link, out split, out other);
+                        if (!asksSplit && _setup.IsAnotherProgram) _canSplit = false;
                     }
                     misses = 0;
                     _trouble = null;
@@ -206,7 +207,7 @@ namespace HolyLogger
                     bool gone = !(ex is NoAnswer) || misses >= MissesAllowed;
                     if (gone)
                     {
-                        string why = ex is TroubleException ? ex.Message : "The radio does not answer.";
+                        string why = ex is TroubleException ? ex.Message : _setup.SilentText;
                         if (why != _trouble) Log.Warn("HAMLIB: " + _setup.Name + " on " + _setup.Port + ": " + ex.Message);
                         _trouble = why;
                         told = false;
@@ -531,13 +532,14 @@ namespace HolyLogger
         {
             var info = _info = Hamlib.Info(_setup.Model);
             _icom = info != null && info.Icom;
-            string why = PortTrouble(_setup.Port);
+            string why = PlaceTrouble(_setup);
             if (why != null) throw new TroubleException(why);
             string args = Hamlib.Arguments(_setup, info);
             if (args == null) throw new TroubleException("Choose your radio and its COM port.");
 
             // The usual port, so other programs find the radio with nothing to type. Another program's Hamlib may sit there.
-            int port = Free(_wantedPort) ? _wantedPort : AnyFreePort();
+            // With another program holding the radio, that place is the other program's: ours would be in its way, or ask itself.
+            int port = !_setup.IsAnotherProgram && Free(_wantedPort) ? _wantedPort : AnyFreePort();
             // Only this computer: rigctld has no password. The cache answers the other programs without asking the radio again.
             args += ",cache_timeout=" + Math.Min(500, _setup.AskMs / 2) + " -T 127.0.0.1 -t " + port;
             if (info != null && !info.ComPort) args = args.Replace(",cache_timeout=", " -C cache_timeout=");
@@ -574,6 +576,23 @@ namespace HolyLogger
                 return c;
             }
         }
+
+        /// <summary>Why the radio's place cannot be reached, or null.</summary>
+        internal static string PlaceTrouble(HamlibRadioSetup setup)
+        {
+            if (!setup.IsAnotherProgram) return PortTrouble(setup.Port);
+            // Hamlib itself needs 14 seconds to find that nobody is there, and does not say it.
+            int colon = setup.Port.LastIndexOf(':'), port;
+            if (colon < 1 || !int.TryParse(setup.Port.Substring(colon + 1), out port)) return setup.SilentText;
+            try
+            {
+                using (var c = new TcpClient())
+                    return c.ConnectAsync(setup.Port.Substring(0, colon), port).Wait(KnockMs) ? null : setup.SilentText;
+            }
+            catch (AggregateException) { return setup.SilentText; }     // refused; it is asked every few seconds, so the log stays quiet
+        }
+
+        const int KnockMs = 4000;
 
         /// <summary>Why the COM port cannot be opened, or null. Asked of Windows, for Hamlib does not say.</summary>
         internal static string PortTrouble(string port)

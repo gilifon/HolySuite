@@ -122,8 +122,8 @@ namespace HolyLogger
         {
             if (OmniRigEngine is HamlibEngine) StopOmniRig();       // it holds the port
             await _hamlibEnding;
-            string why = await Task.Run(() => HamlibLink.PortTrouble(setup.Port));
-            if (why != null && OmniRigStart.Look().Running)
+            string why = await Task.Run(() => HamlibLink.PlaceTrouble(setup));
+            if (why != null && !setup.IsAnotherProgram && OmniRigStart.Look().Running)
             {
                 string held = await FreeCatPort();
                 if (held == null) why = await Task.Run(() => HamlibLink.PortTrouble(setup.Port));
@@ -132,7 +132,7 @@ namespace HolyLogger
             if (why != null) return Tuple.Create(false, why);
             long hz = await Task.Run(() => Hamlib.AskOnce(setup, info, 15000, null));
             return hz > 0 ? Tuple.Create(true, "The radio answers: " + (hz / 1000000.0).ToString("0.000000", System.Globalization.CultureInfo.InvariantCulture) + " MHz")
-                          : Tuple.Create(false, "The radio does not answer.");
+                          : Tuple.Create(false, setup.SilentText);
         }
 
         // ── FIND MY RADIO, on Options > General ──
@@ -140,10 +140,11 @@ namespace HolyLogger
         // One press: it looks, saves the port and speed the radio was found at, and connects. The radio itself is not changed.
         // (Radio Setup has its own row, where a new speed can be chosen too.)
 
-        /// <summary>Omni-Rig: only for the radios the search knows how to ask. Hamlib: every radio.</summary>
+        /// <summary>Omni-Rig: only for the radios the search knows how to ask. Hamlib: every radio on a cable.</summary>
         internal static bool CanFindRadio()
         {
-            return Hamlib.InUse || RadioSetupModels.For(ReadOmniRigRigTypeFromFile(Properties.Settings.Default.SelectedOmniRig2) ?? "") != null;
+            if (Hamlib.InUse) return !Hamlib.Radio().IsAnotherProgram;      // it has an address, not a COM port to look for
+            return RadioSetupModels.For(ReadOmniRigRigTypeFromFile(Properties.Settings.Default.SelectedOmniRig2) ?? "") != null;
         }
 
         /// <summary>Null: found and connecting, or cancelled. Else what to tell him.</summary>

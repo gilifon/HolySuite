@@ -2,6 +2,7 @@
 
 Changed
 - Log Fixer, duplicate contacts: Edit now shows the two QSOs, one above the other, and you choose which one to keep. Yellow: the two say different things. Green: only one of them has it, and the QSO that stays gets it.
+- Hamlib: the radio can come from another program that holds it, such as TRXdeck. Choose "Program (NET rigctl)", the first one in the list of radios. No virtual COM port is needed. The address and the port can be changed in Open Hamlib.
 - Logs window: it stays open beside the main window. You can use the menus, log a QSO or write us a mail while it is open.
 - Logs window: it can no longer be made so small that buttons or columns are hidden.
 - Certificates, the 50 states by band: 160 m, 6 m, 2 m and 70 cm are now always shown, also before you worked a state there. The eQSL and QRZ awards show 60 m too. The ARRL does not count 60 m.

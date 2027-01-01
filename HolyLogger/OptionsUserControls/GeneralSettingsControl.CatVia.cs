@@ -115,7 +115,7 @@ namespace HolyLogger.OptionsUserControls
             if (_loadingRadios || model == null) return;
             int number = int.Parse((string)list.Tag);
             if (Hamlib.Radio(number).Model == model.Number) return;
-            Hamlib.Save(number, model.Number == 0 ? new HamlibRadioSetup() : new HamlibRadioSetup { Model = model.Number, Name = model.Name });
+            Hamlib.Save(number, model.Number == 0 ? new HamlibRadioSetup() : model.NewSetup());
             ChooseHamlibRig(number);
         }
 

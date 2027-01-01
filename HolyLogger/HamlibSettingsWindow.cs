@@ -16,7 +16,7 @@ namespace HolyLogger
         readonly HamlibModelInfo _info;
         readonly Func<HamlibRadioSetup, HamlibModelInfo, Task<Tuple<bool, string>>> _test;
         readonly ComboBox _port, _speed, _dataBits, _parity, _stopBits, _rts, _dtr, _ask;
-        readonly TextBox _address, _wait;
+        readonly TextBox _address, _wait, _netPort;
         readonly TextBlock _note;
         readonly Button _testButton, _ok;
         readonly Grid _rows = new Grid();
@@ -37,7 +37,14 @@ namespace HolyLogger
 
             _port = List(null, info.ComPort ? "The port of the radio's cable" : "The radio's address on the network, or its COM port");
             _port.IsEditable = !info.ComPort;
-            Row("COM port", _port);
+            bool another = setup.IsAnotherProgram;
+            _netPort = Box("The port the other program shows. Usually " + Hamlib.UsualPort);
+            if (another)
+            {
+                _port.ToolTip = "127.0.0.1 is this computer. For a program on another computer, type that computer's address";
+                Row("Address", _port); Row("Port", _netPort);
+            }
+            else Row("COM port", _port);
             _speed = List(info.Speeds.Cast<object>().ToArray(), "The same speed (baud rate) as in the radio's own menu");
             _dataBits = List(new object[] { 7, 8 }, null);
             _parity = List(new object[] { "None", "Even", "Odd" }, null);
@@ -57,18 +64,19 @@ namespace HolyLogger
             var wait = new StackPanel { Orientation = Orientation.Horizontal };
             _wait.Width = 80; wait.Children.Add(_wait);
             wait.Children.Add(new TextBlock { Text = "ms", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0) });
-            Row("Wait for an answer", wait);
+            if (!another) Row("Wait for an answer", wait);
 
             _note = new TextBlock { TextWrapping = TextWrapping.Wrap, MinHeight = 44, Margin = new Thickness(0, 8, 0, 0), FontWeight = FontWeights.Bold };
             // THE OTHER PROGRAMS (the goal of all this): they connect to HolyLogger's Hamlib, not to the COM port.
             var share = new TextBlock
             {
                 TextWrapping = TextWrapping.Wrap, Foreground = Brushes.DimGray, Margin = new Thickness(0, 10, 0, 0),
-                Text = "Other programs can use the radio too, while HolyLogger runs. In them, choose Hamlib NET rigctl, address 127.0.0.1, port "
+                Text = another ? "The other program holds the radio. In it, switch on sharing by Hamlib NET rigctl (rigctld)."
+                     : "Other programs can use the radio too, while HolyLogger runs. In them, choose Hamlib NET rigctl, address 127.0.0.1, port "
                      + (sharedPort > 0 ? sharedPort : Hamlib.UsualPort) + "."
             };
 
-            var usual = Key("Usual values", "GoActionButtonStyle", 130, () => { Fill(new HamlibRadioSetup { Model = _setup.Model, Name = _setup.Name, Port = PortNow() }); Say("", true); });
+            var usual = Key("Usual values", "GoActionButtonStyle", 130, () => { Fill(new HamlibRadioSetup { Model = _setup.Model, Name = _setup.Name, Port = _setup.IsAnotherProgram ? "" : PortNow() }); Say("", true); });
             _testButton = Key("Test", "GoActionButtonStyle", 90, Test);
             _ok = Key("OK", "GoActionButtonStyle", 90, Ok);
             var cancel = Key("Cancel", "GoActionButtonStyle", 90, () => Close());
@@ -136,6 +144,12 @@ namespace HolyLogger
                 }
                 _port.SelectedItem = _port.Items.Cast<Port>().FirstOrDefault(p => string.Equals(p.Name, keep, StringComparison.OrdinalIgnoreCase));
             }
+            else if (_setup.IsAnotherProgram)
+            {
+                int colon = keep.LastIndexOf(':');
+                _port.Text = colon > 0 ? keep.Substring(0, colon) : "127.0.0.1";
+                _netPort.Text = colon > 0 ? keep.Substring(colon + 1) : Hamlib.UsualPort.ToString(CultureInfo.InvariantCulture);
+            }
             else _port.Text = keep;
 
             Choose(_speed, s.Speed > 0 ? s.Speed : _info.Speed);
@@ -162,7 +176,13 @@ namespace HolyLogger
         internal HamlibRadioSetup Read()
         {
             var s = new HamlibRadioSetup { Model = _setup.Model, Name = _setup.Name, Port = PortNow() };
-            if (s.Port.Length == 0) { Say(_info.ComPort ? "Choose the COM port." : "Type the radio's address.", false); return null; }
+            if (s.Port.Length == 0) { Say(_info.ComPort ? "Choose the COM port." : _setup.IsAnotherProgram ? "Type the address." : "Type the radio's address.", false); return null; }
+            if (_setup.IsAnotherProgram)
+            {
+                int net;
+                if (!int.TryParse(_netPort.Text.Trim(), out net) || net < 1 || net > 65535) { Say("The port is a number from 1 to 65535.", false); return null; }
+                s.Port += ":" + net;
+            }
             if (s.Port.IndexOfAny(new[] { ' ', '"', '\\' }) >= 0) { Say("The address cannot have spaces.", false); return null; }
             if (_info.ComPort)
             {
