@@ -47,7 +47,10 @@ namespace HolyLogger
         static readonly string Chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789,./?=+ ";
 
         static CwDeepNet _shared, _sharedWeak;
-        static bool _tried;
+        static volatile bool _tried;           // the files were read, or could not be
+        static readonly object _loadGate = new object();
+        static string _folder = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Data");   // the tests use another
+        static bool? _fileThere;
 
         // THE WEAK-SIGNAL NETWORK READS EVERYTHING (2026-12-30; before, see below, it read weak signals only). Trained on
         // much more since, it now reads strong signals too. This very code, old against new (words read / invented):
@@ -68,34 +71,52 @@ namespace HolyLogger
         // Without CwDeepWeak.bin (or one that does not fit) CwDeep.bin reads everything, as before.
         public const string WeakFileName = "CwDeepWeak.bin";
 
-        /// <summary>The network file is there and loads: Data\CwDeep.bin beside the program.</summary>
+        /// <summary>The network file is there: Data\CwDeep.bin beside the program. Until it has been read this only says
+        /// that the file exists; a file that will not load makes it false, and NotLoaded is raised.</summary>
         public static bool Available
         {
             get
             {
-                if (!_tried)
-                {
-                    _tried = true;
-                    try
-                    {
-                        var net = new CwDeepNet();
-                        string path = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Data", CwDeepNet.WeightsFileName);
-                        string error;
-                        if (File.Exists(path) && net.Load(path, out error)) _shared = net;
-                    }
-                    catch (Exception swallowed) { Log.Swallow(swallowed); }
-                    if (_shared != null) _sharedWeak = LoadWeak(_shared);
-                }
-                return _shared != null;
+                if (_tried) return _shared != null;
+                if (_fileThere == null) _fileThere = File.Exists(Path.Combine(_folder, CwDeepNet.WeightsFileName));
+                return _fileThere.Value;
             }
         }
+
+        // THE FILES ARE READ ON THE READER'S OWN THREAD (2027-01-01). They are over 100 MB, and the decoder window used
+        // to read them while it was being built: HolyLogger stood still for 2 to 7 seconds (his FREEZE lines). The
+        // reader now starts at once and keeps the sound it is given; when the files are in, it reads from that sound,
+        // on the same clock as Plain. Read once for the life of the program.
+        static void LoadOnce()
+        {
+            lock (_loadGate)
+            {
+                if (_tried) return;
+                try
+                {
+                    var net = new CwDeepNet();
+                    string error;
+                    if (net.Load(Path.Combine(_folder, CwDeepNet.WeightsFileName), out error))
+                    {
+                        _sharedWeak = LoadWeak(net);
+                        _shared = net;
+                    }
+                    else Log.Warn("CW AI: " + CwDeepNet.WeightsFileName + " not loaded: " + error);
+                }
+                catch (Exception swallowed) { Log.Swallow(swallowed); }
+                _tried = true;
+            }
+        }
+
+        /// <summary>The file would not load: this reader reads nothing. Raised on the reader's own thread.</summary>
+        public event Action NotLoaded;
 
         // The weak-signal network, only if it reads the same picture as the strong one (centred, same notes, same letters).
         static CwDeepNet LoadWeak(CwDeepNet strong)
         {
             try
             {
-                string path = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Data", WeakFileName);
+                string path = Path.Combine(_folder, WeakFileName);
                 if (!File.Exists(path)) return null;
                 var net = new CwDeepNet();
                 string error;
@@ -162,7 +183,7 @@ namespace HolyLogger
 
         public event Action<Stretch> Reread;
 
-        readonly CwDeepNet _net, _weak;
+        CwDeepNet _net, _weak;                 // set once, before the first reading
         readonly Resampler _resampler;
         readonly float[] _ring = new float[Rate * 20];
         long _written;                         // samples at 3200 ever written
@@ -172,21 +193,28 @@ namespace HolyLogger
         readonly Thread _worker;
         readonly AutoResetEvent _wake = new AutoResetEvent(false);
         volatile bool _stopping, _resetAsked;
+        bool _firstReading;                    // the files have just come in: what was heard meanwhile is read first
         bool _lastWasSpace = true;
         long _lastLetterAt = -1;               // sample time (at 3200) of the last final letter
         const double SilenceIsAGap = 3.0;      // seconds: longer than any letter plus its gap above ~10 WPM
 
-        public CwDeepDecoder(int inputRate) : this(inputRate, _shared, true, _sharedWeak) { }
+        public CwDeepDecoder(int inputRate) : this(inputRate, null) { }
 
         // weak: the network that reads every window (see WeakFileName); null = `net` reads every window.
+        // net null: the program's own networks, read from their files on the worker thread (LoadOnce).
         internal CwDeepDecoder(int inputRate, CwDeepNet net, bool ownThread = true, CwDeepNet weak = null)
         {
-            _net = net;
-            _weak = weak;
+            if (net != null) Use(net, weak);
             _resampler = new Resampler(inputRate, Rate);
             if (!ownThread) return;
             _worker = new Thread(WorkLoop) { IsBackground = true, Name = "CW network decoder", Priority = ThreadPriority.BelowNormal };
             _worker.Start();
+        }
+
+        void Use(CwDeepNet net, CwDeepNet weak)
+        {
+            _net = net;
+            _weak = weak;
         }
 
         public void Process(short[] samples, int count)
@@ -221,6 +249,18 @@ namespace HolyLogger
 
         void WorkLoop()
         {
+            if (_net == null)
+            {
+                LoadOnce();
+                if (_shared == null)
+                {
+                    var tell = NotLoaded;
+                    if (tell != null && !_stopping) tell();
+                    return;
+                }
+                Use(_shared, _sharedWeak);
+                _firstReading = true;
+            }
             while (!_stopping)
             {
                 _wake.WaitOne(1000);
@@ -238,8 +278,11 @@ namespace HolyLogger
             lock (_gate) now = _written;
             if (now < _nextRun) return;
             // Behind (a slow machine): skip to the newest window rather than fall further behind.
-            _nextRun = now + (long)(StrideSeconds * Rate);
-            RunWindow(now, false);
+            long end = now;
+            if (_firstReading && _nextRun - (long)(WindowSeconds * Rate) > now - _ring.Length + 2 * Rate) end = _nextRun;
+            _firstReading = false;
+            _nextRun = end + (long)(StrideSeconds * Rate);
+            RunWindow(end, false);
         }
 
         void RunWindow(long end, bool toTheEnd)

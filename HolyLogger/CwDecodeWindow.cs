@@ -1113,11 +1113,18 @@ namespace HolyLogger
                 deep.Text += OnDeepText;
                 deep.LetterTimed += OnDeepLetterTimed;
                 deep.Reread += OnDeepReread;
+                deep.NotLoaded += OnDeepNotLoaded;
                 _deep = deep;
             }
 
             _shownLevel = 0;
             _screenTimer.Start();
+        }
+
+        // The AI file is there but would not load (known only now, see CwDeepDecoder.LoadOnce): Plain takes the window.
+        void OnDeepNotLoaded()
+        {
+            Dispatcher.BeginInvoke(new Action(() => { PaintWhich(); ApplyShowLayout(); }));
         }
 
         void StopListening()
@@ -1140,7 +1147,7 @@ namespace HolyLogger
 
             var deep = _deep;
             _deep = null;
-            if (deep != null) { deep.Text -= OnDeepText; deep.LetterTimed -= OnDeepLetterTimed; deep.Reread -= OnDeepReread; deep.Dispose(); }
+            if (deep != null) { deep.Text -= OnDeepText; deep.LetterTimed -= OnDeepLetterTimed; deep.Reread -= OnDeepReread; deep.NotLoaded -= OnDeepNotLoaded; deep.Dispose(); }
 
             FlushPendingText();
 
