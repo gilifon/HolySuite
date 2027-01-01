@@ -2,6 +2,7 @@
 
 Changed
 - Log Fixer, duplicate contacts: Edit now shows the two QSOs, one above the other, and you choose which one to keep. Yellow: the two say different things. Green: only one of them has it, and the QSO that stays gets it.
+- Logs window: it stays open beside the main window. You can use the menus, log a QSO or write us a mail while it is open.
 - Logs window: it can no longer be made so small that buttons or columns are hidden.
 - Log Fixer: the message before a fix is short. After Cancel, no message about a saved copy is shown.
 

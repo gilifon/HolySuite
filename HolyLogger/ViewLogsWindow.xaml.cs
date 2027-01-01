@@ -76,6 +76,23 @@ namespace HolyLogger
             LoadLogs(selectLogId);   // sets the hint line, which depends on whether the callsign has any log
             ShowSyncState();
             ContentRendered += (s, e) => HoldSmallestSize();
+
+            // The main window can be used while this one is open: a QSO logged, a log made or opened there. So the list
+            // is read again when he comes back from it.
+            if (_main != null)
+            {
+                bool mainUsed = false;
+                EventHandler used = (s, e) => mainUsed = true;
+                _main.Activated += used;
+                Closed += (s, e) => _main.Activated -= used;
+                Activated += (s, e) =>
+                {
+                    if (!mainUsed || _lockedForBusy != null) return;
+                    mainUsed = false;
+                    LoadLogs(Selected == null ? 0 : Selected.Id);
+                    ShowSyncState();
+                };
+            }
         }
 
         // NOT SMALLER THAN WHAT IT SHOWS (4Z1TL, 2027-01-01): every button, every column and four logs. Asked again when
@@ -608,8 +625,17 @@ namespace HolyLogger
 
         // Puts the spinner up (or takes it down). The work it covers must be on another thread - an
         // overlay shown in front of work that blocks THIS thread is a still picture of a spinner.
+        private List<Window> _lockedForBusy;
         private void ShowBusy(string what)
         {
+            // Nothing may be logged into a log that is being saved and deleted, or copied.
+            if (what == null)
+            {
+                if (_lockedForBusy != null) foreach (var w in _lockedForBusy) WindowFit.SetLocked(w, false);
+                _lockedForBusy = null;
+            }
+            else if (_lockedForBusy == null) _lockedForBusy = WindowFit.LockAllBut(this);
+
             if (BusyOverlay == null) return;
             if (what == null) { BusyOverlay.Visibility = Visibility.Collapsed; return; }
             BusyText.Text = what;
@@ -784,7 +810,7 @@ namespace HolyLogger
             };
             if (open.ShowDialog() != true) return;
 
-            // Import runs on the main window with its own dialogs, so this modal window goes first -
+            // Import runs on the main window with its own dialogs, so this window goes first -
             // the same order Import ADIF uses, and for the same reason.
             string picked = open.FileName;
             Close();
@@ -792,7 +818,7 @@ namespace HolyLogger
                 System.Windows.Threading.DispatcherPriority.Background);
         }
 
-        // Import runs on the main window with its own dialogs, so close the Log Manager first (it's modal),
+        // Import runs on the main window with its own dialogs, so close the Log Manager first,
         // then kick off the import once this window is gone. Reopen the Log Manager to see the new log.
         private void Btn_Import_Click(object sender, RoutedEventArgs e)
         {

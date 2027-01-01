@@ -269,8 +269,38 @@ namespace HolyLogger
         // change flow), the list shows only logs for that callsign.
         private void OpenLogManager(string filterCallsign = null, bool contestOnly = false, long selectLogId = 0)
         {
+            bool asked = !string.IsNullOrWhiteSpace(filterCallsign);
+            string what = contestOnly ? "contest" : "all";
+            if (_logManager != null && !asked && selectLogId <= 0 && (string)_logManager.Tag == what)
+            {
+                if (_logManager.WindowState == WindowState.Minimized) _logManager.WindowState = WindowState.Normal;
+                _logManager.Activate();
+                return;
+            }
+            CloseLogManager();
+
             var win = new ViewLogsWindow(this, dal, filterCallsign, contestOnly, selectLogId) { Owner = this };
-            win.ShowDialog();
+            // A callsign that has no log yet is a question that must be settled before the next QSO: that one waits.
+            if (asked) { win.ShowDialog(); return; }
+
+            // IT DOES NOT LOCK THIS WINDOW (4Z1TL, 2027-01-01): he saw something in it, wanted to write to us, and the
+            // Help menu was locked. One at a time, as the mail window.
+            win.Tag = what;
+            _logManager = win;
+            win.Closed += (s, e) =>
+            {
+                if (_logManager == win) _logManager = null;
+                RefreshCallsignLockState();
+            };
+            win.Show();
+        }
+
+        private ViewLogsWindow _logManager;
+
+        // Two of them would show two lists, and only one would be told of a change.
+        private void CloseLogManager()
+        {
+            if (_logManager != null) _logManager.Close();
         }
 
         // The active log's permanent identity callsign (empty if it has none / on error).
@@ -1119,6 +1149,7 @@ namespace HolyLogger
                     case CheckGoTo.Locator:
                         LightStationBox("Type your grid locator, for example KM72.", TB_MyLocator, LBL_MyLocator); break;
                     case CheckGoTo.Log:
+                        CloseLogManager();
                         ShowLitDialog(new ViewLogsWindow(this, dal), w => LogPart((ViewLogsWindow)w));
                         RefreshCallsignLockState();
                         if (_checkTourWaiting != null) OpenCheckSettings();   // the wizard's tour goes on
@@ -2406,6 +2437,7 @@ namespace HolyLogger
                 () =>
                 {
                     // Without blocking (the menu item opens it as a dialog), so the bubble's buttons work.
+                    CloseLogManager();
                     var w = new ViewLogsWindow(this, dal) { Owner = this };
                     w.Show();
                     return (w, true);

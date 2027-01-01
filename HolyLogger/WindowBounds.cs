@@ -321,6 +321,33 @@ namespace HolyLogger
     // at any time; code that must READ the layout's minimum asks DesignMinWidth/DesignMinHeight.
     internal static class WindowFit
     {
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        private static extern bool EnableWindow(IntPtr hWnd, bool enable);
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        private static extern bool IsWindowEnabled(IntPtr hWnd);
+
+        // Clicks and keys reach this window, or do not: what ShowDialog does to all the other windows.
+        internal static void SetLocked(Window w, bool locked)
+        {
+            IntPtr hwnd = new System.Windows.Interop.WindowInteropHelper(w).Handle;
+            if (hwnd != IntPtr.Zero) EnableWindow(hwnd, !locked);
+        }
+
+        // Every other window, for the time of a job they may not touch. Gives back the ones it locked.
+        internal static List<Window> LockAllBut(Window free)
+        {
+            var locked = new List<Window>();
+            if (Application.Current == null) return locked;
+            foreach (Window w in Application.Current.Windows)
+            {
+                IntPtr hwnd = new System.Windows.Interop.WindowInteropHelper(w).Handle;
+                if (w == free || w is SupportMailWindow || hwnd == IntPtr.Zero || !IsWindowEnabled(hwnd)) continue;
+                SetLocked(w, true);
+                locked.Add(w);
+            }
+            return locked;
+        }
+
         public const double FloorWidth = 200;
         public const double FloorHeight = 120;
 
