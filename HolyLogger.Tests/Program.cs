@@ -63,6 +63,7 @@ namespace HolyLogger.Tests
             if (args.Length > 0 && args[0] == "--map-polar-steps") return MapPageRig.PolarSteps();
 
             if (args.Length > 0 && args[0] == "--options-time") return OptionsWindowTests.Time();
+            if (args.Length > 0 && args[0] == "--statistics-close") return StatisticsCloseTests.Run();
             if (args.Length > 0 && args[0] == "--extract-window") return DatabaseToAdifTests.Windows();
 
             string only = args.Length > 0 ? args[0] : null;

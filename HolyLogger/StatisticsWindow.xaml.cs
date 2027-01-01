@@ -100,6 +100,16 @@ namespace HolyLogger
         // is created at the start of each Check.
         private System.Threading.CancellationTokenSource _checkCts;
 
+        // CLOSING THE WINDOW STOPS THE CHECK TOO (2027-01-01). It went on with nothing to show it and no Stop to press,
+        // and its messages came up over whatever he was doing by then. What is already in the log stays and
+        // is finished properly; only the showing and the telling end with the window.
+        private bool _closed;
+
+        private void Tell(string message, string title, HolyMsgType type)
+        {
+            if (!_closed) HolyMessageBox.Show(message, title, type, this);
+        }
+
         private void BTN_StopCheck_Click(object sender, RoutedEventArgs e)
         {
             try { _checkCts?.Cancel(); } catch (Exception swallowed) { Log.Swallow(swallowed); }
@@ -362,6 +372,8 @@ namespace HolyLogger
         // time the window had been opened and closed.
         protected override void OnClosed(EventArgs e)
         {
+            _closed = true;
+            try { _checkCts?.Cancel(); } catch (Exception swallowed) { Log.Swallow(swallowed); }
             HookQsoCollection(_allQsos, null);
             _liveRefreshTimer?.Stop();   // a quiet period still running has this window in the dispatcher queue
             _spinnerClock?.Stop();
@@ -2386,6 +2398,7 @@ namespace HolyLogger
             // The check has just changed confirmation flags, which is exactly what the per-folder counts
             // are counting - so they are recounted, reread or not.
             InvalidateSourceStats();
+            if (_closed) return;   // nothing to repaint, and the list must not be held again (see OnClosed)
 
             // THE MAIN WINDOW MAY HAVE READ IT ALREADY. Every check that changes QSOs has the main window
             // read the log again first (ReloadLogInMainWindow), and that list is now this window's too.
@@ -2406,6 +2419,7 @@ namespace HolyLogger
                         long logId = dal.ActiveLogId;
                         _uiPhase = "re-reading the log";
                         var fresh = await Task.Run(() => dal.GetQSOsForLog(logId));
+                        if (_closed) return;
                         // The live-QSO subscription has to follow the list, or it stays attached to the
                         // collection this window has just stopped showing and every QSO logged from here
                         // on goes unnoticed.
@@ -4303,10 +4317,10 @@ namespace HolyLogger
                     ShowLotwSpinner(false);
                     string list = string.Join(", ", accounts.Cast<System.Text.RegularExpressions.Match>().Select(m => m.Groups[3].Value));
                     Log.Warn("ARRL DXCC credits: several DXCC accounts (" + list + "), none for '" + station + "'.");
-                    HolyMessageBox.Show(
+                    Tell(
                         $"Your LoTW login has DXCC award accounts for {list}.\n\n" +
                         $"None of them is for {(station.Length > 0 ? station : "this log's callsign")}, so there is nothing to bring for this log.",
-                        "ARRL Granted DXCC", HolyMsgType.Info, this);
+                        "ARRL Granted DXCC", HolyMsgType.Info);
                     return null;
                 }
                 else
@@ -4472,8 +4486,8 @@ namespace HolyLogger
             if (reportFailed != null && credits.Count == 0)
             {
                 ShowLotwSpinner(false);
-                HolyMessageBox.Show($"{reportFailed}, so nothing was read.\n\nNothing was changed. Please try again later.",
-                    "ARRL Granted DXCC", HolyMsgType.Warning, this);
+                Tell($"{reportFailed}, so nothing was read.\n\nNothing was changed. Please try again later.",
+                    "ARRL Granted DXCC", HolyMsgType.Warning);
                 return null;
             }
             if (readyReports != null && credits.Count == 0)
@@ -4607,11 +4621,13 @@ namespace HolyLogger
                 string reportFailed = got.Failed;
                 if (got.Changed > 0) ReloadLogInMainWindow();
                 await ReloadQsosAfterCheck(got.Changed > 0);
+                if (_closed) return;
 
                 // THE ANSWER IN PLAIN COUNTS OF QSOs (user, 2026-11-24): "194 DXCC credits" read as 194
                 // countries. The ARRL's QSOs and this log's marked QSOs, then each side's leftovers, worked
                 // out by the same comparison the list window shows.
                 var cmp = await CompareArrlWithLog(listToStore);
+                if (_closed) return;
                 ShowLotwSpinner(false);
                 int markedHere = cmp.qsos.Count(q => HasDxccCredit(q.CreditGranted));
                 int missingHere = cmp.picks.Count(p => p < 0);
@@ -4638,12 +4654,12 @@ namespace HolyLogger
                         ShowArrlCreditsWindow(notGrantedHere > 0 ? 2 : 1);
                 }
                 else
-                    HolyMessageBox.Show(msg, "ARRL Granted DXCC", msgType, this);
+                    Tell(msg, "ARRL Granted DXCC", msgType);
             }
             catch (OperationCanceledException)
             {
                 ShowLotwSpinner(false);
-                HolyMessageBox.Show("Stopped — no changes were made.", "ARRL Granted DXCC", HolyMsgType.Info, this);
+                Tell("Stopped — no changes were made.", "ARRL Granted DXCC", HolyMsgType.Info);
             }
             catch (Exception ex)
             {
@@ -5078,6 +5094,7 @@ namespace HolyLogger
                 // and changes nothing, but saying "downloaded 1" made it look like something had
                 // arrived each time. What matters is how many were new, which is 0.
                 Log.Warn("LoTW check: finished, " + qslCount + " QSL(s) read, " + newCount + " new");
+                if (_closed) return;
                 ShowCheckSummary(ConfSource.Lotw, incremental ? newCount : qslCount, incremental,
                                  anythingChanged: !incremental || newCount > 0, extraLine: grantedLine);
 
@@ -5093,8 +5110,8 @@ namespace HolyLogger
                 Log.Warn("LoTW check: stopped by the user");
                 TB_LotwStatus.Foreground = System.Windows.Media.Brushes.ForestGreen;
                 TB_LotwStatus.Text = "";
-                HolyMessageBox.Show("LoTW update stopped — no changes were made.",
-                    "LoTW confirmations", HolyMsgType.Info, this);
+                Tell("LoTW update stopped — no changes were made.",
+                    "LoTW confirmations", HolyMsgType.Info);
             }
             catch (Exception ex)
             {
@@ -5222,19 +5239,19 @@ namespace HolyLogger
 
                 if (fetch.NetworkError)
                 {
-                    HolyMessageBox.Show(
+                    Tell(
                         "Couldn't reach QRZ.com. Check your internet connection and try again.",
-                        "QRZ confirmations", HolyMsgType.Warning, this);
+                        "QRZ confirmations", HolyMsgType.Warning);
                     return;
                 }
                 if (!fetch.Ok)
                 {
                     string why = string.IsNullOrWhiteSpace(fetch.Reason) ? "the request was rejected" : fetch.Reason;
-                    HolyMessageBox.Show(
+                    Tell(
                         "QRZ.com did not accept the request: " + why + ".\n\n" +
                         "Reading confirmations needs a valid QRZ Logbook API key, and some accounts need a " +
                         "QRZ subscription to read logbook data. Check Options → QRZ Logbook.",
-                        "QRZ confirmations", HolyMsgType.Warning, this);
+                        "QRZ confirmations", HolyMsgType.Warning);
                     return;
                 }
 
@@ -5284,12 +5301,12 @@ namespace HolyLogger
                     string qrzLogCall = ActiveLogCallsign();
                     if (string.IsNullOrWhiteSpace(qrzLogCall)) qrzLogCall = "this log's callsign";
                     ShowLotwSpinner(false);
-                    HolyMessageBox.Show(
+                    Tell(
                         $"Your QRZ logbook holds {otherStations:N0} confirmation(s), and every one of them is " +
                         $"for a different callsign — none for {qrzLogCall}.\n\n" +
                         "A QRZ API key opens one logbook, and that logbook belongs to whoever it was issued " +
                         $"to. Only {qrzLogCall} can download these.\n\nNothing in your log was changed.",
-                        "QRZ confirmations", HolyMsgType.Error, this);
+                        "QRZ confirmations", HolyMsgType.Error);
                     return;
                 }
 
@@ -5352,13 +5369,13 @@ namespace HolyLogger
             }
             catch (OperationCanceledException)
             {
-                HolyMessageBox.Show("QRZ update stopped — no changes were made.",
-                    "QRZ confirmations", HolyMsgType.Info, this);
+                Tell("QRZ update stopped — no changes were made.",
+                    "QRZ confirmations", HolyMsgType.Info);
             }
             catch (Exception ex)
             {
-                HolyMessageBox.Show("QRZ download failed: " + ex.Message,
-                    "QRZ confirmations", HolyMsgType.Warning, this);
+                Tell("QRZ download failed: " + ex.Message,
+                    "QRZ confirmations", HolyMsgType.Warning);
             }
             finally
             {
@@ -5382,6 +5399,7 @@ namespace HolyLogger
         private void ShowCheckSummary(ConfSource src, int newOrDownloaded, bool quickCheck,
                                       bool anythingChanged, List<string> failed = null, string extraLine = null)
         {
+            if (_closed) return;
             string name = SourceTitle(src);
 
             // A FULL download that brought back nothing, for a log signed with a callsign that is not the
@@ -5477,7 +5495,7 @@ namespace HolyLogger
 
             List<EqslAccount> accounts;
             try { accounts = Dal?.GetEqslAccounts() ?? new List<EqslAccount>(); }
-            catch (Exception ex) { Log.Warn("eQSL check: could not read the eQSL accounts: " + ex.Message); HolyMessageBox.Show("Couldn't read eQSL accounts: " + ex.Message, "eQSL confirmations", HolyMsgType.Warning, this); return false; }
+            catch (Exception ex) { Log.Warn("eQSL check: could not read the eQSL accounts: " + ex.Message); Tell("Couldn't read eQSL accounts: " + ex.Message, "eQSL confirmations", HolyMsgType.Warning); return false; }
 
             accounts = accounts.Where(a => !string.IsNullOrWhiteSpace(a.Username) && !string.IsNullOrWhiteSpace(a.Password)).ToList();
 
@@ -5496,10 +5514,10 @@ namespace HolyLogger
                 if (mine.Count == 0)
                 {
                     Log.Warn("eQSL check: not run - no eQSL account for " + eqslLogCall);
-                    HolyMessageBox.Show(
+                    Tell(
                         $"No eQSL account is set up for {eqslLogCall}, the callsign this log belongs to.\n\n" +
                         "Add one in Options → eQSL, or open the log whose callsign you do have an account for.",
-                        "eQSL confirmations", HolyMsgType.Warning, this);
+                        "eQSL confirmations", HolyMsgType.Warning);
                     return false;
                 }
                 accounts = mine;
@@ -5603,10 +5621,10 @@ namespace HolyLogger
                     // every other service uses, so the four folders answer alike.
                     if (failed.Count > 0)
                     {
-                        HolyMessageBox.Show(
+                        Tell(
                             "The eQSL In Box could not be read.\n\n" + string.Join("\n", failed) +
                             "\n\nNothing in your log was changed.",
-                            "eQSL confirmations", HolyMsgType.Warning, this);
+                            "eQSL confirmations", HolyMsgType.Warning);
                     }
                     else
                     {
@@ -5668,6 +5686,7 @@ namespace HolyLogger
                 // After the summary, never instead of it: the operator is told what the check did
                 // before being asked anything.
                 Log.Warn("eQSL check: finished, " + marked + " QSO(s) marked");
+                if (_closed) return true;
                 await OfferEqslRestore(unmatched);
                 return true;
             }
@@ -5675,14 +5694,14 @@ namespace HolyLogger
             {
                 Log.Warn("eQSL check: stopped by the user");
                 // The marking rolls its transaction back on cancel, so nothing was changed.
-                HolyMessageBox.Show("eQSL update stopped — no changes were made.",
-                    "eQSL confirmations", HolyMsgType.Info, this);
+                Tell("eQSL update stopped — no changes were made.",
+                    "eQSL confirmations", HolyMsgType.Info);
             }
             catch (Exception ex)
             {
                 Log.Warn("eQSL check: failed - " + ex.GetType().Name + ": " + ex.Message);
-                HolyMessageBox.Show("eQSL download failed: " + ex.Message,
-                    "eQSL confirmations", HolyMsgType.Warning, this);
+                Tell("eQSL download failed: " + ex.Message,
+                    "eQSL confirmations", HolyMsgType.Warning);
             }
             finally
             {
@@ -5739,9 +5758,9 @@ namespace HolyLogger
             if (string.IsNullOrWhiteSpace(myCall)) myCall = s0.my_callsign?.Trim();
             if (string.IsNullOrWhiteSpace(myCall))
             {
-                HolyMessageBox.Show("This log has no station callsign set, so there is nothing to download from Club Log.\n\n" +
+                Tell("This log has no station callsign set, so there is nothing to download from Club Log.\n\n" +
                     "Set it with \"Set Identity\" in the Log Manager.",
-                    "Club Log confirmations", HolyMsgType.Warning, this);
+                    "Club Log confirmations", HolyMsgType.Warning);
                 return;
             }
             var calls = new List<string> { CallsignIdentity.Base(myCall) };
@@ -5795,12 +5814,12 @@ namespace HolyLogger
                         ClublogConfirmedDeletedCodes = string.Empty;
                     }
                     string why = failed.Count > 0 ? "\n\n" + string.Join("\n", failed) : "";
-                    HolyMessageBox.Show(
+                    Tell(
                         (failed.Count > 0
                             ? "Club Log could not be read." + why
                             : $"Club Log has no confirmations for {string.Join(", ", calls)}.")
                         + "\n\nNothing in your log was changed.",
-                        "Club Log confirmations", HolyMsgType.Warning, this);
+                        "Club Log confirmations", HolyMsgType.Warning);
                     RefreshForSource();
                     return;
                 }
@@ -5843,13 +5862,13 @@ namespace HolyLogger
             }
             catch (OperationCanceledException)
             {
-                HolyMessageBox.Show("Club Log update stopped — no changes were made.",
-                    "Club Log confirmations", HolyMsgType.Info, this);
+                Tell("Club Log update stopped — no changes were made.",
+                    "Club Log confirmations", HolyMsgType.Info);
             }
             catch (Exception ex)
             {
-                HolyMessageBox.Show("Club Log download failed: " + ex.Message,
-                    "Club Log confirmations", HolyMsgType.Warning, this);
+                Tell("Club Log download failed: " + ex.Message,
+                    "Club Log confirmations", HolyMsgType.Warning);
             }
             finally
             {
