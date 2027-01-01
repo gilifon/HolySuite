@@ -948,6 +948,8 @@ The Log Workshop offers the same columns, and has its own choice of them. Right-
 1. Open **Tools > Log Workshop**.
 2. Choose a country in the country list, and press **Search**.
 
+The list shows every country of today once, with its official name and number, also when you never worked it. You can type the beginning of a name, or the number: 336 is Israel.
+
 HolyLogger goes by the country number saved in each QSO. So it also finds QSOs where the name of the country is spelled another way.
 
 **Deleted countries**, at the top of the list, finds the QSOs with countries that no longer count. You see it only when your log has such QSOs. In every log table they are white on black.

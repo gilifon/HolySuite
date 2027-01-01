@@ -34,5 +34,38 @@ namespace HolyLogger.Tests
             Check.True(list.Count == 2, "two rows, got " + list.Count);
             Check.True(list[0].Code == 336 && list[1].Code == 151, string.Join(", ", list.Select(c => c.ToString())));
         }
+
+        private static DXCCManager.CountryLookup.EntityRecord E(int code, string name, bool deleted = false)
+        {
+            return new DXCCManager.CountryLookup.EntityRecord { Code = code, Name = name, Deleted = deleted };
+        }
+
+        // 4Z1TL, 2027-01-01: the list had USA and United States, and not the countries never worked.
+        [Test] public static void Every_country_once_with_its_official_name()
+        {
+            var all = new[] { E(291, "United States"), E(336, "Israel"), E(505, "Pratas Island"), E(151, "Malyj Vysotskij I", true), E(23, "Blenheim Reef", true) };
+            var log = new[] { Q("USA", 291), Q("UNITED STATES OF AMERICA", 291), Q("Malyj", 151), Q("Rubbish", 0), Q("", 336) };
+            var list = SearchCountryItem.FullListFor(log, all);
+            Check.Equal("336  Israel|151  Malyj Vysotskij I|505  Pratas Island|291  United States", string.Join("|", list.Select(c => c.ToString())), "the list");
+            Check.True(SearchCountryItem.FullListFor(log, new DXCCManager.CountryLookup.EntityRecord[0]).Count >= 3, "no country file: the countries of the log");
+        }
+
+        [Test] public static void Typing_a_name_offers_the_countries_that_begin_with_it()
+        {
+            var list = SearchCountryItem.FullListFor(new QSO[0], new[] { E(230, "Fed. Rep. of Germany"), E(245, "Ireland"), E(265, "Northern Ireland"), E(137, "Republic of Korea"), E(344, "DPR of Korea") });
+            System.Func<string, string> offer = t => string.Join(",", SearchCountryItem.Offer(list, t).Select(c => c.Code));
+            Check.Equal("230", offer("germ"), "Germany");
+            Check.Equal("344,137", offer("Korea"), "both Koreas");
+            Check.Equal("245", offer("Ire"), "one begins with it: only that one");
+            Check.Equal("", offer("orea"), "not the middle of a word");
+        }
+
+        [Test] public static void A_full_name_typed_by_hand_means_its_number()
+        {
+            var list = SearchCountryItem.FullListFor(new[] { Q("x", 81) }, new[] { E(230, "Germany"), E(81, "Germany", true), E(107, "Guinea"), E(109, "Guinea-Bissau") });
+            Check.True(SearchCountryItem.CodesNamed(list, "germany").SetEquals(new[] { 81, 230 }), "both of them");
+            Check.True(SearchCountryItem.CodesNamed(list, "Guinea").SetEquals(new[] { 107 }), "not Guinea-Bissau");
+            Check.True(SearchCountryItem.CodesNamed(list, "Guin").Count == 0, "only a part of a name");
+        }
     }
 }

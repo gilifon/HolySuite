@@ -21,6 +21,7 @@ Changed
 - Round map: every spot is drawn once. The map opens and moves faster when there are many spots.
 - Cluster: the window answers you sooner while the first spots come in.
 - Tools > Remove Duplicates and the certificates with their table of bands and modes: faster with a large log.
+- Log Workshop: the country list shows every country once, with its official name and number, also countries you never worked. Before, it showed the names written in the log, so one country could be there twice.
 
 Fixed
 - Log Fixer: when Club Log does not know a callsign, and only cty.dat (which has no dates) says another country, the country in your log stays as it is. Example: N4GN in 2004, United States and not Puerto Rico.

@@ -1217,8 +1217,8 @@ namespace HolyLogger
             TB_TitleLog.Text = titleLog;          // the bold half of the custom caption
             Title = "Log Workshop — " + titleLog;   // taskbar / Alt-Tab still use the plain Title
 
-            // The countries in the log, A-Z, each with the number its QSOs carry.
-            _allCountries = SearchCountryItem.ListFor(_allQsos);
+            // Every country of today, A-Z, whatever the log calls it, and the deleted ones this log has.
+            _allCountries = SearchCountryItem.FullListFor(_allQsos);
 
             // One extra row at the top, "Deleted countries", when the log has any: picking it and
             // pressing Search finds every QSO with a country that is no longer on the DXCC list
@@ -1227,6 +1227,7 @@ namespace HolyLogger
                 _allCountries.Insert(0, SearchCountryItem.DeletedGroup());
 
             _countriesView = new ListCollectionView(_allCountries);
+            string fitsFor = null; System.Collections.Generic.HashSet<SearchCountryItem> fits = null;
             _countriesView.Filter = o =>
             {
                 if (string.IsNullOrEmpty(_countryFilter)) return true;
@@ -1238,7 +1239,12 @@ namespace HolyLogger
                 // beginning 33, exactly as Isr narrows to Israel.
                 if (code > 0 && name.Length > 0) return item.Code == code;   // a country already picked
                 if (code > 0) return item.CodeText.StartsWith(code.ToString(), StringComparison.Ordinal);
-                return item.Name.StartsWith(name, StringComparison.OrdinalIgnoreCase);
+                if (fits == null || fitsFor != name)
+                {
+                    fitsFor = name;
+                    fits = new System.Collections.Generic.HashSet<SearchCountryItem>(SearchCountryItem.Offer(_allCountries, name));
+                }
+                return fits.Contains(item);
             };
             CB_Country.ItemsSource = _countriesView;
 
@@ -1682,9 +1688,11 @@ namespace HolyLogger
                 if (prefixFilled)
                 {
                     string call = (TB_Prefix.Text + (TB_Suffix != null ? TB_Suffix.Text : string.Empty)).Trim();
-                    string country = CountryLookup.Shared.Resolve(call)?.Name;
+                    var found = CountryLookup.Shared.Resolve(call);
+                    string country = found?.Name;
                     var item = (!string.IsNullOrEmpty(country) && !string.Equals(country, "Unknown", StringComparison.OrdinalIgnoreCase))
-                               ? _allCountries.FirstOrDefault(c => string.Equals(c.Name, country, StringComparison.OrdinalIgnoreCase))
+                               ? _allCountries.FirstOrDefault(c => c.Code > 0 && c.Code == found.DxccCode)
+                                 ?? _allCountries.FirstOrDefault(c => string.Equals(c.Name, country, StringComparison.OrdinalIgnoreCase))
                                : null;
                     if (item != null)
                     {
@@ -1697,7 +1705,7 @@ namespace HolyLogger
                     }
                     else
                     {
-                        // Country not in this log's list (never worked) - just show its name as text.
+                        // Country not in the list - just show its name as text.
                         CB_Country.IsEditable = true;
                         CB_Country.SelectedItem = null;
                         CB_Country.Text = country ?? "";
@@ -2517,8 +2525,14 @@ namespace HolyLogger
                 }
                 else
                 {
-                    results = results.Where(q => q.Country != null &&
-                        q.Country.IndexOf(wantedName, StringComparison.OrdinalIgnoreCase) >= 0);
+                    // A full name typed by hand means the country of that name, as if it was picked. Only a part
+                    // of a name ("Germ") is looked for in the names the log has.
+                    var codes = SearchCountryItem.CodesNamed(_allCountries, wantedName);
+                    if (codes.Count > 0)
+                        results = results.Where(q => codes.Contains(SearchCountryItem.NumberOf(q)));
+                    else
+                        results = results.Where(q => q.Country != null &&
+                            q.Country.IndexOf(wantedName, StringComparison.OrdinalIgnoreCase) >= 0);
                 }
             }
 
@@ -3798,7 +3812,7 @@ namespace HolyLogger
             new System.Collections.Generic.Dictionary<string, BitmapImage>();
 
         public string      Name      { get; }
-        public BitmapImage FlagImage { get; }
+        public BitmapImage FlagImage => GetFlagImage(Name);   // read when its row is drawn: the full list has 340 flags
 
         // The ARRL entity number for this country, 0 when no database knows the wording the log used.
         // The award world speaks in these numbers, so the list shows both and either can be typed.
@@ -3821,7 +3835,6 @@ namespace HolyLogger
         {
             Name      = DeletedGroupName;
             Code      = 0;
-            FlagImage = null;
         }
 
         // A country known only by its name (the cluster alerts, the Country box).
@@ -3831,7 +3844,6 @@ namespace HolyLogger
         {
             Name      = name;
             Code      = code;
-            FlagImage = GetFlagImage(name);
         }
 
         // The country number of a QSO: the one saved in it. The name is asked only when the QSO has none.
@@ -3839,6 +3851,49 @@ namespace HolyLogger
         {
             if (q == null) return 0;
             return q.DxccCode > 0 ? q.DxccCode : CodeOf(q.Country);
+        }
+
+        // The Log Workshop's list: every country of today, once, with its official name, and the deleted
+        // countries only when one of these QSOs has it. The names written in the log are not used: one
+        // country could have several rows, and a country not worked yet had none (4Z1TL, 2027-01-01).
+        public static System.Collections.Generic.List<SearchCountryItem> FullListFor(System.Collections.Generic.IEnumerable<QSO> qsos)
+        {
+            System.Collections.Generic.List<CountryLookup.EntityRecord> all;
+            try { all = CountryLookup.Shared.AllEntities().ToList(); }
+            catch (Exception swallowed) { Log.Swallow(swallowed); all = new System.Collections.Generic.List<CountryLookup.EntityRecord>(); }
+            return FullListFor(qsos, all);
+        }
+
+        internal static System.Collections.Generic.List<SearchCountryItem> FullListFor(System.Collections.Generic.IEnumerable<QSO> qsos,
+            System.Collections.Generic.IEnumerable<CountryLookup.EntityRecord> entities)
+        {
+            var inLog = new System.Collections.Generic.HashSet<int>(qsos.Select(NumberOf));
+            var list = entities
+                .Where(e => e.Code > 0 && !string.IsNullOrWhiteSpace(e.Name))
+                .Where(e => inLog.Contains(e.Code) || !(e.Deleted || DXCCManager.DeletedEntities.IsDeleted(e.Code)))
+                .GroupBy(e => e.Code)
+                .Select(g => new SearchCountryItem(g.First().Name.Trim(), g.Key))
+                .OrderBy(c => c.Name, StringComparer.OrdinalIgnoreCase).ThenBy(c => c.Code)
+                .ToList();
+            return list.Count > 0 ? list : ListFor(qsos);   // no country file on this computer: what the log has
+        }
+
+        // What typing a name offers: the countries that begin with it. When none does, those with a word that
+        // begins with it: the official names are "Fed. Rep. of Germany" and "Republic of Korea", and
+        // everybody types Germany and Korea.
+        public static System.Collections.Generic.List<SearchCountryItem> Offer(System.Collections.Generic.List<SearchCountryItem> list, string name)
+        {
+            var begin = list.Where(c => c.Name.StartsWith(name, StringComparison.OrdinalIgnoreCase)).ToList();
+            return begin.Count > 0 ? begin
+                 : list.Where(c => c.Name.IndexOf(" " + name, StringComparison.OrdinalIgnoreCase) >= 0).ToList();
+        }
+
+        // The numbers of the countries with exactly this name. Two can share one: Germany of today and the old one.
+        public static System.Collections.Generic.HashSet<int> CodesNamed(System.Collections.Generic.IEnumerable<SearchCountryItem> list, string name)
+        {
+            return new System.Collections.Generic.HashSet<int>(list
+                .Where(c => c.Code > 0 && string.Equals(c.Name, name, StringComparison.OrdinalIgnoreCase))
+                .Select(c => c.Code));
         }
 
         // The countries of these QSOs, A-Z. One name with two numbers is two rows, so either can be picked.

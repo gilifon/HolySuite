@@ -127,8 +127,16 @@
                         <ComboBox.ItemContainerStyle>
                             <Style TargetType="ComboBoxItem" BasedOn="{StaticResource {x:Type ComboBoxItem}}">
                                 <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                                <Setter Property="MinWidth" Value="310"/>
                             </Style>
                         </ComboBox.ItemContainerStyle>
+                        <!-- Only the rows on screen are built: the list has all 340 countries. The MinWidth
+                             above keeps the list one width while it scrolls. -->
+                        <ComboBox.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <VirtualizingStackPanel/>
+                            </ItemsPanelTemplate>
+                        </ComboBox.ItemsPanel>
                         <!-- Number, flag, then name. This same row is what the CLOSED box shows once a
                              country is picked, and the box is one fixed width: with the name last it
                              is the name that runs out of room (and says so with an ellipsis) while the
