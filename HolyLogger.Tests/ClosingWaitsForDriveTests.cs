@@ -18,9 +18,10 @@ namespace HolyLogger.Tests
         {
             public readonly ISyncDrive Real;
             public volatile string Hold = "";
+            public volatile bool Fail;
             public readonly ManualResetEventSlim Waiting = new ManualResetEventSlim(), Go = new ManualResetEventSlim();
             public SlowDrive(ISyncDrive real) { Real = real; }
-            void Pass(string what) { if (Hold == what) { Waiting.Set(); Go.Wait(30000); } }
+            void Pass(string what) { if (Hold == what) { Waiting.Set(); Go.Wait(30000); if (Fail) throw new IOException("no internet"); } }
             public List<GoogleDrive.DriveFile> List() { Pass("list"); return Real.List(); }
             public string Create(string n, byte[] d, IDictionary<string, string> p) { return Real.Create(n, d, p); }
             public void Replace(string id, byte[] d) { Real.Replace(id, d); }
@@ -137,6 +138,42 @@ namespace HolyLogger.Tests
                 ProfileSyncCore next = Pc("HOME", mem, root); next.Ask = c => asked++;
                 next.Tick();
                 Check.Equal("4X0B|0", Call(next) + "|" + asked, "the next start takes it, and does not ask (again)");
+            }
+        }
+
+        // "Which one do you want to keep?" is answered on the window's thread, with the look still going on.
+        [Test] public static void An_answer_does_not_wait_for_the_look_and_is_kept()
+        {
+            foreach (bool offline in new[] { false, true })       // true: that look then ends in an error
+            foreach (bool mine in new[] { false, true })
+            {
+                var mem = new SyncPiecesTests.FakeDrive();
+                string root = Root();
+                var drive = new SlowDrive(mem);
+                ProfileSyncCore pc = Pc("HOME", drive, root), other = Pc("LAPTOP", mem, root);
+                Set(pc, "4X0A"); pc.Tick(); other.Tick(); Set(other, "4X0B"); other.Tick(); Set(pc, "4X0C");
+                long number = 0; int asked = 0;
+                pc.Ask = c => { number = c.RemoteNumber; asked++; };
+                pc.Tick();
+                Check.Equal(1, asked, "he is asked");
+
+                Dispatcher window = Window();
+                pc.IsActive = n => ProfileSync.AskWindow(window, () => true, () => false);
+                drive.Hold = "list"; drive.Fail = offline;
+                Task look = Task.Run(() => { try { pc.Tick(); } catch (IOException) { } });
+                Check.True(drive.Waiting.Wait(5000), "the look runs");
+                var answered = new ManualResetEventSlim();
+                window.BeginInvoke(new Action(() => { pc.Decide("P", number, mine); answered.Set(); }));
+                bool inTime = answered.Wait(3000);
+                drive.Go.Set();
+                bool ended = look.Wait(5000);
+                Check.True(inTime && ended, "the window went on at once: " + inTime + ", the look ended: " + ended);
+
+                drive.Hold = ""; drive.Fail = false;
+                pc.Tick(); other.Tick();
+                string want = mine ? "4X0C" : "4X0B";
+                Check.Equal(want + "|" + want + "|1", Call(pc) + "|" + Call(other) + "|" + asked, "his answer was done, and he is not asked again");
+                window.BeginInvokeShutdown(DispatcherPriority.Send);
             }
         }
 

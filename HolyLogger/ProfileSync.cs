@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -261,7 +262,9 @@ namespace HolyLogger
         public void Tick()
         {
             lock (_gate)
+            try
             {
+                NoteAnswers();
                 var state = _state = LoadState();
                 var local = ReadLocal();
                 var remote = ReadRemote(out var extra);
@@ -310,6 +313,7 @@ namespace HolyLogger
                     finally { SaveState(state); }   // after each one: what was done is never done twice
                 }
             }
+            finally { NoteAnswers(); }   // given while this look went on
         }
 
         // What to do with one profile; returns what is agreed with Drive afterwards (null = nothing known).
@@ -498,17 +502,32 @@ namespace HolyLogger
         }
 
         // His answer: true = keep this computer's, false = take the other computer's. Acted on at the next Tick.
+        //
+        // GIVEN BY THE WINDOW, SO IT NEVER WAITS FOR GOOGLE DRIVE (2027-01-01), for the reason at HasUnsent. Put
+        // on a list; when a look is going on, that look writes it down as it ends.
         public void Decide(string name, long remoteNumber, bool mine)
         {
-            lock (_gate)
+            _answers.Enqueue(new KeyValuePair<string, Entry>(name, new Entry { Choice = mine ? "mine" : "theirs", ChoiceFor = remoteNumber }));
+            if (!Monitor.TryEnter(_gate, 100)) return;
+            try { NoteAnswers(); }
+            finally { Monitor.Exit(_gate); }
+        }
+
+        readonly ConcurrentQueue<KeyValuePair<string, Entry>> _answers = new ConcurrentQueue<KeyValuePair<string, Entry>>();
+
+        // Only inside the gate, and not while a look is between reading the state and its last SaveState.
+        void NoteAnswers()
+        {
+            if (_answers.IsEmpty) return;
+            var state = LoadState();
+            while (_answers.TryDequeue(out var a))
             {
-                var state = LoadState();
-                if (!state.Profiles.TryGetValue(name, out var e))
-                    state.Profiles[name] = e = new Entry { Number = 0, Tag = "", Hash = "" };
-                e.Choice = mine ? "mine" : "theirs";
-                e.ChoiceFor = remoteNumber;
-                SaveState(state);
+                if (!state.Profiles.TryGetValue(a.Key, out var e))
+                    state.Profiles[a.Key] = e = new Entry { Number = 0, Tag = "", Hash = "" };
+                e.Choice = a.Value.Choice;
+                e.ChoiceFor = a.Value.ChoiceFor;
             }
+            SaveState(state);
         }
 
         // Something here not sent yet (no internet needed to know) - for the hidden copy after a close.
