@@ -361,7 +361,11 @@ var tooltip = d3.select('body').append('div')
     .style('font-size','12px').style('font-family','sans-serif')
     .style('color','#222').style('display','none').style('z-index','9999');
 var hlCs = null, hlF = null;  // cluster-list hover highlight (callsign + freq)
+// A SPOT IS DRAWN ONCE (his rule, 2027-01-01). drawDayNight draws the overlays too, so nobody calls both; where Auto Zoom
+// may redraw everything at another radius, it is asked first. While the page opens the drawing waits for the end.
+var opening = true;
 function drawOverlays() {
+    if (opening) return;
     overlaysG.selectAll('*').remove();
     // Home dot
     try {
@@ -512,9 +516,7 @@ function applyHighlight(cs) {
           .attr('stroke-width', hl ? 2 : 0);
     });
 }
-drawOverlays();
-drawDayNight();
-if (autoZoomActive) applyAutoZoom();
+if (autoZoomActive) applyAutoZoom();   // the radius, before the countries are there to be redrawn
 
 // Offline colored countries from embedded window.DXCC_DATA (see non-cluster map for details).
 try {
@@ -527,10 +529,9 @@ try {
         .attr('fill', function(d) { return mapBW ? '#ffffff' : dxccPalette[d.properties.ci]; })
         .attr('stroke', mapBW ? '#000000' : '#777777').attr('stroke-width', mapBW ? 0.6 : 0.4);
 } catch(e) {}
-drawOverlays();
+opening = false;
 drawDayNight();
 drawRadiusRing(radiusKm);
-if (autoZoomActive) applyAutoZoom();
 
 function onRadiusChange(km) {
     radiusKm = parseInt(km, 10);
@@ -545,7 +546,7 @@ function recenter() {
     applyViewCenter(); scaleToRadius();
     countriesG.selectAll('path').attr('d', path);
     svg.selectAll('.graticule-path').attr('d', path);
-    drawRings(); drawRadiusRing(radiusKm); drawOverlays(); drawDayNight();
+    drawRings(); drawRadiusRing(radiusKm); drawDayNight();
 }
 
 // ---- Center buttons (Home / DE-spotter / DX) -------------------------------------------
@@ -563,7 +564,7 @@ function panTo(lon, lat) {
     applyViewCenter();
     countriesG.selectAll('path').attr('d', path);
     svg.selectAll('.graticule-path').attr('d', path);
-    drawRings(); drawRadiusRing(radiusKm); drawOverlays(); drawDayNight();
+    drawRings(); drawRadiusRing(radiusKm); drawDayNight();
 }
 function centerOnHome()    { panTo(centerLon, centerLat); }
 function centerOnSpotter() { if (selSpotter) panTo(selSpotter[0], selSpotter[1]); }
@@ -612,8 +613,8 @@ updateCenterButtons();
 function toggleProjection() { try { window.external.ToggleProjection(); } catch(e) {} }
 function updateClusterSpots(json) {
     try { clusterSpots = JSON.parse(json); } catch(e) { return; }
+    if (autoZoomActive && applyAutoZoom()) return;   // another radius: all is drawn
     drawDayNight();   // draws the spots too; calling drawOverlays as well drew every spot twice
-    if (autoZoomActive) applyAutoZoom();
 }
 // ONE PAGE FOR THE SPOTS AND FOR THE DX STATION (2026-12-12). Typing a callsign used to load the DX
 // page over this one and saving the QSO loaded this one again: the countries, d3 and every spot from
@@ -683,8 +684,9 @@ function haversineKm(lat1, lon1, lat2, lon2) {
             Math.cos(lat1*toR)*Math.cos(lat2*toR)*Math.sin(dLon/2)*Math.sin(dLon/2);
     return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
 }
+// Answers true when the radius changed: then everything was drawn, the spots too.
 function applyAutoZoom() {
-    if (dxNow) return;   // the DX station has a radius of its own
+    if (dxNow) return false;   // the DX station has a radius of its own
     // NO SPOTS YET (the program just started and the cluster is still being read): the whole world,
     // not the fixed radius - that was often small, showed only Israel, and then jumped out to the
     // world when the spots came. Auto Zoom then shrinks to them as usual.
@@ -748,7 +750,9 @@ function applyAutoZoom() {
         document.getElementById('radius-ctrl').value = newKm;
         redrawAll();
         // Do NOT notify C# — auto zoom radius is visual only, not persisted
+        return true;
     }
+    return false;
 }
 function setRadiusControlVisibility(azActive) {
     var sel = document.getElementById('radius-ctrl');
@@ -762,7 +766,7 @@ function restoreRadius(km) {
     scaleToRadius();
     countriesG.selectAll('path').attr('d', path);
     svg.selectAll('.graticule-path').attr('d', path);
-    drawRings(); drawRadiusRing(radiusKm); drawOverlays(); drawDayNight();
+    drawRings(); drawRadiusRing(radiusKm); drawDayNight();
     try { window.external.SetRadius(km); } catch(e) {}  // restore persisted radius
 }
 function toggleAutoZoom() {
@@ -792,12 +796,12 @@ svg.call(d3.drag()
         if (newLat > 85) newLat = 85; if (newLat < -85) newLat = -85;
         viewCenterLat = newLat; viewCenterLon = -newLon;
         projection.rotate([newLon, -newLat]);
-        countriesG.selectAll('path').attr('d', path);
-        svg.selectAll('.graticule-path').attr('d', path);
-        drawRings(); drawRadiusRing(radiusKm); drawOverlays(); drawDayNight();
         // In auto-zoom, re-fit the radius around the new view center so dragging can never
         // push a spotted station outside the circle.
-        if (autoZoomActive) applyAutoZoom();
+        if (autoZoomActive && applyAutoZoom()) return;   // all is drawn
+        countriesG.selectAll('path').attr('d', path);
+        svg.selectAll('.graticule-path').attr('d', path);
+        drawRings(); drawRadiusRing(radiusKm); drawDayNight();
     })
 );
 
@@ -913,7 +917,7 @@ window.addEventListener('resize', function() {
     scaleToRadius();
     countriesG.selectAll('path').attr('d', path);
     svg.selectAll('.graticule-path').attr('d', path);
-    drawRings(); drawRadiusRing(radiusKm); drawOverlays(); drawDayNight();
+    drawRings(); drawRadiusRing(radiusKm); drawDayNight();
 });
 </script>
 </body>
