@@ -354,9 +354,10 @@ namespace HolyLogger
         {
             List<CertQso> all = r.Parts.SelectMany(p => p.CountedList).Where(q => !string.IsNullOrEmpty(q.Band)).ToList();
             var confirmed = new HashSet<CertQso>(r.Parts.SelectMany(p => p.ConfirmedList));
-            // 80 to 10 m always, so a band with no state yet shows its 50 crosses; the others when worked.
+            // These bands always, so a band with no state yet shows its 50 crosses; the others when worked (4X1ZQ,
+            // 2027-01-01). 60 m only where it counts: for an ARRL award its crosses would be wrong, and never turn green.
             // Not for Satellite, which has no such bands.
-            var bands = all.Select(q => q.Band).Concat(r.Satellite ? new string[0] : MainBands).Distinct().OrderByDescending(Metres).ToList();
+            var bands = all.Select(q => q.Band).Concat(r.Satellite ? new string[0] : r.Parts[0].SixtyCounts ? MainBands.Concat(new[] { "60" }) : MainBands).Distinct().OrderByDescending(Metres).ToList();
             var t = new StateBands { Bands = bands, Worked = new List<CertQso>[StateCount + 1, bands.Count + 1],
                                      Confirmed = new List<CertQso>[StateCount + 1, bands.Count + 1] };
             for (int s = 0; s <= StateCount; s++)
@@ -374,7 +375,7 @@ namespace HolyLogger
             return t;
         }
 
-        private static readonly string[] MainBands = { "80", "40", "30", "20", "17", "15", "12", "10" };
+        private static readonly string[] MainBands = { "160", "80", "40", "30", "20", "17", "15", "12", "10", "6", "2", "70cm" };
 
         // "20" is 20 m, "70cm" is 0.7 m: the longest wave first.
         private static double Metres(string band)
