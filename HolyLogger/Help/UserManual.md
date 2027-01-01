@@ -1008,7 +1008,7 @@ The rule: the frequency must be inside a ham band, and the band must be the band
 The rule: the mode and the submode must be names from the official ADIF rules. Other programs may refuse a name that is not there.
 
 12. **No mode:** the mode is empty. By hand.
-13. **Mode is not an official name:** for example PSK31. **Fix** writes it the official way: mode PSK, submode PSK31. DATA with the submode FT2 becomes mode MFSK, submode FT2. DATA or DIGI alone does not say which mode it was, so it is by hand.
+13. **Mode is not an official name:** for example PSK31. **Fix** writes it the official way: mode PSK, submode PSK31. DATA with the submode FT2 becomes mode MFSK, submode FT2. DATA or DIGI alone does not say which mode it was. Nobody can correct it, so it is not shown.
 14. **Submode repeats the mode:** for example mode SSB, submode SSB. Fix by deleting only the submode. The QSO stays.
 15. **Submode is not an official name:** the submode does not belong to this mode. By hand.
 

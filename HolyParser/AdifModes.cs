@@ -119,6 +119,12 @@ namespace HolyParser
 
         // Is this pair official? Fix: newMode and newSubmode hold the same thing by its official name, and
         // nothing the log says is lost. AskMode / AskSubmode: that one is not official, and only a person knows.
+        // DATA and nothing more: true as far as it goes, and nobody can know which mode it was.
+        public static bool IsOnlyDigital(string mode, string submode)
+        {
+            return string.IsNullOrWhiteSpace(submode) && OnlyDigital.Contains((mode ?? "").Trim(), StringComparer.OrdinalIgnoreCase);
+        }
+
         public static Answer Check(string mode, string submode, out string newMode, out string newSubmode)
         {
             string m = (mode ?? "").Trim(), s = (submode ?? "").Trim();

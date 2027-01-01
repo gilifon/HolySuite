@@ -14,7 +14,7 @@ Fixed
 - Log Fixer: when Club Log does not know a callsign, and only cty.dat (which has no dates) says another country, the country in your log stays as it is. Example: N4GN in 2004, United States and not Puerto Rico.
 - Log Fixer: after "Do not change", another locator or a missing name from the internet is not shown again for that QSO.
 - Statistics, Get All ARRL Granted DXCC: it now ends as soon as the ARRL has answered. Before, it then read all your LoTW confirmations too, which could take many minutes.
-- Log Fixer: for a QSO with the mode DATA or DIGI and a submode such as FT2, it now offers the official mode: MFSK, submode FT2.
+- Log Fixer: for a QSO with the mode DATA or DIGI and a submode such as FT2, it now offers the official mode: MFSK, submode FT2. A QSO with only DATA or DIGI, and no submode, is no longer listed, because nobody can know which mode it was.
 - Log Fixer, Tools > Remove Duplicates and Import ADIF: the same station worked once with your own callsign and once with another one, such as the callsign of an activity, is two contacts. HolyLogger no longer calls them duplicates.
 
 == 10.0.47 ==

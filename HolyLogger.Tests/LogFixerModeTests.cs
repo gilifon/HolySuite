@@ -41,9 +41,18 @@ namespace HolyLogger.Tests
         }
 
         // Nothing is guessed: what is not in the rules is asked.
+        // 4Z1TL, 2027-01-01: no row when there is nothing to fix it by.
+        [Test] public static void Only_DATA_is_not_listed()
+        {
+            foreach (string m in new[] { "DATA", "digi", " Digital " }) foreach (string s in new[] { null, "", " " })
+                Check.True(LogVerifierWindow.CheckMode(new QSO { Mode = m, SUBMode = s }) == null, m);
+            Check.True(LogVerifierWindow.CheckMode(new QSO { Mode = "DATA", SUBMode = "FT2" }).Fixable, "FT2 says which one it was");
+            Check.True(LogVerifierWindow.CheckMode(new QSO { Mode = "PHONE" }) != null, "another odd name is still listed");
+        }
+
         [Test] public static void What_nobody_can_know_is_asked()
         {
-            foreach (string s in new[] { "DIGI|", "PHONE|", "PSK31|PSK63", "XYZ|USB", "DATA|", "DATA|XYZ", "DATA|USB", "DATA|CW", "PHONE|FT2" })
+            foreach (string s in new[] { "PHONE|", "PSK31|PSK63", "XYZ|USB", "DATA|XYZ", "DATA|USB", "DATA|CW", "PHONE|FT2" })
             {
                 var f = Look(s.Split('|')[0], s.Split('|')[1]);
                 Check.True(f.Problem == LogVerifierWindow.ModeNotOfficial && !f.Fixable, s);

@@ -1163,6 +1163,8 @@ namespace HolyLogger
                     f.Fixable = true;
                     return f;
                 case AdifModes.Answer.AskMode:
+                    // No row when there is nothing to fix it by (4Z1TL, 2027-01-01).
+                    if (AdifModes.IsOnlyDigital(m, s)) return null;
                     return Fyi(q, ModeNotOfficial, m + (s.Length > 0 ? ", submode " + s : ""), "type the right mode", "ADIF rules", "Mode");
                 case AdifModes.Answer.AskSubmode:
                     return Fyi(q, SubmodeNotOfficial, m + ", submode " + s, "type the right submode of " + m, "ADIF rules", "Submode");
