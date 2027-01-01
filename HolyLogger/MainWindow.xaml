@@ -641,7 +641,7 @@
                  not among the status bar's counters where it used to live. -->
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Center">
             <Menu VerticalAlignment="Center" HorizontalAlignment="Left" Background="Transparent" Margin="5,0,0,0">
-                <MenuItem Header="File" FontSize="16">
+                <MenuItem Header="File" FontSize="16" SubmenuOpened="FileMenu_SubmenuOpened">
                     <MenuItem x:Name="ViewLogsMenuItem" Header="Log Manager" ToolTip="See all your logs; open, rename, delete, export, or create a new log" Click="ViewLogsMenuItem_Click">
                         <MenuItem.Icon>
                             <!-- Material "library_books": stacked logbooks = view all logs -->
@@ -663,7 +663,7 @@
                             <Image Source="Images/exportA.png" Stretch="UniformToFill" Width="16" Height="16"/>
                         </MenuItem.Icon>
                     </MenuItem>
-                    <MenuItem x:Name="ExportCabrilloMenuItem" Header="Export Cabrillo (Active Log)" ToolTip="Export the active log to a Cabrillo file" Click="ExportCabrilloMenuItem_Click" >
+                    <MenuItem x:Name="ExportCabrilloMenuItem" Header="Export Cabrillo (Active Log)" ToolTip="Export the active log to a Cabrillo file" ToolTipService.ShowOnDisabled="True" Click="ExportCabrilloMenuItem_Click" >
                         <MenuItem.Icon>
                             <Image Source="Images/exportC.png" Stretch="UniformToFill" Width="16" Height="16"/>
                         </MenuItem.Icon>

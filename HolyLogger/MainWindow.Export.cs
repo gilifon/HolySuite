@@ -192,6 +192,20 @@ namespace HolyLogger
             ExportQsosToAdif(dal.GetQSOsForLog(dal.ActiveLogId), this);
         }
 
+        private void FileMenu_SubmenuOpened(object sender, RoutedEventArgs e)
+        {
+            bool contest = true;
+            try { contest = !string.IsNullOrEmpty(dal.GetLogEventType(dal.ActiveLogId)); } catch (Exception swallowed) { Log.Swallow(swallowed); }
+            GrayCabrillo(ExportCabrilloMenuItem, contest, "Export the active log to a Cabrillo file");
+        }
+
+        // Cabrillo is the file of a contest: gray for a normal log, in the File menu and in the Log Manager (4Z1TL, 2027-01-01).
+        internal static void GrayCabrillo(FrameworkElement export, bool contest, string tip)
+        {
+            export.IsEnabled = contest;
+            export.ToolTip = contest ? tip : "Cabrillo is only for a contest log.\nFor this log, use Export ADIF.";
+        }
+
         private void ExportCabrilloMenuItem_Click(object sender, RoutedEventArgs e)
         {
             if (!RequireActiveLog("export")) return;

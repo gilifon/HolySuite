@@ -274,6 +274,8 @@ An ADIF file holds QSOs from another program, from another computer or from a lo
 
 Open **File > Export ADIF (Active Log)** to save the log in a file that other programs and web sites can read.
 
+**File > Export Cabrillo (Active Log)** makes the file that you send to a contest. The button **Export Cabrillo** in the Log Manager does the same for the log you select there. Both are gray when the log is not a contest log.
+
 To save all your logs at once, open **File > Log Manager** and press **Extract Database to ADIF**. Choose the open database or a backup, choose a folder, and press **Extract**. For backups kept in another place, like Dropbox, choose the place under **Backups from**, or press **Other Folder**. Every log that has QSOs is saved as its own ADIF file, in a new folder. The database and the backup are not changed.
 
 - Your park, and the park of the other station, are also written where WWFF and POTA look for them.

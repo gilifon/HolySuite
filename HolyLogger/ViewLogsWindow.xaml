@@ -114,7 +114,7 @@
                     <Button x:Name="Btn_Adif" Content="Export ADIF" Height="32" Padding="9,0" FontSize="16"
                             Margin="0,0,8,0" Click="Btn_Adif_Click"/>
                     <Button x:Name="Btn_Cabrillo" Content="Export Cabrillo" Height="32" Padding="9,0" FontSize="16"
-                            Click="Btn_Cabrillo_Click"/>
+                            ToolTipService.ShowOnDisabled="True" Click="Btn_Cabrillo_Click"/>
                 </StackPanel>
                 <StackPanel DockPanel.Dock="Left" Orientation="Horizontal">
                     <!-- The way back from Delete (now on a log's right-click menu). Every deleted log is written to

@@ -369,6 +369,7 @@ namespace HolyLogger
             // Callsigns applies to any selected log: one that has none yet gets its first here, and one
             // that has one can be given another.
             Btn_Callsigns.IsEnabled = Selected != null;
+            MainWindow.GrayCabrillo(Btn_Cabrillo, Selected == null || Selected.IsContest, "Export the selected log to a Cabrillo file");
         }
 
         // Searches ANY log, not just the one being logged into. The Search window works on the QSO
@@ -841,11 +842,6 @@ namespace HolyLogger
         private void Btn_Cabrillo_Click(object sender, RoutedEventArgs e)
         {
             if (!RequireSelection()) return;
-            if (!Selected.IsContest)
-            {
-                HolyMessageBox.ShowWarning("Cabrillo export is for contest logs. This log is a normal (day-by-day) log — use Export ADIF instead.", "Export Cabrillo", this);
-                return;
-            }
             _main.ExportQsosToCabrillo(_dal.GetQSOsForLog(Selected.Id), Selected.Id, this);
         }
     }
