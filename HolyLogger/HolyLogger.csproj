@@ -481,6 +481,7 @@
       <DependentUpon>DuplicatesWindow.xaml</DependentUpon>
       <SubType>Code</SubType>
     </Compile>
+    <Compile Include="LogVerifierWindow.Beside.cs" />
     <Compile Include="LogVerifierWindow.xaml.cs">
       <DependentUpon>LogVerifierWindow.xaml</DependentUpon>
       <SubType>Code</SubType>

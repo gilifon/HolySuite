@@ -555,8 +555,7 @@ namespace HolyLogger
         private void ExportSelectedToAdif(List<QSO> picked)
         {
             if (picked == null || picked.Count == 0) return;
-            LogVerifierWindow fixer;
-            if (!AdifNotice.GoOn(picked, SafeActiveLogName(), this, out fixer)) return;
+            if (!AdifNotice.GoOn(picked, SafeActiveLogName(), this)) return;
             try
             {
                 // The carried ADIF fields are not loaded with the log - they are most of its weight and
@@ -801,6 +800,15 @@ namespace HolyLogger
             UpdateClublogMenuCount();
             UpdateEqslQueueIndicator();
             RebuildWorkedCountriesAndRefreshCluster();
+        }
+
+        // A QSO changed in the Log Fixer, where this window holds an older object of the same QSO.
+        internal void ShowFixerEdit(QSO edited)
+        {
+            QSO shown = Qsos == null ? null : Qsos.FirstOrDefault(q => q.id == edited.id);
+            if (shown == null) return;
+            if (!ReferenceEquals(shown, edited)) LogVerifierWindow.TakeValues(edited, shown);
+            RefreshLogTableMarks();
         }
 
         internal static void OpenQrzPage(string callsign)

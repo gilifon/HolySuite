@@ -2835,6 +2835,31 @@ Environment.NewLine +
                 return qso_list;
             }
         }
+        // These QSOs as the database holds them now, whatever logs they are in. One that is not in the answer is deleted.
+        // Null: it is there, but in no log, so it could not be read.
+        public Dictionary<int, QSO> ReadAgain(ICollection<int> ids)
+        {
+            lock (_dbLock)
+            {
+                if (con == null || con.State != ConnectionState.Open) throw new InvalidOperationException("The database is not open.");
+                var found = new Dictionary<int, QSO>();
+                var logs = new HashSet<long>();
+                using (var cmd = new SQLiteCommand("SELECT Id, log_id FROM qso", con))
+                using (var rdr = cmd.ExecuteReader())
+                    while (rdr.Read())
+                    {
+                        int id = Convert.ToInt32(rdr.GetValue(0));
+                        if (!ids.Contains(id)) continue;
+                        found[id] = null;
+                        if (!rdr.IsDBNull(1)) logs.Add(Convert.ToInt64(rdr.GetValue(1)));
+                    }
+                foreach (long log in logs)
+                    foreach (QSO q in GetQSOsForLog(log))
+                        if (found.ContainsKey(q.id)) found[q.id] = q;
+                return found;
+            }
+        }
+
         // Returns QSOs in a specific log worked with EXACTLY this callsign (case-insensitive), newest
         // first, capped. Used to show "also worked in the copy-target log" rows in the live callsign
         // filter — reference only, so a light cap keeps it snappy.

@@ -1115,7 +1115,15 @@ The time is not compared, because the clocks of two stations often differ by a m
 
 ## Kinds: Full internet check
 
-These kinds, and the kinds 19 and 20, are shown only after you press **Full internet check**. With all the kinds on show, choose **Every QSO**. After you clicked a kind, only the QSOs in the table are checked, and the line above the table tells what was found. Each thing found is a kind of its own, with its own explanation: click it, and answer its QSOs. HolyLogger looks up each callsign once on QRZ.com, and on HamQTH.com when QRZ.com has no locator. A big log takes a few minutes. Nothing changes in your log until you tick **Fix**.
+These kinds, and the kinds 19 and 20, are shown only after you press **Full internet check**. With all the kinds on show, choose **Every QSO**. After you clicked a kind, only the QSOs in the table are checked, and the line above the table tells what was found. Each thing found is a kind of its own, with its own explanation: click it, and answer its QSOs. HolyLogger looks up each callsign once on QRZ.com, and on HamQTH.com when QRZ.com has no locator. Nothing changes in your log until you tick **Fix**.
+
+A big log takes long: 17,000 callsigns can take more than an hour. You do not have to wait. Click the main window or any other window and work as usual. You can also minimize the Log Fixer.
+
+- The Log Fixer shows how many callsigns are checked, and about how long it will still take. A bar at the bottom of the main window fills with green meanwhile, and shows the time left too.
+- **Stop** ends the check. What was found so far stays.
+- At the end, the bar is orange and says **Internet check finished**. Click it, and the Log Fixer opens with the results.
+- Do not close the Log Fixer before the end: what it found would be lost. It asks you first.
+- You can change or delete a QSO in another window meanwhile. The Log Fixer sees it before it writes anything, and never writes old values over yours.
 
 44. **No name:** the name is empty or N/A, and one was found on QRZ.com or HamQTH.com. **Fix** writes it.
 45. **No state:** a QSO with the USA has no state, and one was found on QRZ.com. **Fix** writes it. The WAS award needs it.

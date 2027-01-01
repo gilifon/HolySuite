@@ -623,10 +623,17 @@
                     <ProgressBar x:Name="PB_Fix" Height="16" Margin="0,10,0,0" Minimum="0" Maximum="100"
                                  Foreground="#2E7D32"/>
 
-                    <TextBlock FontSize="16" Margin="0,12,0,0" HorizontalAlignment="Center"
+                    <!-- Only while the internet is asked: the time left, and a way out. -->
+                    <TextBlock x:Name="TB_TimeLeft" FontSize="16" Margin="0,8,0,0" MinHeight="22" HorizontalAlignment="Center"
+                               Foreground="{DynamicResource TextBrush}" Visibility="Collapsed"/>
+
+                    <TextBlock x:Name="TB_FixNote" FontSize="16" Margin="0,12,0,0" HorizontalAlignment="Center"
                                TextAlignment="Center" TextWrapping="Wrap" MaxWidth="420"
                                Foreground="{DynamicResource MutedTextBrush}"
                                Text="Please wait. A copy of your log was saved before this started, so nothing here is final."/>
+
+                    <Button x:Name="Btn_StopCheck" Content="Stop" MinWidth="130" Height="36" Margin="0,14,0,0" FontSize="16"
+                            HorizontalAlignment="Center" Visibility="Collapsed" Click="Btn_StopCheck_Click"/>
                 </StackPanel>
             </Border>
         </Grid>

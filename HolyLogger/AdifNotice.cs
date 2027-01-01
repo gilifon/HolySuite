@@ -25,11 +25,10 @@ namespace HolyLogger
                  + "\n\nThe export writes exactly what is in your log. You can put the names right first, with the Log Fixer, and then export again.";
         }
 
-        // True: go on with the export. False: he chose the Log Fixer or Cancel. fixer is the window he worked
-        // in, when it is closed again; null when there is none, or when it stays open beside the main window.
-        internal static bool GoOn(IList<QSO> qsos, string logName, Window owner, out LogVerifierWindow fixer)
+        // True: go on with the export. False: he chose the Log Fixer or Cancel. changed is run with the Log
+        // Fixer after each change it makes in the log.
+        internal static bool GoOn(IList<QSO> qsos, string logName, Window owner, Action<LogVerifierWindow> changed = null)
         {
-            fixer = null;
             List<LogVerifierWindow.Finding> wrong = NotOfficial(qsos);
             if (wrong.Count == 0) return true;
 
@@ -40,13 +39,10 @@ namespace HolyLogger
 
             try
             {
+                if (!LogVerifierWindow.MayOpen(owner)) return false;
                 var win = new LogVerifierWindow(qsos, logName);
                 win.StartWith(wrong[0].Problem);
-                // The main window goes on working beside the Log Fixer; the others wait, as they do for their own button.
-                if (owner == null || owner is MainWindow) { win.Show(); return false; }
-                win.Owner = owner;
-                win.ShowDialog();
-                fixer = win;
+                win.OpenBeside(owner, changed == null ? (Action)null : () => changed(win));
             }
             catch (Exception ex)
             {

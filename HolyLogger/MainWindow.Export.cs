@@ -44,8 +44,7 @@ namespace HolyLogger
         // Reusable ADIF export of a given QSO list (used by the File menu and by View Logs per-log).
         public void ExportQsosToAdif(System.Collections.ObjectModel.ObservableCollection<QSO> qsos, Window owner, string logName = null)
         {
-            LogVerifierWindow fixer;
-            if (!AdifNotice.GoOn(qsos, logName ?? SafeActiveLogName(), owner, out fixer)) return;
+            if (!AdifNotice.GoOn(qsos, logName ?? SafeActiveLogName(), owner)) return;
 
             // A file written FOR THE OPERATOR carries everything their QSOs arrived with, including the
             // fields HolyLogger has no column for - an export they can re-import anywhere and still have

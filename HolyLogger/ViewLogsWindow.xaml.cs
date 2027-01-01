@@ -379,8 +379,7 @@ namespace HolyLogger
         // Edits made in that window go to the database through DataAccess.Update, so they land in the
         // right log whichever one is active.
         // Verify the SELECTED log, like Search In Log: the log does not have to be activated, so the log
-        // being worked in is left alone. Modal, because it writes corrections and the list on screen must
-        // not go stale underneath the operator while he ticks rows.
+        // being worked in is left alone.
         private void Btn_Verify_Click(object sender, RoutedEventArgs e)
         {
             if (!RequireSelection()) return;
@@ -396,9 +395,9 @@ namespace HolyLogger
                     return;
                 }
 
-                var verifier = new LogVerifierWindow(qsos, name) { Owner = this };
-                verifier.ShowDialog();
-                LoadLogs();   // a corrected callsign or band can change what this list shows
+                if (!LogVerifierWindow.MayOpen(this)) return;
+                // A corrected callsign or band can change what this list shows.
+                new LogVerifierWindow(qsos, name).OpenBeside(this, () => { if (IsLoaded) LoadLogs(); });
             }
             catch (Exception ex)
             {

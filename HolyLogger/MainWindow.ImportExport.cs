@@ -1224,6 +1224,7 @@ namespace HolyLogger
                 // Not owned by the main window, for the same reason the Log Workshop is not: an owned
                 // window is pinned above its owner for ever, and the operator will want to look at the
                 // log he has just imported while this is open.
+                if (!LogVerifierWindow.MayOpen(this)) return;
                 var verifier = new LogVerifierWindow(Qsos, SafeActiveLogName());
                 verifier.Show();
             }

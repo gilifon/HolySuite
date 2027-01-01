@@ -140,6 +140,17 @@ namespace HolyLogger
                 return;
             }
 
+            // The Log Fixer writes for some seconds, and its internet check can take an hour.
+            if (!_uploadOnExitHandled && !App.IsWindowsSessionEnding
+                && (LogVerifierWindow.IsWriting
+                    || LogVerifierWindow.IsCheckingInternet && !HolyMessageBox.ShowConfirm(
+                           "The internet check of the Log Fixer is still running.\n\nClose HolyLogger and lose what it found?",
+                           "Log Fixer", HolyMsgType.Warning, this)))
+            {
+                e.Cancel = true;
+                return;
+            }
+
             // Offer to save an in-progress QSO before the app closes (unless Windows is ending the
             // session, where we must not block with a dialog). Only runs once per close attempt.
             if (!_uploadOnExitHandled && !App.IsWindowsSessionEnding)

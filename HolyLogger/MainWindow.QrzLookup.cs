@@ -235,6 +235,76 @@ namespace HolyLogger
             ZoneMessage.Visibility = Visibility.Collapsed;
         }
 
+        // THE LOG FIXER IN THE LINE AT THE FOOT OF THIS WINDOW (his design, 2027-01-01): a bar in two colours that fills while
+        // the internet is asked, as wide as the free space is at that moment. At the end it is orange, and stays until it is
+        // clicked or the Log Fixer is looked at: an hour may have passed, and he may be away.
+        // done: the part that is done, 0 to 1. Null: a word for him. texts: the longest that fits is shown. One of two lines is in
+        // small letters: beside a long radio name there is no room for more, and "1%" alone told him nothing (2027-01-01).
+        private LogVerifierWindow _noticeOf;
+        private double? _noticeDone;
+        private string[] _noticeTexts;
+
+        internal void ShowFixerNotice(LogVerifierWindow fixer, double? done, params string[] texts)
+        {
+            if (_noticeOf != fixer)
+            {
+                HideFixerNotice(null, null);
+                _noticeOf = fixer;
+                fixer.Activated += FixerLookedAt;
+                fixer.StateChanged += FixerLookedAt;
+                fixer.Closed += HideFixerNotice;
+            }
+            _noticeDone = done;
+            _noticeTexts = texts;
+            FixerBar.Visibility = Visibility.Visible;
+            DrawFixerBar();
+        }
+
+        private void DrawFixerBar()
+        {
+            if (_noticeOf == null) return;
+            if (_noticeDone == null) FixerBar.Background = new SolidColorBrush(Color.FromRgb(0xEF, 0x6C, 0x00));
+            else
+            {
+                Color full = Color.FromRgb(0x81, 0xC7, 0x84), rest = Color.FromRgb(0xF1, 0xF1, 0xF1);
+                FixerBar.Background = new LinearGradientBrush(new GradientStopCollection { new GradientStop(full, 0), new GradientStop(full, _noticeDone.Value),
+                                                              new GradientStop(rest, _noticeDone.Value), new GradientStop(rest, 1) }, 0);
+            }
+            FixerBar.BorderBrush = new SolidColorBrush(_noticeDone == null ? Color.FromRgb(0xA3, 0x4A, 0x00) : Color.FromRgb(0x2E, 0x7D, 0x32));
+            L_FixerBar.Foreground = _noticeDone == null ? Brushes.White : Brushes.Black;
+
+            string fits = _noticeTexts.FirstOrDefault(s =>
+            {
+                L_FixerBar.Text = s;
+                L_FixerBar.FontSize = s.Contains("\n") ? 12 : 16;
+                L_FixerBar.LineHeight = s.Contains("\n") ? 13 : 20;
+                L_FixerBar.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+                return L_FixerBar.DesiredSize.Width <= FixerBar.ActualWidth - 8;
+            });
+            L_FixerBar.Text = fits ?? "";
+            bool over = _noticeDone == null && fits == null;      // no room for even the shortest word
+            FixerBar.ToolTip = _noticeTexts[0] + (_noticeDone == null ? "" : "\nThe Log Fixer looks up your callsigns on the internet. Click to see it.");
+            FixerBar.Opacity = fits == null ? 0 : 1;              // not collapsed: it must hear when there is room again
+            Btn_FixerNotice.Content = _noticeTexts[0];
+            Btn_FixerNotice.Visibility = over ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        private void FixerBar_SizeChanged(object sender, SizeChangedEventArgs e) { DrawFixerBar(); }
+
+        private void FixerLookedAt(object sender, EventArgs e)
+        {
+            if (_noticeOf != null && _noticeDone == null && _noticeOf.WindowState != WindowState.Minimized) HideFixerNotice(null, null);
+        }
+
+        internal void HideFixerNotice(object sender, EventArgs e)
+        {
+            if (_noticeOf != null) { _noticeOf.Activated -= FixerLookedAt; _noticeOf.StateChanged -= FixerLookedAt; _noticeOf.Closed -= HideFixerNotice; }
+            _noticeOf = null;
+            FixerBar.Visibility = Btn_FixerNotice.Visibility = Visibility.Collapsed;
+        }
+
+        private void Btn_FixerNotice_Click(object sender, RoutedEventArgs e) { _noticeOf?.BringForward(); }
+
         private void ZoneMessage_MouseUp(object sender, System.Windows.Input.MouseButtonEventArgs e) { HideZoneMessage(); }
 
         // QRZ FIRST, THEN HamQTH FOR WHAT IS STILL MISSING. A free QRZ account gets no locator, and an operator with no
@@ -733,14 +803,25 @@ namespace HolyLogger
             // the state comes only from QRZ, and a free account gives it.
             bool skipQrz = HamQthService.Ready && (!everything && mw._qrzNoGridsKey != null && mw._qrzNoGridsKey == mw.SessionKey
                                                    || DateTime.UtcNow < mw._qrzRestUntil);
-            QrzAnswer a = skipQrz ? new QrzAnswer() : await mw.AskQrzForCall(callsign, asWritten: asWritten);
+            QrzAnswer a = skipQrz ? new QrzAnswer() : await InTurn(QrzTurn, () => mw.AskQrzForCall(callsign, asWritten: asWritten));
             a.Grid = (a.Grid ?? "").Trim().ToUpperInvariant();
             if (a.Grid.Length > 0 || !HamQthService.Ready) return a;
             if (a.FreeAccount) mw._qrzNoGridsKey = mw.SessionKey;
             if (a.TooMany) mw._qrzRestUntil = DateTime.UtcNow.AddMinutes(10);
-            HamQthAnswer ham = await HamQthService.LookUpAsync(asWritten ? callsign : Services.getBareCallsign(callsign));
+            HamQthAnswer ham = await InTurn(HamTurn, () => HamQthService.LookUpAsync(asWritten ? callsign : Services.getBareCallsign(callsign)));
             if (skipQrz && !asWritten && !ham.Answered) a.Failed = true;   // nobody was heard. Asked as written, the home call is asked next and tells it
             return WithHamQth(a, ham);
+        }
+
+        // TWO QUESTIONS AT A TIME TO EACH SITE. Windows sends no more than two together anyway, and the other six of a long
+        // check stood in its queue: the callsign he typed meanwhile had to wait behind them all.
+        private static readonly System.Threading.SemaphoreSlim QrzTurn = new System.Threading.SemaphoreSlim(2), HamTurn = new System.Threading.SemaphoreSlim(2);
+
+        private static async Task<T> InTurn<T>(System.Threading.SemaphoreSlim turn, Func<Task<T>> ask)
+        {
+            await turn.WaitAsync();
+            try { return await ask(); }
+            finally { turn.Release(); }
         }
 
         private string _qrzNoGridsKey;      // the QRZ session that turned out to be a free account: no locators from it

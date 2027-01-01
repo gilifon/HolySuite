@@ -1100,12 +1100,7 @@ namespace HolyLogger
         private void ExportQsosToAdif(List<QSO> qsos)
         {
             if (qsos == null || qsos.Count == 0) return;
-            LogVerifierWindow fixer;
-            if (!AdifNotice.GoOn(qsos, TB_TitleLog.Text, this, out fixer))
-            {
-                if (fixer != null) AfterLogFixer(fixer);
-                return;
-            }
+            if (!AdifNotice.GoOn(qsos, TB_TitleLog.Text, this, AfterLogFixer)) return;
             try
             {
                 // The carried ADIF fields are not loaded with the log - they are most of its weight and
@@ -3219,6 +3214,7 @@ namespace HolyLogger
             {
                 // Named with the count, because this is usually NOT the whole log and the window must
                 // not look as though it has checked one when it has checked twenty-six.
+                if (!LogVerifierWindow.MayOpen(this)) return;
                 string what = TB_TitleLog != null && !string.IsNullOrWhiteSpace(TB_TitleLog.Text)
                     ? TB_TitleLog.Text.Trim()
                     : "this log";
@@ -3230,9 +3226,8 @@ namespace HolyLogger
                 // The two "already checked" buttons are the exception, and the only reason they exist:
                 // there, looking again at what was settled IS the job, so nothing is hidden.
                 bool showSettled = scope == FixerScope.Fixed || scope == FixerScope.Approved;
-                var verifier = new LogVerifierWindow(list, $"{what}  ({list.Count:N0} QSOs)", !showSettled) { Owner = this };
-                verifier.ShowDialog();
-                AfterLogFixer(verifier);
+                var verifier = new LogVerifierWindow(list, $"{what}  ({list.Count:N0} QSOs)", !showSettled);
+                verifier.OpenBeside(this, () => AfterLogFixer(verifier));
             }
             catch (Exception ex)
             {
@@ -3252,7 +3247,7 @@ namespace HolyLogger
                         foreach (var q in rows.Where(x => verifier.DeletedIds.Contains(x.id)).ToList()) rows.Remove(q);
                 UpdatePickState();
             }
-            ResultsGrid.Items.Refresh();   // corrections are written into the very objects shown here
+            if (!_cellInEdit) ResultsGrid.Items.Refresh();   // corrections are written into the very objects shown here
         }
 
         public void SetTitleLog(string label)

@@ -1232,22 +1232,24 @@ namespace HolyLogger
             var toAsk = odd.Select(f => f.NewValue).Where(c => !_callKnown.ContainsKey(c)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
             if (toAsk.Count > 0 && toAsk.Count <= LookUpWithoutAsking)
             {
-                ShowFixOverlay(toAsk.Count, "Looking up the callsigns…", "callsigns");
+                ShowCheckOverlay(toAsk.Count, "Looking up the callsigns…");
                 try
                 {
                     int done = 0;
                     foreach (string call in toAsk)
                     {
+                        if (_stopAsked) break;
                         bool? known = await AskCall(call);
                         if (known == null) break;      // no internet, or no login: the rest would wait for nothing
                         _callKnown[call] = known.Value;
-                        UpdateFixOverlay(++done, toAsk.Count);
+                        done++;
+                        StepCheck();
                     }
                     Log.Warn("Log Fixer: looked up " + done + " of " + toAsk.Count + " callsign(s) without their odd sign, "
                              + toAsk.Count(c => Known(c) == true) + " known");
                 }
                 catch (Exception swallowed) { Log.Swallow(swallowed); }
-                finally { HideFixOverlay(); }
+                finally { HideCheckOverlay(); }
             }
             foreach (Finding f in odd) f.Evidence = CallHint(Known(f.NewValue));
             foreach (FixRow row in AllRows())
@@ -1891,16 +1893,24 @@ namespace HolyLogger
 
         private async Task RunCheck()
         {
+            LetOthersGo();
+            // First time: they have just been read.
+            if (_seenVersion != -1) await CatchUp(); else _seenVersion = -2;
+            _outdated.Clear();
             _findings.Clear();
 
             // The rows are about to be built again from nothing, and an undo pointing at the old ones
             // would put ticks back on objects no longer on screen.
             _tickUndo.Clear();
 
-            List<QSO> snapshot = _qsos;
+            List<QSO> snapshot = _qsos.ToList();      // one may be deleted in another window meanwhile
             // The country lookup parses two databases and every QSO is resolved twice, so the whole scan
             // runs off the UI thread - a 40,000-QSO log would otherwise freeze the window.
-            List<Finding> found = await Task.Run(() => Scan(snapshot));
+            List<Finding> found = await Task.Run(() =>
+            {
+                _stamps = snapshot.Where(q => q.id > 0).GroupBy(q => q.id).ToDictionary(g => g.First(), g => Stamp(g.First()));
+                return Scan(snapshot);
+            });
 
             // ── THE ONES THE FIXER HAS ALREADY PUT RIGHT ────────────────────────────────────────
             //
@@ -5498,7 +5508,7 @@ namespace HolyLogger
         private void MarkCleanAsChecked(DataAccess dal, HashSet<QSO> removed)
         {
             List<QSO> clean = _qsos.Where(q => q != null && q.id > 0 && q.ReviewState == 0
-                                               && !_withFindings.Contains(q)
+                                               && !_withFindings.Contains(q) && !_outdated.Contains(q)
                                                && (removed == null || !removed.Contains(q)))
                                    .ToList();
             if (clean.Count == 0) return;
@@ -5601,7 +5611,11 @@ namespace HolyLogger
             _overlayUnit = unit;
             TB_FixProgress.Text = "0 of " + total.ToString("N0") + " " + unit;
             PB_Fix.Value = 0;
+            TB_FixNote.Text = "Please wait. A copy of your log was saved before this started, so nothing here is final.";
+            TB_TimeLeft.Text = "";
+            TB_TimeLeft.Visibility = Btn_StopCheck.Visibility = Visibility.Collapsed;
             FixOverlay.Visibility = Visibility.Visible;
+            EnableUnderOverlay(false);
 
             if (_fixSpin == null)
             {
@@ -5610,6 +5624,7 @@ namespace HolyLogger
                 {
                     RepeatBehavior = System.Windows.Media.Animation.RepeatBehavior.Forever
                 };
+                System.Windows.Media.Animation.Timeline.SetDesiredFrameRate(turn, 15);   // an internet check may turn it for an hour
                 System.Windows.Media.Animation.Storyboard.SetTarget(turn, FixSpin);
                 System.Windows.Media.Animation.Storyboard.SetTargetProperty(turn,
                     new PropertyPath(System.Windows.Media.RotateTransform.AngleProperty));
@@ -5631,6 +5646,14 @@ namespace HolyLogger
         {
             if (_fixSpin != null) _fixSpin.Stop(this);
             FixOverlay.Visibility = Visibility.Collapsed;
+            EnableUnderOverlay(true);
+        }
+
+        // The cover stops the mouse only: with the keys he could still press the buttons under it.
+        private void EnableUnderOverlay(bool on)
+        {
+            foreach (UIElement e in ((Panel)FixOverlay.Parent).Children)
+                if (e != FixOverlay) e.IsEnabled = on;
         }
 
         // The one problem a database on this machine cannot answer: where the other station actually
@@ -5973,17 +5996,6 @@ namespace HolyLogger
         internal const string LocatorDiffers = "Another DX Locator";
         internal const string LocatorEmpty = "No DX Locator";
 
-        // Measured 2026-12-17 from his PC: 41 ms a callsign with 8 asked at once.
-        private const double SecondsPerCall = 0.045;
-
-        private static string HowLong(int calls)
-        {
-            double s = calls * SecondsPerCall;
-            if (s < 60) return "under a minute";
-            int m = (int)Math.Ceiling(s / 60);
-            return "about " + m + " minute" + (m == 1 ? "" : "s");
-        }
-
         private List<string> CallsToAsk(IEnumerable<string> calls)
         {
             return calls.Where(c => !string.IsNullOrWhiteSpace(c))
@@ -6039,12 +6051,12 @@ namespace HolyLogger
             int answer = scope != null
                 ? nEvery <= LookUpWithoutAsking || HolyMessageBox.ShowConfirm(
                       "This looks up the callsigns of the " + HowManyQsos(scope.Count) + " in the table on the internet: "
-                      + nEvery.ToString("N0") + " callsigns, " + HowLong(nEvery) + ".\n\nNothing changes in your log until you tick Fix.\n\nCheck them now?",
+                      + nEvery.ToString("N0") + " callsigns, " + HowLong(nEvery) + "." + MeanwhileLine + "\n\nNothing changes in your log until you tick Fix.\n\nCheck them now?",
                       CheckTitle, HolyMsgType.Info, this) ? 1 : 0
                 : HolyMessageBox.ShowChoice(
                 "This looks up each callsign on the internet. Every QSO checks the name, the state, the zones and the locator. Nothing changes in your log until you tick Fix.\n\n"
                 + "Every QSO: " + nEvery.ToString("N0") + " callsigns, " + HowLong(nEvery) + ".\n"
-                + "Only wrong locators: " + nBroken.ToString("N0") + " callsigns, " + HowLong(nBroken) + ".",
+                + "Only wrong locators: " + nBroken.ToString("N0") + " callsigns, " + HowLong(nBroken) + "." + MeanwhileLine,
                 CheckTitle, HolyMsgType.Info, this,
                 "Every QSO", "Only wrong locators", "Cancel", width: 560);
             if (answer == 0) return;
@@ -6057,6 +6069,8 @@ namespace HolyLogger
                 List<string> toAsk = mode == LocatorCheck.Full ? every : broken;
                 var watch = new LocatorWatch { Names = mode == LocatorCheck.Full };
                 int hits = await LookUpLocators(toAsk, watch);
+                if (_closed) return;
+                bool byHim = watch.Stop == LocatorStop.ByHim;
                 IEnumerable<QSO> these = scope ?? (IEnumerable<QSO>)_qsos;
                 int others = mode == LocatorCheck.Full ? MissingNames(these).Count + PlaceFindings(these).Count : 0;
                 bool told = false;
@@ -6065,8 +6079,18 @@ namespace HolyLogger
                 // message gives the reason QRZ gave.
                 _locatorStop = watch.Stop;
                 _freeQrzOnly = watch.FreeOnly;
+                if (byHim)
+                {
+                    _saidNoToLookUp = true;      // or the rest of the wrong locators are asked for again at once
+                    _checkResult = "Internet check stopped: " + _askedSoFar.ToString("N0") + " of " + _askTotal.ToString("N0") + " callsigns are checked.";
+                    _checkResultOf = _filterKind;
+                }
+                bool tells = !byHim && (toAsk.Count > 0 && hits == 0 && (mode == LocatorCheck.Broken || others == 0) || watch.Stop != LocatorStop.None || scope == null && toAsk.Count > 0 && hits == 0);
+                if (tells && !await UntilSeen(Finished)) return;
+
                 // For the wrong ones "none" is an answer too: Fix can then delete them.
-                if (toAsk.Count > 0 && hits == 0 && mode == LocatorCheck.Broken)
+                if (byHim) told = true;
+                else if (toAsk.Count > 0 && hits == 0 && mode == LocatorCheck.Broken)
                     HolyMessageBox.ShowWarning(watch.Message(0), CheckTitle, this);
                 else if (toAsk.Count > 0 && hits == 0 && others == 0)
                 {
@@ -6107,7 +6131,7 @@ namespace HolyLogger
         }
 
         // Asks the lookup about these callsigns, 8 at a time. Returns how many gave a grid.
-        internal enum LocatorStop { None, TooMany, NoLogin, FreeAccount }
+        internal enum LocatorStop { None, TooMany, NoLogin, FreeAccount, NoInternet, ByHim }
 
         // WHEN TO STOP ASKING, and what to tell him. 4X1ZQ's 17,276 callsigns went on for five minutes with a free
         // QRZ account, long after QRZ answered "Too many lookups too quickly" (2026-12-29).
@@ -6115,7 +6139,13 @@ namespace HolyLogger
         {
             // A free account gets records without a grid. After this many of them there is nothing to wait for.
             internal const int EnoughWithoutGrid = 20;
-            private int _found, _grids;
+            private int _found, _grids, _failed;
+
+            // This many with no answer at all, one after another: the connection is gone. Without this the rest of
+            // the 17,000 would fail one by one, and count as "no answer".
+            internal const int FailedInARow = 30;
+            public void StopNow() { if (Stop == LocatorStop.None) Stop = LocatorStop.ByHim; }
+
             private bool _free;
             public bool Names;      // names are wanted too, and a free account does give those: no stop for the locators alone
             public LocatorStop Stop { get; private set; }
@@ -6126,7 +6156,9 @@ namespace HolyLogger
                 if (a.Found) _found++;
                 if (a.Grid.Length > 0) _grids++;
                 if (a.FreeAccount) _free = true;
+                _failed = a.Failed ? _failed + 1 : 0;
                 if (Stop != LocatorStop.None) return;
+                if (_failed >= FailedInARow) { Stop = LocatorStop.NoInternet; return; }
                 if (a.TooMany) Stop = LocatorStop.TooMany;
                 else if (a.NoLogin) Stop = LocatorStop.NoLogin;
                 else if (!Names && _free && _grids == 0 && _found >= EnoughWithoutGrid) Stop = LocatorStop.FreeAccount;
@@ -6145,6 +6177,8 @@ namespace HolyLogger
                         return "QRZ stopped answering: too many questions in a short time." + (hits > 0 ? got.Replace("again.", "again later.") : free + "\n\nTry again later.");
                     case LocatorStop.NoLogin:
                         return "You are not logged in to QRZ." + got + "\n\nOpen Options > QRZ Services and check your QRZ login." + ham;
+                    case LocatorStop.NoInternet:
+                        return "The internet stopped answering. Check your connection." + (hits > 0 ? got : "\n\nThen press " + CheckTitle + " again.");
                     case LocatorStop.FreeAccount:
                         return "QRZ answered, but it gave no locators." + free + ham;
                     default:
@@ -6167,9 +6201,9 @@ namespace HolyLogger
             var byBare = toAsk.GroupBy(c => Services.getBareCallsign(c).Trim(), StringComparer.OrdinalIgnoreCase)
                               .ToList();
 
-            ShowFixOverlay(byBare.Count, watch.Names ? "Looking up every callsign…" : "Looking up the locators…", "callsigns");
+            ShowCheckOverlay(byBare.Count, watch.Names ? "Looking up every callsign…" : "Looking up the locators…", watch);
             var clock = System.Diagnostics.Stopwatch.StartNew();
-            int done = 0, hits = 0, asked = 0;
+            int hits = 0, asked = 0;
 
             async Task AskOne(IGrouping<string, string> all)
             {
@@ -6200,7 +6234,7 @@ namespace HolyLogger
                         hits++;
                     }
                 }
-                if (g.Count == 0) { UpdateFixOverlay(++done, byBare.Count); return; }
+                if (g.Count == 0) return;
                 if (watch.Stop != LocatorStop.None) return;
 
                 try { a = await AskGrid(g[0], false, watch.Names); }
@@ -6212,7 +6246,6 @@ namespace HolyLogger
                 string grid = a.Grid.Length == 0 ? null : a.Grid;
                 if (grid != null) hits++;
                 foreach (string call in g) { _qrzGrid[call] = grid; RememberAnswer(call, a); }   // null is remembered too
-                UpdateFixOverlay(++done, byBare.Count);
             }
 
             // SEVERAL AT ONCE. Each answer is a third of a second of waiting on the network; one after
@@ -6223,12 +6256,13 @@ namespace HolyLogger
             try
             {
                 await AskOne(byBare[0]);
+                StepCheck();
                 using (var gate = new SemaphoreSlim(AtOnce))
                 {
                     await Task.WhenAll(byBare.Skip(1).Select(async g =>
                     {
                         await gate.WaitAsync();
-                        try { await AskOne(g); }
+                        try { await AskOne(g); StepCheck(); }
                         finally { gate.Release(); }
                     }));
                 }
@@ -6238,7 +6272,7 @@ namespace HolyLogger
                 Log.Warn("Log Fixer: looking up the locators of " + byBare.Count + " callsign(s) took "
                          + clock.ElapsedMilliseconds + " ms, " + asked + " asked, " + hits + " gave a grid"
                          + (watch.Stop == LocatorStop.None ? "" : " | stopped: " + watch.Stop));
-                HideFixOverlay();
+                HideCheckOverlay();
             }
             return hits;
         }
@@ -6268,7 +6302,8 @@ namespace HolyLogger
             if (_qrzGrid.TryGetValue(call, out grid))
                 return grid == null && _freeQrzOnly && !HamQthService.Ready ? LookupAnswer.NobodyToAsk : LookupAnswer.Answered;
             if (_noAnswer.Contains(call)) return LookupAnswer.NoAnswer;
-            if (_locatorStop == LocatorStop.None) return LookupAnswer.NotAsked;
+            if (_locatorStop == LocatorStop.None || _locatorStop == LocatorStop.ByHim) return LookupAnswer.NotAsked;
+            if (_locatorStop == LocatorStop.NoInternet) return LookupAnswer.NoAnswer;
             if (_locatorStop == LocatorStop.TooMany) return LookupAnswer.Refused;
             return HamQthService.Ready ? LookupAnswer.NoAnswer : LookupAnswer.NobodyToAsk;
         }
@@ -6363,10 +6398,12 @@ namespace HolyLogger
                                                                  && AnswerFor(f.Qso) == LookupAnswer.NotAsked)
                                                      .Select(f => f.Qso.DXCall));
             if (toAsk.Count == 0) return;
+            if (_closed) return;
             int calls = BareCount(toAsk);
+            if (calls > LookUpWithoutAsking && !await UntilSeen(Question)) return;
             if (calls > LookUpWithoutAsking && !HolyMessageBox.ShowConfirm(
                     "HolyLogger can look for the right locators on the internet: " + calls.ToString("N0") + " callsigns, " + HowLong(calls)
-                    + ".\n\nNothing changes in your log until you tick Fix.\n\nLook for them now?", CheckTitle, HolyMsgType.Info, this))
+                    + "." + MeanwhileLine + "\n\nNothing changes in your log until you tick Fix.\n\nLook for them now?", CheckTitle, HolyMsgType.Info, this))
             {
                 _saidNoToLookUp = true;
                 return;
@@ -6378,7 +6415,9 @@ namespace HolyLogger
             {
                 var watch = new LocatorWatch();
                 await LookUpLocators(toAsk, watch);
+                if (_closed) return;
                 _locatorStop = watch.Stop;
+                if (watch.Stop == LocatorStop.ByHim) _saidNoToLookUp = true;
                 _freeQrzOnly = watch.FreeOnly;
                 if (_locatorCheck == LocatorCheck.None) _locatorCheck = LocatorCheck.Broken;
                 ShowLocatorAnswers();
@@ -6533,6 +6572,15 @@ namespace HolyLogger
 
         private async void Btn_Fix_Click(object sender, RoutedEventArgs e)
         {
+            if (_fixing) return;
+            _fixing = true;
+            try { await FixSelected(); }
+            finally { _fixing = false; LetOthersGo(); }
+            TellLogChanged();
+        }
+
+        private async Task FixSelected()
+        {
             // WHAT HE WAS ACTUALLY LOOKING AT WHEN HE PRESSED IT, read now, before anything is written
             // or awaited. A kind filter hides rows, and a row he never saw is not a row he decided
             // about - that is the mistake the old on-close question made, 4,522 contacts at a time.
@@ -6550,6 +6598,7 @@ namespace HolyLogger
             // pressing Fix with nothing ticked - or with rows ticked that carry no answer yet - looked
             // exactly like a Fix that had run and reported nothing.
             List<FixRow> rows = onScreen.Where(r => r.Apply && r.Fixable && r.Qso != null).ToList();
+            if (!await StillAsChecked(EveryQsoOf(rows.Concat(approvable)))) return;
             if (rows.Count == 0)
             {
                 // NOTHING TICKED IS STILL AN ANSWER when there are rows on screen: he read them and the
@@ -6705,6 +6754,11 @@ namespace HolyLogger
                         + "them anyway?", "Log Fixer", HolyMsgType.Warning, this))
                     return;
             }
+
+            // Again: the copy took a moment, and he could work in the other windows meanwhile.
+            HideFixOverlay();
+            HoldOthers();
+            if (!await StillAsChecked(EveryQsoOf(rows.Concat(approvable)))) return;
 
             Btn_Fix.IsEnabled = false;
 
@@ -6949,6 +7003,8 @@ namespace HolyLogger
         // shows the QSOs one above the other is the question; the safety copy is taken only after its OK.
         private async Task SettleDuplicates(List<DupGroup> groups, DataAccess dal, bool markClean)
         {
+            List<QSO> theirs = groups.SelectMany(g => new[] { g.Keep }.Concat(g.Extras)).ToList();
+            if (!await StillAsChecked(theirs)) return;
             if (new DuplicatesWindow(groups) { Owner = this }.ShowDialog() != true) return;
 
             ShowFixOverlay(0, "Copying your database…", "");
@@ -6961,6 +7017,9 @@ namespace HolyLogger
                     return;
             }
 
+            HideFixOverlay();
+            HoldOthers();
+            if (!await StillAsChecked(theirs)) return;
             ShowFixOverlay(0, "Updating the log…", "");
             int notDeleted;
             List<QSO> gone = DeleteExtras(groups, dal, out notDeleted);
@@ -7033,6 +7092,7 @@ namespace HolyLogger
             if (gone.Count == 0) return;
             var goneIds = new HashSet<int>(gone.Select(q => q.id));
             _qsos.RemoveAll(q => goneIds.Contains(q.id));
+            DeletedIds.UnionWith(goneIds);
         }
 
         private static void ReloadLogTable()
@@ -7231,11 +7291,21 @@ namespace HolyLogger
 
         private async void Btn_Revert_Click(object sender, RoutedEventArgs e)
         {
+            if (_fixing) return;
+            _fixing = true;
+            try { await RevertSelected(); }
+            finally { _fixing = false; LetOthersGo(); }
+            TellLogChanged();
+        }
+
+        private async Task RevertSelected()
+        {
             // WHAT IS TICKED ON SCREEN, read before anything is written or awaited - the same rule the
             // Fix button obeys, and for the same reason.
             List<FixRow> rows = FindingsGrid.Items.OfType<FixRow>()
                 .Where(r => r.Revert && r.CanRevert && r.Qso != null).ToList();
             if (rows.Count == 0) return;
+            if (!await RevertCatchesUp(rows)) return;
 
             var dal = DataAccess.GetInstance();
             if (dal == null)
@@ -7280,6 +7350,9 @@ namespace HolyLogger
                         + "Put them back anyway?", "Log Fixer", HolyMsgType.Warning, this))
                     return;
             }
+            HideFixOverlay();
+            HoldOthers();
+            if (!await RevertCatchesUp(rows)) return;
 
             Btn_Revert.IsEnabled = false;
             ShowFixOverlay(rows.Count);
@@ -7443,7 +7516,11 @@ namespace HolyLogger
         private async void Btn_Edit_Click(object sender, RoutedEventArgs e)
         {
             var button = sender as FrameworkElement;
-            await EditButton(button == null ? null : button.Tag as FixRow);
+            if (_fixing) return;
+            _fixing = true;
+            try { await EditButton(button == null ? null : button.Tag as FixRow); }
+            finally { _fixing = false; LetOthersGo(); }
+            TellLogChanged();
         }
 
         // ONE QSO OF A DUPLICATE SAYS NOTHING ABOUT WHY IT IS ONE (4Z1TL, 2027-01-01): the button shows both, one
@@ -7473,6 +7550,18 @@ namespace HolyLogger
 
             try
             {
+                if (!await CatchUp())
+                {
+                    HolyMessageBox.ShowWarning("The log could not be read.\n\nTry again.", "Log Fixer", this);
+                    return;
+                }
+                if (row.Qso.id > 0 && _prepared == null && !_qsos.Contains(row.Qso))
+                {
+                    HolyMessageBox.Show("This QSO is not in the log any more.", "Log Fixer", HolyMsgType.Info, this);
+                    if (_listHeadline != null) ShowList(_listHeadline); else await RunCheck();
+                    return;
+                }
+
                 var editor = new QsoEditWindow(row.Qso) { Owner = this };
 
                 // Delete is offered where the Fixer reports PROBLEMS. Not in the list of what was settled,
@@ -7497,7 +7586,9 @@ namespace HolyLogger
                 {
                     DataAccess.GetInstance().SetReviewState(new[] { row.Qso.id }, EditedByUserState);
                     row.Qso.ReviewState = EditedByUserState;
+                    if (main != null) main.ShowFixerEdit(row.Qso);
                 }
+                TellLogChanged();
 
                 // A list of what was settled is not a scan - redraw it. Anything else is scanned again,
                 // with settled rows hidden, so the edited one leaves the table.
@@ -7539,6 +7630,7 @@ namespace HolyLogger
 
             DeletedIds.Add(qso.id);
             _qsos.RemoveAll(q => q.id == qso.id);
+            TellLogChanged();
             _hideAlreadySettled = true;
             await RunCheck();
         }
@@ -7880,8 +7972,9 @@ namespace HolyLogger
             if (main != null) main.OpenSupportMail();
         }
 
-        private void Btn_ExportAdif_Click(object sender, RoutedEventArgs e)
+        private async void Btn_ExportAdif_Click(object sender, RoutedEventArgs e)
         {
+            await CatchUp();      // as the log has them now
             ExportQsosToAdif(QsosOf(FindingsGrid.Items.OfType<FixRow>()));
         }
 
