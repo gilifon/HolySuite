@@ -296,6 +296,8 @@ namespace HolyLogger
                         return "Another locator was found on the internet. It says where the station is today";
                     case LocatorEmpty:
                         return "The QSO has no locator, and one was found on the internet";
+                    case NameEmpty:
+                        return "The QSO has no name, and one was found on the internet";
 
                     // the comment
                     case WwffInComment:
@@ -921,7 +923,7 @@ namespace HolyLogger
         private static readonly string[] IssueColumns =
         {
             "Frequency", "Band", "Mode", "Submode", "Country", "Country Code", "Continent", "DX Locator", "Comment",
-            "IOTA", "SOTA", "POTA", "WWFF"
+            "IOTA", "SOTA", "POTA", "WWFF", "Name"
         };
 
         private readonly ObservableCollection<FixRow> _rows = new ObservableCollection<FixRow>();
@@ -2949,6 +2951,7 @@ namespace HolyLogger
                 case "CountryName": return "Country";
                 case "Activity": return f.Program;      // IOTA / SOTA / POTA / WWFF
                 case "WwffPark": return "WWFF";
+                case "Name": return "Name";
             }
             // Report-only findings carry their field name in Where.
             return string.IsNullOrEmpty(f.Where) ? "Callsign" : f.Where;
@@ -3505,6 +3508,7 @@ namespace HolyLogger
                 case "SOTA": q.SotaRef = v.ToUpperInvariant(); break;
                 case "POTA": q.PotaRef = v.ToUpperInvariant(); break;
                 case "WWFF": q.WwffRef = v.ToUpperInvariant(); break;
+                case "Name": q.Name = v; break;
             }
         }
 
@@ -3553,6 +3557,7 @@ namespace HolyLogger
                 case "SOTA": return Text(q.SotaRef);
                 case "POTA": return Text(q.PotaRef);
                 case "WWFF": return Text(q.WwffRef);
+                case "Name": return Text(q.Name);
             }
             return "";
         }
@@ -3566,7 +3571,7 @@ namespace HolyLogger
         private static readonly string[] FieldsAFixCanTouch =
         {
             "Callsign", "Date", "Time", "Frequency", "Band", "Mode", "Submode", "Country", "Country Code", "DXCC",
-            "Continent", "CQ Zone", "ITU Zone", "DX Locator", "Comment", "IOTA", "SOTA", "POTA", "WWFF"
+            "Continent", "CQ Zone", "ITU Zone", "DX Locator", "Comment", "IOTA", "SOTA", "POTA", "WWFF", "Name"
         };
 
         // CurrentOf knows the columns; these three are not columns.
@@ -5652,6 +5657,43 @@ namespace HolyLogger
         private readonly Dictionary<string, string> _qrzGrid =
             new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
+        // NO NAME (his wish, 2027-01-01). The answer about the locator brings the name with it, so nobody is asked
+        // twice. Like "No DX Locator" it is shown only when there is something to offer: a log of 20,000 QSOs
+        // without names is not 20,000 faults. "N/A" counts as no name: the Full-Log QRZ Service wrote it
+        // when QRZ gave none.
+        internal const string NameEmpty = "No name";
+        private readonly Dictionary<string, string> _foundName =
+            new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+        internal static bool HasNoName(QSO q)
+        {
+            string name = (q.Name ?? string.Empty).Trim();
+            return name.Length == 0 || name.Equals("N/A", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private void RememberName(string call, MainWindow.QrzAnswer a)
+        {
+            string name = (a.Name ?? string.Empty).Trim();
+            if (name.Length > 0) _foundName[call.Trim()] = name;
+        }
+
+        private List<Finding> MissingNames()
+        {
+            var found = new List<Finding>();
+            foreach (QSO q in _qsos)
+            {
+                string name;
+                if (q == null || !HasNoName(q) || !_foundName.TryGetValue((q.DXCall ?? string.Empty).Trim(), out name)) continue;
+                string logged = (q.Name ?? string.Empty).Trim();
+                Finding f = New(q, NameEmpty, logged.Length == 0 ? "(empty)" : logged, name, FoundText(Services.getBareCallsign(q.DXCall)));
+                f.Field = f.Where = "Name";
+                f.NewValue = name;
+                f.Fixable = true;
+                found.Add(f);
+            }
+            return found;
+        }
+
         private enum LocatorCheck { None, Broken, Full }
         private LocatorCheck _locatorCheck = LocatorCheck.None;
 
@@ -5720,7 +5762,7 @@ namespace HolyLogger
             int nBroken = BareCount(broken), nEvery = BareCount(every);
 
             int answer = HolyMessageBox.ShowChoice(
-                "This looks up each callsign on the internet and offers its locator. You then tick the ones to fix.\n\n"
+                "This looks up each callsign on the internet and offers its locator. Every QSO also finds missing names. You then tick the ones to fix.\n\n"
                 + "Every QSO: " + nEvery.ToString("N0") + " callsigns, " + HowLong(nEvery) + ".\n"
                 + "Only wrong locators: " + nBroken.ToString("N0") + " callsigns, " + HowLong(nBroken) + ".",
                 "Check locators", HolyMsgType.Info, this,
@@ -5732,8 +5774,9 @@ namespace HolyLogger
             try
             {
                 List<string> toAsk = mode == LocatorCheck.Full ? every : broken;
-                var watch = new LocatorWatch();
+                var watch = new LocatorWatch { Names = mode == LocatorCheck.Full && _qsos.Any(q => q != null && HasNoName(q)) };
                 int hits = await LookUpLocators(toAsk, watch);
+                int names = mode == LocatorCheck.Full ? MissingNames().Count : 0;
 
                 // NOTHING CAME BACK AT ALL: the lookup is not working, not "no grid for any of them". The
                 // message gives the reason QRZ gave.
@@ -5742,15 +5785,16 @@ namespace HolyLogger
                 // For the wrong ones "none" is an answer too: Fix can then delete them.
                 if (toAsk.Count > 0 && hits == 0 && mode == LocatorCheck.Broken)
                     HolyMessageBox.ShowWarning(watch.Message(0), "Check locators", this);
-                else if (toAsk.Count > 0 && hits == 0)
+                else if (toAsk.Count > 0 && hits == 0 && names == 0)
                 {
                     foreach (string c in toAsk) _qrzGrid.Remove(c);   // ask again next time
                     HolyMessageBox.ShowWarning(
                         watch.Message(0), "Check locators", this);
                     return;
                 }
-                else if (watch.Stop != LocatorStop.None)
-                    HolyMessageBox.ShowWarning(watch.Message(hits), "Check locators", this);
+                else if (watch.Stop != LocatorStop.None || toAsk.Count > 0 && hits == 0)
+                    HolyMessageBox.ShowWarning(watch.Message(hits)
+                        + (names > 0 ? "\n\nNames were found. See the kind \"" + NameEmpty + "\"." : ""), "Check locators", this);
 
                 if (_locatorCheck != LocatorCheck.Full) _locatorCheck = mode;
                 TB_Header.Text = "Checking " + _qsos.Count.ToString("N0") + " QSOs…";
@@ -5773,6 +5817,7 @@ namespace HolyLogger
             internal const int EnoughWithoutGrid = 20;
             private int _found, _grids;
             private bool _free;
+            public bool Names;      // names are wanted too, and a free account does give those: no stop for the locators alone
             public LocatorStop Stop { get; private set; }
             public bool FreeOnly { get { return _free && _grids == 0; } }
 
@@ -5784,7 +5829,7 @@ namespace HolyLogger
                 if (Stop != LocatorStop.None) return;
                 if (a.TooMany) Stop = LocatorStop.TooMany;
                 else if (a.NoLogin) Stop = LocatorStop.NoLogin;
-                else if (_free && _grids == 0 && _found >= EnoughWithoutGrid) Stop = LocatorStop.FreeAccount;
+                else if (!Names && _free && _grids == 0 && _found >= EnoughWithoutGrid) Stop = LocatorStop.FreeAccount;
             }
 
             public string Message(int hits)
@@ -5822,7 +5867,7 @@ namespace HolyLogger
             var byBare = toAsk.GroupBy(c => Services.getBareCallsign(c).Trim(), StringComparer.OrdinalIgnoreCase)
                               .ToList();
 
-            ShowFixOverlay(byBare.Count, "Looking up the locators…", "callsigns");
+            ShowFixOverlay(byBare.Count, watch.Names ? "Looking up the locators and names…" : "Looking up the locators…", "callsigns");
             var clock = System.Diagnostics.Stopwatch.StartNew();
             int done = 0, hits = 0, asked = 0;
 
@@ -5842,6 +5887,7 @@ namespace HolyLogger
                     watch.Add(a);
                     asked++;
                     if (a.TooMany || a.NoLogin) return;
+                    RememberName(call, a);
                     if (a.Failed) _noAnswer.Add(call);
                     else if (a.Grid.Length == 0 || !IsLegalLocator(a.Grid) || IsNoLocator(a.Grid)) g.Add(call);
                     else
@@ -5865,7 +5911,7 @@ namespace HolyLogger
                 if (a.Failed) { foreach (string call in g) _noAnswer.Add(call); return; }   // no internet: that is not "none found"
                 string grid = a.Grid.Length == 0 ? null : a.Grid;
                 if (grid != null) hits++;
-                foreach (string call in g) _qrzGrid[call] = grid;   // null is remembered too
+                foreach (string call in g) { _qrzGrid[call] = grid; RememberName(call, a); }   // null is remembered too
                 UpdateFixOverlay(++done, byBare.Count);
             }
 
@@ -6177,6 +6223,8 @@ namespace HolyLogger
             try
             {
                 if (!full) return;
+
+                foreach (Finding f in MissingNames()) { found.Add(f); _withFindings.Add(f.Qso); }
 
                 // EVERY OTHER QSO: the log's locator looked fine, or there was none. A row only when
                 // the lookup gives a different place - a shorter grid that starts the same is the same
@@ -6715,6 +6763,9 @@ namespace HolyLogger
                 case "WwffPark":
                     qso.WwffRef = f.NewValue;
                     break;
+                case "Name":
+                    qso.Name = f.NewValue;
+                    break;
                 case "Activity":
                     // Moved, not copied: the comment held the reference only because there was nowhere
                     // else to put it, and leaving a copy behind would show it twice in every export.
@@ -6784,6 +6835,7 @@ namespace HolyLogger
                 case "SOTA": q.SotaRef = v; break;
                 case "POTA": q.PotaRef = v; break;
                 case "WWFF": q.WwffRef = v; break;
+                case "Name": q.Name = v; break;
             }
         }
 

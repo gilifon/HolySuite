@@ -587,7 +587,7 @@
 </article>
 <article id="log-fixer">
 <h2>Log Fixer</h2>
-<ul class="inside"><li><a href="#log-fixer--kinds-callsign">Kinds: callsign</a></li><li><a href="#log-fixer--kinds-date-and-time">Kinds: date and time</a></li><li><a href="#log-fixer--kinds-band-and-frequency">Kinds: band and frequency</a></li><li><a href="#log-fixer--kinds-mode">Kinds: mode</a></li><li><a href="#log-fixer--kinds-dx-locator">Kinds: DX locator</a></li><li><a href="#log-fixer--kinds-a-park-island-or-summit-in-the-comment">Kinds: a park, island or summit in the comment</a></li><li><a href="#log-fixer--kinds-country">Kinds: country</a></li><li><a href="#log-fixer--kinds-a-qso-that-is-in-the-log-twice">Kinds: a QSO that is in the log twice</a></li><li><a href="#log-fixer--kinds-lotw-does-not-agree">Kinds: LoTW does not agree</a></li></ul>
+<ul class="inside"><li><a href="#log-fixer--kinds-callsign">Kinds: callsign</a></li><li><a href="#log-fixer--kinds-date-and-time">Kinds: date and time</a></li><li><a href="#log-fixer--kinds-band-and-frequency">Kinds: band and frequency</a></li><li><a href="#log-fixer--kinds-mode">Kinds: mode</a></li><li><a href="#log-fixer--kinds-dx-locator">Kinds: DX locator</a></li><li><a href="#log-fixer--kinds-a-park-island-or-summit-in-the-comment">Kinds: a park, island or summit in the comment</a></li><li><a href="#log-fixer--kinds-country">Kinds: country</a></li><li><a href="#log-fixer--kinds-a-qso-that-is-in-the-log-twice">Kinds: a QSO that is in the log twice</a></li><li><a href="#log-fixer--kinds-lotw-does-not-agree">Kinds: LoTW does not agree</a></li><li><a href="#log-fixer--kinds-name">Kinds: name</a></li></ul>
 <section><p>The Log Fixer checks your QSOs for errors and offers corrections. Nothing is changed until you approve it.</p>
 <ol>
 <li>Open <strong>Tools &gt; Log Workshop</strong> and press <strong>Log Fixer</strong>.</li>
@@ -610,7 +610,7 @@
 <li>Click a column title to sort the table by it. Click again to turn the order around. The triangle shows which column sorts, and in which direction.</li>
 <li><strong>Send email…</strong> writes to the developers while the Log Fixer is open.</li>
 </ul>
-<p>The next parts explain the 40 kinds of problems, each with its number: what the rule is, and what <strong>Fix</strong> does. <strong>By hand</strong> means that HolyLogger cannot know the right value, so only you can correct it.</p></section>
+<p>The next parts explain the 41 kinds of problems, each with its number: what the rule is, and what <strong>Fix</strong> does. <strong>By hand</strong> means that HolyLogger cannot know the right value, so only you can correct it.</p></section>
 <section id="log-fixer--kinds-callsign"><h3>Kinds: callsign</h3>
 <p>The rule: a callsign has only letters, numbers and /.</p>
 <ol>
@@ -714,6 +714,10 @@
 <li><strong>LoTW logged another entity:</strong> the country code in LoTW is another one. <strong>Fix</strong> changes the country, its code, the continent and the zones.</li>
 </ol>
 <p>The time is not compared, because the clocks of two stations often differ by a minute or two.</p></section>
+<section id="log-fixer--kinds-name"><h3>Kinds: name</h3>
+<ol start="41">
+<li><strong>No name:</strong> the name is empty or N/A, and one was found on QRZ.com or HamQTH.com. <strong>Fix</strong> writes it. You see it only after you press <strong>Check locators</strong> and choose <strong>Every QSO</strong>.</li>
+</ol></section>
 </article>
 <article id="searching-by-country-in-the-log-workshop">
 <h2>Searching by country in the Log Workshop</h2>

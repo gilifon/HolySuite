@@ -2564,7 +2564,7 @@ namespace HolyLogger
                             + "When it has no correction to offer, type the right value in the lower half of the row.\n"
                             + "Click a column title to sort the table by it. Click again to turn the order around.\n"
                             + "The ? on a row explains its problem. If a QSO is wrong entirely, press Edit and then Delete QSO.\n"
-                            + "The User Manual explains all the 40 kinds of errors.\n"
+                            + "The User Manual explains all the 41 kinds of errors.\n"
                             + "Send email writes to the developers while the Log Fixer is open.",
                             win.Btn_Verify),
                         new WizardSpotlight.Part("These are the QSOs found. Right-click a QSO to edit it, delete it, export it, copy it to another "

@@ -953,7 +953,7 @@ More to know:
 - Click a column title to sort the table by it. Click again to turn the order around. The triangle shows which column sorts, and in which direction.
 - **Send email…** writes to the developers while the Log Fixer is open.
 
-The next parts explain the 40 kinds of problems, each with its number: what the rule is, and what **Fix** does. **By hand** means that HolyLogger cannot know the right value, so only you can correct it.
+The next parts explain the 41 kinds of problems, each with its number: what the rule is, and what **Fix** does. **By hand** means that HolyLogger cannot know the right value, so only you can correct it.
 
 ## Kinds: callsign
 
@@ -1072,6 +1072,10 @@ Green is what the other station wrote in LoTW, and **Fix** puts it in your log. 
 40. **LoTW logged another entity:** the country code in LoTW is another one. **Fix** changes the country, its code, the continent and the zones.
 
 The time is not compared, because the clocks of two stations often differ by a minute or two.
+
+## Kinds: name
+
+41. **No name:** the name is empty or N/A, and one was found on QRZ.com or HamQTH.com. **Fix** writes it. You see it only after you press **Check locators** and choose **Every QSO**.
 
 # Potential Certificates
 
