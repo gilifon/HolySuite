@@ -74,6 +74,7 @@ namespace HolyLogger
             clusterWebSocketCts = new CancellationTokenSource();
             CancellationToken token = clusterWebSocketCts.Token;
             int attempt = 0;
+            bool connectedBefore = false;
 
             AppendClusterLog("Cluster connection started.");
 
@@ -111,7 +112,11 @@ namespace HolyLogger
                     AppendClusterLog("Connected successfully.");
                     attempt = 0;
                     // Everything the server sends from here that is OLDER than this moment is backlog.
-                    _clusterConnectedUnix = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+                    // NOT AFTER A DROPPED CONNECTION (2027-01-01): he was here all the time, so what was spotted while
+                    // the line was down is news. It rang for none of it. Spots he already had are not rung again:
+                    // the server sends only what came after the last one, and ApplyClusterPayload knows the rest.
+                    if (!connectedBefore) _clusterConnectedUnix = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+                    connectedBefore = true;
 
                     if (statusText != null)
                     {

@@ -336,7 +336,8 @@ namespace HolyLogger
         // come down the same pipe as live ones. They are recent - that is what a backlog is - so the
         // "Last N min" test lets them through, and the program rang the moment it started, for a spot
         // that had been on the air before it was even launched. A spot posted before this connection was
-        // made is not news; it is history, and history is read, not announced.
+        // made is not news; it is history, and history is read, not announced. A connection that dropped and
+        // came back is still the same one here (see ConnectClusterWebSocketAsync).
         private bool ClusterSpotArrivedWhileConnected(ClusterSpotViewItem item)
         {
             if (_clusterConnectedUnix <= 0) return true;   // not connected through the socket -> nothing to judge

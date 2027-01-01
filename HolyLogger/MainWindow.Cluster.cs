@@ -359,7 +359,7 @@ namespace HolyLogger
         private const int SpotClusterConnectAttempts = 5;
         private const int SpotClusterConnectTimeoutMs = 3000;
         private const int SpotClusterReadTimeoutMs = 10000;
-        private const string HolyClusterWebSocketUrl = "wss://holycluster.iarc.org/spots_ws";
+        private static string HolyClusterWebSocketUrl = "wss://holycluster.iarc.org/spots_ws";
 
         // How long one attempt to open the cluster connection may take before it is given up and
         // retried. Generous on purpose: a slow link that is going to succeed should be allowed to,
