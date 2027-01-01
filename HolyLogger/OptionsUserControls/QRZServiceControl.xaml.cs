@@ -50,7 +50,7 @@ namespace HolyLogger.OptionsUserControls
 
             string x;
             TestConnectionBtn.IsEnabled = false;
-            try { x = await Helper.LoginToQRZAsync(); }
+            try { x = await Helper.LoginToQRZAsync(askAgain: true); }
             finally { TestConnectionBtn.IsEnabled = true; }
 
             bool ok = !string.IsNullOrWhiteSpace(x);

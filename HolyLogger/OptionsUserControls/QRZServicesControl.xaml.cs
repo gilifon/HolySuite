@@ -111,7 +111,7 @@ namespace HolyLogger.OptionsUserControls
 
             string sessionKey;
             TestConnectionBtn.IsEnabled = false;
-            try { sessionKey = await Helper.LoginToQRZAsync(); }
+            try { sessionKey = await Helper.LoginToQRZAsync(askAgain: true); }
             finally { TestConnectionBtn.IsEnabled = true; }
 
             bool ok = !string.IsNullOrWhiteSpace(sessionKey);

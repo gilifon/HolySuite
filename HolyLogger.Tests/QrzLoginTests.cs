@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
 using System.Net.Http;
+using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -55,6 +56,63 @@ namespace HolyLogger.Tests
             var c2 = Stopwatch.StartNew();
             Check.Equal("", Login(held, "4X0TEST", "x", 300));
             Check.True(c2.ElapsedMilliseconds < 3000, "it took " + c2.ElapsedMilliseconds + " ms");
+        }
+
+        // The login every lookup uses, with pretend settings (in memory only, and put back).
+        [Test] public static void A_refused_password_is_not_sent_again()
+        {
+            FieldInfo client = typeof(Helper).GetField("_qrzLoginClient", BindingFlags.Static | BindingFlags.NonPublic);
+            object real = client.GetValue(null);
+            var set = Properties.Settings.Default;
+            string user = set.qrz_username, password = set.qrz_password;
+            int asked = 0;
+            Func<Task<HttpResponseMessage>> answer = null;
+            Func<bool, string> login = again =>
+            {
+                MethodInfo m = typeof(Helper).GetMethods().Single(x => x.Name == "LoginToQRZAsync");
+                var t = (Task<string>)m.Invoke(null, m.GetParameters().Length == 0 ? null : new object[] { again });
+                Check.True(t.Wait(10000), "it ended");
+                return t.Result;
+            };
+            try
+            {
+                client.SetValue(null, new HttpClient(new PretendQrz { Answer = ct => { asked++; return answer(); } }) { Timeout = TimeSpan.FromSeconds(5) });
+                set.qrz_username = "4X0TEST"; set.qrz_password = "wrong-one";
+
+                answer = () => { throw new HttpRequestException("no internet"); };
+                for (int i = 0; i < 3; i++) Check.Equal("", login(false));
+                Check.Equal(3, asked, "no internet: tried each time");
+
+                answer = () => Session("<Error>Username/password incorrect</Error>");
+                for (int i = 0; i < 5; i++) Check.Equal("", login(false));
+                Check.Equal(4, asked, "refused: asked once, not five times");
+                Check.Equal("", login(true)); Check.Equal(5, asked, "Test Connection always asks");
+                Check.Equal("", login(false)); Check.Equal(5, asked);
+
+                answer = () => Session("<Key>abc</Key>");
+                set.qrz_password = "right-one";
+                Check.Equal("abc", login(false), "another password"); Check.Equal(6, asked);
+                set.qrz_password = "wrong-one";                       // put right at QRZ.com itself
+                Check.Equal("", login(false)); Check.Equal(6, asked);
+                Check.Equal("abc", login(true), "tested, and it is good now");
+                Check.Equal("abc", login(false), "and from here on"); Check.Equal(8, asked);
+            }
+            finally
+            {
+                client.SetValue(null, real);
+                set.qrz_username = user; set.qrz_password = password;
+            }
+        }
+
+        [Test] public static void The_Test_buttons_always_ask()
+        {
+            string src = Environment.GetEnvironmentVariable("HOLY_SRC");
+            if (string.IsNullOrEmpty(src)) return;
+            foreach (string f in new[] { "QRZServiceControl", "QRZServicesControl" })
+            {
+                string path = System.IO.Directory.GetFiles(src, f + ".xaml.cs", System.IO.SearchOption.AllDirectories).First();
+                Check.True(System.IO.File.ReadAllText(path).Contains("LoginToQRZAsync(askAgain: true)"), f);
+            }
         }
 
         [Test] public static void The_other_answers_are_as_before()

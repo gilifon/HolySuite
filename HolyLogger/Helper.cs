@@ -129,19 +129,27 @@ namespace HolyLogger
         // the Test Connection buttons in Options - so a network that hangs rather than refuses froze the
         // Options window outright. Awaiting this leaves the UI thread free while the round trip is in
         // flight, and there is no blocking overload left for anyone to reach for by mistake.
-        public static Task<string> LoginToQRZAsync()
+        //
+        // A REFUSED PASSWORD IS NOT SENT AGAIN (2027-01-01). With a wrong one every callsign typed was another login, and
+        // another refusal. Now it waits for another name or password, or for askAgain: the Test Connection
+        // buttons. Only a refusal counts - with no internet, or no answer, the next one tries as before.
+        public static Task<string> LoginToQRZAsync(bool askAgain = false)
         {
-            return LoginToQRZAsync(_qrzLoginClient, Properties.Settings.Default.qrz_username, Properties.Settings.Default.qrz_password, _qrzLoginClient.Timeout);
+            return LoginToQRZAsync(_qrzLoginClient, Properties.Settings.Default.qrz_username, Properties.Settings.Default.qrz_password, _qrzLoginClient.Timeout, askAgain);
         }
+
+        private static volatile string _qrzRefused;     // the name and password QRZ refused last; in memory only
 
         private static readonly HttpClient _qrzLoginClient = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
 
-        internal static async Task<string> LoginToQRZAsync(HttpClient client, string user, string password, TimeSpan limit)
+        internal static async Task<string> LoginToQRZAsync(HttpClient client, string user, string password, TimeSpan limit, bool askAgain = true)
         {
             if (string.IsNullOrWhiteSpace(user) || string.IsNullOrWhiteSpace(password))
             {
                 return "";
             }
+            string login = user + "\n" + password;
+            if (!askAgain && _qrzRefused == login) return "";
             try
             {
                 ServicePointManager.Expect100Continue = true;
@@ -169,10 +177,13 @@ namespace HolyLogger
                 XElement element = xml.Elements().FirstOrDefault();
                 string key = element.Elements().FirstOrDefault().Value;
 
-                if (string.IsNullOrEmpty(key) || key.Contains("incorrect"))
+                if (key.Contains("incorrect"))
                 {
+                    _qrzRefused = login;
+                    Log.Warn("QRZ login: the user name or password was refused. Not tried again until it is changed or tested.");
                     return "";
                 }
+                if (_qrzRefused == login) _qrzRefused = null;
                 return key;
             }
             catch (Exception)
