@@ -487,9 +487,10 @@ namespace HolyLogger
             UploadProgressTitle = "QRZ Lookup";
             ShowStopButton(true);
             ToggleUploadProgress(Visibility.Visible);
+            string stopped = null;
             try
             {
-                await GetQrzForEntireLogAsync(new Progress<string>(msg => UploadProgress = msg), _qrzCts.Token);
+                stopped = await GetQrzForEntireLogAsync(new Progress<string>(msg => UploadProgress = msg), _qrzCts.Token);
             }
             finally
             {
@@ -499,17 +500,24 @@ namespace HolyLogger
                 _qrzCts.Dispose();
                 _qrzCts = null;
             }
+            if (stopped != null) HolyMessageBox.ShowWarning(stopped, "QRZ Lookup", this);
         }
 
-        // One contact of the Full-Log QRZ Service. NO ANSWER, NOTHING WRITTEN (his rule, 2027-01-01): "N/A" and
+        // The contacts of one callsign in the Full-Log QRZ Service. NO ANSWER, NOTHING WRITTEN (his rule, 2027-01-01): "N/A" and
         // AA00JJ, a place at the South Pole, used to go into the log, also when only the internet was away - and
         // the contact then looked complete and was never asked for again. What QRZ does not give stays empty.
         //
         // ONLY WHAT IS EMPTY IS FILLED (2027-01-01). QRZ knows where a station lives, not where it was: a contact that
         // only lacked its name lost the locator the station gave, and got its home instead.
-        private async Task<QrzAnswer> FillFromQrz(QSO qso)
+        private async Task<(QrzAnswer Answer, int Filled)> FillFromQrz(IList<QSO> sameCall)
         {
-            QrzAnswer a = await AskQrzWhereItIs(qso.DXCall);
+            QrzAnswer a = await AskQrzWhereItIs(sameCall[0].DXCall);
+            return (a, sameCall.Count(q => FillFromAnswer(q, a)));
+        }
+
+        // True when something was written.
+        private bool FillFromAnswer(QSO qso, QrzAnswer a)
+        {
             bool name = LogVerifierWindow.HasNoName(qso) && !string.IsNullOrWhiteSpace(a.Name);
             bool grid = HasNoLocator(qso) && !string.IsNullOrWhiteSpace(a.Grid);
             if (name) qso.Name = a.Name.Length > 15 ? a.Name.Substring(0, 15) + "..." : a.Name;
@@ -518,19 +526,36 @@ namespace HolyLogger
 
             // QRZ did answer, and has no more than this: not asked again until the next start.
             if (!a.Failed && !a.NoLogin && !a.TooMany && LacksNameOrLocator(qso)) _qrzNoData.Add(qso.DXCall);
-            return a;
+            return name || grid;
         }
 
         // "N/A" and AA00JJ, which this service wrote before, are no name and no locator: they are filled too.
         private static bool HasNoLocator(QSO q) { return string.IsNullOrWhiteSpace(q.DXLocator) || LogVerifierWindow.IsNoLocator(q.DXLocator); }
         private static bool LacksNameOrLocator(QSO q) { return LogVerifierWindow.HasNoName(q) || HasNoLocator(q); }
 
-        private async Task<bool> GetQrzForEntireLogAsync(IProgress<string> progress, CancellationToken token = default)
+        private const int QrzSilencesToStop = 3;     // one callsign with no answer can be bad luck, three in a row are not
+
+        // Why the service stopped before the end, in words for the operator.
+        internal static string QrzStopText(QrzAnswer a, int filled)
         {
-            if (!isNetworkAvailable) return false;
+            string why = a.NoLogin ? "You are not logged in to QRZ.com.\n\nCheck your user name and password in Options > QRZ Services, then try again."
+                       : a.TooMany ? "QRZ.com refuses more questions now.\n\nTry again later."
+                       : "QRZ.com does not answer.\n\nCheck your internet connection, then try again.";
+            return why + (filled == 0 ? "" : "\n\n" + filled.ToString("N0") + (filled == 1 ? " QSO was filled, and it stays" : " QSOs were filled, and they stay") + " in your log.");
+        }
+
+        // EACH CALLSIGN IS ASKED FOR ONCE (2027-01-01), and its answer goes to all its contacts: a station worked ten times
+        // was ten questions. And when nobody answers it stops and says so; it used to go on to the end of the
+        // log, 20 seconds a contact, and then say nothing.
+        // Returns what to tell the operator, or null when it went to the end or he pressed Stop.
+        private async Task<string> GetQrzForEntireLogAsync(IProgress<string> progress, CancellationToken token = default)
+        {
+            if (!isNetworkAvailable) return QrzStopText(new QrzAnswer { Failed = true }, 0);
 
             var needsLookup = Qsos.Where(q => !_qrzNoData.Contains(q.DXCall) && LacksNameOrLocator(q)).ToList();
-            if (needsLookup.Count == 0) return true;
+            if (needsLookup.Count == 0) return null;
+
+            if (string.IsNullOrWhiteSpace(SessionKey)) _SessionKey = await Helper.LoginToQRZAsync();   // the login at the start may have failed
 
             // Debug: dump every QSO that will be re-queried so we can see what fields are missing
             try
@@ -552,27 +577,41 @@ namespace HolyLogger
             // Collect per-QSO QRZ results for the debug log written after the loop.
             var debugResults = new System.Collections.Generic.List<string>();
 
-            int updated = 0;
-            for (int i = 0; i < needsLookup.Count; i++)
+            var byCall = needsLookup.GroupBy(q => (q.DXCall ?? string.Empty).Trim(), StringComparer.OrdinalIgnoreCase).Select(g => g.ToList()).ToList();
+            string stopped = null;
+            int filled = 0, silences = 0, shown = 0;
+            for (int i = 0; i < byCall.Count; i++)
             {
                 if (token.IsCancellationRequested) break;   // Stop button pressed
-                progress.Report($"{i + 1} / {needsLookup.Count}");
+                progress.Report($"{i + 1} / {byCall.Count}");
                 try
                 {
                     // Small delay between requests to avoid QRZ rate-limiting
                     // and to keep the UI message loop free between iterations.
                     await Task.Delay(150);
                     if (token.IsCancellationRequested) break;   // Stop pressed during the delay: write nothing
-                    QSO qso = needsLookup[i];
-                    QrzAnswer a = await FillFromQrz(qso);
-                    string name = a.Name ?? "", grid = a.Grid ?? "";
-                    updated++;
-                    debugResults.Add($"  ID={qso.id,-6} {qso.DXCall,-12}  qrz_name=[{name}] ({name.Length} chars)  saved_name=[{qso.Name}]  saved_locator=[{qso.DXLocator}]");
+                    var step = await FillFromQrz(byCall[i]);
+                    QrzAnswer a = step.Answer;
+                    filled += step.Filled;
+                    string name = a.Name ?? "";
+                    foreach (QSO qso in byCall[i])
+                        debugResults.Add($"  ID={qso.id,-6} {qso.DXCall,-12}  qrz_name=[{name}] ({name.Length} chars)  saved_name=[{qso.Name}]  saved_locator=[{qso.DXLocator}]");
+                    silences = a.Failed ? silences + 1 : 0;
+                    if (a.NoLogin || a.TooMany || silences >= QrzSilencesToStop)
+                    {
+                        stopped = QrzStopText(a, filled);
+                        Log.Warn("Full-Log QRZ Service stopped at callsign " + (i + 1) + " of " + byCall.Count + ": "
+                                 + (a.NoLogin ? "not logged in" : a.TooMany ? "too many questions" : "no answer"));
+                        break;
+                    }
 
                     // Refresh the grid every 25 updates so the user sees progress
                     // without paying the cost of a full refresh on every single QSO.
-                    if (updated % 25 == 0)
-                        QSODataGrid.Items.Refresh();
+                    if (filled - shown >= 25)
+                    {
+                        shown = filled;
+                        QSODataGrid?.Items.Refresh();
+                    }
                 }
                 catch (Exception ex)
                 {
@@ -580,7 +619,7 @@ namespace HolyLogger
                     break;
                 }
             }
-            QSODataGrid.Items.Refresh();
+            QSODataGrid?.Items.Refresh();
 
             // Append what QRZ returned and what was saved, so we can diagnose round-trip losses.
             try
@@ -597,7 +636,7 @@ namespace HolyLogger
             }
             catch (System.Exception swallowed) { Log.Swallow(swallowed); }
 
-            return true;
+            return stopped;
         }
 
         // QRZ's grid square for one callsign, for windows that are not this one - the Log Fixer offers

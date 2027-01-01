@@ -113,7 +113,7 @@ namespace HolyLogger.Tests
             long log = dal.CreateLog("A", "", "4X0TEST", null); dal.ActiveLogId = log;
             dal.Insert(new QSO { MyCall = "4X0TEST", DXCall = call, Date = "20261203", Time = "120000", Band = "20M", Mode = "CW", Freq = "14.025" });
             F("dal").SetValue(w, dal);
-            var t = (Task)typeof(MainWindow).GetMethod("FillFromQrz", Any).Invoke(w, new object[] { dal.GetQSOsForLog(log).Single() });
+            var t = (Task)typeof(MainWindow).GetMethod("FillFromQrz", Any).Invoke(w, new object[] { new[] { dal.GetQSOsForLog(log).Single() } });
             Wait(() => t.IsCompleted);
             QSO q = dal.GetQSOsForLog(log).Single();
             var udp = (Task<(string Name, string Grid)>)typeof(MainWindow).GetMethod("GetQrzForCall", Any).Invoke(w, new object[] { call });
