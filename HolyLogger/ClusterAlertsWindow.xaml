@@ -1,7 +1,7 @@
 ﻿<Window x:Class="HolyLogger.ClusterAlertsWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Alerts" Width="560" Height="760" MinWidth="540" MinHeight="596"
+        Title="Alerts" Width="560" Height="816" MinWidth="540" MinHeight="652"
         WindowStartupLocation="Manual" ShowInTaskbar="False" ResizeMode="CanResize"
         Icon="Images/crown.png"
         Background="{DynamicResource WindowBg}"
@@ -95,6 +95,7 @@
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
@@ -408,13 +409,18 @@
             </DataGrid.Columns>
         </DataGrid>
 
+        <!-- THE STAR, said where the callsign is typed (user, 2027-01-01): only the ? and the manual told
+             of it, and nobody looks there for something he does not know exists. See AlertCalls. -->
+        <TextBlock Grid.Row="3" x:Name="TXT_Star" FontSize="16" TextWrapping="Wrap" Margin="2,4,0,0"
+                   Foreground="{DynamicResource TextBrush}"><Run Text="Use "/><Run Text="*" FontWeight="Bold"/><Run Text=" in a callsign for any letters and digits:"/><LineBreak/><Run Text="*WWA" FontWeight="Bold"/><Run Text=" at the end,  "/><Run Text="WWA*" FontWeight="Bold"/><Run Text=" at the start,  "/><Run Text="*WWA*" FontWeight="Bold"/><Run Text=" anywhere"/></TextBlock>
+
         <!-- MODE ALERT (user, 2026-10-25): the same mode boxes the cluster window has, in the same
              order. A spot on a ticked mode is treated like a watched callsign. The boxes are built in
              code (see BuildModeBoxes) so the list of modes is written once.
              The header used to read "Mode alert", and a user read it as "only these modes" - a filter -
              and ticked SSB, which framed his whole table in purple (4X1ZQ, 2026-11-21). It now says
              what it does: EVERY spot in a ticked mode is an alert, from any station. -->
-        <GroupBox Grid.Row="3" Header="Alert on every spot in these modes" FontSize="16" Margin="0,8,0,0" Padding="6,2,0,2"
+        <GroupBox Grid.Row="4" Header="Alert on every spot in these modes" FontSize="16" Margin="0,8,0,0" Padding="6,2,0,2"
                   BorderBrush="#1565C0" Foreground="{DynamicResource TextBrush}">
             <UniformGrid x:Name="PNL_Modes" Rows="1"/>
         </GroupBox>
@@ -422,12 +428,12 @@
         <!-- BAND ALERT (user, 2026-12-09): the same idea for bands - EVERY spot on a ticked band is an
              alert. The cluster window's own bands, in its order, in two rows so they stand
              under the mode boxes. Built in code (see BuildBandBoxes). -->
-        <GroupBox Grid.Row="4" Header="Alert on every spot in these bands" FontSize="16" Margin="0,8,0,0" Padding="6,2,0,2"
+        <GroupBox Grid.Row="5" Header="Alert on every spot in these bands" FontSize="16" Margin="0,8,0,0" Padding="6,2,0,2"
                   BorderBrush="#1565C0" Foreground="{DynamicResource TextBrush}">
             <UniformGrid x:Name="PNL_Bands" Rows="2"/>
         </GroupBox>
 
-        <StackPanel Grid.Row="5" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,14,0,0">
+        <StackPanel Grid.Row="6" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,14,0,0">
             <Button x:Name="BTN_Remove" Style="{StaticResource DangerActionButtonStyle}" Content="Remove" Width="104" Height="36" Margin="0" FontSize="16" Click="BtnRemove_Click"
                     ToolTip="Take the selected callsign off the list (the Delete key does the same)"/>
             <Button x:Name="BTN_Close" Style="{StaticResource GoActionButtonStyle}" Content="OK" Width="80" Height="36" FontSize="16" Margin="14,0,0,0" Click="BtnClose_Click"/>
