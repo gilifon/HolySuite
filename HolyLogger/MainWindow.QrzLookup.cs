@@ -193,11 +193,17 @@ namespace HolyLogger
             // discarded instead of writing stale ITU/CQ zones, name, etc. onto a cleared/different
             // callsign. This mirrors the revision guard already used for the QRZ photo below.
             int revisionAtStart = callsignLookupRevision;
+            // A FAILURE IS LATE TOO, AND LATER THAN ANY ANSWER: a request that hangs gives up after 20 seconds.
+            // It used to empty the name, state, town and photo of whatever station was on the form by then. So
+            // after every wait, a good end or a bad one, this is asked first.
+            string callAtStart = (TB_DXCallsign.Text ?? string.Empty).Trim();
+            Func<bool> movedOn = () => revisionAtStart != callsignLookupRevision || callAtStart != (TB_DXCallsign.Text ?? string.Empty).Trim();
 
             if (string.IsNullOrWhiteSpace(SessionKey) && isNetworkAvailable)
             {
                 // Await the login instead of blocking the UI thread on a synchronous web request.
                 _SessionKey = await Helper.LoginToQRZAsync();
+                if (movedOn()) return;   // the callsign on the form now has a lookup of its own
             }
             if (!string.IsNullOrWhiteSpace(SessionKey) && !string.IsNullOrWhiteSpace(TB_DXCallsign.Text) && TB_DXCallsign.Text.Trim().Length >=3)
             {
@@ -319,6 +325,8 @@ namespace HolyLogger
                                 }
                             }
 
+                            if (movedOn()) return;   // the wait above: the map and the locator are for this station only
+
                             // AFTER the photo was asked for: drawing the map takes 0.1-0.2 s, and the photo
                             // downloads meanwhile.
                             SetAzimuth();
@@ -371,22 +379,29 @@ namespace HolyLogger
                 catch (Exception ex)
                 {
                     Log.Warn("QRZ lookup for " + bare_dxcall + " failed, so no photo: " + ex.Message);
-                    FName = "";
-                    TB_State.Text = "";
-                    TB_QTH.Text = "";
-                    // Keep the offline cty.dat ITU/CQ zones (prefix-based, still valid).
-                    ClearQrzPhoto();
+                    if (movedOn()) return;
+                    NoQrzAnswerForForm();
                 }
             }
             else
             {
-                FName = "";
+                NoQrzAnswerForForm();   // no login, or no internet
+            }
+        }
+
+        // QRZ gave nothing for the station on the form: what may still stand there from the callsign before goes.
+        // - The ITU/CQ zones stay. They come from the callsign (cty.dat), not from QRZ, and emptying them logged
+        //   every contact made without QRZ with no zones.
+        // - The name stays. Typing the callsign emptied it, so a name here is the operator's own.
+        // - A saved contact being edited (the QRZ button) keeps everything.
+        private void NoQrzAnswerForForm()
+        {
+            if (state == State.New)
+            {
                 TB_State.Text = "";
                 TB_QTH.Text = "";
-                TB_ITUZone.Text = "";
-                TB_CQZone.Text = "";
-                ClearQrzPhoto();
             }
+            ClearQrzPhoto();
         }
 
         private async void EntireLogQrzServiseMenuItem_Click(object sender, RoutedEventArgs e)

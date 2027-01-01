@@ -787,6 +787,9 @@ namespace HolyLogger
             // reset below, which also clears the callsign. Otherwise the lookup's deferred field-clearing
             // and QRZ re-query run after we set the fields and wipe the QSO's saved Name/Locator/Country.
             _suppressCallsignLookupForEdit = true;
+            // A lookup still on its way belongs to the form as it was. With the same callsign in both, its answer
+            // used to be written over the saved contact's name, locator and zones.
+            callsignLookupRevision++;
             try
             {
                 CallsignLookupDebounceTimer.Stop();
