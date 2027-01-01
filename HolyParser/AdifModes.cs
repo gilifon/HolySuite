@@ -155,6 +155,26 @@ namespace HolyParser
             return Answer.AskSubmode;
         }
 
+        // THE SUBMODE AFTER THE MODE WAS CHANGED BY HAND. FT4 stayed behind when MFSK became CW (2027-01-01), and the
+        // contact went to LoTW and into ADIF files as both. One that does not fit the new mode goes. It stays when the
+        // mode is the same, when the new mode only says "digital", and when ADIF does not know the new mode.
+        public static string SubmodeAfter(string oldMode, string newMode, string submode)
+        {
+            string m = (newMode ?? "").Trim();
+            if (string.IsNullOrWhiteSpace(submode) || m.Length == 0 || Same((oldMode ?? "").Trim(), m)) return submode;
+            if (!IsMode(m) && ModeOfSubmode(m) == null && !OnlyDigital.Contains(m, StringComparer.OrdinalIgnoreCase)) return submode;
+            string mode, sub;
+            Answer a = Check(m, submode, out mode, out sub);
+            return a == Answer.Right || a == Answer.Fix ? submode : "";
+        }
+
+        // The mode of a contact changed by hand, and its submode with it.
+        public static void ChangeMode(QSO qso, string newMode)
+        {
+            qso.SUBMode = SubmodeAfter(qso.Mode, newMode, qso.SUBMode);
+            qso.Mode = newMode;
+        }
+
         private static bool Same(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
     }
 }

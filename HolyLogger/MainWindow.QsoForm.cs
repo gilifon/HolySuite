@@ -364,7 +364,7 @@ namespace HolyLogger
 
                 QsoToUpdate.Comment = TB_Comment.Text;
                 QsoToUpdate.DXCall = TB_DXCallsign.Text;
-                QsoToUpdate.Mode = CB_Mode.Text;
+                AdifModes.ChangeMode(QsoToUpdate, CB_Mode.Text);   // a submode that does not fit it goes
                 QsoToUpdate.SRX = TB_Exchange.Text;
                 QsoToUpdate.Band = BandForLog();
                 QsoToUpdate.Freq = FreqForLog(QsoToUpdate.Band);
@@ -408,6 +408,7 @@ namespace HolyLogger
                     q.Comment = QsoToUpdate.Comment;
                     q.DXCall = QsoToUpdate.DXCall;
                     q.Mode = QsoToUpdate.Mode;
+                    q.SUBMode = QsoToUpdate.SUBMode;
                     q.SRX = QsoToUpdate.SRX;
                     q.Freq = QsoToUpdate.Freq;
                     q.Band = QsoToUpdate.Band;

@@ -3555,7 +3555,7 @@ namespace HolyLogger
                 case "Mode":
                 {
                     string of = AdifModes.IsMode(v) ? null : AdifModes.ModeOfSubmode(v);
-                    q.Mode = (of ?? v).ToUpperInvariant();
+                    AdifModes.ChangeMode(q, (of ?? v).ToUpperInvariant());
                     if (of != null) q.SUBMode = v.ToUpperInvariant();
                     break;
                 }
@@ -7002,7 +7002,7 @@ namespace HolyLogger
                 // as. Converted here, by the same pair of functions the typed path uses, so a suggestion
                 // and a hand-typed value can never be stored in different formats.
                 case "Mode":
-                    qso.Mode = f.NewValue;
+                    AdifModes.ChangeMode(qso, f.NewValue);
                     if (f.NewSubmode != null) qso.SUBMode = f.NewSubmode;
                     break;
                 case "Submode":

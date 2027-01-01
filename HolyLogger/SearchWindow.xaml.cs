@@ -3007,7 +3007,7 @@ namespace HolyLogger
         private readonly Stack<EditStep> _undo = new Stack<EditStep>();
 
         private static readonly string[] EditableFields =
-            { "Date", "Time", "Name", "Freq", "Band", "RST_RCVD", "RST_SENT", "Mode", "SRX", "Comment" };
+            { "Date", "Time", "Name", "Freq", "Band", "RST_RCVD", "RST_SENT", "Mode", "SUBMode", "SRX", "Comment" };
 
         private static readonly Dictionary<string, System.Reflection.PropertyInfo> FieldProps = BuildFieldProps();
 
@@ -3040,6 +3040,7 @@ namespace HolyLogger
                 case "RST_SENT": return "RST-S";
                 case "Freq":     return "Frequency";
                 case "SRX":      return "Exchange";
+                case "SUBMode":  return "Submode";
                 default:         return field;
             }
         }
@@ -3644,6 +3645,12 @@ namespace HolyLogger
                 // Frequency and band are uploaded together and TQSL rejects a contact where they
                 // contradict each other, so an edit to either keeps the pair honest.
                 string note = string.Empty;
+                string submode = AdifModes.SubmodeAfter(before["Mode"], qso.Mode, qso.SUBMode);
+                if (submode != qso.SUBMode)
+                {
+                    note = $"  (submode {qso.SUBMode} removed)";
+                    qso.SUBMode = submode;
+                }
                 if (edited == "Freq")
                 {
                     // The frequency is the precise value, so it decides the band.

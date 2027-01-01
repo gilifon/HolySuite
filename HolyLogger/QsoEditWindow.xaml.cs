@@ -457,14 +457,19 @@ namespace HolyLogger
                 _qso.Date      = ds;
                 _qso.Time      = ts;
                 _qso.Band      = (CB_Band.Text ?? string.Empty).Trim();
-                _qso.Mode      = TB_Mode.Text.Trim();
                 _qso.Freq      = TB_Freq.Text.Trim();
                 _qso.RST_SENT  = TB_RstSent.Text.Trim();
                 _qso.RST_RCVD  = TB_RstRcvd.Text.Trim();
                 _qso.Name      = TB_Name.Text.Trim();
                 _qso.SRX       = TB_Exchange.Text.Trim();
                 _qso.Comment   = TB_Comment.Text.Trim();
-                _qso.SUBMode   = TB_Submode.Text.Trim();
+                // The submode he typed is his word. One he left alone goes when it does not fit the new mode.
+                string submode = TB_Submode.Text.Trim();
+                if (string.Equals(submode, S(_qso.SUBMode).Trim(), StringComparison.OrdinalIgnoreCase))
+                    submode = AdifModes.SubmodeAfter(_qso.Mode, TB_Mode.Text, submode);
+                TB_Submode.Text = submode;   // the box too: pressing Save again after a failure reads it again
+                _qso.SUBMode   = submode;
+                _qso.Mode      = TB_Mode.Text.Trim();
                 _qso.DXLocator = TB_DxLocator.Text.Trim();
                 _qso.Iota      = TB_Iota.Text.Trim();
                 _qso.SotaRef   = TB_SotaRef.Text.Trim();
