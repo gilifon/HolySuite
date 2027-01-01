@@ -529,16 +529,16 @@ namespace HolyLogger
 
             FrameworkElement bandsAndModes = BandModeTable(r);
             if (bandsAndModes != null) head.Children.Add(bandsAndModes);
-            if (ArrlCertificates.HasStatesByBand(r))
+            if (ArrlCertificates.HasUnitsByBand(r))
             {
-                var states = new Button { Content = "Show the 50 states by band", FontSize = 16, Height = 36, Padding = new Thickness(14, 0, 14, 0),
+                var byBand = new Button { Content = "Show the " + (r.States ? "50 states" : r.Units) + " by band", FontSize = 16, Height = 36, Padding = new Thickness(14, 0, 14, 0),
                                           Margin = new Thickness(0, 10, 0, 0), HorizontalAlignment = HorizontalAlignment.Left };
-                states.Click += (s, e) =>
+                byBand.Click += (s, e) =>
                 {
-                    try { new StatesByBandWindow(r, (qsos, what) => OpenConfirmedInWorkshop(qsos, what)) { Owner = this }.Show(); }
+                    try { new UnitsByBandWindow(r, AllUnits(r), u => UnitName(r, u), u => EntityCodeText(r, u), (qsos, what) => OpenConfirmedInWorkshop(qsos, what)) { Owner = this }.Show(); }
                     catch (Exception swallowed) { Log.Swallow(swallowed); }
                 };
-                head.Children.Add(states);
+                head.Children.Add(byBand);
             }
 
             // What the marks mean, and for a many-column table the switch for complete rows.

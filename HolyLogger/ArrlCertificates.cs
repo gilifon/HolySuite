@@ -116,12 +116,13 @@ namespace HolyLogger
         public List<CertQso>[,] Qsos;
     }
 
-    /// <summary>WAS: the QSOs of each state (1-50) on each band; the last column is "All".</summary>
-    public sealed class StateBands
+    /// <summary>The QSOs of each state or entity (rows, in Units' order) on each band; the last column is "All".</summary>
+    public sealed class UnitBands
     {
+        public List<int> Units;
         public List<string> Bands;
         public List<CertQso>[,] Worked, Confirmed;
-        public int ConfirmedOn(int band) => Enumerable.Range(1, ArrlCertificates.StateCount).Count(s => Confirmed[s, band].Count > 0);
+        public int ConfirmedOn(int band) => Enumerable.Range(0, Units.Count).Count(u => Confirmed[u, band].Count > 0);
     }
 
     // What a certificate counts: countries, US states, continents or CQ zones. The QRZ awards also
@@ -343,29 +344,33 @@ namespace HolyLogger
             return g;
         }
 
-        // THE STATES BY BAND (4X1ZQ, 2026-12-31). A certificate of one band, or 5-Band WAS and Triple Play whose
-        // report has a column for each part already, needs no such table.
-        public static bool HasStatesByBand(CertResult r)
+        // THE STATES BY BAND (4X1ZQ, 2026-12-31), and the entities by band (2027-01-01). A certificate of one band, or
+        // 5-Band WAS and Triple Play whose report has a column for each part already, needs no such table.
+        public static bool HasUnitsByBand(CertResult r)
         {
-            return r.States && r.Parts.Count == 1 && r.Parts[0].Band == null && StatesByBand(r).Bands.Count > 0;
+            return (r.States || r.Unit == CertUnit.Country) && r.UnitNames == null && r.Parts.Count == 1 && r.Parts[0].Band == null
+                && (!r.Satellite || r.Parts[0].CountedList.Any(q => !string.IsNullOrEmpty(q.Band)));
         }
 
-        public static StateBands StatesByBand(CertResult r)
+        /// <summary>units: every state or entity there is. A deleted entity that counts here is added to them.</summary>
+        public static UnitBands UnitsByBand(CertResult r, IEnumerable<int> units)
         {
             List<CertQso> all = r.Parts.SelectMany(p => p.CountedList).Where(q => !string.IsNullOrEmpty(q.Band)).ToList();
             var confirmed = new HashSet<CertQso>(r.Parts.SelectMany(p => p.ConfirmedList));
-            // These bands always, so a band with no state yet shows its 50 crosses; the others when worked (4X1ZQ,
+            // These bands always, so a band with nothing yet shows its crosses; the others when worked (4X1ZQ,
             // 2027-01-01). 60 m only where it counts: for an ARRL award its crosses would be wrong, and never turn green.
             // Not for Satellite, which has no such bands.
             var bands = all.Select(q => q.Band).Concat(r.Satellite ? new string[0] : r.Parts[0].SixtyCounts ? MainBands.Concat(new[] { "60" }) : MainBands).Distinct().OrderByDescending(Metres).ToList();
-            var t = new StateBands { Bands = bands, Worked = new List<CertQso>[StateCount + 1, bands.Count + 1],
-                                     Confirmed = new List<CertQso>[StateCount + 1, bands.Count + 1] };
-            for (int s = 0; s <= StateCount; s++)
+            var rows = units.Concat(all.Select(r.UnitOf)).Where(u => u > 0).Distinct().ToList();
+            var rowOf = rows.Select((unit, i) => new { unit, i }).ToDictionary(x => x.unit, x => x.i);
+            var t = new UnitBands { Units = rows, Bands = bands, Worked = new List<CertQso>[rows.Count, bands.Count + 1],
+                                    Confirmed = new List<CertQso>[rows.Count, bands.Count + 1] };
+            for (int s = 0; s < rows.Count; s++)
                 for (int b = 0; b <= bands.Count; b++) { t.Worked[s, b] = new List<CertQso>(); t.Confirmed[s, b] = new List<CertQso>(); }
             foreach (CertQso q in all)
             {
-                int s = r.UnitOf(q);
-                if (s < 1 || s > StateCount) continue;
+                int s;
+                if (!rowOf.TryGetValue(r.UnitOf(q), out s)) continue;
                 foreach (int b in new[] { bands.IndexOf(q.Band), bands.Count })
                 {
                     t.Worked[s, b].Add(q);

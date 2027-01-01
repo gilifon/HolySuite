@@ -12,12 +12,14 @@ namespace HolyLogger
     // THE 50 STATES, BAND BY BAND (4X1ZQ's wish, 2026-12-31). Opened from a WAS certificate, where the report
     // itself only says how many states each band has, not which. A mark that is worked opens its QSOs in Log
     // Workshop. The ARRL's own WAS credit is not shown: the log holds credits for DXCC only.
-    public class StatesByBandWindow : Window
+    // The same table for the entities of a DXCC certificate (4X1ZQ, 2027-01-01).
+    public class UnitsByBandWindow : Window
     {
         public sealed class Row
         {
             public string Name { get; set; }
             public string Code { get; set; }
+            public IComparable CodeOrder { get; set; }     // an entity's number is sorted as a number
             public Mark[] Marks { get; set; }
         }
 
@@ -41,21 +43,24 @@ namespace HolyLogger
             return b;
         }
 
-        public StatesByBandWindow(CertResult r, Action<List<CertQso>, string> openQsos)
+        /// <summary>units: every state or entity there is; nameOf and codeOf: what its row says.</summary>
+        public UnitsByBandWindow(CertResult r, IEnumerable<int> units, Func<int, string> nameOf, Func<int, string> codeOf, Action<List<CertQso>, string> openQsos)
         {
-            StateBands t = ArrlCertificates.StatesByBand(r);
-            Title = "States by band - " + r.Name;
+            UnitBands t = ArrlCertificates.UnitsByBand(r, units);
+            string those = r.States ? "the 50 states" : "the " + r.Units;
+            double nameWidth = r.States ? 150 : 270;
+            Title = char.ToUpper(r.Units[0]) + r.Units.Substring(1) + " by band - " + r.Name;
             Height = 760;
             MinWidth = 640;
             MinHeight = 400;
-            Width = 300 + 62 * (t.Bands.Count + 1);
+            Width = 170 + nameWidth + 62 * (t.Bands.Count + 1);
             WindowStartupLocation = WindowStartupLocation.CenterOwner;
             SetResourceReference(BackgroundProperty, "WindowBg");
 
             var root = new DockPanel { Margin = new Thickness(16) };
             var head = new StackPanel();
             DockPanel.SetDock(head, Dock.Top);
-            head.Children.Add(new TextBlock { Text = r.Name + ": the 50 states by band", FontSize = 20, FontWeight = FontWeights.Bold,
+            head.Children.Add(new TextBlock { Text = r.Name + ": " + those + " by band", FontSize = 20, FontWeight = FontWeights.Bold,
                                               Foreground = ThemeManager.Brush("AccentBrush"), TextWrapping = TextWrapping.Wrap });
             var legend = new WrapPanel { Margin = new Thickness(0, 6, 0, 10) };
             void Say(string sign, Brush colour, string words)
@@ -76,7 +81,7 @@ namespace HolyLogger
             var foot = new DockPanel { Margin = new Thickness(0, 12, 0, 0), LastChildFill = true };
             DockPanel.SetDock(close, Dock.Right);
             foot.Children.Add(close);
-            var hint = new TextBlock { TextWrapping = TextWrapping.Wrap, Text = "The number under a band: states confirmed on it.\nClick ✔ or W to see its QSOs in Log Workshop.", FontSize = 16, VerticalAlignment = VerticalAlignment.Center };
+            var hint = new TextBlock { TextWrapping = TextWrapping.Wrap, Text = "The number under a band: " + r.Units + " confirmed on it.\nClick ✔ or W to see its QSOs in Log Workshop.", FontSize = 16, VerticalAlignment = VerticalAlignment.Center };
             hint.SetResourceReference(TextBlock.ForegroundProperty, "MutedTextBrush");
             foot.Children.Add(hint);
             DockPanel.SetDock(foot, Dock.Bottom);
@@ -99,13 +104,13 @@ namespace HolyLogger
             var middle = new Style(typeof(TextBlock));
             middle.Setters.Add(new Setter(FrameworkElement.HorizontalAlignmentProperty, HorizontalAlignment.Center));
             middle.Setters.Add(new Setter(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center));
-            grid.Columns.Add(new DataGridTextColumn { Header = "State", Binding = new Binding("Name"), ElementStyle = name, Width = 150 });
-            grid.Columns.Add(new DataGridTextColumn { Header = new TextBlock { Text = "State\nCode", TextAlignment = TextAlignment.Center },
-                                                      Binding = new Binding("Code"), SortMemberPath = "Code", ElementStyle = middle, Width = 74 });
+            grid.Columns.Add(new DataGridTextColumn { Header = r.UnitHeader, Binding = new Binding("Name"), ElementStyle = name, Width = nameWidth });
+            grid.Columns.Add(new DataGridTextColumn { Header = new TextBlock { Text = r.States ? "State\nCode" : r.UnitHeader + "\nnumber", TextAlignment = TextAlignment.Center },
+                                                      Binding = new Binding("Code"), SortMemberPath = "CodeOrder", ElementStyle = middle, Width = r.States ? 74 : 86 });
             for (int c = 0; c <= t.Bands.Count; c++)
             {
-                // The band, and under it how many states are confirmed there.
-                var top = new TextBlock { TextAlignment = TextAlignment.Center, ToolTip = "States confirmed by " + r.Confirmer };
+                // The band, and under it how many are confirmed there.
+                var top = new TextBlock { TextAlignment = TextAlignment.Center, ToolTip = r.Units + " confirmed by " + r.Confirmer };
                 top.Inlines.Add(c == t.Bands.Count ? "All" : BandText(t.Bands[c]));
                 top.Inlines.Add(new System.Windows.Documents.LineBreak());
                 top.Inlines.Add(new System.Windows.Documents.Run(t.ConfirmedOn(c).ToString()) { FontWeight = FontWeights.Bold });
@@ -129,24 +134,25 @@ namespace HolyLogger
                 grid.Columns.Add(new DataGridTemplateColumn { Header = top, CellTemplate = new DataTemplate { VisualTree = sign },
                                                               SortMemberPath = cell + "Rank", Width = 62 });
             }
-            grid.ItemsSource = Rows(r, t);
+            grid.ItemsSource = Rows(r, t, nameOf, codeOf);
             root.Children.Add(grid);
             Content = root;
-            WindowBounds.Attach(this, "StatesByBand");
+            WindowBounds.Attach(this, r.States ? "StatesByBand" : "EntitiesByBand");
         }
 
         private static string BandText(string band) => band.EndsWith("m") ? band : band + "m";
 
-        internal static List<Row> Rows(CertResult r, StateBands t)
+        internal static List<Row> Rows(CertResult r, UnitBands t, Func<int, string> nameOf, Func<int, string> codeOf)
         {
-            return Enumerable.Range(1, ArrlCertificates.StateCount).Select(state => new Row
+            return t.Units.Select((unit, row) => new Row
             {
-                Name = ArrlCertificates.StateName(state),
-                Code = ArrlCertificates.StateCode(state),
+                Name = nameOf(unit),
+                Code = codeOf(unit),
+                CodeOrder = r.States ? codeOf(unit) : (IComparable)unit,
                 Marks = Enumerable.Range(0, t.Bands.Count + 1).Select(c =>
                 {
-                    List<CertQso> qsos = t.Worked[state, c], good = t.Confirmed[state, c];
-                    string where = ArrlCertificates.StateName(state) + ", " + (c == t.Bands.Count ? "all bands" : BandText(t.Bands[c]));
+                    List<CertQso> qsos = t.Worked[row, c], good = t.Confirmed[row, c];
+                    string where = nameOf(unit) + ", " + (c == t.Bands.Count ? "all bands" : BandText(t.Bands[c]));
                     int rank = good.Count > 0 ? 0 : qsos.Count > 0 ? 1 : 2;
                     return new Mark
                     {
@@ -156,7 +162,7 @@ namespace HolyLogger
                         Qsos = rank == 0 ? good : qsos, Where = where,
                     };
                 }).ToArray(),
-            }).ToList();
+            }).OrderBy(x => x.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
         }
     }
 }

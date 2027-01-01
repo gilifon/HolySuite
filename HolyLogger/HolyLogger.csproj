@@ -748,7 +748,7 @@
     </Compile>
     <Compile Include="DateTimeSort.cs" />
     <Compile Include="PaperCardsWindow.cs" />
-    <Compile Include="StatesByBandWindow.cs" />
+    <Compile Include="UnitsByBandWindow.cs" />
     <Compile Include="SentMessages.cs" />
     <Compile Include="SentMessagesWindow.cs" />
     <Compile Include="GroupEditWindow.cs" />

@@ -39,23 +39,44 @@ namespace HolyLogger.Tests
             CertQso S(string state, string band, bool lotw) => new CertQso { Entity = 291, State = state, Band = band, Mode = "SSB", Date = "20200101", Lotw = lotw, FromHome = true };
             var qsos = new List<CertQso> { S("FL", "20", true), S("FL", "40", false), S("TX", "6", false), S("TX", "6", true) };
             CertResult r = Get(qsos, "WAS-MIXED");
-            StateBands t = ArrlCertificates.StatesByBand(r);
+            var fifty = Enumerable.Range(1, 50).ToList();
+            UnitBands t = ArrlCertificates.UnitsByBand(r, fifty);
             Check.Equal("160,80,40,30,20,17,15,12,10,6,2,70cm", string.Join(",", t.Bands), "always these bands, and no 60 m for the ARRL");
             r.Parts[0].SixtyCounts = true;
-            Check.Equal("160,80,60,40,30,20,17,15,12,10,6,2,70cm", string.Join(",", ArrlCertificates.StatesByBand(r).Bands), "60 m where it counts (eQSL, QRZ)");
+            Check.Equal("160,80,60,40,30,20,17,15,12,10,6,2,70cm", string.Join(",", ArrlCertificates.UnitsByBand(r, fifty).Bands), "60 m where it counts (eQSL, QRZ)");
             r.Parts[0].SixtyCounts = false;
             qsos.Add(S("TX", "1.25", false));
-            Check.Equal("2,1.25,70cm", string.Join(",", ArrlCertificates.StatesByBand(Get(qsos, "WAS-MIXED")).Bands.Skip(10)), "another band when worked");
+            Check.Equal("2,1.25,70cm", string.Join(",", ArrlCertificates.UnitsByBand(Get(qsos, "WAS-MIXED"), fifty).Bands.Skip(10)), "another band when worked");
             Check.Equal(1, t.ConfirmedOn(4), "20 m");
             Check.Equal(0, t.ConfirmedOn(2), "40 m is only worked");
             Check.Equal(2, t.ConfirmedOn(12), "all bands");
-            var rows = StatesByBandWindow.Rows(r, t);
+            var rows = UnitsByBandWindow.Rows(r, t, ArrlCertificates.StateName, ArrlCertificates.StateCode);
             Check.Equal(50, rows.Count, "states");
             Check.Equal("✖✖W✖✔✖✖✖✖✖✖✖✔", string.Concat(rows.Single(x => x.Code == "FL").Marks.Select(m => m.Sign)), "Florida");
             Check.Equal(1, rows.Single(x => x.Name == "Texas").Marks[9].Qsos.Count, "the confirmed QSO opens, not the other");
-            Check.True(ArrlCertificates.HasStatesByBand(r), "WAS Mixed has the table");
-            foreach (string id in new[] { "WAS-6", "WAS-5B", "WAS-TRIPLE", "DXCC-MIXED" })
-                Check.False(ArrlCertificates.HasStatesByBand(Get(qsos, id)), id + " does not need it");
+            Check.True(ArrlCertificates.HasUnitsByBand(r), "WAS Mixed has the table");
+            foreach (string id in new[] { "WAS-6", "WAS-5B", "WAS-TRIPLE" })
+                Check.False(ArrlCertificates.HasUnitsByBand(Get(qsos, id)), id + " does not need it");
+        }
+
+        // 4X1ZQ, 2027-01-01: the same table for the entities.
+        [Test] public static void The_entities_are_shown_by_band()
+        {
+            var gone = Q(99, "20"); gone.DeletedEntity = true;
+            var card = Q(3, "40", "SSB", "20200101", false, true);
+            var qsos = new List<CertQso> { Q(1, "20"), Q(1, "40", "SSB", "20200101", false), Q(3, "60"), card, gone };
+            var there = new[] { 1, 3, 10 };
+            CertResult r = Get(qsos, "DXCC-MIXED");
+            UnitBands t = ArrlCertificates.UnitsByBand(r, there);
+            Check.Equal("1,3,10,99", string.Join(",", t.Units), "every entity, and the deleted one that counts");
+            Check.False(t.Bands.Contains("60"), "the ARRL does not count 60 m");
+            var rows = UnitsByBandWindow.Rows(r, t, u => "E" + (100 - u), u => u.ToString());
+            Check.Equal("99,10,3,1", string.Join(",", rows.Select(x => x.Code)), "by name");
+            Check.Equal("1,3,10,99", string.Join(",", rows.OrderBy(x => x.CodeOrder).Select(x => x.Code)), "the number sorts as a number");
+            System.Func<string, string> marks = code => string.Concat(rows.Single(x => x.Code == code).Marks.Select(m => m.Sign));
+            Check.Equal("✖✖W✖✔✖✖✖✖✖✖✖✔", marks("1")); Check.Equal("✖✖W✖✖✖✖✖✖✖✖✖W", marks("3"), "a paper card is not a confirmation"); Check.Equal("✖✖✖✖✖✖✖✖✖✖✖✖✖", marks("10"), "never worked");
+            foreach (string id in new[] { "DXCC-CW", "DXCC-PHONE", "DXCC-DIGITAL" }) Check.True(ArrlCertificates.HasUnitsByBand(Get(qsos, id)), id);
+            foreach (string id in new[] { "DXCC-20", "DXCC-5B", "DXCC-10B", "DXCC-CHAL", "DXCC-TRIDENT", "DXCC-SAT" }) Check.False(ArrlCertificates.HasUnitsByBand(Get(qsos, id)), id);
         }
 
         // The Granted column: only the QSO's own band and mode, and never for states.
