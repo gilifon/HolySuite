@@ -11,7 +11,8 @@
 #   - a step that starts the HolyLogger.exe that was just installed, without waiting for it;
 #   - the Close button runs that step first when the box is ticked, then closes the installer.
 # HolyLogger then starts as the user who ran the installer (the last page runs as that user).
-# It also tells Windows not to make a restore point for the install (MSIFASTINSTALL, see below).
+# It also tells Windows not to make a restore point for the install (MSIFASTINSTALL, see below), and to prepare
+# HolyLogger for a faster start (PrepareHolyLogger, see below).
 # Running the script twice changes nothing the second time.
 
 param([Parameter(Mandatory = $true)][string]$Msi)
@@ -51,16 +52,33 @@ if ((Get-Rows "SELECT Property FROM Property WHERE Property='MSIFASTINSTALL'").C
     "No restore point: set in $Msi."
 }
 
+# The installed program, found by its file name (the key is made by the build and changes).
+$exe = Get-Rows "SELECT File FROM File WHERE FileName='HOLYLO~1.EXE|HolyLogger.exe'"
+if ($exe.Count -ne 1) { throw "HolyLogger.exe found $($exe.Count) times in the MSI's File table (expected 1)." }
+$exeKey = $exe[0][0]
+
+# A FASTER START (his OK, 2027-01-01). A .NET program is turned into machine code again at every start. Windows' own
+# ngen.exe does it once and keeps the result: measured on his PC, 4.0 s to the main window became 2.9 s. It
+# needs about 20 s, so the installer starts it at the very end and does not wait. If it fails, HolyLogger runs as before.
+#   3298 = 34 (run a program by its path) + 64 (ignore its exit code) + 128 (do not wait) + 1024 (in the part of the
+#          install that changes the computer) + 2048 (with the installer's rights, not the user's)
+#   3170 = the same, but waits: on a removal the result is thrown away before the files go. Not when a new version
+#          replaces this one (UPGRADINGPRODUCTCODE) - that one has just asked for its own.
+if ((Get-Rows "SELECT Action FROM CustomAction WHERE Action='PrepareHolyLogger'").Count -eq 0) {
+    $ngen = '"[WindowsFolder]Microsoft.NET\Framework64\v4.0.30319\ngen.exe"'
+    Invoke-Sql "INSERT INTO CustomAction (Action, Type, Source, Target) VALUES ('PrepareHolyLogger', 3298, 'TARGETDIR', '$ngen install ""[#$exeKey]"" /nologo /silent')"
+    Invoke-Sql "INSERT INTO CustomAction (Action, Type, Source, Target) VALUES ('ForgetHolyLogger', 3170, 'TARGETDIR', '$ngen uninstall ""[#$exeKey]"" /nologo /silent')"
+    Invoke-Sql "INSERT INTO InstallExecuteSequence (Action, Condition, Sequence) VALUES ('PrepareHolyLogger', 'NOT REMOVE', 6590)"
+    Invoke-Sql "INSERT INTO InstallExecuteSequence (Action, Condition, Sequence) VALUES ('ForgetHolyLogger', 'REMOVE=""ALL"" AND NOT UPGRADINGPRODUCTCODE', 3490)"
+    [void](Invoke-Com $db 'Commit' 'InvokeMethod' $null)
+    "Faster start: added to $Msi."
+}
+
 $already = Get-Rows "SELECT Control FROM Control WHERE Dialog_='FinishedForm' AND Control='LaunchCheckBox'"
 if ($already.Count -gt 0) {
     "Launch box already in $Msi - nothing to do."
     return
 }
-
-# The installed program, found by its file name (the key is made by the build and changes).
-$exe = Get-Rows "SELECT File FROM File WHERE FileName='HOLYLO~1.EXE|HolyLogger.exe'"
-if ($exe.Count -ne 1) { throw "HolyLogger.exe found $($exe.Count) times in the MSI's File table (expected 1)." }
-$exeKey = $exe[0][0]
 
 # Ticked by default: the box's property starts as "1".
 Invoke-Sql "INSERT INTO Property (Property, Value) VALUES ('LAUNCHHOLYLOGGER', '1')"
