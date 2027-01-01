@@ -138,7 +138,8 @@ namespace HolyLogger
                 // Started on a background thread for the same reason as the DX-callsign lookup: on
                 // .NET Framework the proxy is resolved on the thread that STARTS the request, and
                 // with "automatically detect proxy settings" on that can stall the UI thread.
-                string bareCall = Services.getBareCallsign(myCall);
+                // Away from home himself (EA6/4X1ABC): only a page of that very callsign - see IsAway.
+                string bareCall = IsAway(myCall) ? myCall : Services.getBareCallsign(myCall);
                 var response = await Task.Run(() => _sharedHttpClient.GetAsync(
                     "https://xmldata.qrz.com/xml/current/?s=" + SessionKey + ";callsign=" + bareCall));
                 string body = await response.Content.ReadAsStringAsync();
@@ -151,7 +152,7 @@ namespace HolyLogger
                 // Same shape check the My Locator box itself applies (MaidenheadLocator.Legal), so a
                 // malformed QRZ grid is dropped rather than written into a field that would then
                 // fail its own validation the next time focus leaves it.
-                string grid = gridEl.Value.Trim().ToUpperInvariant();
+                string grid = GridWhereItIs(myCall, (string)xDoc.Root.Descendants(ns + "call").FirstOrDefault(), gridEl.Value.Trim().ToUpperInvariant());
                 if (!MaidenheadLocator.IsValidLocator(grid)) return;
 
                 // The operator may have typed a locator, or changed the callsign again, while the

@@ -6033,13 +6033,13 @@ namespace HolyLogger
                 default:
                     string grid = (lookedUp ?? string.Empty).Trim().ToUpperInvariant();
                     if (grid.Length == 0 || IsNoLocator(grid) || !IsLegalLocator(grid)) { why = "no right locator was found"; break; }
-                    if (GridOutsideCountry(f.Qso, grid) == null) { Offer(f, grid, FoundText(foundAs ?? f.Qso.DXCall)); return; }
+                    if (GridOutsideCountry(f.Qso, grid) == null && !(foundAs != null && MainWindow.IsHomePage(f.Qso.DXCall, foundAs))) { Offer(f, grid, FoundText(foundAs ?? f.Qso.DXCall)); return; }
 
                     // WHAT THE STATION ITSELF WROTE COUNTS MORE THAN THE MAP (his rule, 2026-12-31): KL7YK is an
                     // Alaska call that lives in Texas. The same locator as the log: not a problem, and not shown.
                     // Another one: proposed. Not for EA6/DK5ON when only the page of DK5ON was found: that is
                     // its home, and it was not there.
-                    if (foundAs == null || string.Equals(foundAs, f.Qso.DXCall.Trim(), StringComparison.OrdinalIgnoreCase) || !MayHaveOwnPage(f.Qso.DXCall))
+                    if (foundAs == null || string.Equals(foundAs, f.Qso.DXCall.Trim(), StringComparison.OrdinalIgnoreCase) || !MainWindow.IsAway(f.Qso.DXCall))
                     {
                         if (logged.Length >= 4 && string.Compare(grid, 0, logged, 0, 4, StringComparison.OrdinalIgnoreCase) == 0) f.SameOnInternet = true;
                         else Offer(f, grid, FoundText(foundAs ?? f.Qso.DXCall));
@@ -6248,6 +6248,8 @@ namespace HolyLogger
                         if (string.Compare(logged, 0, grid, 0, n, StringComparison.OrdinalIgnoreCase) == 0) continue;
                     }
                     if (GridOutsideCountry(q, grid) != null) continue;
+                    // OE/DL1ABC lives near the border: its home passes the line above, and is still its home.
+                    if (MainWindow.IsHomePage(q.DXCall, FoundAs(q))) continue;
 
                     Finding f = New(q, logged.Length == 0 ? LocatorEmpty : LocatorDiffers,
                                     logged.Length == 0 ? "(empty)" : logged, grid, FoundText(FoundAs(q)));

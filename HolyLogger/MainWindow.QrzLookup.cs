@@ -138,6 +138,37 @@ namespace HolyLogger
             if (dxcall == (TB_DXCallsign.Text ?? string.Empty).Trim()) SetDXLocator(ownGrid);
         }
 
+        // A STATION AWAY FROM HOME NEVER GETS ITS HOME LOCATOR (his rule, said more than once; 2027-01-01). EA6/DK5ON is in
+        // the Balearic Islands, and QRZ knows DK5ON in Germany. So the callsign is asked for as it is written, and
+        // the place is taken only from a page of that very callsign. From the page of the home call only what goes
+        // with the person is taken: the name and the photo. Every lookup that fills a contact goes by this.
+        // DK5ON/P is not away: nobody can tell where it is, and it is in its own country.
+        internal static bool IsAway(string call)
+        {
+            string c = (call ?? string.Empty).Trim().ToUpperInvariant();
+            return LogVerifierWindow.MayHaveOwnPage(c) || c.EndsWith("/MM") || c.EndsWith("/AM");
+        }
+
+        /// <summary>The page found for this callsign tells where the station lives, not where it is.</summary>
+        internal static bool IsHomePage(string call, string page) { return IsAway(call) && !LogVerifierWindow.IsOwnPage(call, page); }
+
+        // The locator of a page, or "" when it is not where the station is. A page of EA6/DK5ON that still has the
+        // German locator is no help either, so for a station away it must be in the country of the callsign.
+        internal static string GridWhereItIs(string call, string page, string grid)
+        {
+            if (!IsAway(call)) return grid ?? string.Empty;
+            if (IsHomePage(call, page)) return string.Empty;
+            return HamQthGridToUse(grid, CountryLookup.Shared.Resolve(call.Trim())?.Name) ?? string.Empty;
+        }
+
+        internal static HamQthAnswer WithoutHome(string call, HamQthAnswer a)
+        {
+            if (!a.Found || !IsAway(call)) return a;
+            if (IsHomePage(call, a.Call)) return new HamQthAnswer { Found = true, Answered = true, Name = a.Name, Call = a.Call };
+            a.Grid = GridWhereItIs(call, a.Call, a.Grid);
+            return a;
+        }
+
         // QRZ FIRST, THEN HamQTH FOR WHAT IS STILL MISSING. A free QRZ account gets no locator, and an operator with no
         // QRZ login gets nothing at all (4X1ZQ, 2026-12-31). Only empty boxes are filled: what QRZ gave, or what the
         // operator typed meanwhile, stays.
@@ -153,8 +184,10 @@ namespace HolyLogger
 
             var clock = System.Diagnostics.Stopwatch.StartNew();
             string bare = Services.getBareCallsign(dxcall);
-            HamQthAnswer a = await HamQthService.LookUpAsync(bare);
+            HamQthAnswer a = IsAway(dxcall) ? await HamQthService.LookUpAsync(dxcall) : new HamQthAnswer();
+            if (!a.Found && !moved()) a = await HamQthService.LookUpAsync(bare);
             if (moved()) return;
+            a = WithoutHome(dxcall, a);
             string grid = HamQthGridToUse(a.Grid, Country);
             Log.Warn("HamQTH lookup for " + bare + ": " + (!a.Answered ? "no answer" : !a.Found ? "not known there" : "found, "
                      + (a.Grid.Length == 0 ? "no locator" : grid == null ? "its locator is not in " + Country : "with a locator"))
@@ -209,6 +242,7 @@ namespace HolyLogger
             {
                 string dxcall = TB_DXCallsign.Text.Trim();
                 string bare_dxcall = Services.getBareCallsign(dxcall);
+                bool away = IsAway(dxcall);
 
                 try
                 {
@@ -219,13 +253,16 @@ namespace HolyLogger
                     // default, and what hotel and club networks run - that resolution can take a moment,
                     // and this method runs on every callsign the operator types. The startup code dodges
                     // the same trap for the QRZ login; this is the typing path, where it matters more.
-                    string lookupUrl = baseRequest + SessionKey + ";callsign=" + bare_dxcall;
+                    string lookupUrl = baseRequest + SessionKey + ";callsign=", askFirst = away ? dxcall : bare_dxcall;
                     long askedAt = _sinceCallsignTyped.ElapsedMilliseconds;   // these times: ms after the last key
                     long lookupMs = 0;   // QRZ's own time, taken off the window's thread: a busy window is not counted in it
                     var response = await Task.Run(async () =>
                     {
                         var lookupTook = System.Diagnostics.Stopwatch.StartNew();
-                        var answer = await _sharedHttpClient.GetAsync(lookupUrl).ConfigureAwait(false);
+                        var answer = await _sharedHttpClient.GetAsync(lookupUrl + askFirst).ConfigureAwait(false);
+                        // No page of EA6/DK5ON: the page of DK5ON, for the name and the photo.
+                        if (away && (await answer.Content.ReadAsStringAsync().ConfigureAwait(false)).IndexOf("<Error>Not found", StringComparison.OrdinalIgnoreCase) >= 0)
+                            answer = await _sharedHttpClient.GetAsync(lookupUrl + bare_dxcall).ConfigureAwait(false);
                         lookupMs = lookupTook.ElapsedMilliseconds;
                         return answer;
                     });
@@ -261,28 +298,31 @@ namespace HolyLogger
                             if (lon.Count() > 0)
                                 QRZLon = lon.FirstOrDefault().Value;
 
+                            string page = call.Select(c => c.Value).FirstOrDefault();
+                            bool home = IsHomePage(dxcall, page);      // where it lives: not its place now
                             string ownGrid = GridInQrzAnswer(xDoc);
+                            if (away && string.IsNullOrEmpty(ownGrid = GridWhereItIs(dxcall, page, ownGrid))) ownGrid = null;
                             if (ownGrid != null) QRZGrid = ownGrid;     // else the map keeps the country's center
 
                             // Override the offline (cty.dat) zones with QRZ ONLY when QRZ actually
                             // provides them. Many records (e.g. DXpeditions like VP6D) carry no
                             // zone fields; blanking them here would wipe the good cty.dat values.
                             XElement ituEl = xDoc.Root.Descendants(ns + "ituzone").FirstOrDefault();
-                            if (ituEl != null && !string.IsNullOrWhiteSpace(ituEl.Value))
+                            if (!home && ituEl != null && !string.IsNullOrWhiteSpace(ituEl.Value))
                                 TB_ITUZone.Text = ituEl.Value.Trim();
                             XElement cqEl = xDoc.Root.Descendants(ns + "cqzone").FirstOrDefault();
-                            if (cqEl != null && !string.IsNullOrWhiteSpace(cqEl.Value))
+                            if (!home && cqEl != null && !string.IsNullOrWhiteSpace(cqEl.Value))
                                 TB_CQZone.Text = cqEl.Value.Trim();
 
                             IEnumerable<XElement> stateEl = xDoc.Root.Descendants(ns + "state");
-                            TB_State.Text = stateEl.Count() > 0 ? stateEl.FirstOrDefault().Value.Trim() : string.Empty;
+                            TB_State.Text = !home && stateEl.Count() > 0 ? stateEl.FirstOrDefault().Value.Trim() : string.Empty;
 
                             // The station's town. QRZ has no field called "qth": its mailing address is
                             // split into addr1 (house number and street) and addr2 (the city), so addr2
                             // is what ADIF calls QTH. Nothing extra is requested for it - the lookup
                             // already returns the whole record.
                             XElement qthEl = xDoc.Root.Descendants(ns + "addr2").FirstOrDefault();
-                            TB_QTH.Text = qthEl != null ? qthEl.Value.Trim() : string.Empty;
+                            TB_QTH.Text = !home && qthEl != null ? qthEl.Value.Trim() : string.Empty;
 
                             // Defer the QRZ photo: only fetch it once the operator has stayed on this
                             // callsign for a short predefined time. If they keep typing/correcting,
@@ -469,7 +509,7 @@ namespace HolyLogger
         // only lacked its name lost the locator the station gave, and got its home instead.
         private async Task<QrzAnswer> FillFromQrz(QSO qso)
         {
-            QrzAnswer a = await AskQrzForCall(qso.DXCall);
+            QrzAnswer a = await AskQrzWhereItIs(qso.DXCall);
             bool name = LogVerifierWindow.HasNoName(qso) && !string.IsNullOrWhiteSpace(a.Name);
             bool grid = HasNoLocator(qso) && !string.IsNullOrWhiteSpace(a.Grid);
             if (name) qso.Name = a.Name.Length > 15 ? a.Name.Substring(0, 15) + "..." : a.Name;
@@ -612,8 +652,18 @@ namespace HolyLogger
 
         private async Task<(string Name, string Grid)> GetQrzForCall(string callsign)
         {
-            QrzAnswer a = await AskQrzForCall(callsign);
+            QrzAnswer a = await AskQrzWhereItIs(callsign);
             return (a.Name, a.Grid);
+        }
+
+        // AskQrzForCall for a contact that is to be filled: the locator is where the station is, or there is none.
+        private async Task<QrzAnswer> AskQrzWhereItIs(string callsign)
+        {
+            if (!IsAway(callsign)) return await AskQrzForCall(callsign);
+            QrzAnswer a = await AskQrzForCall(callsign, asWritten: true);
+            if (!a.Found && !a.Failed && !a.NoLogin && !a.TooMany) a = await AskQrzForCall(callsign);
+            a.Grid = GridWhereItIs(callsign, a.Call, a.Grid);
+            return a;
         }
 
         private async Task<QrzAnswer> AskQrzForCall(string callsign, bool isRetry = false, bool asWritten = false)
