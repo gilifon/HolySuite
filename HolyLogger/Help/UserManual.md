@@ -1029,11 +1029,11 @@ You see the last two only after you press **Full internet check** and choose **E
 
 For a wrong locator, HolyLogger looks for the right one by itself, in this order:
 
-- First, in another QSO with the same station in your log.
-- Then, when the locator has one sign too many, it tries the locator without the last sign.
+- First, when the locator has one sign too many, it tries the locator without the last sign.
 - Then on QRZ.com, and after it on HamQTH.com. A station like SM6/DL1HTW is looked up with its full callsign first, and then with its home callsign.
 - When nothing is found, you can **fix by deleting** the wrong locator: tick **Fix**. The QSO stays in the log. If you know the right locator, type it in the row instead.
 - A station that worked from another country, like EA6/DK5ON, often has no right locator: usually only its home is known.
+- HolyLogger does not take the locator from another QSO with the same station in your log: the station may have been in another place then.
 - When the station gives the same place as your log on its own page, the locator is good, and the QSO is not shown. Example: KL7YK is a callsign of Alaska, but the station is in Texas.
 - When no answer comes from the internet, nothing is deleted. Press **Full internet check** to try again. It stops when QRZ.com refuses more questions and HamQTH is not set, and it tells you why.
 

@@ -16,6 +16,7 @@ Changed
 - Log Fixer: the message before a fix is short. After Cancel, no message about a saved copy is shown.
 - Faster start: the installer now prepares HolyLogger for your computer, once, in the background. The main window opens sooner. The first minute after the installation can still be slow.
 - CW decoder: the window opens at once. Before, HolyLogger stood still while the AI was loaded. Now the AI joins a moment later, and no sound is lost.
+- Log Fixer: for a wrong DX locator, HolyLogger no longer takes the locator of another QSO with the same station in your log: the station may have been in another place then. It looks for it on the internet, on QRZ.com and HamQTH.com.
 - Full-Log QRZ Service: it fills only an empty name or locator, asks QRZ once for each callsign, and tells you why when it stops early.
 - A station that works from another country, such as EA6/DK5ON, never gets the locator of its home. The antenna direction is to the country it works from.
 - Round map: every spot is drawn once. The map opens and moves faster when there are many spots.

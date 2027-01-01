@@ -153,7 +153,7 @@ namespace HolyLogger.Tests
             Func<string, string, string> offered = (call, foundAs) =>
             {
                 var f = new LogVerifierWindow.Finding { Problem = "DX Locator does not match the entity", Qso = new QSO { DXCall = call, Country = "Austria", DXLocator = "KM72", Date = "20180727" }, Current = "KM72", Suggested = "far away" };
-                LogVerifierWindow.SettleLocator(f, null, LogVerifierWindow.LookupAnswer.Answered, "JN67LU", foundAs);
+                LogVerifierWindow.SettleLocator(f, LogVerifierWindow.LookupAnswer.Answered, "JN67LU", foundAs);
                 return f.ClearsLocator ? "deleted" : f.NewValue;
             };
             double km, allowed;

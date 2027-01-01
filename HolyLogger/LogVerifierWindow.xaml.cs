@@ -6106,10 +6106,11 @@ namespace HolyLogger
         //
         // His request, 2026-12-31: the Fixer said a locator was wrong and offered nothing. Now it goes
         // through these, and the first that has an answer wins:
-        //   1. another QSO with the same callsign in this log, whose locator is in the right country;
-        //   2. one sign too many: the locator without it, when that is in the right country;
-        //   3. the lookup (QRZ, then HamQTH), when its locator is in the right country;
-        //   4. nothing: Fix takes the wrong locator away. The QSO stays.
+        //   1. one sign too many: the locator without it, when that is in the right country;
+        //   2. the lookup (QRZ, then HamQTH), when its locator is in the right country;
+        //   3. nothing: Fix takes the wrong locator away. The QSO stays.
+        // NEVER FROM ANOTHER QSO IN THE LOG (his rule, 2027-01-01, and 4Z1TL): that one may be from another
+        // time, when the station was in another place, or be wrong itself.
         internal enum LookupAnswer { NotAsked, NoAnswer, Refused, NobodyToAsk, Answered }
 
         private LocatorStop _locatorStop = LocatorStop.None;
@@ -6131,35 +6132,8 @@ namespace HolyLogger
             return HamQthService.Ready ? LookupAnswer.NoAnswer : LookupAnswer.NobodyToAsk;
         }
 
-        // The other QSOs of these stations whose locator is in their own country, by callsign.
-        internal static Dictionary<string, List<QSO>> GoodLocators(IEnumerable<QSO> qsos, IEnumerable<Finding> wrong)
-        {
-            var calls = new HashSet<string>(wrong.Select(f => (f.Qso.DXCall ?? string.Empty).Trim()), StringComparer.OrdinalIgnoreCase);
-            var good = new Dictionary<string, List<QSO>>(StringComparer.OrdinalIgnoreCase);
-            foreach (QSO q in qsos)
-            {
-                string call = q == null ? "" : (q.DXCall ?? string.Empty).Trim(), grid = q == null ? "" : (q.DXLocator ?? string.Empty).Trim();
-                if (!calls.Contains(call) || grid.Length == 0 || IsNoLocator(grid) || !IsLegalLocator(grid) || GridOutsideCountry(q, grid) != null) continue;
-                List<QSO> list;
-                if (!good.TryGetValue(call, out list)) good[call] = list = new List<QSO>();
-                list.Add(q);
-            }
-            return good;
-        }
-
-        // The locator of the same station, in the same country, from the QSO nearest in time: people move.
-        internal static string FromOwnLog(QSO q, Dictionary<string, List<QSO>> good)
-        {
-            List<QSO> list;
-            if (!good.TryGetValue((q.DXCall ?? string.Empty).Trim(), out list)) return null;
-            DateTime when = CountryLookup.QsoDate(q.Date, q.Time);
-            QSO best = list.Where(o => o != q && string.Equals((o.Country ?? "").Trim(), (q.Country ?? "").Trim(), StringComparison.OrdinalIgnoreCase))
-                           .OrderBy(o => Math.Abs((CountryLookup.QsoDate(o.Date, o.Time) - when).TotalDays)).FirstOrDefault();
-            return best == null ? null : best.DXLocator.Trim().ToUpperInvariant();
-        }
-
-        // Writes on the row what the four steps gave. May run again on the same row, with a newer answer.
-        internal static void SettleLocator(Finding f, string fromLog, LookupAnswer answer, string lookedUp, string foundAs = null)
+        // Writes on the row what the steps gave. May run again on the same row, with a newer answer.
+        internal static void SettleLocator(Finding f, LookupAnswer answer, string lookedUp, string foundAs = null)
         {
             f.SameOnInternet = false;
             if (f.Advice == null) f.Advice = f.Suggested; else f.Suggested = f.Advice;
@@ -6169,8 +6143,6 @@ namespace HolyLogger
             f.Fixable = false;
 
             string logged = (f.Qso.DXLocator ?? string.Empty).Trim();
-            if (fromLog != null) { Offer(f, fromLog, "it is in another QSO with this station in your log"); return; }
-
             string shorter = logged.Length > 4 && logged.Length % 2 == 1 ? RepairedLocator(logged.Substring(0, logged.Length - 1), f.Qso.Country) : null;
             if (shorter != null) { Offer(f, shorter, "the locator in the log has one sign too many"); return; }
 
@@ -6309,9 +6281,8 @@ namespace HolyLogger
 
         private void ShowLocatorAnswers()
         {
-            Dictionary<string, List<QSO>> good = GoodLocators(_qsos, _findings.Where(f => IsWrongLocator(f) && f.Qso != null));
             foreach (Finding f in _findings.Where(f => IsWrongLocator(f) && f.Qso != null))
-                SettleLocator(f, FromOwnLog(f.Qso, good), AnswerFor(f.Qso), CachedGrid(f.Qso), FoundAs(f.Qso));
+                SettleLocator(f, AnswerFor(f.Qso), CachedGrid(f.Qso), FoundAs(f.Qso));
             foreach (FixRow row in AllRows())
             {
                 Finding f = row.Findings.FirstOrDefault(IsWrongLocator);
@@ -6364,13 +6335,11 @@ namespace HolyLogger
         // Puts the answers already fetched onto the rows. Asks nothing: no answer, no change.
         private void ApplyLocatorAnswers(List<Finding> found)
         {
-            // THE TWO KINDS OF A WRONG LOCATOR ARE SETTLED BY THEMSELVES, before any button is pressed: his own
-            // log comes first, and it needs no internet.
+            // THE TWO KINDS OF A WRONG LOCATOR ARE SETTLED BY THEMSELVES, before any button is pressed.
             List<Finding> wrong = found.Where(f => IsWrongLocator(f) && f.Qso != null && !string.IsNullOrWhiteSpace(f.Qso.DXCall)).ToList();
-            Dictionary<string, List<QSO>> good = GoodLocators(_qsos, wrong);
             foreach (Finding f in wrong)
             {
-                SettleLocator(f, FromOwnLog(f.Qso, good), AnswerFor(f.Qso), CachedGrid(f.Qso), FoundAs(f.Qso));
+                SettleLocator(f, AnswerFor(f.Qso), CachedGrid(f.Qso), FoundAs(f.Qso));
                 if (!f.SameOnInternet) continue;
                 found.Remove(f);
                 if (!found.Any(o => o.Qso == f.Qso)) _withFindings.Remove(f.Qso);
