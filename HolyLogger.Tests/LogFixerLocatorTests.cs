@@ -136,7 +136,7 @@ namespace HolyLogger.Tests
                 var f = Wrong(Q("OH3GD", "Finland", "JJ00XA", "20261218"));
                 LogVerifierWindow.SettleLocator(f, null, a, null); LogVerifierWindow.SettleLocator(f, null, a, null);
                 Check.True(!f.Fixable && !f.ClearsLocator && f.Field == null, a.ToString());
-                Check.Equal(2, f.Suggested.Split(new[] { "Check " }, System.StringSplitOptions.None).Length - (a == LogVerifierWindow.LookupAnswer.NoAnswer ? 2 : 1), "said once: " + f.Suggested);
+                Check.Equal(2, f.Suggested.Split(new[] { LogVerifierWindow.CheckTitle }, System.StringSplitOptions.None).Length, "said once: " + f.Suggested);
             }
             var g = Wrong(Q("OH3GD", "Finland", "JJ00XA", "20261218"));
             LogVerifierWindow.SettleLocator(g, null, LogVerifierWindow.LookupAnswer.NobodyToAsk, null);

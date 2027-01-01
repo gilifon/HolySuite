@@ -16,10 +16,10 @@ namespace HolyLogger.Tests
 
         static QSO Q(string call, string name) => new QSO { DXCall = call, Name = name, DXLocator = "FN42", Country = "United States", Date = "20261203", Time = "120000" };
 
-        static LogVerifierWindow Fixer(string mode, params QSO[] qsos)
+        internal static LogVerifierWindow Fixer(string mode, params QSO[] qsos)
         {
             var w = (LogVerifierWindow)FormatterServices.GetUninitializedObject(W);
-            foreach (string f in new[] { "_qrzGrid", "_foundName", "_withFindings", "_ownPage", "_noAnswer" }) Set(w, f, f == "_qrzGrid" || f == "_foundName"
+            foreach (string f in new[] { "_qrzGrid", "_foundName", "_foundPlace", "_withFindings", "_ownPage", "_noAnswer" }) Set(w, f, f == "_qrzGrid" || f.StartsWith("_found")
                 ? Activator.CreateInstance(W.GetField(f, Any).FieldType, StringComparer.OrdinalIgnoreCase) : Activator.CreateInstance(W.GetField(f, Any).FieldType));
             Set(w, "_qsos", qsos.ToList());
             Set(w, "_locatorCheck", Enum.Parse(W.GetField("_locatorCheck", Any).FieldType, mode));
@@ -28,7 +28,7 @@ namespace HolyLogger.Tests
         static void Set(object w, string field, object v) => W.GetField(field, Any).SetValue(w, v);
         static void Answer(LogVerifierWindow w, string call, string name) =>
             W.GetMethod("RememberName", Any).Invoke(w, new object[] { call, new MainWindow.QrzAnswer { Found = true, Name = name } });
-        static List<LogVerifierWindow.Finding> Found(LogVerifierWindow w)
+        internal static List<LogVerifierWindow.Finding> Found(LogVerifierWindow w)
         {
             var found = new List<LogVerifierWindow.Finding>();
             W.GetMethod("ApplyLocatorAnswers", Any).Invoke(w, new object[] { found });
@@ -70,7 +70,7 @@ namespace HolyLogger.Tests
             Check.Equal("Bobby", q.Name, "typed by hand, not in capitals");
             Check.Equal("Name", (string)W.GetMethod("ColumnOf", Any).Invoke(null, new object[] { f }), "its column");
         }
-        static Dictionary<string, string> Snapshot(QSO q) => (Dictionary<string, string>)W.GetMethod("Snapshot", Any).Invoke(null, new object[] { q });
+        internal static Dictionary<string, string> Snapshot(QSO q) => (Dictionary<string, string>)W.GetMethod("Snapshot", Any).Invoke(null, new object[] { q });
 
         // A free QRZ account gives names but no locators. Looking for locators alone it stops after 20.
         [Test] public static void A_free_account_goes_on_for_the_names()

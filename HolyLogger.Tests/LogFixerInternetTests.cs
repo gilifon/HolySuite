@@ -1,0 +1,97 @@
+using System.Linq;
+using System.Reflection;
+using HolyParser;
+
+namespace HolyLogger.Tests
+{
+    // FULL INTERNET CHECK IN THE LOG FIXER (4X1ZQ and him, 2027-01-01): the state and the zones, from the answer that was asked
+    // for the locator. An empty one is offered, another one is only "please check".
+    public static class LogFixerInternetTests
+    {
+        const BindingFlags Any = BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
+        static readonly System.Type W = typeof(LogVerifierWindow);
+
+        static QSO Q(string call, int code, string country, string state, string cq, string itu) =>
+            new QSO { DXCall = call, Name = "Bob", DxccCode = code, Country = country, State = state, CQZone = cq, ITUZone = itu, Date = "20261203", Time = "120000" };
+
+        static string Run(QSO q, string page, string state, string cq, string itu)
+        {
+            var w = LogFixerNameTests.Fixer("Full", q);
+            W.GetMethod("RememberAnswer", Any).Invoke(w, new object[] { q.DXCall, new MainWindow.QrzAnswer { Found = true, Call = page, State = state, CqZone = cq, ItuZone = itu } });
+            return string.Join(", ", LogFixerNameTests.Found(w).Select(f => f.Problem + " " + f.Current + ">" + f.NewValue));
+        }
+
+        [Test] public static void Empty_ones_are_offered_and_another_one_is_to_be_checked()
+        {
+            Check.Equal("No state (empty)>MA, No CQ zone (empty)>5, No ITU zone (empty)>8",
+                Run(Q("K1ABC", 291, "United States", "", "", null), "K1ABC", "ma", "05", "8"));
+            Check.Equal("Another state MA>CA, Another CQ zone 5>3, Another ITU zone 8>6",
+                Run(Q("K1ABC", 291, "United States", "MA", "5", "8"), "k1abc", "CA", "3", "6"));
+            Check.Equal("", Run(Q("K1ABC", 291, "United States", "ma", "05", "08"), "K1ABC", "MA", "5", "8"), "the same");
+            Check.Equal("", Run(Q("K1ABC", 291, "United States", "MA", "5", "8"), "K1ABC", "", "", ""), "nothing found");
+            Check.Equal("", Run(Q("K1ABC", 291, "United States", "MA", "5", "8"), "K1ABC", "ZZ", "77", "0"), "no such state or zone");
+        }
+
+        [Test] public static void Only_from_the_page_of_this_callsign_and_in_the_same_country()
+        {
+            Check.Equal("", Run(Q("K1ABC/4", 291, "United States", "", "", ""), "K1ABC", "MA", "5", "8"), "not at home");
+            Check.Equal("", Run(Q("K1ABC", 291, "United States", "", "", ""), "W9NEW", "IL", "4", "8"), "the page of another callsign");
+            Check.Equal("", Run(Q("4X1AA", 336, "Israel", "", "20", "39"), "4X1AA", "CA", "", ""), "a state only for the USA");
+            Check.Equal("", Run(Q("4X1AA", 336, "Israel", "", "20", "39"), "4X1AA", "", "", "8"), "Israel is ITU zone 39 for sure: the page is wrong");
+            Check.Equal(null, LogVerifierWindow.ZoneToOffer("", "5", 40, 20), "the same for a CQ zone");
+            Check.Equal("No CQ zone (empty)>20", Run(Q("4X1AA", 336, "Israel", "", "", "39"), "4X1AA", "", "20", "39"));
+            Check.Equal("", Run(Q("K1ABC", 110, "Hawaii", "HI", "", ""), "K1ABC", "", "5", "8"), "was in another country then");
+        }
+
+        [Test] public static void A_state_of_another_entity_is_not_offered()
+        {
+            Check.Equal(null, LogVerifierWindow.StateToOffer(6, "AK", "TX"), "an Alaska call that lives in Texas");
+            Check.Equal(null, LogVerifierWindow.StateToOffer(291, "TX", "AK"));
+            Check.Equal("AK", LogVerifierWindow.StateToOffer(6, "", "ak"));
+            Check.Equal("HI", LogVerifierWindow.StateToOffer(110, null, "HI"));
+            Check.Equal(null, LogVerifierWindow.StateToOffer(291, "MD", "DC"), "DC counts as Maryland");
+            Check.Equal("DC", LogVerifierWindow.StateToOffer(291, "", "DC"));
+        }
+
+        [Test] public static void Do_not_change_holds_and_an_old_approval_of_the_whole_QSO_does_not()
+        {
+            foreach (bool old in new[] { false, true })
+            {
+                QSO q = Q("K1ABC", 291, "United States", "MA", "5", "8");
+                if (old) q.ReviewState = 2; else q.FixerMarks = LogVerifierWindow.MarksAfter(q, LogVerifierWindow.StateDiffers, FixerMarks.Approved, true);
+                var w = LogFixerNameTests.Fixer("Full", q);
+                W.GetField("_hideAlreadySettled", Any).SetValue(w, true);
+                W.GetMethod("RememberAnswer", Any).Invoke(w, new object[] { "K1ABC", new MainWindow.QrzAnswer { Found = true, Call = "K1ABC", State = "CA", CqZone = "3" } });
+                Check.Equal(old ? "StateCQZone" : "CQZone", string.Concat(LogFixerNameTests.Found(w).Select(f => f.Field)));
+            }
+        }
+
+        [Test] public static void Fix_writes_only_that_field_and_it_can_be_put_back()
+        {
+            foreach (var t in new[] { new[] { "State", "State", "CA" }, new[] { "CQZone", "CQ Zone", "3" }, new[] { "ITUZone", "ITU Zone", "6" } })
+            {
+                QSO q = Q("K1ABC", 291, "United States", "MA", "5", "8");
+                var f = new LogVerifierWindow.Finding { Qso = q, Field = t[0], NewValue = t[2] };
+                var before = LogFixerNameTests.Snapshot(q);
+                W.GetMethod("ApplyTo", Any).Invoke(null, new object[] { q, f });
+                var after = LogFixerNameTests.Snapshot(q);
+                Check.Equal(t[1] + " " + t[2], string.Join(",", after.Keys.Where(k => after[k] != before[k]).Select(k => k + " " + after[k])));
+                Check.Equal(t[1], (string)W.GetMethod("ColumnOf", Any).Invoke(null, new object[] { f }), "its column");
+                W.GetMethod("RestoreField", Any).Invoke(null, new object[] { q, t[1], before[t[1]] });
+                Check.Equal(0, LogFixerNameTests.Snapshot(q).Count(k => k.Value != before[k.Key]), "reverted");
+            }
+        }
+
+        [Test] public static void The_answer_of_QRZ_holds_them_and_HamQTH_fills_only_from_the_same_page()
+        {
+            var qrz = MainWindow.ReadQrzAnswer(200, "<QRZDatabase xmlns=\"http://xmldata.qrz.com\"><Callsign><call>K1ABC</call><state>MA</state><cqzone>5</cqzone><ituzone>8</ituzone></Callsign></QRZDatabase>");
+            Check.Equal("MA 5 8", qrz.State + " " + qrz.CqZone + " " + qrz.ItuZone);
+            var a = MainWindow.WithHamQth(qrz, new HamQthAnswer { Answered = true });
+            Check.Equal("K1ABC MA 5", a.Call + " " + a.State + " " + a.CqZone, "HamQTH does not know it: the page of QRZ stays");
+            a = MainWindow.WithHamQth(new MainWindow.QrzAnswer { Found = true, Call = "K1ABC", State = "MA" }, new HamQthAnswer { Answered = true, Found = true, Call = "K1ABC", Grid = "FN42", State = "TX", CqZone = "5", ItuZone = "8" });
+            Check.Equal("FN42 MA 5 8", a.Grid + " " + a.State + " " + a.CqZone + " " + a.ItuZone, "the state is of QRZ");
+            a = MainWindow.WithHamQth(new MainWindow.QrzAnswer { Found = true, Call = "K1ABC", State = "MA", CqZone = "5" }, new HamQthAnswer { Answered = true, Found = true, Call = "KH6/K1ABC", Grid = "BL11", CqZone = "31" });
+            Check.Equal("KH6/K1ABC  31", a.Call + " " + a.State + " " + a.CqZone, "two pages are not mixed");
+        }
+    }
+}

@@ -365,6 +365,12 @@ namespace DXCCManager
         //           answer about 2008.
         //
         // Only "all of them start later" separates the second from the first.
+        // Is there any record of this very callsign, of any date?
+        public bool KnowsCallsign(string callsign)
+        {
+            return !string.IsNullOrEmpty(callsign) && exceptions.ContainsKey(callsign);
+        }
+
         public bool CallsignRecordsAllStartAfter(string callsign, DateTime whenUtc)
         {
             if (string.IsNullOrWhiteSpace(callsign)) return false;

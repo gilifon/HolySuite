@@ -133,12 +133,12 @@
                     <Button x:Name="Btn_ShowAll" DockPanel.Dock="Right" Height="38" MinWidth="150"
                             Margin="0,0,10,0" FontSize="16" Visibility="Collapsed" Click="Btn_ShowAll_Click"
                             Content="Show all kinds"/>
-                    <!-- CHECK LOCATORS (2026-12-17): the lookup of every callsign used to run inside the
+                    <!-- FULL INTERNET CHECK, once "Check locators" (2026-12-17): the lookup of every callsign used to run inside the
                          scan and kept him waiting minutes. Now he presses this, is told how long it
                          takes, and chooses every QSO or only the broken locators. -->
                     <Button x:Name="Btn_Locators" DockPanel.Dock="Right" Height="38" MinWidth="170"
                             Margin="0,0,10,0" FontSize="16" Padding="14,0" Click="Btn_Locators_Click"
-                            Content="Check locators"/>
+                            Content="Full internet check"/>
                     <!-- THE SPINNER FROM THE SPLASH SCREEN, seconds and all.
                          A sliding bar says only "something is happening"; this says how long it has
                          been happening, which is the thing an operator actually wants while an AI
@@ -342,6 +342,24 @@
                                                         <Setter Property="BorderBrush" Value="#1565C0"/>
                                                     </DataTrigger>
 
+                                                    <DataTrigger Binding="{Binding PleaseCheck}" Value="True">
+                                                        <Setter Property="Background" Value="#FDE9C4"/>
+                                                        <Setter Property="BorderBrush" Value="#C98A1B"/>
+                                                    </DataTrigger>
+                                                    <MultiDataTrigger>
+                                                        <MultiDataTrigger.Conditions>
+                                                            <Condition Binding="{Binding PleaseCheck}" Value="True"/>
+                                                            <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource Self}}" Value="True"/>
+                                                        </MultiDataTrigger.Conditions>
+                                                        <Setter Property="Background" Value="#FADCA0"/>
+                                                    </MultiDataTrigger>
+                                                    <MultiDataTrigger>
+                                                        <MultiDataTrigger.Conditions>
+                                                            <Condition Binding="{Binding PleaseCheck}" Value="True"/>
+                                                            <Condition Binding="{Binding Selected}" Value="True"/>
+                                                        </MultiDataTrigger.Conditions>
+                                                        <Setter Property="Background" Value="#F5C76B"/>
+                                                    </MultiDataTrigger>
                                                     <DataTrigger Binding="{Binding Fixable}" Value="False">
                                                         <Setter Property="Background" Value="#F7D4D4"/>
                                                         <Setter Property="BorderBrush" Value="#D48787"/>
@@ -400,6 +418,9 @@
                                             <Style TargetType="TextBlock">
                                                 <Setter Property="Foreground" Value="{DynamicResource AccentBrush}"/>
                                                 <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding PleaseCheck}" Value="True">
+                                                        <Setter Property="Foreground" Value="#8A5A00"/>
+                                                    </DataTrigger>
                                                     <DataTrigger Binding="{Binding Fixable}" Value="False">
                                                         <Setter Property="Foreground" Value="{DynamicResource Danger}"/>
                                                     </DataTrigger>

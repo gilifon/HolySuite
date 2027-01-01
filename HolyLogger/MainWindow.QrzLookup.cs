@@ -96,7 +96,7 @@ namespace HolyLogger
         /// <summary>One answer of QRZ about a callsign, and why it holds no locator.</summary>
         internal sealed class QrzAnswer
         {
-            public string Name = "", Grid = "", Call = "", Error, Key;   // Call: whose page it is, not always the one asked for
+            public string Name = "", Grid = "", Call = "", State = "", CqZone = "", ItuZone = "", Error, Key;   // Call: whose page it is, not always the one asked for
             public bool Found;         // QRZ knows the callsign
             public bool TooMany;       // QRZ refuses for a while
             public bool NoLogin;       // not logged in to QRZ
@@ -117,7 +117,8 @@ namespace HolyLogger
                 Found = xDoc.Root.Descendants(ns + "call").Any(),
                 FreeAccount = (of("SubExp") ?? "").IndexOf("non-subscriber", StringComparison.OrdinalIgnoreCase) >= 0
             };
-            if (a.Found) { a.Name = (of("fname") ?? "") + (last == null ? "" : " " + last); a.Grid = of("grid") ?? ""; a.Call = (of("call") ?? "").Trim(); }
+            if (a.Found) { a.Name = (of("fname") ?? "") + (last == null ? "" : " " + last); a.Grid = of("grid") ?? ""; a.Call = (of("call") ?? "").Trim();
+                           a.State = (of("state") ?? "").Trim(); a.CqZone = (of("cqzone") ?? "").Trim(); a.ItuZone = (of("ituzone") ?? "").Trim(); }
             return a;
         }
 
@@ -658,7 +659,7 @@ namespace HolyLogger
             return a.Failed || a.NoLogin || a.TooMany ? (bool?)null : false;
         }
 
-        internal static async Task<QrzAnswer> QrzGridFor(string callsign, bool asWritten)
+        internal static async Task<QrzAnswer> QrzGridFor(string callsign, bool asWritten, bool everything)
         {
             if (string.IsNullOrWhiteSpace(callsign)) return new QrzAnswer();
             MainWindow mw = null;
@@ -666,8 +667,9 @@ namespace HolyLogger
                 foreach (Window w in Application.Current.Windows)
                     if (w is MainWindow) { mw = (MainWindow)w; break; }
             if (mw == null) return new QrzAnswer();
-            // With HamQTH ready, a QRZ that gives no locators is not asked 17,000 times first.
-            bool skipQrz = HamQthService.Ready && (mw._qrzNoGridsKey != null && mw._qrzNoGridsKey == mw.SessionKey
+            // With HamQTH ready, a QRZ that gives no locators is not asked 17,000 times first. For everything it is:
+            // the state comes only from QRZ, and a free account gives it.
+            bool skipQrz = HamQthService.Ready && (!everything && mw._qrzNoGridsKey != null && mw._qrzNoGridsKey == mw.SessionKey
                                                    || DateTime.UtcNow < mw._qrzRestUntil);
             QrzAnswer a = skipQrz ? new QrzAnswer() : await mw.AskQrzForCall(callsign, asWritten: asWritten);
             a.Grid = (a.Grid ?? "").Trim().ToUpperInvariant();
@@ -686,7 +688,16 @@ namespace HolyLogger
         internal static QrzAnswer WithHamQth(QrzAnswer qrz, HamQthAnswer ham)
         {
             if (!ham.Answered) return qrz;
-            return new QrzAnswer { Found = qrz.Found || ham.Found, Grid = ham.Grid, Call = ham.Call, Name = string.IsNullOrWhiteSpace(qrz.Name) ? ham.Name : qrz.Name };
+            // Call is the page the locator is from, and the state and the zones go with that page only. The state is QRZ's alone.
+            string page = ham.Grid.Length > 0 || qrz.Call.Length == 0 ? ham.Call : qrz.Call;
+            bool fromQrz = LogVerifierWindow.IsOwnPage(page, qrz.Call), fromHam = LogVerifierWindow.IsOwnPage(page, ham.Call);
+            return new QrzAnswer
+            {
+                Found = qrz.Found || ham.Found, Grid = ham.Grid, Call = page, Name = string.IsNullOrWhiteSpace(qrz.Name) ? ham.Name : qrz.Name,
+                State = fromQrz ? qrz.State : "",
+                CqZone = fromQrz && qrz.CqZone.Length > 0 ? qrz.CqZone : fromHam ? ham.CqZone : "",
+                ItuZone = fromQrz && qrz.ItuZone.Length > 0 ? qrz.ItuZone : fromHam ? ham.ItuZone : ""
+            };
         }
 
         private async Task<(string Name, string Grid)> GetQrzForCall(string callsign)

@@ -1147,6 +1147,30 @@ namespace DXCCManager
             catch { return false; }
         }
 
+        // ONLY cty.dat SAYS SO, AND IT HAS NO DATES: the log stays as it is (his rule, 2027-01-01). cty.dat lists N4GN by
+        // itself under Puerto Rico, where the station is today; 4Z1TL worked it in 2004, in Kentucky. US hams keep their
+        // callsign when they move. Club Log has the dates of nearly all such callsigns, and then it decides. When it
+        // has never heard of this one, and by the prefix says another country than cty.dat, nobody knows where the
+        // station was on that day, and the log is left alone.
+        public bool OnlyUndatedListSays(string callsign, DateTime whenUtc)
+        {
+            if (clubLog == null || string.IsNullOrWhiteSpace(callsign)) return false;
+            string call = callsign.Trim().ToUpperInvariant();
+            string station = EntityResolver.OperatingPart(call);
+            if (string.IsNullOrEmpty(station)) station = call;
+            try
+            {
+                if (clubLog.KnowsCallsign(call) || clubLog.KnowsCallsign(station)) return false;
+                DXCC fromCty = cty.GetDXCC(station);
+                if (fromCty == null || fromCty.Name == "Unknown" || fromCty.MatchedLength < station.Length) return false;
+                ClubLogMatch byPrefix = clubLog.Resolve(call, whenUtc);
+                int ctyCode = EntityCodeForCountry(fromCty.Name, whenUtc);
+                return byPrefix != null && byPrefix.DxccCode > 0 && ctyCode > 0 && byPrefix.DxccCode != ctyCode
+                    && CodeOf(Resolve(call, whenUtc), whenUtc) == ctyCode;      // not one of our own rules
+            }
+            catch (Exception) { return false; }
+        }
+
         public int EntityCodeForCountry(string countryName)
         {
             string key = Flatten(countryName);

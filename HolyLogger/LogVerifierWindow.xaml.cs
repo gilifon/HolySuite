@@ -222,6 +222,9 @@ namespace HolyLogger
 
             public string CountText { get { return Count.ToString("N0"); } }
 
+            // Not a mistake, only another value on the internet: yellow, and after the ones that can simply be fixed.
+            public bool PleaseCheck { get { return IsPleaseCheck(Name); } }
+
             // WHAT THIS KIND ACTUALLY MEANS, beside its own count, so nobody has to guess it from the
             // rows. Every kind has a sentence - the ones the program can put right and the ones only the
             // operator can judge - and for the second sort the sentence says so in as many words ("only
@@ -293,7 +296,12 @@ namespace HolyLogger
                     case LocatorMixedUp:
                         return "O was typed for 0, or I for 1, or the other way round. The fix puts the right sign";
                     case LocatorDiffers:
-                        return "Another locator was found on the internet. It says where the station is today";
+                    case StateDiffers: case CqDiffers: case ItuDiffers:
+                        return "**Please check.** The internet says where the station is today, not where it was then";
+                    case StateEmpty:
+                        return "The QSO has no state, and one was found on the internet. The WAS award needs it";
+                    case CqEmpty: case ItuEmpty:
+                        return "The QSO has no zone, and one was found on the internet";
                     case LocatorEmpty:
                         return "The QSO has no locator, and one was found on the internet";
                     case NameEmpty:
@@ -923,7 +931,7 @@ namespace HolyLogger
         private static readonly string[] IssueColumns =
         {
             "Frequency", "Band", "Mode", "Submode", "Country", "Country Code", "Continent", "DX Locator", "Comment",
-            "IOTA", "SOTA", "POTA", "WWFF", "Name"
+            "IOTA", "SOTA", "POTA", "WWFF", "Name", "State", "CQ Zone", "ITU Zone"
         };
 
         private readonly ObservableCollection<FixRow> _rows = new ObservableCollection<FixRow>();
@@ -1810,10 +1818,15 @@ namespace HolyLogger
             // ONLY "DO NOT CHANGE" HIDES A PROBLEM, AND ONLY THAT ONE (his rule, 2026-12-31). A problem that was
             // fixed well is not found again; one that is found again was not, and he decides. So the old mark
             // "fixed" or "edited", which was for the whole QSO, hides nothing any more, in any log.
-            int mark = FixerMarks.Of(q.FixerMarks, problem);
-            if (mark == FixerMarks.Approved || mark == FixerMarks.ApprovedWithAi) return true;
+            if (IsApproved(q, problem)) return true;
             // "Found clean" (3) hides nothing either: that was the program's word, under the checks of that day.
             return ApprovedAsAWhole(q) && !IsModeKind(problem);     // approved before the mode check was there
+        }
+
+        private static bool IsApproved(QSO q, string problem)
+        {
+            int mark = FixerMarks.Of(q.FixerMarks, problem);
+            return mark == FixerMarks.Approved || mark == FixerMarks.ApprovedWithAi;
         }
 
         // An approval from before 2026-12-31 does not say which problem it was about.
@@ -1886,7 +1899,7 @@ namespace HolyLogger
 
             // THE LOCATOR ANSWERS ALREADY FETCHED, put back on the rows. The asking itself is no longer
             // done here: since the "does not match" rows were added (2026-12-16) it meant 590 calls to
-            // QRZ before the table could appear, so it moved to the Check locators button (his
+            // QRZ before the table could appear, so it moved to a button (his
             // decision, 2026-12-17). The scan runs again after every Fix, and the answers survive it.
             ApplyLocatorAnswers(found);
 
@@ -2616,6 +2629,13 @@ namespace HolyLogger
                     && lookup.StrokeSettledByLog(call, storedCode, when))
                     continue;
 
+                // Another country only because cty.dat has the callsign, without dates, and Club Log never heard of it: the
+                // log stays as it is. Not when the log itself says two things, the right name with the code of another country.
+                if (ourCode > 0 && storedCode > 0 && storedCode != ourCode
+                    && !string.Equals(storedCountry, dated.Name, StringComparison.OrdinalIgnoreCase)
+                    && lookup.OnlyUndatedListSays(call, when))
+                    continue;
+
                 if (ourCode > 0 && storedCode > 0 && storedCode != ourCode)
                 {
                     // TWO KINDS, NOT ONE, because they are two different decisions. Where cty.dat and
@@ -2860,6 +2880,7 @@ namespace HolyLogger
             // log that SAYS United States while counting as Galapagos misleads whoever reads it.
             if (problem == "Wrong country name") return 9;
             if (problem == CountryCapitals) return 12;
+            if (IsPleaseCheck(problem)) return 13;
             if (problem == "Country spelled differently") return 11;   // last: nothing counts wrongly
             return 10;
         }
@@ -2954,6 +2975,9 @@ namespace HolyLogger
                 case "Activity": return f.Program;      // IOTA / SOTA / POTA / WWFF
                 case "WwffPark": return "WWFF";
                 case "Name": return "Name";
+                case "State": return "State";
+                case "CQZone": return "CQ Zone";
+                case "ITUZone": return "ITU Zone";
             }
             // Report-only findings carry their field name in Where.
             return string.IsNullOrEmpty(f.Where) ? "Callsign" : f.Where;
@@ -3512,6 +3536,9 @@ namespace HolyLogger
                 case "POTA": q.PotaRef = v.ToUpperInvariant(); break;
                 case "WWFF": q.WwffRef = v.ToUpperInvariant(); break;
                 case "Name": q.Name = v; break;
+                case "State": q.State = v.ToUpperInvariant(); break;
+                case "CQ Zone": q.CQZone = v; break;
+                case "ITU Zone": q.ITUZone = v; break;
             }
         }
 
@@ -3561,6 +3588,9 @@ namespace HolyLogger
                 case "POTA": return Text(q.PotaRef);
                 case "WWFF": return Text(q.WwffRef);
                 case "Name": return Text(q.Name);
+                case "State": return Text(q.State);
+                case "CQ Zone": return Text(q.CQZone);
+                case "ITU Zone": return Text(q.ITUZone);
             }
             return "";
         }
@@ -3568,24 +3598,22 @@ namespace HolyLogger
         // ── WHAT A FIX ACTUALLY CHANGED, WRITTEN DOWN BEFORE IT IS FORGOTTEN ────────────────
         //
         // Every field the Fixer is able to write, under the name the operator READS at the top of the
-        // column. Three of them - the DXCC string and the two zones - have no column of their own:
-        // they travel behind a country correction, and a man told his country was mended and not told
-        // his CQ zone moved with it has been told half of it.
+        // column. The DXCC string has no column of its own: it travels behind a country correction, as the two
+        // zones do, and a man told his country was mended and not told his CQ zone moved with it has been
+        // told half of it.
         private static readonly string[] FieldsAFixCanTouch =
         {
             "Callsign", "Date", "Time", "Frequency", "Band", "Mode", "Submode", "Country", "Country Code", "DXCC",
-            "Continent", "CQ Zone", "ITU Zone", "DX Locator", "Comment", "IOTA", "SOTA", "POTA", "WWFF", "Name"
+            "Continent", "CQ Zone", "ITU Zone", "DX Locator", "Comment", "IOTA", "SOTA", "POTA", "WWFF", "Name", "State"
         };
 
-        // CurrentOf knows the columns; these three are not columns.
+        // CurrentOf knows the columns; this one is not a column.
         private static string ValueOf(QSO q, string key)
         {
             if (q == null) return "";
             switch (key)
             {
                 case "DXCC": return Text(q.DXCC);
-                case "CQ Zone": return Text(q.CQZone);
-                case "ITU Zone": return Text(q.ITUZone);
                 default: return CurrentOf(q, key);
             }
         }
@@ -5646,7 +5674,7 @@ namespace HolyLogger
             return null;
         }
 
-        // ── CHECK LOCATORS: A BUTTON, NOT PART OF THE SCAN ─────────────────────────────────────────
+        // ── THE INTERNET CHECK: A BUTTON, NOT PART OF THE SCAN ─────────────────────────────────────────
         //
         // A wrong locator is the one fault this machine cannot answer on its own, so the lookup is
         // asked. Until 2026-12-17 that happened by itself inside every scan; once the "does not match"
@@ -5697,12 +5725,102 @@ namespace HolyLogger
             return found;
         }
 
+        // ── THE STATE AND THE ZONES, from the same answer (4X1ZQ and him, 2027-01-01) ─────────────────
+        //
+        // An empty one is offered, like the name. Another one than in the log is only "please check": the internet says
+        // where a station lives today. Only from a page of this very callsign: K1ABC/4 is not at home, and neither is
+        // EA6/DK5ON. Left out on purpose: another name or town (Mike and Michael would be thousands of rows), an empty
+        // town (nearly the whole log), and the country, which the scan itself checks by the date of the QSO.
+        internal const string StateEmpty = "No state", StateDiffers = "Another state";
+        internal const string CqEmpty = "No CQ zone", CqDiffers = "Another CQ zone";
+        internal const string ItuEmpty = "No ITU zone", ItuDiffers = "Another ITU zone";
+
+        internal static bool IsPleaseCheck(string kind)
+        {
+            return kind == LocatorDiffers || kind == StateDiffers || kind == CqDiffers || kind == ItuDiffers;
+        }
+
+        private readonly Dictionary<string, MainWindow.QrzAnswer> _foundPlace =
+            new Dictionary<string, MainWindow.QrzAnswer>(StringComparer.OrdinalIgnoreCase);
+
+        private void RememberAnswer(string call, MainWindow.QrzAnswer a)
+        {
+            RememberName(call, a);
+            if (IsOwnPage(call, a.Call)) _foundPlace[call.Trim()] = a;
+        }
+
+        private List<Finding> PlaceFindings()
+        {
+            var found = new List<Finding>();
+            foreach (QSO q in _qsos)
+            {
+                MainWindow.QrzAnswer a;
+                string call = q == null ? string.Empty : (q.DXCall ?? string.Empty).Trim();
+                if (!_foundPlace.TryGetValue(call, out a)) continue;
+
+                string state = StateToOffer(ArrlCertificates.UsEntityOf(q.DxccCode, q.Country), q.State, a.State);
+                if (state != null) found.Add(FromInternet(q, StateEmpty, StateDiffers, "State", "State", q.State, state));
+
+                if (a.CqZone.Length == 0 && a.ItuZone.Length == 0) continue;
+                // The page tells of the station of today: a callsign that is in another country now says nothing about then.
+                DXCC now = CountryLookup.Shared.Resolve(call);
+                if (now == null) continue;
+                bool same = now.DxccCode > 0 && q.DxccCode > 0 ? now.DxccCode == q.DxccCode
+                    : string.Equals(Text(now.Name), Text(q.Country), StringComparison.OrdinalIgnoreCase);   // without the Club Log file there is no number
+                if (!same) continue;
+                string cq = ZoneToOffer(q.CQZone, a.CqZone, 40, CertificateWatch.ZoneForSure(call, now));
+                if (cq != null) found.Add(FromInternet(q, CqEmpty, CqDiffers, "CQZone", "CQ Zone", q.CQZone, cq));
+                string itu = ZoneToOffer(q.ITUZone, a.ItuZone, 90, CountryLookup.Shared.ItuZoneForSure(call));
+                if (itu != null) found.Add(FromInternet(q, ItuEmpty, ItuDiffers, "ITUZone", "ITU Zone", q.ITUZone, itu));
+            }
+            return found;
+        }
+
+        // The state to show, or null: not a QSO with the USA, not a state, or the log has it. DC counts as Maryland.
+        internal static string StateToOffer(int usEntity, string logged, string found)
+        {
+            int f = ArrlCertificates.StateIndexOf(found);
+            if (usEntity <= 0 || f == 0 || f == ArrlCertificates.StateIndexOf(logged)) return null;
+            string code = found.Trim().ToUpperInvariant();
+            int home = code == "AK" ? ArrlCertificates.AlaskaEntity : code == "HI" ? ArrlCertificates.HawaiiEntity : ArrlCertificates.UsaEntity;
+            return home == usEntity ? code : null;      // KL7YK lives in Texas: that state is not in the country of the QSO
+        }
+
+        // sure: the zone that the callsign alone tells, or 0. A page that says another one is wrong, not the log.
+        internal static string ZoneToOffer(string logged, string found, int last, int sure)
+        {
+            int f, l;
+            if (!int.TryParse((found ?? string.Empty).Trim(), out f) || f < 1 || f > last || (sure > 0 && f != sure)) return null;
+            return int.TryParse((logged ?? string.Empty).Trim(), out l) && l == f ? null : f.ToString();
+        }
+
+        private static Finding FromInternet(QSO q, string empty, string differs, string field, string column, string logged, string value)
+        {
+            logged = (logged ?? string.Empty).Trim();
+            Finding f = New(q, logged.Length == 0 ? empty : differs, logged.Length == 0 ? "(empty)" : logged, value, FoundText(q.DXCall));
+            f.Field = field;
+            f.Where = column;
+            f.NewValue = value;
+            f.Fixable = true;
+            return f;
+        }
+
+        // "Do not change" holds for what the internet says too. Not an old approval of the whole QSO: nobody had
+        // looked on the internet then.
+        private void AddAnswer(List<Finding> found, Finding f)
+        {
+            if (_hideAlreadySettled && IsApproved(f.Qso, f.Problem)) return;
+            found.Add(f);
+            _withFindings.Add(f.Qso);
+        }
+
         private enum LocatorCheck { None, Broken, Full }
         private LocatorCheck _locatorCheck = LocatorCheck.None;
+        internal const string CheckTitle = "Full internet check";     // the button, as he named it
 
         // The two kinds only the full check finds: the log's locator looks fine, but the lookup
         // disagrees with it, or the log has none at all.
-        internal const string LocatorDiffers = "Another DX Locator found on the internet";
+        internal const string LocatorDiffers = "Another DX Locator";
         internal const string LocatorEmpty = "No DX Locator";
 
         // Measured 2026-12-17 from his PC: 41 ms a callsign with 8 asked at once.
@@ -5765,10 +5883,10 @@ namespace HolyLogger
             int nBroken = BareCount(broken), nEvery = BareCount(every);
 
             int answer = HolyMessageBox.ShowChoice(
-                "This looks up each callsign on the internet and offers its locator. Every QSO also finds missing names. You then tick the ones to fix.\n\n"
+                "This looks up each callsign on the internet. Every QSO checks the name, the state, the zones and the locator. Nothing changes in your log until you tick Fix.\n\n"
                 + "Every QSO: " + nEvery.ToString("N0") + " callsigns, " + HowLong(nEvery) + ".\n"
                 + "Only wrong locators: " + nBroken.ToString("N0") + " callsigns, " + HowLong(nBroken) + ".",
-                "Check locators", HolyMsgType.Info, this,
+                CheckTitle, HolyMsgType.Info, this,
                 "Every QSO", "Only wrong locators", "Cancel", width: 560);
             if (answer == 0) return;
 
@@ -5777,9 +5895,9 @@ namespace HolyLogger
             try
             {
                 List<string> toAsk = mode == LocatorCheck.Full ? every : broken;
-                var watch = new LocatorWatch { Names = mode == LocatorCheck.Full && _qsos.Any(q => q != null && HasNoName(q)) };
+                var watch = new LocatorWatch { Names = mode == LocatorCheck.Full };
                 int hits = await LookUpLocators(toAsk, watch);
-                int names = mode == LocatorCheck.Full ? MissingNames().Count : 0;
+                int others = mode == LocatorCheck.Full ? MissingNames().Count + PlaceFindings().Count : 0;
 
                 // NOTHING CAME BACK AT ALL: the lookup is not working, not "no grid for any of them". The
                 // message gives the reason QRZ gave.
@@ -5787,17 +5905,17 @@ namespace HolyLogger
                 _freeQrzOnly = watch.FreeOnly;
                 // For the wrong ones "none" is an answer too: Fix can then delete them.
                 if (toAsk.Count > 0 && hits == 0 && mode == LocatorCheck.Broken)
-                    HolyMessageBox.ShowWarning(watch.Message(0), "Check locators", this);
-                else if (toAsk.Count > 0 && hits == 0 && names == 0)
+                    HolyMessageBox.ShowWarning(watch.Message(0), CheckTitle, this);
+                else if (toAsk.Count > 0 && hits == 0 && others == 0)
                 {
                     foreach (string c in toAsk) _qrzGrid.Remove(c);   // ask again next time
                     HolyMessageBox.ShowWarning(
-                        watch.Message(0), "Check locators", this);
+                        watch.Message(0), CheckTitle, this);
                     return;
                 }
                 else if (watch.Stop != LocatorStop.None || toAsk.Count > 0 && hits == 0)
                     HolyMessageBox.ShowWarning(watch.Message(hits)
-                        + (names > 0 ? "\n\nNames were found. See the kind \"" + NameEmpty + "\"." : ""), "Check locators", this);
+                        + (others > 0 ? "\n\nOther details were found. They are in the list now." : ""), CheckTitle, this);
 
                 if (_locatorCheck != LocatorCheck.Full) _locatorCheck = mode;
                 TB_Header.Text = "Checking " + _qsos.Count.ToString("N0") + " QSOs…";
@@ -5841,7 +5959,7 @@ namespace HolyLogger
                     ? "\n\nYour QRZ account is free. Most likely QRZ gives locators only with a paid XML subscription." : "";
                 string ham = HamQthService.Ready ? "" : "\n\nHamQTH.com gives locators for free: Options > HamQTH Service.";
                 string got = hits > 0
-                    ? "\n\nLocators found so far: " + hits.ToString("N0") + ". They are used now. For the rest, press Check locators again." : "";
+                    ? "\n\nLocators found so far: " + hits.ToString("N0") + ". They are used now. For the rest, press " + CheckTitle + " again." : "";
                 switch (Stop)
                 {
                     case LocatorStop.TooMany:
@@ -5859,7 +5977,7 @@ namespace HolyLogger
         }
 
         // The question itself; a test puts its own answers here.
-        internal static Func<string, bool, Task<MainWindow.QrzAnswer>> AskGrid = MainWindow.QrzGridFor;
+        internal static Func<string, bool, bool, Task<MainWindow.QrzAnswer>> AskGrid = MainWindow.QrzGridFor;
 
         private async Task<int> LookUpLocators(List<string> toAsk, LocatorWatch watch)
         {
@@ -5870,7 +5988,7 @@ namespace HolyLogger
             var byBare = toAsk.GroupBy(c => Services.getBareCallsign(c).Trim(), StringComparer.OrdinalIgnoreCase)
                               .ToList();
 
-            ShowFixOverlay(byBare.Count, watch.Names ? "Looking up the locators and names…" : "Looking up the locators…", "callsigns");
+            ShowFixOverlay(byBare.Count, watch.Names ? "Looking up every callsign…" : "Looking up the locators…", "callsigns");
             var clock = System.Diagnostics.Stopwatch.StartNew();
             int done = 0, hits = 0, asked = 0;
 
@@ -5885,12 +6003,12 @@ namespace HolyLogger
                 foreach (string call in all)
                 {
                     if (!MayHaveOwnPage(call)) { g.Add(call); continue; }
-                    try { a = await AskGrid(call, true); }
+                    try { a = await AskGrid(call, true, watch.Names); }
                     catch (Exception swallowed) { Log.Swallow(swallowed); a = new MainWindow.QrzAnswer(); }
                     watch.Add(a);
                     asked++;
                     if (a.TooMany || a.NoLogin) return;
-                    RememberName(call, a);
+                    RememberAnswer(call, a);
                     if (a.Failed) _noAnswer.Add(call);
                     else if (a.Grid.Length == 0 || !IsLegalLocator(a.Grid) || IsNoLocator(a.Grid)) g.Add(call);
                     else
@@ -5906,7 +6024,7 @@ namespace HolyLogger
                 if (g.Count == 0) { UpdateFixOverlay(++done, byBare.Count); return; }
                 if (watch.Stop != LocatorStop.None) return;
 
-                try { a = await AskGrid(g[0], false); }
+                try { a = await AskGrid(g[0], false, watch.Names); }
                 catch (Exception swallowed) { Log.Swallow(swallowed); a = new MainWindow.QrzAnswer(); }
                 watch.Add(a);
                 asked++;
@@ -5914,7 +6032,7 @@ namespace HolyLogger
                 if (a.Failed) { foreach (string call in g) _noAnswer.Add(call); return; }   // no internet: that is not "none found"
                 string grid = a.Grid.Length == 0 ? null : a.Grid;
                 if (grid != null) hits++;
-                foreach (string call in g) { _qrzGrid[call] = grid; RememberName(call, a); }   // null is remembered too
+                foreach (string call in g) { _qrzGrid[call] = grid; RememberAnswer(call, a); }   // null is remembered too
                 UpdateFixOverlay(++done, byBare.Count);
             }
 
@@ -6024,11 +6142,11 @@ namespace HolyLogger
                 case LookupAnswer.NotAsked: f.Field = null; return;
                 case LookupAnswer.NoAnswer:
                     f.Field = null;
-                    f.Suggested += ". No answer came from the internet. Check your connection, then press Check locators";
+                    f.Suggested += ". No answer came from the internet. Check your connection, then press " + CheckTitle;
                     return;
                 case LookupAnswer.Refused:
                     f.Field = null;
-                    f.Suggested += ". The website refuses more questions now. Press Check locators again later";
+                    f.Suggested += ". The website refuses more questions now. Press " + CheckTitle + " again later";
                     return;
                 case LookupAnswer.NobodyToAsk:
                     why = "HolyLogger could not look for another one. To look, set HamQTH in Options, it is free";
@@ -6097,7 +6215,7 @@ namespace HolyLogger
             int calls = BareCount(toAsk);
             if (calls > LookUpWithoutAsking && !HolyMessageBox.ShowConfirm(
                     "HolyLogger can look for the right locators on the internet: " + calls.ToString("N0") + " callsigns, " + HowLong(calls)
-                    + ".\n\nNothing changes in your log until you tick Fix.\n\nLook for them now?", "Check locators", HolyMsgType.Info, this))
+                    + ".\n\nNothing changes in your log until you tick Fix.\n\nLook for them now?", CheckTitle, HolyMsgType.Info, this))
             {
                 _saidNoToLookUp = true;
                 return;
@@ -6227,7 +6345,7 @@ namespace HolyLogger
             {
                 if (!full) return;
 
-                foreach (Finding f in MissingNames()) { found.Add(f); _withFindings.Add(f.Qso); }
+                foreach (Finding f in MissingNames().Concat(PlaceFindings())) AddAnswer(found, f);
 
                 // EVERY OTHER QSO: the log's locator looked fine, or there was none. A row only when
                 // the lookup gives a different place - a shorter grid that starts the same is the same
@@ -6254,14 +6372,9 @@ namespace HolyLogger
                     // OE/DL1ABC lives near the border: its home passes the line above, and is still its home.
                     if (MainWindow.IsHomePage(q.DXCall, FoundAs(q))) continue;
 
-                    Finding f = New(q, logged.Length == 0 ? LocatorEmpty : LocatorDiffers,
-                                    logged.Length == 0 ? "(empty)" : logged, grid, FoundText(FoundAs(q)));
-                    f.Field = "DXLocator";
-                    f.NewValue = grid;
-                    f.Where = "DX Locator";
-                    f.Fixable = true;
-                    found.Add(f);
-                    _withFindings.Add(q);
+                    Finding f = FromInternet(q, LocatorEmpty, LocatorDiffers, "DXLocator", "DX Locator", logged, grid);
+                    f.Evidence = FoundText(FoundAs(q));
+                    AddAnswer(found, f);
                 }
             }
             catch (Exception ex)
@@ -6864,6 +6977,15 @@ namespace HolyLogger
                 case "Name":
                     qso.Name = f.NewValue;
                     break;
+                case "State":
+                    qso.State = f.NewValue;
+                    break;
+                case "CQZone":
+                    qso.CQZone = f.NewValue;
+                    break;
+                case "ITUZone":
+                    qso.ITUZone = f.NewValue;
+                    break;
                 case "Activity":
                     // Moved, not copied: the comment held the reference only because there was nowhere
                     // else to put it, and leaving a copy behind would show it twice in every export.
@@ -6934,6 +7056,7 @@ namespace HolyLogger
                 case "POTA": q.PotaRef = v; break;
                 case "WWFF": q.WwffRef = v; break;
                 case "Name": q.Name = v; break;
+                case "State": q.State = v; break;
             }
         }
 

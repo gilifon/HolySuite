@@ -948,8 +948,8 @@ The Log Fixer checks your QSOs for errors and offers corrections. Nothing is cha
 
 ![The Log Fixer, with invented QSOs](log-fixer.png)
 
-- **A: the kinds of problems it found**, with the number of QSOs and a short explanation. Click a kind to see only its QSOs. Tick the box beside it to choose all its QSOs. A pink kind has no correction to offer, so you correct it by hand.
-- **B: Check locators** looks for DX locators on the internet. When you choose **Every QSO**, it also looks for missing names.
+- **A: the kinds of problems it found**, with the number of QSOs and a short explanation. Click a kind to see only its QSOs. Tick the box beside it to choose all its QSOs. A yellow kind is not an error: the internet says something else, so please check it. A pink kind has no correction to offer, so you correct it by hand.
+- **B: Full internet check** looks up every callsign on the internet and compares the name, the state, the CQ zone, the ITU zone and the DX locator with your log. See "Kinds: Full internet check" below.
 - **C: Show all kinds** shows all the QSOs again, after you clicked one kind.
 - **D: Fix selected** writes the corrections you ticked. The kind you chose stays on show as long as it has QSOs left.
 - **E: Fix** takes the correction. **Do not change** keeps the QSO as it is. You see these boxes only after you click a kind.
@@ -963,7 +963,7 @@ More to know:
 - Click a column title to sort the table by it. Click again to turn the order around. The triangle shows which column sorts, and in which direction.
 - **Send email…** writes to the developers while the Log Fixer is open.
 
-The next parts explain the 41 kinds of problems, each with its number: what the rule is, and what **Fix** does. **By hand** means that HolyLogger cannot know the right value, so only you can correct it.
+The next parts explain the 47 kinds of problems, each with its number: what the rule is, and what **Fix** does. **By hand** means that HolyLogger cannot know the right value, so only you can correct it.
 
 ## Kinds: callsign
 
@@ -1007,10 +1007,10 @@ The rule: a locator has 4, 6, 8 or 10 signs in the right order, like KM72 or KM7
 16. **DX Locator: letter and number mixed up:** the letter O was typed for the number 0, or I for 1, or the other way round. **Fix** writes the right sign: KO8O becomes KO80. It is offered only when the place is then in the country of the QSO.
 17. **DX Locator is wrong:** it is not written like a locator. The row says which sign is wrong.
 18. **DX Locator does not match the entity:** no part of the locator square is in the country of the QSO, and it is more than 10 km away from it. A locator on a border is good for both countries.
-19. **Another DX Locator found on the internet:** the locator in the log is good, but another one was found. It says where the station is today, and not always where it was then. **Fix** writes it.
+19. **Another DX Locator:** the locator in the log is good, but another one was found. It says where the station is today, and not always where it was then. **Fix** writes it.
 20. **No DX Locator:** the locator is empty, and one was found on the internet. **Fix** writes it.
 
-You see the last two only after you press **Check locators** and choose **Every QSO**.
+You see the last two only after you press **Full internet check** and choose **Every QSO**.
 
 For a wrong locator, HolyLogger looks for the right one by itself, in this order:
 
@@ -1020,7 +1020,7 @@ For a wrong locator, HolyLogger looks for the right one by itself, in this order
 - When nothing is found, you can **fix by deleting** the wrong locator: tick **Fix**. The QSO stays in the log. If you know the right locator, type it in the row instead.
 - A station that worked from another country, like EA6/DK5ON, often has no right locator: usually only its home is known.
 - When the station gives the same place as your log on its own page, the locator is good, and the QSO is not shown. Example: KL7YK is a callsign of Alaska, but the station is in Texas.
-- When no answer comes from the internet, nothing is deleted. Press **Check locators** to try again. It stops when QRZ.com refuses more questions and HamQTH is not set, and it tells you why.
+- When no answer comes from the internet, nothing is deleted. Press **Full internet check** to try again. It stops when QRZ.com refuses more questions and HamQTH is not set, and it tells you why.
 
 ## Kinds: a park, island or summit in the comment
 
@@ -1060,6 +1060,8 @@ When **Fix** changes the country, the code, the continent and the zones change w
 
 For a callsign with a stroke, like M/ON4CJK, the country may be the one before the stroke or the one after it. When your log has one of the two, HolyLogger leaves it as it is, unless Club Log lists this exact callsign as another country.
 
+Some stations keep their callsign when they move: N4GN was in Kentucky, and later in Puerto Rico. Club Log knows the dates of most of them. When Club Log does not know the callsign, and only cty.dat, which has no dates, says another country, HolyLogger leaves the country as it is in your log.
+
 The lists can be wrong for a single station. If you know better, for example from a QSL card, put the right country in the QSO and tick **Do not change**. This problem is then not shown again for this QSO, as long as you do not edit it.
 
 ## Kinds: a QSO that is in the log twice
@@ -1083,11 +1085,21 @@ Green is what the other station wrote in LoTW, and **Fix** puts it in your log. 
 
 The time is not compared, because the clocks of two stations often differ by a minute or two.
 
-## Kinds: name
+## Kinds: Full internet check
 
-The rule: a QSO should have the name of the operator.
+These kinds, and the kinds 19 and 20, are shown only after you press **Full internet check** and choose **Every QSO**. HolyLogger looks up each callsign once on QRZ.com, and on HamQTH.com when QRZ.com has no locator. A big log takes a few minutes. Nothing changes in your log until you tick **Fix**.
 
-41. **No name:** the name is empty or N/A, and one was found on QRZ.com or HamQTH.com. **Fix** writes it. You see it only after you press **Check locators** and choose **Every QSO**.
+41. **No name:** the name is empty or N/A, and one was found on QRZ.com or HamQTH.com. **Fix** writes it.
+42. **No state:** a QSO with the USA has no state, and one was found on QRZ.com. **Fix** writes it. The WAS award needs it.
+43. **No CQ zone:** the zone is empty, and one was found. **Fix** writes it. The WAZ award needs it.
+44. **No ITU zone:** the zone is empty, and one was found. **Fix** writes it.
+45. **Another state:** the state in the log is not the one that was found.
+46. **Another CQ zone:** the CQ zone in the log is not the one that was found.
+47. **Another ITU zone:** the ITU zone in the log is not the one that was found.
+
+The last three, and **Another DX Locator**, are yellow: **please check**. The internet says where the station is today, and maybe it lived in another place when you made the QSO. Tick **Fix** only when you think that the internet is right. Tick **Do not change** when your log is right.
+
+The state and the zones are taken only from the page of the same callsign. For a station away from home, like K1ABC/4, they are not offered.
 
 A name that is already in your log is never changed. When no name is found, the QSO is not shown, and you can type the name yourself: right-click the QSO in the Log Workshop and click **Edit & Full View**.
 
