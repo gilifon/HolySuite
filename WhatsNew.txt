@@ -6,6 +6,7 @@ New
 - Log Workshop: a new box, "Any text". It finds a text in any field of the QSO, such as the name, the QTH or the comment.
 
 Changed
+- DXCC certificates, the entities by band: a gold G shows what the ARRL has already granted.
 - Log Fixer: the other windows now work while it is open. During the Full internet check you can log QSOs as usual. A bar at the bottom of the main window shows how far it is, about how long it will still take, and when it is finished. Stop keeps what was found.
 - Log Fixer, Tools > Remove Duplicates and Import ADIF: two QSOs with different submodes, such as PSK31 and PSK63, are no longer duplicates.
 - Log Workshop, the State list: it now always shows the 50 states of the USA with their names, also those you never worked. After them come the states of other countries that your log has, each with its country.

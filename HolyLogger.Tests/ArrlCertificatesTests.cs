@@ -105,6 +105,26 @@ namespace HolyLogger.Tests
             foreach (string id in new[] { "DXCC-20", "DXCC-5B", "DXCC-10B", "DXCC-CHAL", "DXCC-TRIDENT", "DXCC-SAT" }) Check.False(ArrlCertificates.HasUnitsByBand(Get(qsos, id)), id);
         }
 
+        // 4X1ZQ, 2027-01-01: a G in the same table where the ARRL has granted it.
+        [Test] public static void The_entities_by_band_show_what_the_ARRL_granted()
+        {
+            var credit = Q(1, "20"); credit.Granted = true;
+            var qsos = new List<CertQso> { credit, Q(1, "20"), Q(1, "40"), Q(3, "20"), Q(10, "20", "SSB", "20200101", false) };
+            System.Func<string, int[], string> marks = (id, anyhow) =>
+            {
+                CertResult r = Get(qsos, id);
+                var rows = UnitsByBandWindow.Rows(r, ArrlCertificates.UnitsByBand(r, new[] { 1, 3, 10 }), u => "E" + u.ToString("00"), u => u.ToString(), anyhow);
+                return string.Join(" ", rows.Select(x => x.Marks[2].Sign + x.Marks[4].Sign + x.Marks.Last().Sign));
+            };
+            Check.Equal("✔GG ✖✔✔ ✖WW", marks("DXCC-MIXED", null), "G only on the band of the credited QSO, and under All");
+            Check.Equal("✔GG ✖✔G ✖WW", marks("DXCC-MIXED", new[] { 3, 10 }), "a credit with no QSO here: only under All, and only in place of a tick");
+            qsos.ForEach(q => q.Lotw = false);
+            Check.Equal("WGG ✖WW ✖WW", marks("DXCC-MIXED", new[] { 3 }), "granted and nothing else is a G; worked and granted elsewhere stays W");
+            var usa = new CertQso { Entity = 291, State = "FL", Band = "20", Mode = "SSB", Date = "20200101", Lotw = true, Granted = true, FromHome = true };
+            CertResult was = Get(new List<CertQso> { usa }, "WAS-MIXED");
+            Check.Equal("✔", UnitsByBandWindow.Rows(was, ArrlCertificates.UnitsByBand(was, new[] { 1 }), ArrlCertificates.StateName, ArrlCertificates.StateCode, new[] { 1 }).Single(x => x.Code == "FL").Marks[4].Sign, "a DXCC credit says nothing for WAS");
+        }
+
         // WHAT TO DO NEXT and the Granted column say the same. Israel is confirmed here, and granted on another QSO.
         [Test] public static void Advice_never_says_not_granted_about_an_entity_with_a_G()
         {

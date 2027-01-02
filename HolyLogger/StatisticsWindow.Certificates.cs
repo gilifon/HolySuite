@@ -535,7 +535,7 @@ namespace HolyLogger
                                           Margin = new Thickness(0, 10, 0, 0), HorizontalAlignment = HorizontalAlignment.Left };
                 byBand.Click += (s, e) =>
                 {
-                    try { new UnitsByBandWindow(r, AllUnits(r), u => UnitName(r, u), u => EntityCodeText(r, u), (qsos, what) => OpenConfirmedInWorkshop(qsos, what)) { Owner = this }.Show(); }
+                    try { new UnitsByBandWindow(r, AllUnits(r), u => UnitName(r, u), u => EntityCodeText(r, u), (qsos, what) => OpenConfirmedInWorkshop(qsos, what), GrantedAnyhow(r, single)) { Owner = this }.Show(); }
                     catch (Exception swallowed) { Log.Swallow(swallowed); }
                 };
                 head.Children.Add(byBand);

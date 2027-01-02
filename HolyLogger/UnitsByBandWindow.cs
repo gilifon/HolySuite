@@ -12,7 +12,8 @@ namespace HolyLogger
     // THE 50 STATES, BAND BY BAND (4X1ZQ's wish, 2026-12-31). Opened from a WAS certificate, where the report
     // itself only says how many states each band has, not which. A mark that is worked opens its QSOs in Log
     // Workshop. The ARRL's own WAS credit is not shown: the log holds credits for DXCC only.
-    // The same table for the entities of a DXCC certificate (4X1ZQ, 2027-01-01).
+    // The same table for the entities of a DXCC certificate (4X1ZQ, 2027-01-01). There a gold G takes the place
+    // of the tick where the ARRL has credited one of the QSOs.
     public class UnitsByBandWindow : Window
     {
         public sealed class Row
@@ -43,8 +44,8 @@ namespace HolyLogger
             return b;
         }
 
-        /// <summary>units: every state or entity there is; nameOf and codeOf: what its row says.</summary>
-        public UnitsByBandWindow(CertResult r, IEnumerable<int> units, Func<int, string> nameOf, Func<int, string> codeOf, Action<List<CertQso>, string> openQsos)
+        /// <summary>units: every state or entity there is; nameOf and codeOf: what its row says; grantedAnyhow: granted, whatever the band.</summary>
+        public UnitsByBandWindow(CertResult r, IEnumerable<int> units, Func<int, string> nameOf, Func<int, string> codeOf, Action<List<CertQso>, string> openQsos, ICollection<int> grantedAnyhow = null)
         {
             UnitBands t = ArrlCertificates.UnitsByBand(r, units);
             string those = r.States ? "the 50 states" : "the " + r.Units;
@@ -70,6 +71,7 @@ namespace HolyLogger
                 w.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
                 legend.Children.Add(w);
             }
+            if (r.ShowsGranted) Say("G", CountryItem.GrantedGold, "Granted by the ARRL");
             Say("✔", Green, "Confirmed by " + r.Confirmer);
             Say("W", Amber, "Worked, waiting for a QSL");
             Say("✖", Red, "Not worked");
@@ -81,7 +83,7 @@ namespace HolyLogger
             var foot = new DockPanel { Margin = new Thickness(0, 12, 0, 0), LastChildFill = true };
             DockPanel.SetDock(close, Dock.Right);
             foot.Children.Add(close);
-            var hint = new TextBlock { TextWrapping = TextWrapping.Wrap, Text = "The number under a band: " + r.Units + " confirmed on it.\nClick ✔ or W to see its QSOs in Log Workshop.", FontSize = 16, VerticalAlignment = VerticalAlignment.Center };
+            var hint = new TextBlock { TextWrapping = TextWrapping.Wrap, Text = "The number under a band: " + r.Units + " confirmed on it.\nClick " + (r.ShowsGranted ? "G, " : "") + "✔ or W to see its QSOs in Log Workshop.", FontSize = 16, VerticalAlignment = VerticalAlignment.Center };
             hint.SetResourceReference(TextBlock.ForegroundProperty, "MutedTextBrush");
             foot.Children.Add(hint);
             DockPanel.SetDock(foot, Dock.Bottom);
@@ -134,7 +136,7 @@ namespace HolyLogger
                 grid.Columns.Add(new DataGridTemplateColumn { Header = top, CellTemplate = new DataTemplate { VisualTree = sign },
                                                               SortMemberPath = cell + "Rank", Width = 62 });
             }
-            grid.ItemsSource = Rows(r, t, nameOf, codeOf);
+            grid.ItemsSource = Rows(r, t, nameOf, codeOf, grantedAnyhow);
             root.Children.Add(grid);
             Content = root;
             WindowBounds.Attach(this, r.States ? "StatesByBand" : "EntitiesByBand");
@@ -142,7 +144,7 @@ namespace HolyLogger
 
         private static string BandText(string band) => band.EndsWith("m") ? band : band + "m";
 
-        internal static List<Row> Rows(CertResult r, UnitBands t, Func<int, string> nameOf, Func<int, string> codeOf)
+        internal static List<Row> Rows(CertResult r, UnitBands t, Func<int, string> nameOf, Func<int, string> codeOf, ICollection<int> grantedAnyhow = null)
         {
             return t.Units.Select((unit, row) => new Row
             {
@@ -153,13 +155,15 @@ namespace HolyLogger
                 {
                     List<CertQso> qsos = t.Worked[row, c], good = t.Confirmed[row, c];
                     string where = nameOf(unit) + ", " + (c == t.Bands.Count ? "all bands" : BandText(t.Bands[c]));
-                    int rank = good.Count > 0 ? 0 : qsos.Count > 0 ? 1 : 2;
+                    // A credit that no QSO here carries has no known band, so it shows only under "All".
+                    bool granted = r.ShowsGranted && good.Count > 0 && (good.Any(q => q.Granted) || c == t.Bands.Count && grantedAnyhow?.Contains(unit) == true);
+                    int rank = granted ? 0 : good.Count > 0 ? 1 : qsos.Count > 0 ? 2 : 3;
                     return new Mark
                     {
-                        Sign = rank == 0 ? "✔" : rank == 1 ? "W" : "✖", Colour = rank == 0 ? Green : rank == 1 ? Amber : Red, Rank = rank,
-                        Tip = where + ": " + (rank == 0 ? "confirmed by " + r.Confirmer : rank == 1 ? "worked, waiting for a QSL" : "not worked"),
-                        Hand = rank < 2 ? Cursors.Hand : null,
-                        Qsos = rank == 0 ? good : qsos, Where = where,
+                        Sign = new[] { "G", "✔", "W", "✖" }[rank], Colour = new[] { CountryItem.GrantedGold, Green, Amber, Red }[rank], Rank = rank,
+                        Tip = where + ": " + (rank == 0 ? "granted by the ARRL for DXCC" : rank == 1 ? "confirmed by " + r.Confirmer : rank == 2 ? "worked, waiting for a QSL" : "not worked"),
+                        Hand = rank < 3 ? Cursors.Hand : null,
+                        Qsos = rank < 2 ? good : qsos, Where = where,
                     };
                 }).ToArray(),
             }).OrderBy(x => x.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
