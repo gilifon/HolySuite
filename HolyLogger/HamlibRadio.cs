@@ -69,7 +69,7 @@ namespace HolyLogger
     {
         public int Number;
         public string Maker, Name;
-        public override string ToString() { return Number == HamlibRadioSetup.AnotherProgram ? "Program (" + Name + ")" : Maker + " " + Name; }
+        public override string ToString() { return Maker + " " + Name; }
 
         /// <summary>A radio just chosen in the list. Another program has a usual place, so it connects at once.</summary>
         public HamlibRadioSetup NewSetup()

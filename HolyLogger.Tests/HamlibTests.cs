@@ -20,7 +20,7 @@ namespace HolyLogger.Tests
             Check.True(all != null && all.Count > 200, "a long list");
             Check.Equal("Icom IC-7300", all.First(m => m.Number == 3073).ToString());
             Check.Equal("Yaesu FT-891", all.First(m => m.Number == 1036).ToString());
-            Check.Equal("Program (NET rigctl)", all[0].ToString(), "first in the list");
+            Check.Equal("Hamlib NET rigctl", all[0].ToString(), "first in the list");
             Check.Equal(1, all.Count(m => m.Number < 1000), "no pretend radios");
             Check.Equal("127.0.0.1:4532", all[0].NewSetup().Port); Check.Equal("", all[1].NewSetup().Port);
         }

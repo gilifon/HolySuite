@@ -74,9 +74,13 @@ namespace HolyLogger.OptionsUserControls
                 for (int i = 0; i < Hamlib.Radios; i++)
                 {
                     var list = HamlibLists[i];
-                    if (models != null) list.ItemsSource = new[] { new HamlibModel { Maker = "Choose your", Name = "radio" } }.Concat(models).ToList();
+                    if (models != null)
+                    {
+                        list.ItemsSource = models.ToList();
+                        ListSearch.Attach(list, "Choose your radio");
+                    }
                     int chosen = Hamlib.Radio(i + 1).Model;
-                    list.SelectedItem = list.Items.Cast<HamlibModel>().FirstOrDefault(m => m.Number == chosen) ?? list.Items[0];
+                    list.SelectedItem = list.Items.Cast<HamlibModel>().FirstOrDefault(m => m.Number == chosen);
                 }
             }
             finally { _loadingRadios = false; }
@@ -115,7 +119,7 @@ namespace HolyLogger.OptionsUserControls
             if (_loadingRadios || model == null) return;
             int number = int.Parse((string)list.Tag);
             if (Hamlib.Radio(number).Model == model.Number) return;
-            Hamlib.Save(number, model.Number == 0 ? new HamlibRadioSetup() : model.NewSetup());
+            Hamlib.Save(number, model.NewSetup());
             ChooseHamlibRig(number);
         }
 

@@ -7,6 +7,8 @@ New
 - Potential Certificates: a new tab, "CQ WAZ". It shows how many of the 40 CQ zones you have confirmed for the WAZ (Worked All Zones) certificates: in any mode, in one mode, on one band, and on five bands together.
 
 Changed
+- Options > General, Hamlib: the list of radios has a search box. Type a part of the name, for example 7300, and only the matching radios stay.
+- The first radio in that list, for a program such as TRXdeck, is now called "Hamlib NET rigctl". It was "Program (NET rigctl)".
 - Main window, the log table: click any column title to sort by it, also Frequency, Band, RST, Mode and Exchange. Click Date to see the newest QSO on top again.
 - Other tables: bands, frequencies, reports and dates are now sorted in their real order, and not letter by letter: 160M, 80M, 40M.
 - DXCC certificates, the entities by band: a gold G shows what the ARRL has already granted.

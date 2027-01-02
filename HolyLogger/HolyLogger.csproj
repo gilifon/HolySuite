@@ -339,6 +339,7 @@
     <Compile Include="OptionsUserControls\RotatorSettingsControl.cs" />
     <Compile Include="RotatorLink.cs" />
     <Compile Include="HamlibRadio.cs" />
+    <Compile Include="ListSearch.cs" />
     <Compile Include="HamlibRig.cs" />
     <Compile Include="MainWindow.Hamlib.cs" />
     <Compile Include="MainWindow.TransmitGuard.cs" />
