@@ -1704,7 +1704,9 @@ namespace HolyLogger
                         + "If the entity is wrong, type its name or number here and choose it from the list.",
                         TB_DX_Name, CB_DXCC, TB_DxccCode, TB_State),
                     new WizardSpotlight.Part("These are the station's grid locator, and its ITU and CQ zones.\n"
-                        + "When QRZ.com gives no locator for the station, that box stays empty.",
+                        + "When QRZ.com gives no locator for the station, that box stays empty.\n"
+                        + "Some stations have a wrong zone on their web page. A zone that the country does not have is not taken. "
+                        + "The right zone stays in the box, and a yellow message tells you about it.",
                         TB_DXLocator, TB_ITUZone, TB_CQZone),
                     new WizardSpotlight.Part("In Comment, write your own words about the QSO.\n"
                         + "The lock keeps the same comment for the next QSOs.",
@@ -2291,7 +2293,8 @@ namespace HolyLogger
                         + "A green light at the end of a line means that this window is open now." },
                     { "Tools", "The Tools menu has Check My Settings (what is set and what is missing), this Setup Wizard, " + (Hamlib.InUse ? "Open Hamlib" : "Open OmniRig") + " (your radio and its COM port), Radio Setup (your radio's settings on one page), Audio Messages, "
                         + "Reset QSO Counter, Full-Log QRZ Service, Remove Duplicates, the upload queues, Log Workshop, Statistics and Options.\n"
-                        + "Remove Duplicates finds the QSOs that are in the log twice. The one with more details stays, and it gets what only the other one has.\n"
+                        + "Remove Duplicates finds the QSOs that are in the log twice. The one with more details stays, and it gets what only the other one has. "
+                        + "Two QSOs with different submodes, such as PSK31 and PSK63, are two contacts, and both stay.\n"
                         + "Right-click an upload queue to view or clear it." },
                     { "Links", "The Links menu opens pages in your browser: your LoTW, eQSL, QRZ.com and Club Log pages, the HolyLogger and Omni-Rig pages, "
                         + "Grid / Square Map, HF Propagation Map (which bands are open now), HolyLogger On The Air and Sukkot uploaded logs." },
@@ -2577,7 +2580,8 @@ namespace HolyLogger
                             + "The country list shows every country once. You can type the beginning of its name, or its number.\n"
                             + "Deleted countries, at the top of the country list, finds the QSOs with countries that no "
                             + "longer count.\n"
-                            + "A country you choose is found by its number, so QSOs with another spelling of its name are found too.",
+                            + "A country you choose is found by its number, so QSOs with another spelling of its name are found too.\n"
+                            + "The State list has all the 50 states of the USA. After them come the states of other countries that are in your log.",
                             BorderOf(win.TB_Prefix)),
                         new WizardSpotlight.Part("Confirmed on finds the QSOs that are confirmed, or not, on LoTW, QRZ, eQSL, Club Log or by paper "
                             + "card.",
@@ -2586,8 +2590,10 @@ namespace HolyLogger
                             + "Paper sent finds the QSOs you sent a paper card for, or did not. To mark a card you sent, edit the QSO and tick Paper QSL sent.",
                             BorderOf(win.CB_UpLotw)),
                         new WizardSpotlight.Part("Pick dates if you like, then press Search.\n"
+                            + "Any text finds a word in any field of the QSO, such as the name, the QTH or the comment. "
+                            + "The table then shows the columns where the word was found.\n"
                             + "Clear empties the boxes. Undo puts back your last saved change.",
-                            win.DP_From, win.DP_To, win.Btn_Undo, win.Btn_Search, win.Btn_Clear),
+                            win.DP_From, win.DP_To, win.TB_AnyText, win.Btn_Undo, win.Btn_Search, win.Btn_Clear),
                         new WizardSpotlight.Part("Statistics shows the numbers of the QSOs listed.\n"
                             + "Log Fixer checks the QSOs listed for errors. Nothing is changed until you approve it.\n"
                             + "Its Full internet check button looks up every callsign on QRZ.com and HamQTH.com. It compares the name, the state, the zones and the locator with your log. "
@@ -2599,7 +2605,14 @@ namespace HolyLogger
                             + "Edit opens the QSO, and you can correct it there. For a QSO that is in the log twice, Edit shows the two, and you choose which one to keep.\n"
                             + "It also finds country names with wrong capital letters, like israel, and offers Israel.",
                             win.Btn_Statistics, win.Btn_Verify),
+                        new WizardSpotlight.Part("You can go on working while the Log Fixer is open. The main window and the other windows work as usual.\n"
+                            + "In a big log, the Full internet check can take more than an hour. Minimize the Log Fixer if you like, and log your QSOs.\n"
+                            + "A green bar at the bottom of the main window shows how far the check is, and about how long it will still take. "
+                            + "When the check is finished, the bar is orange. Click it to see the results.\n"
+                            + "Stop ends the check and keeps what was found. Do not close the Log Fixer before the end, because what it found would be lost.",
+                            win.Btn_Verify),
                         new WizardSpotlight.Part("The Log Fixer also says which sign of a locator is wrong, and it finds a WWFF park that is written in a comment.\n"
+                            + "It finds a callsign that belongs to no country, and a CQ or ITU zone that the country does not have.\n"
                             + "When it has no correction to offer, type the right value in the lower half of the row.\n"
                             + "Click a column title to sort the table by it. Click again to turn the order around.\n"
                             + "The ? on a row explains its problem. If a QSO is wrong entirely, press Edit and then Delete QSO.\n"
@@ -4251,8 +4264,8 @@ namespace HolyLogger
                                    ">>*Your profiles", ">>*Activate or stop", ">>*Save and store", ">>*Rename and delete", ">>*Export", ">>*Import",
                                    "View", ">Window Layout", ">Log Table Columns", ">>*The columns", ">>*Confirmations", ">>*OK and Standard", ">Who Spotted Me",
                                    ">>*Sources and colours", ">>*Who heard you", ">>*The map", ">>*Frequency, CW and CALL", "Tools", ">Upload queues", ">Log Workshop",
-                                   ">>*Search boxes", ">>*Confirmed on", ">>*Uploaded to", ">>*Dates and Search",
-                                   ">>*Statistics and Log Fixer", ">>*More in the Log Fixer", ">>*The QSOs found",
+                                   ">>*Search boxes", ">>*Confirmed on", ">>*Uploaded to", ">>*Dates, Any text, Search",
+                                   ">>*Statistics and Log Fixer", ">>*Working beside the Log Fixer", ">>*More in the Log Fixer", ">>*The QSOs found",
                                    ">Statistics", ">>*The folders", ">>*QSO and DXCC", ">>*Entities", ">>*LoTW confirmations",
                                    ">>*Potential Certificates", ">>*One certificate", ">>*Achievements Summary",
                                    "Links", "My Favorite Channels", "Help", ">Help > Support", ">The mail window" },

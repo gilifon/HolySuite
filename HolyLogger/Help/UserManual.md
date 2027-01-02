@@ -992,6 +992,7 @@ More to know:
 
 - Every kind of problem is answered by itself. When a QSO has two problems and you fix one, it stays in the list of the other one. **Do not change** hides only the problem you chose. If you edit the QSO later, it is checked again.
 - Click a column title to sort the table by it. Click again to turn the order around. The triangle shows which column sorts, and in which direction.
+- The other windows work while the Log Fixer is open, and you can log QSOs as usual. Only one Log Fixer can be open at a time.
 - **Send email…** writes to the developers while the Log Fixer is open.
 
 The next parts explain the 50 kinds of problems, each with its number: what the rule is, and what **Fix** does. **By hand** means that HolyLogger cannot know the right value, so only you can correct it.
