@@ -175,7 +175,7 @@ namespace HolyLogger
                 if (line.Length < version || !int.TryParse(line.Substring(0, maker).Trim(), out number) || (number < FirstRealModel && number != HamlibRadioSetup.AnotherProgram)) continue;
                 list.Add(new HamlibModel { Number = number, Maker = line.Substring(maker, name - maker).Trim(), Name = line.Substring(name, version - name).Trim() });
             }
-            return list.OrderBy(m => m.Number == HamlibRadioSetup.AnotherProgram ? 0 : 1).ThenBy(m => m.Maker, StringComparer.OrdinalIgnoreCase).ThenBy(m => m.Name, StringComparer.OrdinalIgnoreCase).ToList();
+            return list.OrderBy(m => m.Maker, StringComparer.OrdinalIgnoreCase).ThenBy(m => m.Name, StringComparer.OrdinalIgnoreCase).ToList();
         }
 
         // ── the radio's name and address, for the rest of the program ──

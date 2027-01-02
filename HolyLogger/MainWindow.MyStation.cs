@@ -4093,7 +4093,7 @@ namespace HolyLogger
                                     g.OmniRigOpenBtn),
                                 new WizardSpotlight.Part("With Hamlib, other programs can use your radio while HolyLogger runs.\n"
                                     + "In the other program, choose the radio Hamlib NET rigctl, with the address 127.0.0.1 and the port " + Hamlib.UsualPort + ". Do not give it the COM port.\n"
-                                    + "If the other program must hold the radio itself, like TRXdeck, turn it around. Choose Hamlib NET rigctl here, the first one in the list of radios.",
+                                    + "If the other program must hold the radio itself, like TRXdeck, turn it around. Choose Hamlib NET rigctl here, in the list of radios.",
                                     g.RB_ViaHamlib),
                                 new WizardSpotlight.Part("If your radio goes to CW-R when it should go to CW, tick Swap CW and CW-R.",
                                     MainWindow.GroupBoxOf(g.CBX_SwapCwSideband)),

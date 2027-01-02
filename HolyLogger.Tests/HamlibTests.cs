@@ -20,9 +20,11 @@ namespace HolyLogger.Tests
             Check.True(all != null && all.Count > 200, "a long list");
             Check.Equal("Icom IC-7300", all.First(m => m.Number == 3073).ToString());
             Check.Equal("Yaesu FT-891", all.First(m => m.Number == 1036).ToString());
-            Check.Equal("Hamlib NET rigctl", all[0].ToString(), "first in the list");
+            var another = all.Single(m => m.Number == HamlibRadioSetup.AnotherProgram);
+            Check.Equal("Hamlib NET rigctl", another.ToString());
+            Check.Equal(string.Join(",", all.Select(m => m.Maker).OrderBy(m => m, System.StringComparer.OrdinalIgnoreCase)), string.Join(",", all.Select(m => m.Maker)), "A to Z, NET rigctl too");
             Check.Equal(1, all.Count(m => m.Number < 1000), "no pretend radios");
-            Check.Equal("127.0.0.1:4532", all[0].NewSetup().Port); Check.Equal("", all[1].NewSetup().Port);
+            Check.Equal("127.0.0.1:4532", another.NewSetup().Port); Check.Equal("", all[0].NewSetup().Port);
         }
 
         [Test] public static void Hamlib_the_usual_values_of_a_radio_are_read()

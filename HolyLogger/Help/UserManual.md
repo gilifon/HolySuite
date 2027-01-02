@@ -638,7 +638,7 @@ With Hamlib, other programs can use the radio while HolyLogger runs. In the othe
 Some programs hold the radio themselves and share it as Hamlib NET rigctl, for example TRXdeck. HolyLogger can take the radio from them, and you need no virtual COM port.
 
 1. In the other program, switch on its Hamlib sharing (NET rigctl or rigctld). Its port is usually 4532.
-2. In HolyLogger choose **Hamlib**, and in the list of radios choose **Hamlib NET rigctl**. It is the first one.
+2. In HolyLogger choose **Hamlib**, and in the list of radios choose **Hamlib NET rigctl**. It is under H, or type rigctl in the search box.
 3. If the port is not 4532, or the program runs on another computer, click **Open Hamlib** and type the address and the port. Click **Test** to check them.
 
 HolyLogger gets the frequency and the mode, and can set them. Split and transmit work if the other program allows them. The S meter, CW from the radio, contest radio commands and Radio Setup do not work this way, because HolyLogger does not know which radio is there.
