@@ -1148,13 +1148,14 @@ A name that is already in your log is never changed. When no name is found, the 
 
 # Potential Certificates
 
-Open **Tools > Statistics & Confirmations** and click **Potential Certificates**. You see the certificates of ARRL, eQSL and QRZ.com, and how close you are to each one.
+Open **Tools > Statistics & Confirmations** and click **Potential Certificates**. You see the certificates of ARRL, eQSL and QRZ.com, and the WAZ (Worked All Zones) certificates of CQ, and how close you are to each one.
 
 - Click a certificate to see its report. **What to do next** tells you what is missing. In lists of entities, the entity number is beside the name.
 - **What to do next** says how many confirmed ones you still need on each band, which QSOs you did not upload yet, and which QSOs with the USA have no state. It also tells you what the ARRL has already granted you, and when the days of an award are over.
 - A table shows how many are confirmed on each band and in each mode. Click a number in it, and its QSOs open in the Log Workshop.
 - In the DXCC certificates, a gold **G** under **Granted** means that the ARRL has granted the entity.
 - For **DXCC**, click **Show the entities by band**, and for **WAS**, click **Show the 50 states by band**. You see every entity or state on every band: a green ✔ is confirmed, an orange **W** is worked and waits for a QSL, a red ✖ is not worked. In the ARRL DXCC awards, a gold **G** is granted by the ARRL. Click **G**, ✔ or **W** to see the QSOs. 60 m is there only for the eQSL and QRZ awards, because the ARRL does not count it. Click the top of a column to sort by it.
+- **CQ WAZ** is for the 40 CQ zones: in any mode, in one mode, on one band, and on five bands together. HolyLogger counts a zone when LoTW confirms it. Paper QSLs and eQSLs also count for the award, if you send them to the WAZ award manager. CQ magazine has stopped, but the award goes on.
 - Click **Alert me in the cluster**, and the spots you still need for this certificate get a green frame.
 
 To see what the ARRL has granted you, click the **LoTW** folder and press **Get All LoTW Confirmations**. It downloads your whole LoTW history and what the ARRL has granted, in one press. The **Granted** column in the LoTW folder then shows a gold **G** too. For only what the ARRL has granted, click the **ARRL Granted DXCC Award** folder and press **Get All ARRL Granted DXCC**. It is much faster.

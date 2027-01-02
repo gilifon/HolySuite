@@ -94,6 +94,7 @@ namespace HolyLogger
         public bool Ag = true;        // ...from a station with Authenticity Guaranteed
         public string Continent;      // AF AN AS EU NA OC SA, eQSL's fixed cases applied
         public int CqZone;            // 1-40; 0 = not known
+        public bool Eme;              // by moonbounce (PROP_MODE EME)
         public bool Internet;         // made over the Internet (EchoLink, IRLP...): not for the ARRL
         public string MyLocator;      // where the QSO was made from (WAS: within 50 miles)
         // For the QRZ awards (QrzCertificates).
@@ -138,6 +139,7 @@ namespace HolyLogger
         public string Band;
         public CertModeGroup? ModeGroup;
         public string ModeName;
+        public string NotMode;        // a mode of the group that does not count (WAZ Digital: RTTY)
         public bool SixtyCounts;      // eQSL counts 60 m; the ARRL never does
 
         // True when a QSO on this band and mode would count in this part.
@@ -147,6 +149,7 @@ namespace HolyLogger
             if (Band != null && !string.Equals(Band, band, StringComparison.OrdinalIgnoreCase)) return false;
             if (ModeGroup != null && ArrlCertificates.ModeGroupOf(mode) != ModeGroup.Value) return false;
             if (ModeName != null && !string.Equals(ModeName, (mode ?? "").Trim(), StringComparison.OrdinalIgnoreCase)) return false;
+            if (NotMode != null && string.Equals(NotMode, (mode ?? "").Trim(), StringComparison.OrdinalIgnoreCase)) return false;
             return true;
         }
         public int Needed;
@@ -179,6 +182,33 @@ namespace HolyLogger
         public int QsosOf(int entity) => Qsos.TryGetValue(entity, out int n) ? n : 0;
         public int ConfirmedQsosOf(int entity) => ConfirmedQsos.TryGetValue(entity, out int n) ? n : 0;
         public int PaperQsosOf(int entity) => PaperQsos.TryGetValue(entity, out int n) ? n : 0;
+
+        // One QSO that counts here as this unit (VUCC, WAZ).
+        public void Count(CertQso q, int unit, bool confirmed)
+        {
+            Qsos[unit] = QsosOf(unit) + 1;
+            CountedList.Add(q);
+            if (q.Paper) { PaperQsos[unit] = PaperQsosOf(unit) + 1; PaperList.Add(q); }
+            if (confirmed)
+            {
+                ConfirmedQsos[unit] = ConfirmedQsosOf(unit) + 1;
+                ByLotwOrArrl.Add(unit);
+                LotwQsos[unit] = LotwQsosOf(unit) + 1;
+                LotwList.Add(q);
+                Confirmed.Add(unit);
+                ConfirmedList.Add(q);
+            }
+            else WorkedNotConfirmed.Add(unit);
+            if (q.Paper && (!PaperCard.TryGetValue(unit, out CertQso had) || string.CompareOrdinal(q.Date ?? "", had.Date ?? "") < 0))
+                PaperCard[unit] = q;
+        }
+
+        // After the last one. Only the cards that are a must: none once there is enough without them.
+        public void Close(bool enough)
+        {
+            WorkedNotConfirmed.ExceptWith(Confirmed);
+            CardsToSend = enough ? new List<CertQso>() : PaperCard.Where(kv => !ByLotwOrArrl.Contains(kv.Key)).Select(kv => kv.Value).ToList();
+        }
     }
 
     public sealed class CertResult
@@ -217,16 +247,20 @@ namespace HolyLogger
         public bool States { get => Unit == CertUnit.State; set => Unit = value ? CertUnit.State : CertUnit.Country; }
         public bool IsEqsl => Provider == EqslCertificates.Provider;
         public bool IsQrz => Provider == QrzCertificates.Provider;
+        public bool IsCq => Provider == WazCertificates.Provider;
         public string Confirmer => IsEqsl ? "eQSL" : IsQrz ? "QRZ" : "LoTW";
         public bool AgKnown = true;         // eQSL: the AG list was there to check against
         public int NotAgUnits;              // eQSL: units confirmed only by stations without AG
         public string ApplyNote;            // eQSL: who can apply, as the award's page says
         public bool LotwOnly;               // paper cards do not count here at all
-        // The paper-card column: the ARRL's awards that take cards.
-        public bool ShowsPaper => Provider == "ARRL" && !LotwOnly;
+        // The paper-card column: the awards of the ARRL and of CQ that take cards.
+        public bool ShowsPaper => (Provider == "ARRL" || IsCq) && !LotwOnly;
+        // What can be instead of a LoTW confirmation, in the words of the report ("" = nothing).
+        public string OrGrant => States || IsCq ? "" : " or ARRL grant";
         // The Granted column: the ARRL's DXCC certificates (his request, 2026-12-31).
         public bool ShowsGranted => Provider == "ARRL" && Unit == CertUnit.Country;
         public bool Satellite;              // through satellites only (no cluster alert for these)
+        public bool Eme;                    // by moonbounce only (no cluster alert either)
         // DELETED COUNTRIES (his rule, 2026-12-06): where the award takes them, the report says how many
         // of the confirmed countries are deleted ones; where it does not, it says none was counted.
         public bool TakesDeleted;           // false for 5-Band, 10-Band, Challenge, Trident - and for WAS (no countries)
@@ -418,7 +452,7 @@ namespace HolyLogger
             return false;
         }
 
-        private static string BandLabel(string b) => b.EndsWith("cm") ? b.Replace("cm", " cm") : b + " m";
+        internal static string BandLabel(string b) => b.EndsWith("cm") ? b.Replace("cm", " cm") : b + " m";
 
         // ---- the 50 states --------------------------------------------------------------------------
 
@@ -876,8 +910,8 @@ namespace HolyLogger
             return r;
         }
 
-        private static string Qsos(int n) => n == 1 ? "1 QSO" : n.ToString("N0") + " QSOs";
-        private static string DoNot(int n) => n == 1 ? "does not" : "do not";
+        internal static string Qsos(int n) => n == 1 ? "1 QSO" : n.ToString("N0") + " QSOs";
+        internal static string DoNot(int n) => n == 1 ? "does not" : "do not";
         private static string IsNot(int n) => n == 1 ? "is not" : "are not";
         private static string EntitiesAre(int n) => n == 1 ? "1 entity is" : n + " entities are";
         private static string StatesAre(int n) => n == 1 ? "1 state is" : n + " states are";

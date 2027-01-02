@@ -123,26 +123,9 @@ namespace HolyLogger
                 if (!keyOf.TryGetValue(g, out int unit)) { unit = keyOf.Count + 1; keyOf[g] = unit; r.UnitNames[unit] = g; }
                 r.UnitKeys[q] = unit;
                 bool confirmed = q.Lotw || q.VuccGranted;
-                part.Qsos[unit] = part.QsosOf(unit) + 1;
-                part.CountedList.Add(q);
-                if (q.Paper) { part.PaperQsos[unit] = part.PaperQsosOf(unit) + 1; part.PaperList.Add(q); }
-                if (confirmed)
-                {
-                    part.ConfirmedQsos[unit] = part.ConfirmedQsosOf(unit) + 1;
-                    part.ByLotwOrArrl.Add(unit);
-                    part.LotwQsos[unit] = part.LotwQsosOf(unit) + 1;
-                    part.LotwList.Add(q);
-                    part.Confirmed.Add(unit);
-                    part.ConfirmedList.Add(q);
-                }
-                else part.WorkedNotConfirmed.Add(unit);
-                if (q.Paper && (!part.PaperCard.TryGetValue(unit, out CertQso had) || string.CompareOrdinal(q.Date ?? "", had.Date ?? "") < 0))
-                    part.PaperCard[unit] = q;
+                part.Count(q, unit, confirmed);
             }
-            part.WorkedNotConfirmed.ExceptWith(part.Confirmed);
-            // Only the cards that are a must: none once the band has enough without them.
-            part.CardsToSend = part.ByLotwOrArrl.Count >= part.Needed ? new List<CertQso>()
-                             : part.PaperCard.Where(kv => !part.ByLotwOrArrl.Contains(kv.Key)).Select(kv => kv.Value).ToList();
+            part.Close(part.Done);
             r.Qualifies = part.Done;
 
             if (placeholder > 0) r.Notes.Add(Qsos(placeholder) + " with grid AA00 " + DoNot(placeholder) + " count: programs write AA00 when there is no locator.");

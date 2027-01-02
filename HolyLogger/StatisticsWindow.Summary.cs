@@ -491,7 +491,7 @@ namespace HolyLogger
         }
 
         private static string ProviderTitle(string provider)
-            => provider == EqslCertificates.Provider ? "eQSL" : provider == QrzCertificates.Provider ? "QRZ" : "ARRL";
+            => provider == EqslCertificates.Provider ? "eQSL" : provider == QrzCertificates.Provider ? "QRZ" : provider == WazCertificates.Provider ? "CQ" : "ARRL";
 
         // ---- building blocks ----
 

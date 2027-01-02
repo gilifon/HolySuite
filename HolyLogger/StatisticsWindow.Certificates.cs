@@ -67,6 +67,8 @@ namespace HolyLogger
                     LB_CertProvider.Items.Add(new ListBoxItem { Content = "eQSL", Tag = EqslCertificates.Provider });
                     // QRZ's Operating Awards (his request, 2026-12-08), the same way.
                     LB_CertProvider.Items.Add(new ListBoxItem { Content = "QRZ", Tag = QrzCertificates.Provider });
+                    // CQ's WAZ (4X1ZQ's wish, 2027-01-01).
+                    LB_CertProvider.Items.Add(new ListBoxItem { Content = "CQ WAZ", Tag = WazCertificates.Provider });
                     LB_CertProvider.SelectedIndex = 0;   // fires LB_CertProvider_SelectionChanged
                     return;
                 }
@@ -104,6 +106,7 @@ namespace HolyLogger
                 _certResults.AddRange(EqslCertificates.Evaluate(qsos, home, _certAgKnown));
                 EnsureEntityTable();
                 _certResults.AddRange(QrzCertificates.Evaluate(qsos, home, _activeCodes));
+                _certResults.AddRange(WazCertificates.Evaluate(qsos, home));
                 SaveClusterWatch();
                 _certHome = HomeLatLng(home);
                 _certUsaNoState = ArrlCertificates.ConfirmedUsaWithoutState(qsos);
@@ -250,6 +253,7 @@ namespace HolyLogger
                     Ag = ag == null || ag.Contains(call),
                     Continent = EqslCertificates.WacContinent(continent, EntityNameOf(code), call),
                     CqZone = zone,
+                    Eme = prop == "EME",
                     Internet = prop == "INTERNET" || prop == "ECH" || prop == "IRL",
                     MyLocator = q.MyLocator,
                     Qrz = q.QrzQslRcvd == 1,
@@ -1611,6 +1615,7 @@ namespace HolyLogger
             else if (r.Qualifies)
                 steps.Add(new CertStep { Text = r.IsEqsl ? "You have all you need. Apply for this award on eQSL, under My Awards."
                                               : r.IsQrz ? "You have all you need. Apply for this award in your QRZ Logbook, under Awards."
+                                              : r.IsCq ? "You have all you need. Apply for this award in LoTW, under Awards, and write the award's name in the notes there."
                                                          : "You have all you need. Apply to the ARRL for this award." });
             else
             {
@@ -1624,7 +1629,7 @@ namespace HolyLogger
                     {
                         Text = (cards.Count == 1 ? "Send your paper QSL" : "Send your " + cards.Count + " paper QSLs") + " to " + r.CardsTo + ". "
                                + (cards.Count == 1 ? "It is from a " + unitOne + " that has" : "They are from " + r.Units + " that have")
-                               + " no LoTW confirmation" + (r.States ? "" : " or ARRL grant") + " yet.",
+                               + " no LoTW confirmation" + r.OrGrant + " yet.",
                         Button = cards.Count == 1 ? "Show this QSL" : "Show these " + cards.Count + " QSLs",
                         Click = () => ShowCardsToSend(r, cards),
                     });
@@ -1815,7 +1820,7 @@ namespace HolyLogger
             List<PaperCardRow> rows = CardRows(r, cards);
             ShowCertList(r, "Paper cards to send", rows,
                          (rows.Count == 1 ? "1 paper card" : rows.Count + " paper cards") + " to send to " + r.CardsTo,
-                         "No LoTW confirmation" + (r.States ? "" : " or ARRL grant") + " yet, and " + r.Name + " needs them. One card for each line.",
+                         "No LoTW confirmation" + r.OrGrant + " yet, and " + r.Name + " needs them. One card for each line.",
                          "paper cards to send", rows.Count == 1 ? "1 card." : rows.Count + " cards.", cards);
         }
 

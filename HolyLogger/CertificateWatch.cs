@@ -52,9 +52,10 @@ namespace HolyLogger
             public string Band;                 // null = any band
             public CertModeGroup? ModeGroup;    // null = any mode
             public string ModeName;             // one mode by name, or null
+            public string NotMode;              // a mode of the group that does not count, or null
             public bool SixtyCounts;            // eQSL: 60 m counts
             public HashSet<string> Countries = new HashSet<string>();   // keys, see CountryKey
-            public HashSet<int> Zones = new HashSet<int>();             // CQ zones (eZ40)
+            public HashSet<int> Zones = new HashSet<int>();             // CQ zones (eZ40, WAZ)
             // Every other kind (see the top). Kind null = Countries and Zones above, as saved before.
             public string Kind;                                         // "Continent", "State", "County", "Grid", "Station"
             public bool ArrlContinents;                                 // QRZ: continents by the ARRL's list; else eQSL's
@@ -63,7 +64,7 @@ namespace HolyLogger
             public string Start, End;                                   // Station: the award's days (yyyyMMdd, End not included)
 
             public bool Takes(string band, string mode)
-                => new CertPart { Band = Band, ModeGroup = ModeGroup, ModeName = ModeName, SixtyCounts = SixtyCounts }.Takes(band, mode);
+                => new CertPart { Band = Band, ModeGroup = ModeGroup, ModeName = ModeName, NotMode = NotMode, SixtyCounts = SixtyCounts }.Takes(band, mode);
         }
 
         // Raised (on the caller's thread) when the list changes: the cluster marks its spots again.
@@ -208,6 +209,7 @@ namespace HolyLogger
         {
             if (r == null) return "";
             if (r.Satellite) return "No cluster alert here: a spot does not say if a QSO is through a satellite.";
+            if (r.Eme) return "No cluster alert here: a spot does not say if a QSO is by moonbounce.";
             if (r.Unit == CertUnit.Qso || r.Unit == CertUnit.Day) return "No cluster alert here: any QSO counts, so every spot would ring.";
             return null;
         }
@@ -261,7 +263,7 @@ namespace HolyLogger
                 var open = r.IsPoints ? r.Parts : r.Parts.Where(p => !p.Done).ToList();
                 foreach (var p in open)
                 {
-                    var need = new Need { Id = r.Id, Name = r.Name, Band = p.Band, ModeGroup = p.ModeGroup, ModeName = p.ModeName,
+                    var need = new Need { Id = r.Id, Name = r.Name, Band = p.Band, ModeGroup = p.ModeGroup, ModeName = p.ModeName, NotMode = p.NotMode,
                                          SixtyCounts = p.SixtyCounts };
                     switch (r.Unit)
                     {
