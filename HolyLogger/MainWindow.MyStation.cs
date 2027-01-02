@@ -4084,7 +4084,8 @@ namespace HolyLogger
                                         ? "Switch your radio on, connect its USB cable and press Find my radio. HolyLogger finds the COM port and the speed, and connects.\n"
                                           + "Nothing is changed in the radio itself.\n"
                                         : "Find my radio finds the COM port and the speed for you. With Omni-Rig it is here only for some radios. With Hamlib it is here for every radio, and works for those with a COM port.\n")
-                                    + "The bold line at the top is green when your radio is connected, and red when it is not.",
+                                    + "The bold line at the top is green when your radio is connected, and red when it is not.\n"
+                                    + "With Hamlib, connecting can take up to 30 seconds. A small circle turns there meanwhile.",
                                     g.OmniRigPollFrame),
                                 // The Hamlib window has no tour of its own: it opens filled in, and most users only look at it.
                                 new WizardSpotlight.Part(() => Hamlib.InUse

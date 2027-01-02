@@ -607,7 +607,7 @@ HolyLogger can talk to your radio in two ways. Choose one in **Tools > Options >
 
 Both give you the same things: frequency, mode, split, CW, voice messages, the S meter, contest radio commands and Radio Setup. What works depends on your radio.
 
-The bold line beside the radios tells you if the radio is connected. **Green** means it is. **Red** means it is not. Gray means that HolyLogger is still trying.
+The bold line beside the radios tells you if the radio is connected. **Green** means it is. **Red** means it is not. Gray means that HolyLogger is still trying. With Hamlib this can take up to 30 seconds, and a small circle turns beside **Connecting to Hamlib...**. If the radio does not answer by then, the line tells you what is wrong.
 
 ## With Hamlib
 
