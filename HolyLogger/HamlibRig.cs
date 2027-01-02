@@ -71,6 +71,16 @@ namespace HolyLogger
         /// <summary>Why there is no radio, in plain words; null while nothing is wrong or it is still trying.</summary>
         public string Trouble { get { return _trouble; } }
 
+        // THE FIRST TRIES CAN FAIL AND THE NEXT ONE WORK (his log, 2027-01-02): Smart Knob had OmniRig running, which held the
+        // port, and Hamlib got it after 4 to 61 seconds. Until the limit the page says that it is connecting, not what is wrong.
+        internal const int ConnectingMs = 30000;
+        volatile bool _everGood;
+        /// <summary>The radio has not answered yet since this link was made, and the time for it is not over.</summary>
+        public bool Connecting { get { return IsConnecting(_everGood, _clock.ElapsedMilliseconds); } }
+        internal static bool IsConnecting(bool everGood, long ms) { return !everGood && ms < ConnectingMs; }
+        /// <summary>It never answered: Find my radio may help. A radio that was there and went is most likely switched off.</summary>
+        public bool NeverAnswered { get { return !_everGood; } }
+
         public bool Online
         {
             get { long at = Interlocked.Read(ref _lastGood); return at >= 0 && _clock.ElapsedMilliseconds - at < SilentMs + _setup.AskMs; }
@@ -467,6 +477,7 @@ namespace HolyLogger
             _mode = mode;
             _tx = tx;
             Interlocked.Exchange(ref _lastGood, _clock.ElapsedMilliseconds);
+            _everGood = true;
             TellIfCameOrWent();
             if (different) Tell(false);
         }
@@ -548,7 +559,7 @@ namespace HolyLogger
             catch (System.ComponentModel.Win32Exception ex)
             {
                 Log.Warn("HAMLIB: rigctld.exe did not start: " + ex.Message);
-                throw new TroubleException("Hamlib could not start. An antivirus program may block it.");
+                throw new TroubleException(CannotStart);
             }
             RotatorLink.KeepWithUs(hamlib);
             hamlib.OutputDataReceived += (s, e) => { };     // always read: a full pipe would stop Hamlib
@@ -605,6 +616,16 @@ namespace HolyLogger
             catch (IOException) { return "Windows cannot open " + port + ". Unplug the radio's USB cable and plug it in again."; }
             catch (Exception swallowed) { Log.Swallow(swallowed); }
             return null;
+        }
+
+        internal const string CannotStart = "Hamlib could not start. An antivirus program may block it.";
+
+        /// <summary>What the page says of a radio that is not there, after the limit.</summary>
+        internal static string TroubleText(string trouble, HamlibRadioSetup setup, bool neverAnswered)
+        {
+            if (trouble == null) trouble = setup.SilentText;
+            // An address is typed, not found; and no search helps a Hamlib that does not start.
+            return neverAnswered && !setup.IsAnotherProgram && trouble != CannotStart ? trouble + " Click Find my radio." : trouble;
         }
 
         static bool Free(int port)

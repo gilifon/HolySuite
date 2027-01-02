@@ -151,6 +151,12 @@ namespace HolyLogger.OptionsUserControls
         {
             CatConnection.Text = text;
             CatConnection.Foreground = colour;
+            // Said again twice a second: a turning one is not started again, or it would jump back.
+            bool turn = text == MainWindow.ConnectingText;
+            if (turn == (CatSpinner.Visibility == Visibility.Visible)) return;
+            CatSpinner.Visibility = turn ? Visibility.Visible : Visibility.Collapsed;
+            CatSpinnerTurn.BeginAnimation(RotateTransform.AngleProperty, !turn ? null
+                : new System.Windows.Media.Animation.DoubleAnimation(0, 360, TimeSpan.FromSeconds(1)) { RepeatBehavior = System.Windows.Media.Animation.RepeatBehavior.Forever });
         }
 
         private async void FindRadioBtn_Click(object sender, RoutedEventArgs e)

@@ -61,6 +61,9 @@ namespace HolyLogger
 
         // ── the connection, for Options > General ──
 
+        /// <summary>The page turns a spinner beside this one.</summary>
+        internal const string ConnectingText = "Connecting to Hamlib...";
+
         /// <summary>In plain words. good: true connected, false not, null: nothing to be connected.</summary>
         internal string ConnectionText(out bool? good)
         {
@@ -74,9 +77,10 @@ namespace HolyLogger
                 if (!setup.Chosen) return "Choose your radio.";
                 if (!setup.Ready) return "Not connected. Click Find my radio.";
                 var engine = OmniRigEngine as HamlibEngine;
-                if (engine == null) return "Connecting...";
+                if (engine == null) { good = null; return ConnectingText; }
                 if (engine.Link.Online) { good = true; return connected(setup.Port, setup.Speed); }
-                return engine.Link.Trouble ?? "Connecting...";
+                if (engine.Link.Connecting) { good = null; return ConnectingText; }
+                return HamlibLink.TroubleText(engine.Link.Trouble, setup, engine.Link.NeverAnswered);
             }
             if (OmniRigEngine == null || Rig == null || OmniRigEngine is HamlibEngine) return _omniRigStarting != null ? "Starting OmniRig..." : "Not connected.";
             if (Rig.Status == OmniRig.RigStatusX.ST_ONLINE)
@@ -166,6 +170,10 @@ namespace HolyLogger
             return cancel.IsCancellationRequested ? null : tell;
         }
 
+        // Not "Closing OmniRig...": the question whether to close it may stand in front of this text (his picture, 2027-01-02).
+        // After Cancel the page shows the connection again, as before.
+        const string FindingText = "Finding my radio...";
+
         async Task<string> FindWithOmniRig(Action<string> say, CancellationToken cancel)
         {
             bool rig2 = Properties.Settings.Default.SelectedOmniRig2;
@@ -173,7 +181,7 @@ namespace HolyLogger
             var model = RadioSetupModels.For(rig);
             if (model == null) return "Find my radio does not know this radio. Click Open OmniRig and choose the COM port and speed there.";
             var host = FinderHost(model, rig);
-            say("Closing OmniRig...");
+            say(FindingText);
             string why = await host.Free();
             if (why != null) return why == "" ? null : why;
             var ports = host.Ports();
@@ -193,7 +201,7 @@ namespace HolyLogger
             var setup = Hamlib.Radio(number);
             if (!setup.Chosen) return "Choose your radio in the list first. Then click Find my radio.";
             // OmniRig can go on running with Hamlib chosen, and it holds the radio's port: his IC-7610 was "not found", 2026-12-26.
-            if (OmniRigStart.Look().Running) say("Closing OmniRig...");
+            say(FindingText);
             string held = await FreeCatPort();
             if (held != null) return held == "" ? null : held;
             await _hamlibEnding;

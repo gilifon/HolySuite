@@ -300,6 +300,36 @@ namespace HolyLogger.Tests
             finally { link.Dispose(); }
         }
 
+        [Test] public static void Hamlib_says_connecting_for_a_limited_time_and_then_what_to_do()
+        {
+            Check.True(HamlibLink.IsConnecting(false, 29000), "still connecting");
+            Check.False(HamlibLink.IsConnecting(false, HamlibLink.ConnectingMs), "the limit");
+            Check.False(HamlibLink.IsConnecting(true, 1000), "a radio that was there and went");
+            var cable = new HamlibRadioSetup { Model = 3078, Name = "IC-7610", Port = "COM9" };
+            Check.Equal("COM9 is used by OmniRig. Click Find my radio.", HamlibLink.TroubleText("COM9 is used by OmniRig.", cable, true));
+            Check.Equal("The radio does not answer. Click Find my radio.", HamlibLink.TroubleText(null, cable, true));
+            Check.Equal("The radio does not answer.", HamlibLink.TroubleText(null, cable, false));
+            Check.Equal(HamlibLink.CannotStart, HamlibLink.TroubleText(HamlibLink.CannotStart, cable, true));
+            var link = new HamlibLink(Ic("COM250"), FreePort());
+            link.Start();
+            try { Wait("it failed", 15000, () => link.Trouble != null); Check.True(link.Connecting, "it failed once, and goes on trying"); }
+            finally { link.Dispose(); }
+            using (var radio = new PretendIcom())
+            {
+                link = new HamlibLink(Ic(radio.Address), FreePort());
+                link.Start();
+                try
+                {
+                    Wait("the radio is there", 15000, () => link.Online);
+                    Check.False(link.Connecting, "connected"); Check.False(link.NeverAnswered, "it answered");
+                    radio.Off = true;
+                    Wait("the radio went", 40000, () => !link.Online);
+                    Check.False(link.Connecting, "it went: said at once, no spinner");
+                }
+                finally { link.Dispose(); }
+            }
+        }
+
         [Test] public static void Hamlib_the_test_button_asks_once()
         {
             using (var radio = new PretendIcom())

@@ -106,7 +106,16 @@
                 BorderBrush="#D5DFE5" BorderThickness="1" CornerRadius="4">
             <DockPanel>
                 <!-- Connected or not, with the port and speed: MainWindow.ConnectionText, read again twice a second. -->
-                <TextBlock x:Name="CatConnection" DockPanel.Dock="Top" FontSize="16" FontWeight="Bold" TextWrapping="Wrap" Margin="0,0,0,2"/>
+                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,2">
+                    <!-- Turns only while Hamlib is connecting (Say, in the code). -->
+                    <Grid x:Name="CatSpinner" DockPanel.Dock="Left" Width="18" Height="18" Margin="0,2,8,0" VerticalAlignment="Top" Visibility="Collapsed">
+                        <Ellipse Stroke="#D6E4F5" StrokeThickness="3"/>
+                        <Path Stroke="#1E6FD0" StrokeThickness="3" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M 9,1.5 A 7.5,7.5 0 0 1 16.5,9">
+                            <Path.RenderTransform><RotateTransform x:Name="CatSpinnerTurn" CenterX="9" CenterY="9"/></Path.RenderTransform>
+                        </Path>
+                    </Grid>
+                    <TextBlock x:Name="CatConnection" FontSize="16" FontWeight="Bold" TextWrapping="Wrap"/>
+                </DockPanel>
                 <TextBlock x:Name="OmniRigPollNote" DockPanel.Dock="Top" FontSize="16" FontStyle="Italic" Foreground="#C62828"
                            TextWrapping="Wrap" VerticalAlignment="Top"/>
 
