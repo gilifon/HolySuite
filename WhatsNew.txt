@@ -7,6 +7,8 @@ New
 - Potential Certificates: a new tab, "CQ WAZ". It shows how many of the 40 CQ zones you have confirmed for the WAZ (Worked All Zones) certificates: in any mode, in one mode, on one band, and on five bands together.
 
 Changed
+- Main window, the log table: click any column title to sort by it, also Frequency, Band, RST, Mode and Exchange. Click Date to see the newest QSO on top again.
+- Other tables: bands, frequencies, reports and dates are now sorted in their real order, and not letter by letter: 160M, 80M, 40M.
 - DXCC certificates, the entities by band: a gold G shows what the ARRL has already granted.
 - Log Fixer: the other windows now work while it is open. During the Full internet check you can log QSOs as usual. A bar at the bottom of the main window shows how far it is, about how long it will still take, and when it is finished. Stop keeps what was found.
 - Log Fixer, Tools > Remove Duplicates and Import ADIF: two QSOs with different submodes, such as PSK31 and PSK63, are no longer duplicates.

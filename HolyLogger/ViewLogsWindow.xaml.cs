@@ -51,6 +51,7 @@ namespace HolyLogger
             long selectLogId = 0)
         {
             InitializeComponent();
+            ValueSort.Attach(LogsGrid, "StartDate", "EndDate");
             RightClickHint.MarkRows(LogsGrid);   // the menu pointer on the logs: they have a right-click menu
             WindowBounds.Attach(this, "ViewLogs");   // remember position + size
             _main = main;

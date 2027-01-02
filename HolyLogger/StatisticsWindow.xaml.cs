@@ -1561,6 +1561,7 @@ namespace HolyLogger
             // other services that did confirm them (eQSL on the ARRL folder, LoTW on the eQSL folder).
             // Plain "Confirmed by" read as if this folder had confirmed them. Wider to fit the longer name.
             grid.Columns.Add(new DataGridTextColumn { Header = "Confirmed elsewhere by", Binding = new System.Windows.Data.Binding("ConfirmedBy"), Width = 240 });
+            ValueSort.Attach(grid, "CodeText");
 
             // THE SAME GREEN BUTTON THE DELETED-ENTITIES WINDOW HAS. A list of countries answers "which
             // ones", and the next question is always "which contacts" - and it was a question this
@@ -1855,6 +1856,7 @@ namespace HolyLogger
                 grid.UnloadingRow += (s, args) => args.Row.ClearValue(System.Windows.Controls.Control.BackgroundProperty);
             }
 
+            ValueSort.Attach(grid, "CodeText");
             var openButton = new Button
             {
                 Content = "Show the contacts in the Log Workshop",
@@ -3288,6 +3290,8 @@ namespace HolyLogger
                 grid.ItemsSource = view;
                 baseHeader.Keys.First(c => baseHeader[c].StartsWith("Entity")).SortDirection = System.ComponentModel.ListSortDirection.Ascending;
                 showArrows();
+                DateTimeSort.Attach(grid, "Date", "Time");   // date + time sort together
+                ValueSort.Attach(grid, "Band");
                 // The grid sets the new direction after this event, so the headers are redrawn just after.
                 grid.Sorting += (s, ev) => grid.Dispatcher.BeginInvoke(showArrows, System.Windows.Threading.DispatcherPriority.Background);
 
@@ -3806,6 +3810,7 @@ namespace HolyLogger
                 string dateCol = columns.FirstOrDefault(c => string.Equals(c, "QSO_DATE", StringComparison.OrdinalIgnoreCase));
                 string timeCol = columns.FirstOrDefault(c => string.Equals(c, "TIME_ON", StringComparison.OrdinalIgnoreCase));
                 if (dateCol != null) DateTimeSort.Attach(grid, "[" + dateCol + "]", timeCol == null ? null : "[" + timeCol + "]");
+                ValueSort.Attach(grid, columns.Where(c => c != dateCol && c != timeCol).Select(c => "[" + c + "]").ToArray());
             }
             else
             {
@@ -3818,6 +3823,7 @@ namespace HolyLogger
                 grid.Columns.Add(new DataGridTextColumn { Header = "Mode", Binding = new System.Windows.Data.Binding("Mode"), Width = 70 });
                 grid.ItemsSource = list;
                 DateTimeSort.Attach(grid, "DateStr", "TimeStr");   // date + time sort together
+                ValueSort.Attach(grid, "Band");
             }
 
             var win = new Window

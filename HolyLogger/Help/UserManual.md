@@ -922,6 +922,8 @@ The **View** menu opens the other windows of HolyLogger.
 
 You choose which columns the log table shows. A hidden column is only out of sight. Nothing is deleted from your log.
 
+Click any column title to sort the log table by it. Click again to turn the order around. A triangle shows which column sorts. While another column sorts, a new QSO goes to its place in that order, and not to the top. Click **Date** to see the newest QSO on top again.
+
 ## Opening it
 
 Right-click anywhere on the log table and pick **Choose Columns…**. It is also in the menu: **View > Log Table Columns…**.

@@ -297,6 +297,8 @@ namespace HolyLogger
             logStyle.Setters.Add(new Setter(TextBlock.ToolTipProperty, new Binding("LogName")));
             logCol.ElementStyle = logStyle;
             grid.Columns.Add(logCol);
+            DateTimeSort.Attach(grid, "Date", "Time");
+            ValueSort.Attach(grid, "Band", "Freq");
             return grid;
         }
 

@@ -3742,51 +3742,7 @@ namespace HolyLogger
             // points at what the operator last clicked. Ticks themselves are untouched.
             _lastPickedIndex = -1;
 
-            string path = e.Column.SortMemberPath;
-            bool byBand = path == "Band";
-            if (!byBand && path != "Freq") return;   // text column: let the DataGrid handle it
-
-            var view = CollectionViewSource.GetDefaultView(ResultsGrid.ItemsSource) as ListCollectionView;
-            if (view == null) return;
-
-            ListSortDirection direction = e.Column.SortDirection == ListSortDirection.Ascending
-                ? ListSortDirection.Descending
-                : ListSortDirection.Ascending;
-
-            foreach (var column in ResultsGrid.Columns) column.SortDirection = null;   // one arrow only
-            e.Column.SortDirection = direction;
-            view.CustomSort = new QsoFrequencyComparer(byBand, direction == ListSortDirection.Ascending);
-            e.Handled = true;
-        }
-
-        // Orders QSOs by frequency in MHz. For the Band column the band's own representative frequency
-        // is used, so the bands come out in wavelength order (160M, 80M, 40M ...) rather than A-Z.
-        private class QsoFrequencyComparer : System.Collections.IComparer
-        {
-            private readonly bool _byBand;
-            private readonly int _sign;
-
-            public QsoFrequencyComparer(bool byBand, bool ascending)
-            {
-                _byBand = byBand;
-                _sign = ascending ? 1 : -1;
-            }
-
-            public int Compare(object x, object y) =>
-                _sign * Value(x as QSO).CompareTo(Value(y as QSO));
-
-            private double Value(QSO q)
-            {
-                if (q == null) return double.MaxValue;   // blanks sort to the end
-                string text = _byBand
-                    ? HolyLogParser.convertBandToFreq(q.Band ?? string.Empty)
-                    : HolyLogParser.NormalizeFreqToMhz(q.Freq);
-                double mhz;
-                return double.TryParse(text, System.Globalization.NumberStyles.Float,
-                                       System.Globalization.CultureInfo.InvariantCulture, out mhz)
-                    ? mhz
-                    : double.MaxValue;
-            }
+            ValueSort.Sort(ResultsGrid, e, "Band", "Freq", "RST_RCVD", "RST_SENT", "SRX");   // the rest: the DataGrid's own sort
         }
 
         // Placement is handled by WindowBounds (attached in the constructor); these remain only

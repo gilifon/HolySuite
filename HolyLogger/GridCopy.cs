@@ -51,9 +51,7 @@ namespace HolyLogger
             }
         }
 
-        // The columns SortMemberPath does not cover. Band, Mode, Frequency, the reports and the comment
-        // are not sortable in the log table, so they name no property anywhere - and they were the
-        // cells that came out blank. Keyed on the heading the operator sees, which is the one thing
+        // The columns SortMemberPath does not cover: a column that names no property came out blank. Keyed on the heading the operator sees, which is the one thing
         // both tables have in common; a heading not listed here simply does not copy, which is better
         // than copying the wrong field.
         private static string PathForHeader(object header)

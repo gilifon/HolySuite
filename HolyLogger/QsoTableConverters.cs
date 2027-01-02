@@ -81,6 +81,19 @@ namespace HolyLogger
         }
     }
 
+    public class SortArrowConverter : System.Windows.Data.IValueConverter
+    {
+        // The sort arrow at the end of a header's text ("RST-R  ▲"), for a header drawn in two lines of its own.
+        public object Convert(object value, Type targetType, object parameter, System.Globalization.CultureInfo culture)
+        {
+            string header = value as string ?? string.Empty;
+            return header.EndsWith("▲") || header.EndsWith("▼") ? " " + header.Substring(header.Length - 1) : string.Empty;
+        }
+
+        public object ConvertBack(object value, Type targetType, object parameter, System.Globalization.CultureInfo culture)
+            => throw new NotSupportedException();
+    }
+
     public class QsoDateDisplayConverter : System.Windows.Data.IValueConverter
     {
         public object Convert(object value, Type targetType, object parameter, CultureInfo culture)

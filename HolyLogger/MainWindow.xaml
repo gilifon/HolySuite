@@ -28,6 +28,7 @@
     </shell:WindowChrome.WindowChrome>
 
     <Window.Resources>
+        <local:SortArrowConverter x:Key="SortArrowConverter"/>
         <local:QsoDateDisplayConverter x:Key="QsoDateDisplayConverter"/>
         <local:QsoShortDateDisplayConverter x:Key="QsoShortDateDisplayConverter"/>
         <local:QsoTimeDisplayConverter x:Key="QsoTimeDisplayConverter"/>
@@ -2926,7 +2927,7 @@
                         </DataTemplate>
                     </DataGridTemplateColumn.CellTemplate>
                 </DataGridTemplateColumn>
-                <DataGridTemplateColumn Header="Frequency" IsReadOnly="True" CanUserSort="False" Width="Auto"
+                <DataGridTemplateColumn Header="Frequency" IsReadOnly="True" SortMemberPath="Freq" Width="Auto"
                                        CellStyle="{StaticResource PlainRowBgCell}">
                     <!-- Header content stays the string "Frequency" (column order/width persistence keys on
                          it). TWO LINES, "Frequency" over a bold "MHz" (his request, 2026-12-03), as the RST heads
@@ -2935,7 +2936,7 @@
                         <DataTemplate>
                             <TextBlock FontSize="14" LineHeight="13" LineStackingStrategy="BlockLineHeight"
                                        Margin="0,-3,0,-3" TextAlignment="Center"
-                                       HorizontalAlignment="Center" VerticalAlignment="Center"><Run Text="Frequency"/><LineBreak/><Run Text="MHz" FontWeight="Bold"/></TextBlock>
+                                       HorizontalAlignment="Center" VerticalAlignment="Center"><Run Text="Frequency"/><LineBreak/><Run Text="MHz" FontWeight="Bold"/><Run Text="{Binding Mode=OneWay, Converter={StaticResource SortArrowConverter}}"/></TextBlock>
                         </DataTemplate>
                     </DataGridTemplateColumn.HeaderTemplate>
                     <DataGridTemplateColumn.CellTemplate>
@@ -3030,7 +3031,7 @@
                         </DataTemplate>
                     </DataGridTemplateColumn.CellTemplate>
                 </DataGridTemplateColumn>
-                <DataGridTemplateColumn Header="Band" IsReadOnly="True" CanUserSort="False" Width="Auto"
+                <DataGridTemplateColumn Header="Band" IsReadOnly="True" SortMemberPath="Band" Width="Auto"
                                        CellStyle="{StaticResource PlainRowBgCell}">
                     <DataGridTemplateColumn.CellTemplate>
                         <DataTemplate>
@@ -3040,7 +3041,7 @@
                     </DataGridTemplateColumn.CellTemplate>
                 </DataGridTemplateColumn>
 
-                <DataGridTemplateColumn Header="RST-R" IsReadOnly="True" CanUserSort="False" Width="Auto">
+                <DataGridTemplateColumn Header="RST-R" IsReadOnly="True" SortMemberPath="RST_RCVD" Width="Auto">
                     <!-- TWO LINES, "RST" over a bold "R" (his request, 2026-12-03), as the RST labels over the
                          boxes above (14, line 13 - two lines fit the header bar as Country Code's do), so the column
                          is only as wide as its 599. The Header stays "RST-R" - the saved layout's key. -->
@@ -3049,7 +3050,7 @@
                             <TextBlock FontSize="14"
                                        LineHeight="13" LineStackingStrategy="BlockLineHeight"
                                        Margin="0,-3,0,-3" TextAlignment="Center"
-                                       HorizontalAlignment="Center" VerticalAlignment="Center"><Run Text="RST"/><LineBreak/><Run Text="R" FontWeight="Bold"/></TextBlock>
+                                       HorizontalAlignment="Center" VerticalAlignment="Center"><Run Text="RST"/><LineBreak/><Run Text="R" FontWeight="Bold"/><Run Text="{Binding Mode=OneWay, Converter={StaticResource SortArrowConverter}}"/></TextBlock>
                         </DataTemplate>
                     </DataGridTemplateColumn.HeaderTemplate>
                     <DataGridTemplateColumn.CellTemplate>
@@ -3059,7 +3060,7 @@
                     </DataGridTemplateColumn.CellTemplate>
                 </DataGridTemplateColumn>
 
-                <DataGridTemplateColumn Header="RST-S" IsReadOnly="True" CanUserSort="False" Width="Auto">
+                <DataGridTemplateColumn Header="RST-S" IsReadOnly="True" SortMemberPath="RST_SENT" Width="Auto">
                     <!-- TWO LINES, "RST" over a bold "S" (his request, 2026-12-03), as the RST labels over the
                          boxes above (14, line 13 - two lines fit the header bar as Country Code's do), so the column
                          is only as wide as its 599. The Header stays "RST-S" - the saved layout's key. -->
@@ -3068,7 +3069,7 @@
                             <TextBlock FontSize="14"
                                        LineHeight="13" LineStackingStrategy="BlockLineHeight"
                                        Margin="0,-3,0,-3" TextAlignment="Center"
-                                       HorizontalAlignment="Center" VerticalAlignment="Center"><Run Text="RST"/><LineBreak/><Run Text="S" FontWeight="Bold"/></TextBlock>
+                                       HorizontalAlignment="Center" VerticalAlignment="Center"><Run Text="RST"/><LineBreak/><Run Text="S" FontWeight="Bold"/><Run Text="{Binding Mode=OneWay, Converter={StaticResource SortArrowConverter}}"/></TextBlock>
                         </DataTemplate>
                     </DataGridTemplateColumn.HeaderTemplate>
                     <DataGridTemplateColumn.CellTemplate>
@@ -3078,7 +3079,7 @@
                     </DataGridTemplateColumn.CellTemplate>
                 </DataGridTemplateColumn>
 
-                <DataGridTemplateColumn Header="Mode" IsReadOnly="True" CanUserSort="False" Width="Auto"
+                <DataGridTemplateColumn Header="Mode" IsReadOnly="True" SortMemberPath="Mode" Width="Auto"
                                        CellStyle="{StaticResource PlainRowBgCell}">
                     <DataGridTemplateColumn.CellTemplate>
                         <DataTemplate>
@@ -3100,7 +3101,7 @@
                     </DataGridTemplateColumn.CellTemplate>
                 </DataGridTemplateColumn>
 
-                <DataGridTemplateColumn Header="Exchange" IsReadOnly="True" CanUserSort="False" Width="Auto">
+                <DataGridTemplateColumn Header="Exchange" IsReadOnly="True" SortMemberPath="SRX" Width="Auto">
                     <DataGridTemplateColumn.CellTemplate>
                         <DataTemplate>
                             <TextBlock Text="{Binding SRX}" HorizontalAlignment="Center" Padding="5,0,5,0" />

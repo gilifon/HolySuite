@@ -130,6 +130,7 @@ namespace HolyLogger
             Col("UTC", "Time", 70);
             Col("Call", "Call", 140, bold: true, markDeleted: true);
             DateTimeSort.Attach(grid, "Date", "Time");   // date + time sort together
+            ValueSort.Attach(grid, "Band");
             root.Children.Add(grid);
 
             Content = root;

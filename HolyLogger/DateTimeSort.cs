@@ -76,7 +76,7 @@ namespace HolyLogger
             "yyyyMMdd", "yyyy-MM-dd", "yyyy/MM/dd",
             "dd-MM-yyyy", "dd/MM/yyyy", "dd.MM.yyyy",
             "d-M-yyyy", "d/M/yyyy", "d.M.yyyy",
-            "dd-MM-yy", "dd/MM/yy", "dd.MM.yy"
+            "dd-MM-yy", "dd/MM/yy", "dd.MM.yy", "dd MMM yyyy"
         };
 
         private sealed class MomentComparer : IComparer
@@ -84,7 +84,7 @@ namespace HolyLogger
             private readonly string _datePath, _timePath;
             private readonly int _sign;
             private readonly Dictionary<object, string> _keys = new Dictionary<object, string>();
-            private readonly Dictionary<string, PropertyInfo> _props = new Dictionary<string, PropertyInfo>();
+            private readonly RowValueReader _read = new RowValueReader();
 
             public MomentComparer(string datePath, string timePath, bool ascending)
             {
@@ -108,33 +108,39 @@ namespace HolyLogger
             {
                 if (item == null) return null;
                 if (_keys.TryGetValue(item, out string k)) return k;
-                k = MomentKey(Read(item, _datePath), Read(item, _timePath));
+                k = MomentKey(_read.Read(item, _datePath), _read.Read(item, _timePath));
                 _keys[item] = k;
                 return k;
             }
+        }
+    }
 
-            private string Read(object item, string path)
+    // What a row has under a path: a property ("Band") or a dictionary key in brackets ("[BAND]").
+    internal sealed class RowValueReader
+    {
+        private readonly Dictionary<string, PropertyInfo> _props = new Dictionary<string, PropertyInfo>();
+
+        public string Read(object item, string path)
+        {
+            if (string.IsNullOrEmpty(path)) return null;
+            if (path.StartsWith("[") && path.EndsWith("]"))
             {
-                if (string.IsNullOrEmpty(path)) return null;
-                if (path.StartsWith("[") && path.EndsWith("]"))
-                {
-                    string field = path.Substring(1, path.Length - 2);
-                    if (item is IDictionary<string, string> dict)
-                        return dict.TryGetValue(field, out string v) ? v : null;
-                    if (item is IDictionary map)
-                        return map.Contains(field) ? map[field]?.ToString() : null;
-                    return null;
-                }
-                // Property lookup per (type, path); a row type without it gives null.
-                Type t = item.GetType();
-                string cacheKey = t.FullName + "|" + path;
-                if (!_props.TryGetValue(cacheKey, out PropertyInfo p))
-                {
-                    p = t.GetProperty(path, BindingFlags.Public | BindingFlags.Instance);
-                    _props[cacheKey] = p;
-                }
-                return p?.GetValue(item)?.ToString();
+                string field = path.Substring(1, path.Length - 2);
+                if (item is IDictionary<string, string> dict)
+                    return dict.TryGetValue(field, out string v) ? v : null;
+                if (item is IDictionary map)
+                    return map.Contains(field) ? map[field]?.ToString() : null;
+                return null;
             }
+            // Property lookup per (type, path); a row type without it gives null.
+            Type t = item.GetType();
+            string cacheKey = t.FullName + "|" + path;
+            if (!_props.TryGetValue(cacheKey, out PropertyInfo p))
+            {
+                p = t.GetProperty(path, BindingFlags.Public | BindingFlags.Instance);
+                _props[cacheKey] = p;
+            }
+            return p?.GetValue(item)?.ToString();
         }
     }
 }

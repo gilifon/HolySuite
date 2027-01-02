@@ -78,6 +78,7 @@ namespace HolyLogger
         // driven by the column's own SortDirection (which IS set correctly when sorting).
         private void QSODataGrid_Sorting(object sender, DataGridSortingEventArgs e)
         {
+            ValueSort.Sort(QSODataGrid, e, "Freq", "Band", "RST_RCVD", "RST_SENT", "SRX");
             // Let WPF perform the sort first; it updates the column's SortDirection afterwards.
             Dispatcher.BeginInvoke(new Action(UpdateSortArrows), System.Windows.Threading.DispatcherPriority.Background);
         }

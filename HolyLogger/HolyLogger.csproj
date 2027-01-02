@@ -750,6 +750,7 @@
       <SubType>Code</SubType>
     </Compile>
     <Compile Include="DateTimeSort.cs" />
+    <Compile Include="ValueSort.cs" />
     <Compile Include="PaperCardsWindow.cs" />
     <Compile Include="UnitsByBandWindow.cs" />
     <Compile Include="SentMessages.cs" />

@@ -200,6 +200,8 @@ namespace HolyLogger
             WindowBounds.Attach(this, "Duplicates");   // remember position + size
             DateTimeSort.Attach(DupsGrid, "Date", "Time");   // date + time sort together
             DateTimeSort.Attach(CommentsGrid, "Date", "Time");
+            ValueSort.Attach(DupsGrid, "Band", "Freq");
+            ValueSort.Attach(CommentsGrid, "Band");
             MaxWidth = SystemParameters.WorkArea.Width;
             DupsGrid.ColumnHeaderStyle = MainWindow.BuildLogTableHeaderStyle();
 
@@ -353,6 +355,8 @@ namespace HolyLogger
             WindowBounds.Attach(this, "DuplicateComments");
             DateTimeSort.Attach(DupsGrid, "Date", "Time");   // date + time sort together
             DateTimeSort.Attach(CommentsGrid, "Date", "Time");
+            ValueSort.Attach(DupsGrid, "Band", "Freq");
+            ValueSort.Attach(CommentsGrid, "Band");
             MaxWidth = SystemParameters.WorkArea.Width;
             Title = fromImport ? "Import — which comment to keep" : "Duplicate QSOs — which one to keep";
             if (fromImport)
