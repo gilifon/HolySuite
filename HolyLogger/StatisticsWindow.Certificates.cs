@@ -549,7 +549,7 @@ namespace HolyLogger
             var legend = new WrapPanel { Margin = new Thickness(0, 8, 0, 0) };
             legend.Children.Add(LegendItem("Number", WordFont, CertGreen, "Confirmed by " + r.Confirmer));
             legend.Children.Add(LegendItem(MarkWorked, WordFont, CertAmber, "Worked, waiting for a QSL"));
-            legend.Children.Add(LegendItem(GlyphCross, IconFont, CertRed, "Not worked"));
+            legend.Children.Add(LegendItem(GlyphCross, IconFont, CertRed, r.ShowsPaper ? "Not confirmed" : "Not worked"));
             if (r.ShowsGranted) legend.Children.Add(LegendItem("G", WordFont, CountryItem.GrantedGold, "Granted by the ARRL"));
             if (r.Parts.Any(x => x.CardsToSend.Count > 0))
                 legend.Children.Add(LegendItem("Number", WordFont, accent, "Paper card to send", CertCyan));
@@ -918,7 +918,7 @@ namespace HolyLogger
                     cells[i].Paper = pp;
                     cells[i].PaperFg = sendHere ? accent : CertGreen;
                     cells[i].PaperBg = sendHere ? CertCyan : null;
-                    cells[i].PaperTip = pp == 0 ? "No paper card on " + p.Label
+                    cells[i].PaperTip = pp == 0 ? "Not confirmed by paper QSL on " + p.Label
                         : (sendHere ? "No LoTW confirmation on " + p.Label + ": send one of these cards to " + r.CardsTo + "."
                                     : pp + (pp == 1 ? " QSO" : " QSOs") + " on " + p.Label + (pp == 1 ? " has" : " have") + " a paper card.")
                           + "\nClick to open " + (pp == 1 ? "it" : "them") + " in Log Workshop.";
@@ -931,7 +931,7 @@ namespace HolyLogger
                                        PaperFg = send ? accent : CertGreen,
                                        PaperBg = send ? CertCyan : null,
                                        PaperWeight = FontWeights.Bold,
-                                       PaperTip = paper == 0 ? "No paper card"
+                                       PaperTip = paper == 0 ? "Not confirmed by paper QSL"
                                                 : (send ? "No LoTW confirmation: send one of these cards to " + r.CardsTo + "."
                                                         : paper + (paper == 1 ? " QSO has" : " QSOs have") + " a paper card.")
                                                   + "\nClick to open " + (paper == 1 ? "it" : "them") + " in Log Workshop." });
@@ -988,9 +988,9 @@ namespace HolyLogger
                 // cards are, and in cyan the ones to send to the ARRL.
                 CertTable.Columns.Add(new DataGridTemplateColumn
                 {
-                    // "Paper" over "QSL", a narrow column (his wish, 2026-12-06).
-                    Header = new TextBlock { Text = "Paper\nQSL", TextAlignment = TextAlignment.Center },
-                    CellTemplate = PaperTemplate(), SortMemberPath = "Paper", Width = 70,
+                    // "Conf" under it, as under LoTW (his wish, 2027-01-02).
+                    Header = new TextBlock { Text = "Paper QSL\nConf", TextAlignment = TextAlignment.Center },
+                    CellTemplate = PaperTemplate(), SortMemberPath = "Paper", Width = 90,
                 });
                 if (r.ShowsGranted)
                     CertTable.Columns.Add(new DataGridTemplateColumn
@@ -1065,7 +1065,7 @@ namespace HolyLogger
                     if (papW > 0) sub.Children.Add(new Border
                     {
                         Width = papW, BorderThickness = new Thickness(1, 0, 0, 0), BorderBrush = (Brush)FindResource("ThemeBorderBrush"),
-                        Child = new TextBlock { Text = "Paper\nQSL", TextAlignment = TextAlignment.Center, VerticalAlignment = VerticalAlignment.Center, ToolTip = "QSOs with a paper card" },
+                        Child = new TextBlock { Text = "Paper\nConf", TextAlignment = TextAlignment.Center, VerticalAlignment = VerticalAlignment.Center, ToolTip = "QSOs with a paper card" },
                     });
                     if (graW > 0) sub.Children.Add(new Border
                     {

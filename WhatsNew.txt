@@ -7,6 +7,7 @@ New
 - Potential Certificates: a new tab, "CQ WAZ". It shows how many of the 40 CQ zones you have confirmed for the WAZ (Worked All Zones) certificates: in any mode, in one mode, on one band, and on five bands together.
 
 Changed
+- Certificates: the Paper QSL column is now called Paper QSL Conf, and its red X means "Not confirmed". It said "Not worked".
 - Options > General, Hamlib: the list of radios has a search box. Type a part of the name, for example 7300, and only the matching radios stay.
 - The first radio in that list, for a program such as TRXdeck, is now called "Hamlib NET rigctl". It was "Program (NET rigctl)".
 - Main window, the log table: click any column title to sort by it, also Frequency, Band, RST, Mode and Exchange. Click Date to see the newest QSO on top again.
