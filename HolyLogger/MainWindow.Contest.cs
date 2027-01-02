@@ -350,7 +350,8 @@ namespace HolyLogger
                 if (cat)
                 {
                     if (IsRttyRigMode((int)Rig.Mode, rttyDecodeWindow != null)) return "RTTY";
-                    return GetNormalizedRigMode();
+                    string rigMode = GetNormalizedRigMode();
+                    if (rigMode != null) return rigMode;
                 }
             }
             catch (Exception swallowed) { Log.Swallow(swallowed); }

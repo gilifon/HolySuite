@@ -1162,7 +1162,9 @@ namespace HolyLogger
                     // RTTY WHILE THE RTTY DECODER IS OPEN (his rule, 2026-10-23): with AFSK the radio is on SSB,
                     // but nobody makes an SSB contact with the RTTY window open - so the mode box, and with it
                     // the log and the 599 report, says RTTY.
-                    CB_Mode.Text = rttyDecodeWindow != null ? "RTTY" : GetNormalizedRigMode();
+                    // A radio that told nothing yet leaves the box as it is.
+                    string rigMode = rttyDecodeWindow != null ? "RTTY" : GetNormalizedRigMode();
+                    if (rigMode != null) CB_Mode.Text = rigMode;
                     UpdateVoiceMessageState();
                     UpdateVoiceMessageAvailabilityState();
                     // Always refresh the LED — WPF skips no-op binding updates so TextChanged

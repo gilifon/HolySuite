@@ -7,6 +7,8 @@ New
 - Potential Certificates: a new tab, "CQ WAZ". It shows how many of the 40 CQ zones you have confirmed for the WAZ (Worked All Zones) certificates: in any mode, in one mode, on one band, and on five bands together.
 
 Changed
+- Options: this window stays in front of the other HolyLogger windows until you close it.
+- CW decoder and CW keyer: they no longer close and open again when you switch between Omni-Rig and Hamlib.
 - Certificates: the Paper QSL column is now called Paper QSL Conf, and its red X means "Not confirmed". It said "Not worked".
 - Options > General, Hamlib: the list of radios has a search box. Type a part of the name, for example 7300, and only the matching radios stay.
 - In that list, the line for a program such as TRXdeck is now called "Hamlib NET rigctl", and it is under H. It was "Program (NET rigctl)", the first one.

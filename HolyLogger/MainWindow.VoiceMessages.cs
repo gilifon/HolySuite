@@ -369,6 +369,13 @@ namespace HolyLogger
             }
         }
 
+        // A RADIO JUST CONNECTED HAS TOLD NOTHING YET: no mode and no frequency. That is not "DIGI". His log,
+        // 2027-01-02: a click on Omni-Rig in the settings, and for 7 ms the radio "left CW" - the CW decoder was closed
+        // and opened again. Until it tells, there is no mode, and the Mode box counts.
+        // With a frequency it did tell: a radio whose OmniRig file does not read the mode stays DIGI, as before.
+        internal static bool RadioToldNothingYet(int rawMode, long rxHz)
+            => (rawMode == 0 || rawMode == PM_UNKNOWN) && rxHz <= 0;
+
         private string GetNormalizedRigMode()
         {
             if (Rig == null)
@@ -395,7 +402,7 @@ namespace HolyLogger
                 case (OmniRig.RigParamX)PM_DIG_U:
                     return "DIGI";
                 default:
-                    return "DIGI";
+                    return RadioToldNothingYet((int)RigModeNow(), RigRxHzNow()) ? null : "DIGI";
             }
         }
 

@@ -479,7 +479,7 @@ namespace HolyLogger
         private static void SetTopmost(Window w, bool on)
         {
             if (w == null) return;
-            try { if (w.Topmost != on) w.Topmost = on; }
+            try { if (w.Topmost != on) { w.Topmost = on; KeepInFront.TopmostChanged(w); } }
             catch (System.Exception swallowed) { Log.Swallow(swallowed); }
         }
 
@@ -649,6 +649,7 @@ namespace HolyLogger
 
             long prepared = clock.ElapsedMilliseconds;
             options.Show();
+            KeepInFront.Attach(options);   // over our other windows until he closes it
             long shown = clock.ElapsedMilliseconds;
             Log.Warn("SETTINGS WINDOW  opened in " + shown + " ms (built " + built + ", prepared " + (prepared - built)
                      + ", shown " + (shown - prepared) + ")" + StopClues.Since(before));
