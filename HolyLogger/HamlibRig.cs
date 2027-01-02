@@ -612,7 +612,7 @@ namespace HolyLogger
             if (Array.FindIndex(System.IO.Ports.SerialPort.GetPortNames(), p => string.Equals(p, port, StringComparison.OrdinalIgnoreCase)) < 0)
                 return "There is no " + port + " now. Is the radio's cable connected?";
             try { using (var com = new System.IO.Ports.SerialPort(port) { DtrEnable = false, RtsEnable = false }) com.Open(); }
-            catch (UnauthorizedAccessException) { return port + " is used by " + (OmniRigStart.Look().Running ? "OmniRig or another program. Close it." : "another program."); }
+            catch (UnauthorizedAccessException) { return port + (OmniRigStart.Look().Running && OmniRigUses(port) ? UsedByOmniRig : " is used by another program. Close that program."); }
             catch (IOException) { return "Windows cannot open " + port + ". Unplug the radio's USB cable and plug it in again."; }
             catch (Exception swallowed) { Log.Swallow(swallowed); }
             return null;
@@ -626,6 +626,21 @@ namespace HolyLogger
             if (trouble == null) trouble = setup.SilentText;
             // An address is typed, not found; and no search helps a Hamlib that does not start.
             return neverAnswered && !setup.IsAnotherProgram && trouble != CannotStart ? trouble + " Click Find my radio." : trouble;
+        }
+
+        /// <summary>The end of that sentence when it is OmniRig: Find my radio can close it.</summary>
+        internal const string UsedByOmniRig = " is used by OmniRig.";
+
+        // OmniRig opens the ports of both its radios.
+        static bool OmniRigUses(string port)
+        {
+            foreach (bool rig2 in new[] { false, true })
+            {
+                string its; int speed; bool rts;
+                OmniRigFile.Place(OmniRigFile.DefaultPath, rig2, out its, out speed, out rts);
+                if (string.Equals(its, port, StringComparison.OrdinalIgnoreCase)) return true;
+            }
+            return false;
         }
 
         static bool Free(int port)

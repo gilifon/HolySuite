@@ -77,7 +77,8 @@ namespace HolyLogger
                 if (!setup.Chosen) return "Choose your radio.";
                 if (!setup.Ready) return "Not connected. Click Find my radio.";
                 var engine = OmniRigEngine as HamlibEngine;
-                if (engine == null) { good = null; return ConnectingText; }
+                // Gray while it is only waiting: red is for a radio that does not answer (his screenshot, 2027-01-02).
+                if (engine == null) { if (_hamlibTest != "Not connected.") good = null; return _hamlibTest ?? ConnectingText; }
                 if (engine.Link.Online) { good = true; return connected(setup.Port, setup.Speed); }
                 if (engine.Link.Connecting) { good = null; return ConnectingText; }
                 return HamlibLink.TroubleText(engine.Link.Trouble, setup, engine.Link.NeverAnswered);
@@ -93,7 +94,18 @@ namespace HolyLogger
             return "Not connected: " + Rig.StatusStr;
         }
 
+        /// <summary>He chose Hamlib and agreed: OmniRig is let go of and closed, and the radio's COM port is free. False: it could not be closed.</summary>
+        internal async Task<bool> CloseOmniRigAsync()
+        {
+            if (_omniRigStarting != null) await _omniRigStarting;
+            if (OmniRigEngine != null && !(OmniRigEngine is HamlibEngine)) StopOmniRig();
+            return await Task.Run(() => { OmniRigStart.CloseRunning(); return !OmniRigStart.Look().Running; });
+        }
+
         // ── OPEN HAMLIB ──
+
+        // What Options > General says while the Test of this window has taken the radio from the link. Null: nothing to say.
+        string _hamlibTest;
 
         internal async void OpenHamlibSettings()
         {
@@ -112,7 +124,8 @@ namespace HolyLogger
                 var engine = OmniRigEngine as HamlibEngine;
                 var window = new HamlibSettingsWindow(number, setup, info, engine != null ? engine.Link.SharedPort : 0, TestHamlibAsync) { Owner = ActiveOwner() };
                 WindowBounds.Attach(window, "HamlibSettings");
-                if (window.ShowDialog() == true) Hamlib.Save(number, window.Setup);
+                try { if (window.ShowDialog() == true) Hamlib.Save(number, window.Setup); }
+                finally { _hamlibTest = null; }
                 StopWrongEngine();
                 if (Properties.Settings.Default.EnableOmniRigCAT) await StartOmniRigAsync();    // Test may have ended the link
             }
@@ -123,6 +136,17 @@ namespace HolyLogger
 
         /// <summary>One question to the radio with these settings. good: it answered.</summary>
         async Task<Tuple<bool, string>> TestHamlibAsync(HamlibRadioSetup setup, HamlibModelInfo info)
+        {
+            _hamlibTest = "Testing...";
+            Tuple<bool, string> answer = null;
+            try { answer = await AskWithHamlibAsync(setup, info); }
+            finally { if (_hamlibTest != null) _hamlibTest = answer != null && answer.Item1 ? "Click OK to connect." : "Not connected."; }
+            // The settings in use were tested and are right: connected again at once, not only when the window closes.
+            if (answer.Item1 && setup.Write() == Hamlib.Radio().Write() && Properties.Settings.Default.EnableOmniRigCAT) await StartOmniRigAsync();
+            return answer;
+        }
+
+        async Task<Tuple<bool, string>> AskWithHamlibAsync(HamlibRadioSetup setup, HamlibModelInfo info)
         {
             if (OmniRigEngine is HamlibEngine) StopOmniRig();       // it holds the port
             await _hamlibEnding;

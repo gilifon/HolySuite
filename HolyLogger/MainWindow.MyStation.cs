@@ -1735,6 +1735,7 @@ namespace HolyLogger
                                              : "\nIt shows below these boxes when you tick it in Tools > Options > User Interface."),
                         MatrixC.IsVisible ? (FrameworkElement)MatrixC : TB_DXCallsign),
                     new WizardSpotlight.Part("This is the log table, with your QSOs.\n"
+                        + "Click any column title to sort by it. Click Date to see the newest QSO on top again.\n"
                         + "Double-click a QSO to change it in the boxes above. Add becomes Update, and Clear becomes Exit.\n"
                         + "Right-click a QSO to open its QRZ.com page, edit it, copy it, export it or delete it.\n"
                         + "Right-click also has Choose Columns, to pick which columns you see.\n"
@@ -2668,14 +2669,14 @@ namespace HolyLogger
                             + "years.\n"
                             + "In the list of entities, a gold G under Granted means that the ARRL has granted this entity.",
                             win.ConfirmSummaryPanel, win.BTN_CheckLotw) { Enter = () => pick("Lotw", false) },
-                        new WizardSpotlight.Part("Potential Certificates shows the certificates of ARRL, eQSL and QRZ.com, and how close you are to "
-                            + "each one.\n"
+                        new WizardSpotlight.Part("Potential Certificates shows the certificates of ARRL, eQSL, QRZ.com and CQ, and how close you are to "
+                            + "each one. CQ WAZ is for the 40 CQ zones.\n"
                             + "What to do next tells you what is missing. With Alert me in the cluster, the spots you need for "
                             + "it get a green frame.",
                             win.PotentialPanel) { Enter = () => pick("Potential", false) },
                         new WizardSpotlight.Part("Click a certificate to see its report. A table there shows how many are confirmed on each band and in each mode.\n"
                             + "Click a number in the table, and its QSOs open in the Log Workshop.\n"
-                            + "In a WAS certificate, Show the 50 states by band opens a table of all the states. In a DXCC certificate, Show the entities by band does the same for the entities.",
+                            + "In a WAS certificate, Show the 50 states by band opens a table of all the states. In a DXCC certificate, Show the entities by band does the same for the entities. A gold G there means that the ARRL has granted it.",
                             win.PotentialPanel) { Enter = () => pick("Potential", false) },
                         new WizardSpotlight.Part("Achievements Summary shows on one page what you have worked and confirmed, the certificates you "
                             + "earned and the nearest ones.",
@@ -4075,7 +4076,8 @@ namespace HolyLogger
                                     g.CBX_AutoCheckUpdates),
                                 new WizardSpotlight.Part(() => "Tick Enable CAT with, and choose Omni-Rig or Hamlib. Both connect HolyLogger to your radio.\n"
                                     + "Hamlib comes with HolyLogger. Omni-Rig is a separate program that you install yourself.\n"
-                                    + (Hamlib.InUse ? "Then choose your radio in the list. You can keep three radios." : "Then pick the rig number you set up in OmniRig."),
+                                    + "If OmniRig is running when you choose Hamlib, HolyLogger asks you if it may close OmniRig, because Hamlib needs the radio for itself.\n"
+                                    + (Hamlib.InUse ? "Then open the list of radios, type a part of the name, like 7300, and choose your radio. You can keep three radios." : "Then pick the rig number you set up in OmniRig."),
                                     g.CBX_EnableOmniRigCAT, g.RB_ViaOmniRig, g.RB_ViaHamlib, g.groupBox),
                                 // The button is there only for a radio the search knows (MainWindow.CanFindRadio).
                                 new WizardSpotlight.Part(() => (MainWindow.CanFindRadio()

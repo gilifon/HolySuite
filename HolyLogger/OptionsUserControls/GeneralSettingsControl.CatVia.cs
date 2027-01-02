@@ -86,15 +86,46 @@ namespace HolyLogger.OptionsUserControls
             finally { _loadingRadios = false; }
         }
 
-        private void CatVia_Click(object sender, RoutedEventArgs e)
+        private async void CatVia_Click(object sender, RoutedEventArgs e)
         {
             bool hamlib = RB_ViaHamlib.IsChecked == true;
             if (hamlib == Hamlib.InUse) return;
+            try
+            {
+                // OmniRig holds the radio's COM port, so he is asked at once and not when Hamlib has failed (his request, 2027-01-02).
+                bool close = hamlib && Main != null && Properties.Settings.Default.EnableOmniRigCAT && !Hamlib.Radio().IsAnotherProgram && OmniRigStart.Look().Running;
+                if (close && !HolyMessageBox.ShowConfirm("Hamlib needs the radio for itself, so OmniRig will be closed.\n\nAnother program that uses OmniRig will lose the radio until you start that program again.",
+                                                         "Hamlib", HolyMsgType.Warning, Window.GetWindow(this), yesText: "Close OmniRig", noText: "Cancel"))
+                {
+                    ShowCatWay();       // back to Omni-Rig
+                    return;
+                }
+                UseCatWay(hamlib);
+                if (close)
+                {
+                    bool closed;
+                    RB_ViaOmniRig.IsEnabled = RB_ViaHamlib.IsEnabled = CBX_EnableOmniRigCAT.IsEnabled = groupBox.IsEnabled = FindRadioBtn.IsEnabled = OmniRigOpenBtn.IsEnabled = false;
+                    try { closed = await Main.CloseOmniRigAsync(); }
+                    finally { RB_ViaOmniRig.IsEnabled = RB_ViaHamlib.IsEnabled = CBX_EnableOmniRigCAT.IsEnabled = groupBox.IsEnabled = FindRadioBtn.IsEnabled = OmniRigOpenBtn.IsEnabled = true; }
+                    if (!closed)
+                    {
+                        UseCatWay(false);
+                        CatWayChanged();
+                        HolyMessageBox.ShowWarning("OmniRig could not be closed, so HolyLogger stays with Omni-Rig.\n\nMost likely OmniRig runs as administrator. Restart the computer and choose Hamlib again.", "Hamlib", Window.GetWindow(this));
+                        return;
+                    }
+                }
+                CatWayChanged();
+            }
+            catch (Exception ex) { Log.Swallow(ex); }
+        }
+
+        void UseCatWay(bool hamlib)
+        {
             Properties.Settings.Default.CatVia = hamlib ? "Hamlib" : "OmniRig";
             Properties.Settings.Default.Save();
             if (!hamlib) { Rig1 = _Rig1; Rig2 = _Rig2; }
             ShowCatWay();
-            CatWayChanged();
         }
 
         private void HamlibRig_Click(object sender, RoutedEventArgs e)

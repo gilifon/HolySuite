@@ -607,11 +607,11 @@ HolyLogger can talk to your radio in two ways. Choose one in **Tools > Options >
 
 Both give you the same things: frequency, mode, split, CW, voice messages, the S meter, contest radio commands and Radio Setup. What works depends on your radio.
 
-The bold line beside the radios tells you if the radio is connected. **Green** means it is. **Red** means it is not.
+The bold line beside the radios tells you if the radio is connected. **Green** means it is. **Red** means it is not. Gray means that HolyLogger is still trying.
 
 ## With Hamlib
 
-1. Click **Hamlib**.
+1. Click **Hamlib**. If OmniRig is running, HolyLogger asks you if it may close it, because Hamlib needs the radio for itself. Click **Close OmniRig** to go on, or **Cancel** to stay with Omni-Rig.
 2. Choose your radio in the list. Open the list and type a part of the name, for example 7300, and only the matching radios stay. You can keep three radios, and change between them with **1**, **2** and **3**.
 3. Switch the radio on, and connect its USB cable.
 4. Click **Find my radio**. HolyLogger finds the COM port and the speed, and connects.
